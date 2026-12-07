@@ -476,6 +476,33 @@ function renderFx(s) {
   renderVst(st.vst);
 }
 
+// ---- Voix: the autotune's manual shift, for the selected channel
+const VOICE_PRESETS = [["Normal", 0], ["Grave", -5], ["Monstre", -9], ["Aigu", 5], ["Chipmunk", 9]];
+$("voice-presets").replaceChildren(...VOICE_PRESETS.map(([label, st]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "pill"; b.setAttribute("role", "radio"); b.dataset.shift = st; b.textContent = label;
+  b.addEventListener("click", () => sendVoice({ on: true, shift: st }));
+  return b;
+}));
+const voiceKnob = makeKnob($("voice-knob"), {
+  label: "Décalage", min: -12, max: 12, step: 0.5, value: 0, def: 0,
+  fmt: (v) => (Number(v) > 0 ? "+" : "") + Number(v).toFixed(1) + " st",
+  onChange: (v) => sendVoice({ shift: v }),
+});
+function sendVoice(fields) {
+  send(`voice${fxChan}${Object.keys(fields).join("")}`, `/api/strip/${fxChan}/fx`, { name: "autotune", ...fields });
+}
+$("voice-on").addEventListener("click", () => now(`/api/strip/${fxChan}/fx`, { name: "autotune", on: !lastState.strips[fxChan].fx.autotune.on }));
+function renderVoice(st) {
+  const a = st.fx.autotune;
+  $("voice-chan").textContent = `Canal : ${st.name}`;
+  $("voice-on").setAttribute("aria-pressed", String(a.on));
+  $("voice-on").textContent = a.on ? "Actif" : "Off";
+  voiceKnob.set(a.shift);
+  document.querySelectorAll("#voice-presets [data-shift]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(a.on && Number(b.dataset.shift) === a.shift)));
+}
+
 // ---- VST3 slots of the selected channel
 let vstKey = "";
 function renderVst(slots) {
@@ -594,7 +621,7 @@ monitorBtn.addEventListener("click", () => now("/api/monitor", { on: monitorBtn.
 // ---- Keyboard: Alt+1..3 tabs, Space stops, F listens, 1..9 plays pads on the Soundboard tab
 document.addEventListener("keydown", (e) => {
   if (e.target.closest && e.target.closest("input, textarea, select")) return;
-  if (e.altKey && /^[1-3]$/.test(e.key)) { e.preventDefault(); selectTab(tabs[Number(e.key) - 1]); tabs[Number(e.key) - 1].focus(); return; }
+  if (e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); selectTab(tabs[Number(e.key) - 1]); tabs[Number(e.key) - 1].focus(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === " ") { e.preventDefault(); now("/api/stop"); return; }
   if (e.key.toLowerCase() === "f") { now("/api/monitor", { on: monitorBtn.getAttribute("aria-pressed") !== "true" }); return; }
@@ -617,6 +644,7 @@ function render(s) {
   }
   s.strips.forEach((st, i) => updateStrip(stripsEl.children[i], st));
   updateBuses(s.buses);
+  if (s.strips[fxChan]) renderVoice(s.strips[fxChan]);
   renderFx(s);
 
   masterLevel.style.height = levelPct(s.master_peak) + "%";

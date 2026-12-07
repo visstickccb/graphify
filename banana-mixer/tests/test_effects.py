@@ -39,7 +39,7 @@ class PitchTests(unittest.TestCase):
 class AutotuneTests(unittest.TestCase):
     def test_pulls_450hz_to_440hz(self):
         at = Autotune(FS)
-        p = {"on": True, "key": 0, "scale": "chromatic", "strength": 1.0}
+        p = {"on": True, "key": 0, "scale": "chromatic", "strength": 1.0, "shift": 0.0}
         x = tone(450, 2.0)
         out = np.concatenate([at.process(x[i:i + 256], p) for i in range(0, len(x), 256)])
         tail = out[-FS // 2:]
@@ -47,7 +47,7 @@ class AutotuneTests(unittest.TestCase):
 
     def test_strength_zero_leaves_pitch(self):
         at = Autotune(FS)
-        p = {"on": True, "key": 0, "scale": "chromatic", "strength": 0.0}
+        p = {"on": True, "key": 0, "scale": "chromatic", "strength": 0.0, "shift": 0.0}
         x = tone(450, 2.0)
         out = np.concatenate([at.process(x[i:i + 256], p) for i in range(0, len(x), 256)])
         self.assertLess(abs(dominant_freq(out[-FS // 2:]) - 450.0), 4.0)

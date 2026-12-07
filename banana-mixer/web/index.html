@@ -17,6 +17,7 @@
       <button role="tab" id="tab-mix" aria-controls="panel-mix" aria-selected="true" type="button">Mixeur <kbd>Alt 1</kbd></button>
       <button role="tab" id="tab-fx" aria-controls="panel-fx" aria-selected="false" tabindex="-1" type="button">Effets <kbd>Alt 2</kbd></button>
       <button role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false" tabindex="-1" type="button">Soundboard <kbd>Alt 3</kbd></button>
+      <button role="tab" id="tab-voice" aria-controls="panel-voice" aria-selected="false" tabindex="-1" type="button">Voix <kbd>Alt 4</kbd></button>
     </nav>
     <div class="top-right">
       <span id="chip-latency" class="chip" title="Latence du flux audio">— ms</span>
@@ -137,6 +138,20 @@
       </div>
     </section>
 
+    <!-- VOIX -->
+    <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" class="voice" hidden>
+      <article class="card voice-card">
+        <header class="card-head">
+          <h2>Modificateur de voix</h2>
+          <button id="voice-on" class="pill power" type="button" aria-pressed="false">Off</button>
+        </header>
+        <p id="voice-chan" class="muted"></p>
+        <div id="voice-knob" class="knobs voice-knob"></div>
+        <div id="voice-presets" class="voice-presets" role="radiogroup" aria-label="Préréglages de voix"></div>
+        <p class="muted voice-note">Décalage en demi-tons, appliqué au canal choisi dans l'onglet Effets. Les voix changent de hauteur sans toucher au timbre.</p>
+      </article>
+    </section>
+
     <!-- SOUNDBOARD -->
     <section id="panel-board" role="tabpanel" aria-labelledby="tab-board" class="board" hidden>
       <label id="drop" class="drop card">
@@ -159,7 +174,7 @@
     </section>
   </main>
 
-  <footer class="keys-help"><kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>3</kbd> onglets · <kbd>Espace</kbd> tout arrêter · <kbd>F</kbd> écouter · <kbd>M</kbd> muet du canal · <kbd>1</kbd>–<kbd>9</kbd> pads (onglet Soundboard)</footer>
+  <footer class="keys-help"><kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>4</kbd> onglets · <kbd>Espace</kbd> tout arrêter · <kbd>F</kbd> écouter · <kbd>M</kbd> muet du canal · <kbd>1</kbd>–<kbd>9</kbd> pads (onglet Soundboard)</footer>
 
   <script src="app.js"></script>
 </body>

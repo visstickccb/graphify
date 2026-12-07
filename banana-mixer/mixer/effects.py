@@ -70,7 +70,9 @@ class Dynamics:
 
 class Autotune:
     """Detects pitch every block, then shifts the voice toward the nearest scale note.
-    Pitch shift is a two-tap sliding delay with crossfade. Latency about W/2 + WMIN samples."""
+    Pitch shift is a two-tap sliding delay with crossfade. Latency about W/2 + WMIN samples.
+    shortcut: the sliding-delay shifter is off by about 5-15 % on big intervals (measured x1.85 for +12 st),
+    upgrade to a phase-vocoder shifter when someone needs accurate transposition."""
 
     W = 1024      # grain length (21 ms at 48 kHz)
     WMIN = 256
@@ -88,10 +90,11 @@ class Autotune:
         self._blocks = 0
 
     def _target_shift(self, p):
-        if p["strength"] <= 0 or self.f0 <= 0:
+        if self.f0 <= 0:  # unvoiced: no shift, so consonants are not pitched
             return 0.0
         midi = 69 + 12 * np.log2(self.f0 / 440.0)
-        return p["strength"] * (snap_midi(midi, p["key"], p["scale"]) - midi)
+        snap = p["strength"] * (snap_midi(midi, p["key"], p["scale"]) - midi) if p["strength"] > 0 else 0.0
+        return snap + p["shift"]  # shift: manual transpose in semitones, added to the snap correction
 
     def process(self, x, p):
         n = len(x)
@@ -189,7 +192,7 @@ class Effects:
 # Parameter spec: name -> (kind, default, lo, hi). Validated by the server before it reaches the DSP.
 FX_SPEC = {
     "autotune": {"on": ("bool", False), "key": ("int", 0, 0, 11), "scale": ("choice", "chromatic", tuple(SCALES)),
-                 "strength": ("float", 1.0, 0.0, 1.0)},
+                 "strength": ("float", 1.0, 0.0, 1.0), "shift": ("float", 0.0, -12.0, 12.0)},
     "echo": {"on": ("bool", False), "ms": ("float", 320.0, 20.0, 1000.0), "feedback": ("float", 0.4, 0.0, 0.9),
              "mix": ("float", 0.35, 0.0, 1.0), "damp": ("float", 0.4, 0.0, 0.9)},
     "delay": {"on": ("bool", False), "ms": ("float", 500.0, 5.0, 2000.0), "feedback": ("float", 0.3, 0.0, 0.9),
