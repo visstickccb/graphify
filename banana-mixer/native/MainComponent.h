@@ -10,6 +10,7 @@ namespace ui
 struct TabBar;
 struct MixPage;
 struct FxPage;
+struct OutPage;
 struct BoardPage;
 struct VoicePage;
 }
@@ -22,6 +23,7 @@ class MainComponent : public juce::AudioAppComponent, private juce::Timer
 public:
     MainComponent();
     ~MainComponent() override;
+    juce::String windowState() const;  // saved window position and size, for Main.cpp
 
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
     void getNextAudioBlock(const juce::AudioSourceChannelInfo& info) override;
@@ -51,6 +53,7 @@ private:
     void askPremium(const juce::String& why);
     void installCable();
     void watchCable();
+    void routePcSound(bool force);
 
     // Declared first so the pages that reference them are destroyed after them
     vx::Mixer mixer;
@@ -74,6 +77,7 @@ private:
     std::unique_ptr<ui::TabBar> tabs;
     std::unique_ptr<ui::MixPage> mixPage;
     std::unique_ptr<ui::FxPage> fxPage;
+    std::unique_ptr<ui::OutPage> outPage;
     std::unique_ptr<ui::BoardPage> boardPage;
     std::unique_ptr<ui::VoicePage> voicePage;
     int currentTab = 0;
@@ -82,7 +86,8 @@ private:
     juce::ComponentDragger dragger;
     juce::Rectangle<int> restoreBounds;
     bool maximised = false, dragging = false;
-    int cableWatchTicks = 0;  // > 0 while waiting for "CABLE Input" to appear after the installer ran
+    int cableWatchTicks = 0, ticks = 0;
+    bool pcAuto = true;  // put the PC's sound back on the headphones when Windows sends it into CABLE  // > 0 while waiting for "CABLE Input" to appear after the installer ran
     std::atomic<bool> cableBusy { false };
     juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
 

@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
+#include "Platform.h"
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -343,7 +344,7 @@ struct Toolbar : Card
     Toolbar() : autostart(tx("Au démarrage"), Pill::Look::grad), reset(tx("Réinitialiser")),
                 link(tx("Installer VB-CABLE automatiquement"), juce::URL())
     {
-        const char* caps[] { "Micro", "Vers Discord (sortie)", "Casque (s'écouter)" };
+        const char* caps[] { "Micro", "Vers Discord (CABLE Input)", "Casque" };
         juce::ComboBox* boxes[] { &mic, &out, &mon };
         juce::Label* labels[] { &micCap, &outCap, &monCap };
         for (int i = 0; i < 3; ++i)
@@ -429,7 +430,6 @@ struct MixPage : juce::Component
 {
     explicit MixPage(vx::Mixer& m) : master(m)
     {
-        addAndMakeVisible(toolbar);
         for (int i = 0; i < vx::kStrips; ++i)
         {
             strips[i] = std::make_unique<StripView>(m.strips[i], i);
@@ -449,8 +449,6 @@ struct MixPage : juce::Component
     void resized() override
     {
         auto r = getLocalBounds();
-        toolbar.setBounds(r.removeFromTop(100));
-        r.removeFromTop(16);
         master.setBounds(r.removeFromRight(170));
         r.removeFromRight(16);
         for (auto& s : strips)
@@ -467,10 +465,106 @@ struct MixPage : juce::Component
         }
     }
 
-    Toolbar toolbar;
     std::unique_ptr<StripView> strips[vx::kStrips];
     std::unique_ptr<IntelliPad> pads[vx::kStrips];
     MasterView master;
+};
+
+// ---------------------------------------------------------------- Sortie
+
+// Devices, and the Windows default output: the PC's own sound (Spotify, games, notifications) must go to the
+// headphones, not into CABLE Input (VB-CABLE makes itself the default when installed).
+struct OutPage : juce::Component
+{
+    OutPage() : fixBtn(tx("Mettre le son du PC sur le casque")), autoBtn("Automatique", Pill::Look::grad),
+                soundBtn(tx("Paramètres son de Windows"))
+    {
+        addAndMakeVisible(toolbar);
+        addAndMakeVisible(pcCard);
+        addAndMakeVisible(routeCard);
+        momentary(fixBtn);
+        momentary(soundBtn);
+        fixBtn.onClick = [this] { if (onFix) onFix(); };
+        autoBtn.onClick = [this] { if (onAuto) onAuto(autoBtn.getToggleState()); };
+        autoBtn.setTooltip(tx("Si Windows envoie le son du PC dans CABLE Input, le remettre tout seul sur le casque"));
+        soundBtn.onClick = [] { juce::URL("ms-settings:sound").launchInDefaultBrowser(); };
+        styleLabel(pcTitle, 16.0f, text, true);
+        pcTitle.setText(tx("Son du PC dans le casque"), juce::dontSendNotification);
+        styleLabel(pcStatus, 14.0f, muted, true);
+        styleLabel(pcNote, 13.0f, muted);
+        pcNote.setText(tx("Spotify, les jeux et les notifications Discord sortent par la sortie par défaut de Windows. "
+                          "Elle doit être ton casque : sinon tu ne les entends plus et ils partent sur Discord avec ta voix."),
+                       juce::dontSendNotification);
+        styleLabel(routeTitle, 16.0f, text, true);
+        routeTitle.setText(tx("Le trajet du son"), juce::dontSendNotification);
+        static const char* lines[] {
+            "Ton micro  ›  Visxeur (effets, voix, soundboard)  ›  CABLE Input  ›  Discord (micro = « CABLE Output »)",
+            "Spotify, jeux, notifications  ›  Windows  ›  Casque",
+            "S'écouter (bouton en haut, touche F)  ›  ta voix traitée  ›  Casque" };
+        for (int i = 0; i < 3; ++i)
+        {
+            styleLabel(route[i], 14.0f, i == 0 ? text : muted);
+            route[i].setText(tx(lines[i]), juce::dontSendNotification);
+            routeCard.addAndMakeVisible(route[i]);
+        }
+        for (auto* c : std::initializer_list<juce::Component*> { &pcTitle, &pcStatus, &pcNote, &fixBtn, &autoBtn, &soundBtn })
+            pcCard.addAndMakeVisible(c);
+        routeCard.addAndMakeVisible(routeTitle);
+    }
+
+    void setPcStatus(const juce::String& windowsOut, const juce::String& casque)
+    {
+        juce::String t;
+        juce::Colour c = muted;
+        if (windowsOut.isEmpty()) t = tx("Sortie de Windows illisible : vérifie-la dans les paramètres son.");
+        else if (windowsOut == casque) { t = tx("✓  Le son du PC sort sur « ") + casque + tx(" »"); c = cyan; }
+        else if (windowsOut.containsIgnoreCase("CABLE"))
+        {
+            t = tx("Attention : le son du PC part dans « ") + windowsOut + tx(" ». Tu ne l'entends pas et Discord l'entend.");
+            c = juce::Colour(0xffffb545);
+        }
+        else t = tx("Le son du PC sort sur « ") + windowsOut + tx(" », pas sur le casque choisi ici.");
+        if (pcStatus.getText() != t) pcStatus.setText(t, juce::dontSendNotification);
+        pcStatus.setColour(juce::Label::textColourId, c);
+        fixBtn.setEnabled(windowsOut != casque);
+        fixBtn.setAlpha(windowsOut != casque ? 1.0f : 0.5f);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        toolbar.setBounds(r.removeFromTop(108));
+        r.removeFromTop(16);
+        pcCard.setBounds(r.removeFromTop(200));
+        r.removeFromTop(16);
+        routeCard.setBounds(r.removeFromTop(170));
+
+        auto p = pcCard.getLocalBounds().reduced(24, 20);
+        pcTitle.setBounds(p.removeFromTop(24));
+        p.removeFromTop(8);
+        pcStatus.setBounds(p.removeFromTop(24));
+        p.removeFromTop(6);
+        pcNote.setBounds(p.removeFromTop(40));
+        p.removeFromTop(12);
+        auto row = p.removeFromTop(40);
+        fixBtn.setBounds(row.removeFromLeft(300));
+        row.removeFromLeft(10);
+        autoBtn.setBounds(row.removeFromLeft(150));
+        row.removeFromLeft(10);
+        soundBtn.setBounds(row.removeFromLeft(240));
+
+        auto q = routeCard.getLocalBounds().reduced(24, 20);
+        routeTitle.setBounds(q.removeFromTop(24));
+        q.removeFromTop(12);
+        for (auto& l : route) { l.setBounds(q.removeFromTop(26)); q.removeFromTop(6); }
+    }
+
+    Toolbar toolbar;
+    Card pcCard, routeCard;
+    juce::Label pcTitle, pcStatus, pcNote, routeTitle, route[3];
+    Pill fixBtn, autoBtn, soundBtn;
+    std::function<void()> onFix;
+    std::function<void(bool)> onAuto;
 };
 
 // ---------------------------------------------------------------- Effets
@@ -1174,7 +1268,7 @@ struct TabBar : juce::Component
     void paint(juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced(6.0f);
-        const float h = r.getHeight(), lw = (r.getWidth() - 8.0f) / 4.0f, inner = h - 8.0f;
+        const float h = r.getHeight(), lw = (r.getWidth() - 8.0f) / 5.0f, inner = h - 8.0f;
         g.setColour(juce::Colours::white.withAlpha(0.04f));
         g.fillRoundedRectangle(r, h * 0.5f);
         g.setColour(juce::Colours::white.withAlpha(0.10f));
@@ -1187,22 +1281,21 @@ struct TabBar : juce::Component
         g.setGradientFill(gradientH(lensR));
         g.fillPath(lp);
 
-        static const char* names[] { "Mixeur", "Effets", "Soundboard", "Voix" };
-        for (int i = 0; i < 4; ++i)
+        static const char* names[] { "Mixeur", "Effets", "Sortie", "Soundboard", "Voix" };
+        for (int i = 0; i < 5; ++i)
         {
-            g.setColour(i == selected ? dark : muted);
+            g.setColour(i == selected ? dark : i == hover ? text : muted);
             g.setFont(font(14.0f, i == selected));
             g.drawText(names[i], juce::Rectangle<float>(r.getX() + 4.0f + (float) i * lw, r.getY() + 4.0f, lw, inner),
                        juce::Justification::centred, false);
         }
     }
 
-    void mouseDown(const juce::MouseEvent& e) override
-    {
-        const float lw = ((float) getWidth() - 20.0f) / 4.0f;
-        const int i = juce::jlimit(0, 3, (int) (((float) e.x - 10.0f) / lw));
-        if (onSelect) onSelect(i);
-    }
+    int tabAt(int x) const { return juce::jlimit(0, 4, (int) (((float) x - 10.0f) / (((float) getWidth() - 20.0f) / 5.0f))); }
+    void mouseDown(const juce::MouseEvent& e) override { if (onSelect) onSelect(tabAt(e.x)); }
+    void mouseMove(const juce::MouseEvent& e) override { if (tabAt(e.x) != hover) { hover = tabAt(e.x); repaint(); } }
+    void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
+    int hover = -1;
 };
 
 } // namespace ui
@@ -1254,6 +1347,8 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
+    currentTab = juce::jlimit(0, 4, props->getIntValue("tab", 0));
+    pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved();
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
@@ -1300,6 +1395,9 @@ MainComponent::MainComponent()
         const auto outs = type->getDeviceNames(false);
         if (monitorDevice.isEmpty() && type->getDefaultDeviceIndex(false) >= 0)
             monitorDevice = outs[type->getDefaultDeviceIndex(false)];
+        if (monitorDevice.containsIgnoreCase("CABLE"))  // Windows default taken by VB-CABLE: real headphones instead
+            for (auto& n : outs)
+                if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
         if (saved == nullptr)
             for (auto& n : outs)
                 if (n.containsIgnoreCase("CABLE Input"))
@@ -1312,6 +1410,7 @@ MainComponent::MainComponent()
     }
     openMonitor();
     refreshDeviceLists();
+    routePcSound(false);
 
     startTimerHz(30);
 }
@@ -1321,16 +1420,21 @@ void MainComponent::createPages()
 {
     mixPage = std::make_unique<ui::MixPage>(mixer);
     fxPage = std::make_unique<ui::FxPage>(mixer);
+    outPage = std::make_unique<ui::OutPage>();
     boardPage = std::make_unique<ui::BoardPage>(board, [this] { return rate; });
     voicePage = std::make_unique<ui::VoicePage>(mixer);
     addChildComponent(*mixPage);
     addChildComponent(*fxPage);
+    addChildComponent(*outPage);
     addChildComponent(*boardPage);
     addChildComponent(*voicePage);
+    outPage->autoBtn.setToggleState(pcAuto, juce::dontSendNotification);
+    outPage->onAuto = [this](bool on) { pcAuto = on; saveSettings(); routePcSound(false); };
+    outPage->onFix = [this] { routePcSound(true); };
 
-    auto& tb = mixPage->toolbar;
+    auto& tb = outPage->toolbar;
     tb.autostart.setToggleState(autostartEnabled(), juce::dontSendNotification);
-    tb.autostart.onClick = [this] { setAutostart(mixPage->toolbar.autostart.getToggleState()); };
+    tb.autostart.onClick = [this] { setAutostart(outPage->toolbar.autostart.getToggleState()); };
     tb.onDevicesChanged = [this] { applyDevices(); };
     tb.onInstallCable = [this] { installCable(); };
     tb.onReset = [this]
@@ -1350,7 +1454,7 @@ void MainComponent::createPages()
     voicePage->onLocked = locked;
 
     if (getWidth() > 0) resized();
-    if (deviceManager.getCurrentDeviceTypeObject() != nullptr) refreshDeviceLists();
+    if (deviceManager.getCurrentDeviceTypeObject() != nullptr) { refreshDeviceLists(); routePcSound(false); }
     selectTab(currentTab);
     applyAccount();
 }
@@ -1382,7 +1486,7 @@ void MainComponent::applyAccount()
     voicePage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (premium ? tx(" · Premium") : juce::String()));
+                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : juce::String()));
     accountBtn.setToggleState(premium, juce::dontSendNotification);
     accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
@@ -1398,7 +1502,7 @@ void MainComponent::accountMenu()
     }
     else
     {
-        m.addSectionHeader(account->displayName() + (account->premium() ? tx(" · Premium ✓") : tx(" · Gratuit")));
+        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : tx(" · Gratuit")));
         m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
         if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
         m.addItem(3, tx("Actualiser le statut Premium"));
@@ -1444,7 +1548,7 @@ void MainComponent::askPremium(const juce::String& why)
 void MainComponent::installCable()
 {
     if (cableBusy.exchange(true)) return;
-    auto& hint = mixPage->toolbar.hint;
+    auto& hint = outPage->toolbar.hint;
     hint.setText(tx("Téléchargement de VB-CABLE depuis vb-audio.com…"), juce::dontSendNotification);
     juce::Component::SafePointer<MainComponent> self(this);
     jobs.addJob([self]
@@ -1475,7 +1579,7 @@ void MainComponent::installCable()
         {
             if (self == nullptr) return;
             self->cableBusy = false;
-            auto& h = self->mixPage->toolbar.hint;
+            auto& h = self->outPage->toolbar.hint;
             // startAsProcess goes through ShellExecute, so the setup's admin manifest brings up the Windows prompt
             if (setup.existsAsFile() && setup.startAsProcess("-i -h"))
             {
@@ -1506,14 +1610,33 @@ void MainComponent::watchCable()
         {
             cableWatchTicks = 0;
             auto setup = deviceManager.getAudioDeviceSetup();
+            if (monitorDevice.isEmpty() || monitorDevice == setup.outputDeviceName) monitorDevice = setup.outputDeviceName;
             setup.outputDeviceName = n;
             deviceManager.setAudioDeviceSetup(setup, true);
             openMonitor();
             refreshDeviceLists();
+            routePcSound(false);
             saveSettings();
             return;
         }
 }
+
+// Keeps Windows' default output (the PC's sound) on the headphones. force: the button; otherwise only undo CABLE.
+void MainComponent::routePcSound(bool force)
+{
+    const auto casque = monitorDevice.isNotEmpty() ? monitorDevice : deviceManager.getAudioDeviceSetup().outputDeviceName;
+    auto now = juce::String::fromUTF8(vx::defaultOutputName().c_str());
+    const bool wrong = now != casque && (force || (pcAuto && now.containsIgnoreCase("CABLE")));
+    if (wrong && casque.isNotEmpty() && !casque.containsIgnoreCase("CABLE") && vx::setDefaultOutput(casque.toStdString()))
+        now = juce::String::fromUTF8(vx::defaultOutputName().c_str());
+    outPage->setPcStatus(now, casque);
+    if (force && now != casque)
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Son du PC"),
+                                               tx("Windows n'a pas accepté le changement. Choisis « ") + casque
+                                                   + tx(" » comme sortie dans les paramètres son de Windows."));
+}
+
+juce::String MainComponent::windowState() const { return props->getValue("window"); }
 
 MainComponent::~MainComponent()
 {
@@ -1573,6 +1696,10 @@ void MainComponent::saveSettings()
     for (auto& [k, a] : boolParams(mixer)) props->setValue(k, a->load());
     if (auto xml = deviceManager.createStateXml()) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
+    props->setValue("tab", currentTab);
+    props->setValue("pcAuto", pcAuto);
+    if (auto* w = dynamic_cast<juce::ResizableWindow*>(getTopLevelComponent()))
+        if (w->isOnDesktop() && !w->isMinimised()) props->setValue("window", w->getWindowStateAsString());
     props->saveIfNeeded();
 }
 
@@ -1581,14 +1708,14 @@ void MainComponent::refreshDeviceLists()
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     if (type == nullptr) return;
     const auto setup = deviceManager.getAudioDeviceSetup();
-    mixPage->toolbar.setLists(type->getDeviceNames(true), type->getDeviceNames(false),
+    outPage->toolbar.setLists(type->getDeviceNames(true), type->getDeviceNames(false),
                               setup.inputDeviceName, setup.outputDeviceName, monitorDevice);
-    mixPage->toolbar.resized();
+    outPage->toolbar.resized();
 }
 
 void MainComponent::applyDevices()
 {
-    auto& tb = mixPage->toolbar;
+    auto& tb = outPage->toolbar;
     auto setup = deviceManager.getAudioDeviceSetup();
     if (tb.mic.getSelectedItemIndex() >= 0) setup.inputDeviceName = tb.mic.getText();
     if (tb.out.getSelectedItemIndex() >= 0) setup.outputDeviceName = tb.out.getText();
@@ -1597,6 +1724,7 @@ void MainComponent::applyDevices()
     const auto err = deviceManager.setAudioDeviceSetup(setup, true);
     openMonitor();
     refreshDeviceLists();
+    routePcSound(false);
     if (err.isNotEmpty())
         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Périphérique audio"), err);
     saveSettings();
@@ -1694,10 +1822,10 @@ void MainComponent::resized()
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     listen.setBounds(w - 138 - 16 - 136, 11, 136, 38);
-    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(500, right - left);
+    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(560, right - left);
     tabs->setBounds(left + (right - left - tw) / 2, 6, tw, 48);
     const auto pages = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
-    for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(),
+    for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
                                 (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get() })
         p->setBounds(pages);
 }
@@ -1708,8 +1836,9 @@ void MainComponent::selectTab(int index)
     tabs->setSelected(index);
     mixPage->setVisible(index == 0);
     fxPage->setVisible(index == 1);
-    boardPage->setVisible(index == 2);
-    voicePage->setVisible(index == 3);
+    outPage->setVisible(index == 2);
+    boardPage->setVisible(index == 3);
+    voicePage->setVisible(index == 4);
 }
 
 void MainComponent::toggleMaximise()
@@ -1746,13 +1875,13 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
     if (e.y < kHeader) toggleMaximise();
 }
 
-// Alt+1..4 tabs, Space stop sounds, F listen, M mute input 1, 1..9 pads on the Soundboard tab
+// Alt+1..5 tabs, Space stop sounds, F listen, M mute input 1, 1..9 pads on the Soundboard tab
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
-        if (c >= '1' && c <= '4') { selectTab((int) (c - '1')); return true; }
+        if (c >= '1' && c <= '5') { selectTab((int) (c - '1')); return true; }
         return false;
     }
     if (key == juce::KeyPress::spaceKey) { board.stopAll(); return true; }
@@ -1767,7 +1896,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
         m.store(!m.load());
         return true;
     }
-    if (currentTab == 2 && c >= '1' && c <= '9') { boardPage->trigger((int) (c - '1')); return true; }
+    if (currentTab == 3 && c >= '1' && c <= '9') { boardPage->trigger((int) (c - '1')); return true; }
     return false;
 }
 
@@ -1775,9 +1904,12 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     watchCable();
+    ++ticks;
+    if (ticks % 90 == 0) saveSettings();       // every 3 s: changes survive a crash or a forced close
+    if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
     tabs->tick();
     if (currentTab == 0) mixPage->refresh();
-    if (currentTab == 2) boardPage->refresh();
+    if (currentTab == 3) boardPage->refresh();
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }

@@ -17,7 +17,8 @@ public:
     {
         token = props.getValue("vxToken");
         name = props.getValue("vxName");
-        prem = props.getBoolValue("vxPremium", false);  // last known state, so Premium still works offline
+        prem = props.getBoolValue("vxPremium", false);
+        ceoFlag = props.getBoolValue("vxCeo", false);  // last known state, so Premium still works offline
         invite = props.getValue("vxInvite", defaultInvite);
         if (token.isNotEmpty()) refresh();
         startTimer(10 * 60 * 1000);
@@ -32,7 +33,8 @@ public:
     }
 
     bool connected() const { return token.isNotEmpty(); }
-    bool premium() const { return connected() && prem; }
+    bool premium() const { return connected() && (prem || ceoFlag); }
+    bool ceo() const { return connected() && ceoFlag; }
     bool busy() const { return loggingIn; }
     juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
     juce::String discordName() const { return discord; }
@@ -75,7 +77,7 @@ public:
         pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
         setToken({});
         name = discord = {};
-        prem = false;
+        prem = ceoFlag = false;
         save();
         changed();
     }
@@ -100,6 +102,7 @@ public:
                 a.name = r["nom"].toString();
                 a.discord = r["discord"].toString();
                 a.prem = (bool) r["premium"];
+                a.ceoFlag = (bool) r["ceo"];
                 if (r["invitation"].toString().startsWith("https://")) a.invite = r["invitation"].toString();
                 a.save();
                 a.changed();
@@ -137,6 +140,7 @@ private:
         props.setValue("vxToken", token);
         props.setValue("vxName", name);
         props.setValue("vxPremium", prem);
+        props.setValue("vxCeo", ceoFlag);
         props.setValue("vxInvite", invite);
         props.saveIfNeeded();
     }
@@ -146,7 +150,7 @@ private:
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite;
-    bool prem = false, loggingIn = false;
+    bool prem = false, ceoFlag = false, loggingIn = false;
     std::atomic<bool> quit { false };
     juce::WaitableEvent wake;
     juce::WeakReference<Account> self { this };

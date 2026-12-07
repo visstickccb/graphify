@@ -4,7 +4,7 @@
 //  Google : variables GOOGLE_CLIENT_ID et secret GOOGLE_CLIENT_SECRET (sans elles, seul Discord est proposé).
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
-const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209";
+const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
 const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3;
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
@@ -43,6 +43,10 @@ async function vxNouvelleSession(env, compteId, type) {
 // Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
 async function vxPremium(env, c) {
   if (!c.discord_id) return false;
+  if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
+    if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
+    return true;
+  }
   if (Date.now() - (c.premium_verifie || 0) < 120000) return !!c.premium;
   const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
   if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
@@ -55,7 +59,7 @@ async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
-    discord: c.discord_nom || null, google: !!c.google_id, premium,
+    discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: c.discord_id === VX_CEO || c.discord_id === env.PROPRIO,
     limites: { sons: premium ? null : VX_SONS_GRATUITS, voix: premium ? "toutes" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };

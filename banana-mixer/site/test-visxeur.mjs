@@ -90,4 +90,12 @@ assert.ok(page.data.includes("Visxeur Audio") && page.data.includes('"BOT"'));
 const panel = await mod.vxPanel(env);
 assert.equal(panel.total, 1);
 assert.equal(panel.discord, 1);
+// CEO (Discord id 805183404056379463): Premium without the role
+globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } });
+db.prepare("UPDATE vx_comptes SET discord_id = '805183404056379463', premium = 0, premium_verifie = 0").run();
+const dev3 = await call("POST", "/visxeur/api/appareil", { header: false });
+await call("POST", "/visxeur/api/appareil/valider", { body: { code: dev3.data.code }, cookie });
+const ceo = await call("GET", "/visxeur/api/moi", { bearer: (await call("GET", "/visxeur/api/appareil/" + dev3.data.code)).data.jeton });
+assert.equal(ceo.data.premium, true);
+assert.equal(ceo.data.ceo, true);
 console.log("visxeur worker ok", panel);
