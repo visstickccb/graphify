@@ -60,7 +60,7 @@ public:
             g.setColour(look == Look::chan && on ? cyan.withAlpha(0.6f) : juce::Colours::white.withAlpha(0.14f));
             g.drawRoundedRectangle(r, rad, 1.0f);
         }
-        juce::Colour fg = text;
+        juce::Colour fg = ui::text;  // qualified: juce::Button has its own private 'text' member
         if (filled) fg = look == Look::hot ? juce::Colour(0xff1a0306) : dark;
         else if (look == Look::chan && !on) fg = muted;
         g.setColour(fg);
