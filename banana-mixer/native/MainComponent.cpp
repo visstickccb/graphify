@@ -795,10 +795,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         {
             auto p = std::make_unique<Pad>(i, board.clip(i));
             p->onPlay = [this, i] { board.toggle(i); };
-            p->onDelete = [this, i]
+            juce::Component::SafePointer<BoardPage> self(this);
+            p->onDelete = [this, i, self]
             {
                 board.remove(i);
-                juce::MessageManager::callAsync([sp = juce::Component::SafePointer<BoardPage>(this)] { if (sp) sp->rebuild(); });
+                // Rebuild after this click handler returns: it belongs to the pad that rebuild deletes
+                juce::MessageManager::callAsync([self] { if (self != nullptr) self->rebuild(); });
             };
             grid.addAndMakeVisible(*p);
             pads.push_back(std::move(p));
