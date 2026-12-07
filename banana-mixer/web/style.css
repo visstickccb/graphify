@@ -476,3 +476,6 @@ input[type="text"]:focus-visible { border-color: rgba(79,216,255,.7); box-shadow
 .buses[hidden] { display: none; }
 .sends { display: flex; flex-wrap: wrap; gap: 6px; }
 .sends .send { padding: 4px 10px; font-size: 12px; }
+
+/* ---- Clip warning on the channel meter */
+.meter.clip { box-shadow: 0 0 14px rgba(255,93,108,.7); }

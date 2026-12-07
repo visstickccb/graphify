@@ -180,6 +180,7 @@ function stripEl(i, s, buses) {
     el.querySelector(".db").textContent = fmt(gain.value) + " dB";
     send(`gain${i}`, `/api/strip/${i}`, { gain_db: Number(gain.value) });
   });
+  gain.addEventListener("dblclick", () => { gain.value = 0; gain.dispatchEvent(new Event("input")); });
   el.querySelector(".pan").addEventListener("input", (e) => send(`pan${i}`, `/api/strip/${i}`, { pan: Number(e.target.value) }));
   const mute = el.querySelector(".mute");
   mute.addEventListener("click", () => now(`/api/strip/${i}`, { mute: mute.getAttribute("aria-pressed") !== "true" }));
@@ -191,6 +192,7 @@ function stripEl(i, s, buses) {
 function updateStrip(el, s) {
   const active = document.activeElement;
   el.querySelector(".level").style.height = levelPct(s.peak) + "%";
+  el.querySelector(".meter").classList.toggle("clip", s.peak >= 0.98);
   const gain = el.querySelector(".gain");
   if (gain !== active) gain.value = s.gain_db;
   el.querySelector(".db").textContent = fmt(s.gain_db) + " dB";
@@ -596,6 +598,7 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === " ") { e.preventDefault(); now("/api/stop"); return; }
   if (e.key.toLowerCase() === "f") { now("/api/monitor", { on: monitorBtn.getAttribute("aria-pressed") !== "true" }); return; }
+  if (e.key.toLowerCase() === "m" && lastState?.strips[fxChan]) { now(`/api/strip/${fxChan}`, { mute: !lastState.strips[fxChan].mute }); return; }
   if (activeTabIndex() === 2 && /^[1-9]$/.test(e.key)) {
     const pad = padsEl.children[Number(e.key) - 1];
     if (pad) now(`/api/clips/${pad.dataset.id}/play`);
