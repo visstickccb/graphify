@@ -1,16 +1,21 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Dsp.h"
+#include "Soundboard.h"
+#include "Theme.h"
 
 namespace ui
 {
 struct TabBar;
 struct MixPage;
 struct FxPage;
-struct Placeholder;
+struct BoardPage;
+struct VoicePage;
 }
 
-// Root component: header with tabs, the pages, and the audio callback that runs vx::Mixer
+// Root component: own title bar (drag, minimise, maximise, close), tabs, pages, audio routing.
+// Audio: input -> vx::Mixer -> output device (CABLE Input, which Discord hears as "CABLE Output");
+// headphones get the mix only when "S'écouter" is on, through a second device (vx::MonitorOut).
 class MainComponent : public juce::AudioAppComponent, private juce::Timer
 {
 public:
@@ -23,17 +28,49 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override;
     void selectTab(int index);
+    void toggleMaximise();
+    void refreshDeviceLists();
+    void applyDevices();
+    void openMonitor();
+    void loadSettings();
+    void saveSettings();
+    std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams();
+    std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams();
 
-    vx::Mixer mixer;  // declared first so the pages that reference it are destroyed before it
-    juce::Label brand, status;
+    // Declared first so the pages that reference them are destroyed after them
+    vx::Mixer mixer;
+    vx::Soundboard board;
+    vx::MonitorOut monitor;
+    std::unique_ptr<juce::PropertiesFile> props;
+
+    std::atomic<bool> mainIsMonitor { false };  // no virtual cable: the output device is the headphones
+    double rate = 48000.0;
+    int capacity = 0;
+    std::vector<float> scratch;
+    juce::String monitorDevice;
+
+    juce::Label brand;
+    ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
+    ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
+        closeBtn { ui::CaptionButton::Kind::close };
     std::unique_ptr<ui::TabBar> tabs;
     std::unique_ptr<ui::MixPage> mixPage;
     std::unique_ptr<ui::FxPage> fxPage;
-    std::unique_ptr<ui::Placeholder> boardPage, voicePage;
+    std::unique_ptr<ui::BoardPage> boardPage;
+    std::unique_ptr<ui::VoicePage> voicePage;
+    int currentTab = 0;
+
+    juce::Image aura;  // background glow, drawn once per resize instead of every frame
+    juce::ComponentDragger dragger;
+    juce::Rectangle<int> restoreBounds;
+    bool maximised = false, dragging = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

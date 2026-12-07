@@ -8,6 +8,20 @@ namespace ui
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
     magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a };
 
+// MSVC reads string literals as bytes and juce::String treats bytes as Latin-1: accents must go through this
+inline juce::String tx(const char* utf8) { return juce::String::fromUTF8(utf8); }
+
+inline juce::Font font(float size, bool bold = false)
+{
+    return juce::Font(juce::FontOptions().withName("Segoe UI").withHeight(size).withStyle(bold ? "Bold" : "Regular"));
+}
+
+// Soft neon glow behind a shape, like box-shadow: var(--glow)
+inline void glow(juce::Graphics& g, const juce::Path& p, juce::Colour c, int radius = 14)
+{
+    juce::DropShadow(c, radius, {}).drawForPath(g, p);
+}
+
 inline juce::ColourGradient gradientH(juce::Rectangle<float> r)
 {
     return juce::ColourGradient(magenta, r.getX(), r.getCentreY(), cyan, r.getRight(), r.getCentreY(), false);
@@ -28,7 +42,7 @@ inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
 inline void styleLabel(juce::Label& l, float size, juce::Colour c, bool bold = false,
                        juce::Justification j = juce::Justification::centredLeft)
 {
-    l.setFont(juce::Font(juce::FontOptions().withName("Segoe UI").withHeight(size).withStyle(bold ? "Bold" : "Regular")));
+    l.setFont(font(size, bold));
     l.setColour(juce::Label::textColourId, c);
     l.setJustificationType(j);
 }
@@ -43,12 +57,15 @@ public:
 
     void paintButton(juce::Graphics& g, bool over, bool) override
     {
-        auto r = getLocalBounds().toFloat().reduced(1.0f);
+        auto r = getLocalBounds().toFloat().reduced(3.0f);  // room for the glow
         const float rad = r.getHeight() * 0.5f;
         const bool on = getToggleState();
         const bool filled = on && (look == Look::grad || look == Look::hot);
         if (filled)
         {
+            juce::Path shape;
+            shape.addRoundedRectangle(r, rad);
+            glow(g, shape, (look == Look::hot ? hot : magenta).withAlpha(0.35f));
             if (look == Look::grad) g.setGradientFill(gradientH(r));
             else g.setColour(hot);
             g.fillRoundedRectangle(r, rad);
@@ -64,7 +81,7 @@ public:
         if (filled) fg = look == Look::hot ? juce::Colour(0xff1a0306) : dark;
         else if (look == Look::chan && !on) fg = muted;
         g.setColour(fg);
-        g.setFont(juce::Font(juce::FontOptions().withName("Segoe UI").withHeight(13.0f).withStyle("Bold")));
+        g.setFont(font(13.0f, true));
         g.drawText(getButtonText(), r, juce::Justification::centred, false);
     }
 
@@ -79,7 +96,8 @@ public:
     void setPeak(float linear)
     {
         const float db = linear > 0.0f ? 20.0f * std::log10(linear) : -90.0f;
-        const float level = juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f);
+        // Instant rise, smooth fall (about 0.8 s from top to bottom at 30 frames per second)
+        const float level = juce::jmax(juce::jlimit(0.0f, 1.0f, (db + 60.0f) / 60.0f), fill - 0.04f);
         if (level != fill)
         {
             fill = level;
@@ -109,6 +127,46 @@ private:
 class Theme : public juce::LookAndFeel_V4
 {
 public:
+    Theme()
+    {
+        setColour(juce::ComboBox::backgroundColourId, juce::Colour(0x0dffffff));
+        setColour(juce::ComboBox::outlineColourId, juce::Colour(0x24ffffff));
+        setColour(juce::ComboBox::textColourId, ui::text);
+        setColour(juce::ComboBox::arrowColourId, cyan);
+        setColour(juce::ComboBox::focusedOutlineColourId, cyan);
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xf00c0c12));
+        setColour(juce::PopupMenu::textColourId, ui::text);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0x40ff4fd8));
+        setColour(juce::PopupMenu::highlightedTextColourId, ui::text);
+        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xf00c0c12));
+        setColour(juce::TooltipWindow::textColourId, ui::text);
+    }
+
+    juce::Font getComboBoxFont(juce::ComboBox&) override { return font(13.0f); }
+    juce::Font getPopupMenuFont() override { return font(14.0f); }
+
+    void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override
+    {
+        const auto r = juce::Rectangle<float>(0.0f, 0.0f, (float) w, (float) h).reduced(0.5f);
+        g.setColour(box.findColour(juce::ComboBox::backgroundColourId));
+        g.fillRoundedRectangle(r, 12.0f);
+        g.setColour(box.hasKeyboardFocus(true) ? cyan.withAlpha(0.6f) : box.findColour(juce::ComboBox::outlineColourId));
+        g.drawRoundedRectangle(r, 12.0f, 1.0f);
+        juce::Path arrow;
+        const float ax = (float) w - 18.0f, ay = (float) h * 0.5f;
+        arrow.startNewSubPath(ax - 4.0f, ay - 2.0f);
+        arrow.lineTo(ax, ay + 2.0f);
+        arrow.lineTo(ax + 4.0f, ay - 2.0f);
+        g.setColour(cyan);
+        g.strokePath(arrow, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override
+    {
+        label.setBounds(10, 1, box.getWidth() - 34, box.getHeight() - 2);
+        label.setFont(getComboBoxFont(box));
+    }
+
     void drawRotarySlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float startA, float endA,
                           juce::Slider&) override
     {
@@ -126,8 +184,11 @@ public:
         {
             juce::Path arc;
             arc.addCentredArc(c.x, c.y, R, R, 0.0f, startA, angle, true);
+            juce::Path outline;
+            stroke.createStrokedPath(outline, arc);
+            glow(g, outline, cyan.withAlpha(0.45f), 6);
             g.setGradientFill(juce::ColourGradient(ui::cyan, c.x - R, c.y + R, ui::magenta, c.x + R, c.y - R, false));
-            g.strokePath(arc, stroke);
+            g.fillPath(outline);
         }
 
         g.setColour(juce::Colour(0xff111118));
@@ -163,6 +224,47 @@ public:
             g.fillEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
         }
     }
+};
+
+// Borderless-window caption buttons: minimise, maximise/restore, close (red on hover, as on Windows)
+class CaptionButton : public juce::Button
+{
+public:
+    enum class Kind { minimise, maximise, close };
+    explicit CaptionButton(Kind k) : juce::Button({}), kind(k) {}
+    bool maximised = false;
+
+    void paintButton(juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat();
+        if (over || down)
+        {
+            g.setColour(kind == Kind::close ? juce::Colour(down ? 0xfff1707a : 0xffe81123) : juce::Colours::white.withAlpha(down ? 0.14f : 0.08f));
+            g.fillRect(r);
+        }
+        g.setColour(over && kind == Kind::close ? juce::Colours::white : ui::text.withAlpha(0.85f));
+        const auto c = r.getCentre();
+        if (kind == Kind::minimise)
+            g.drawLine(c.x - 5.0f, c.y, c.x + 5.0f, c.y, 1.0f);
+        else if (kind == Kind::close)
+        {
+            g.drawLine(c.x - 5.0f, c.y - 5.0f, c.x + 5.0f, c.y + 5.0f, 1.1f);
+            g.drawLine(c.x + 5.0f, c.y - 5.0f, c.x - 5.0f, c.y + 5.0f, 1.1f);
+        }
+        else if (maximised)
+        {
+            g.drawRect(juce::Rectangle<float>(c.x - 5.0f, c.y - 3.0f, 8.0f, 8.0f), 1.0f);
+            g.drawLine(c.x - 3.0f, c.y - 3.0f, c.x - 3.0f, c.y - 5.0f, 1.0f);
+            g.drawLine(c.x - 3.0f, c.y - 5.0f, c.x + 5.0f, c.y - 5.0f, 1.0f);
+            g.drawLine(c.x + 5.0f, c.y - 5.0f, c.x + 5.0f, c.y + 3.0f, 1.0f);
+            g.drawLine(c.x + 5.0f, c.y + 3.0f, c.x + 3.0f, c.y + 3.0f, 1.0f);
+        }
+        else
+            g.drawRect(juce::Rectangle<float>(c.x - 5.0f, c.y - 5.0f, 10.0f, 10.0f), 1.0f);
+    }
+
+private:
+    Kind kind;
 };
 
 inline Theme& theme()

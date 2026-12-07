@@ -1,18 +1,20 @@
 #pragma once
-// Port of mixer/dsp.py and mixer/effects.py (gate, compressor, limiter, 6-band EQ). Same formulas, same defaults.
-// Parameters are atomics written by the UI thread and read by the audio thread: no locks in the audio path.
-#include <juce_core/juce_core.h>
+// Port of mixer/dsp.py and mixer/effects.py (gate, compressor, limiter, 6-band EQ, voice pitch shift).
+// No JUCE here, so tests/dsp_test.cpp can build it with a plain compiler.
+// Parameters are atomics written by the UI thread; the audio thread reads them once per block.
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <vector>
 
 namespace vx {
 
 constexpr int kBands = 6;
 constexpr int kStrips = 2;
+constexpr double kPi = 3.14159265358979323846;
 
 struct BandDef { int kind; double hz; };  // kind: 0 low shelf, 1 peak, 2 high shelf
 inline constexpr BandDef kBandDefs[kBands] = { {0, 80.0}, {1, 250.0}, {1, 800.0}, {1, 2500.0}, {1, 6000.0}, {2, 12000.0} };
@@ -26,7 +28,7 @@ struct Biquad {
     void set(int kind, double f0, double gainDb, double fs, double q = 1.0)
     {
         const double A = std::pow(10.0, gainDb / 40.0);
-        const double w0 = 2.0 * juce::MathConstants<double>::pi * f0 / fs;
+        const double w0 = 2.0 * kPi * f0 / fs;
         const double cw = std::cos(w0), sw = std::sin(w0);
         double b[3], a[3];
         if (kind == 1) {
@@ -59,7 +61,7 @@ struct Biquad {
     // Response in dB at one frequency, for drawing the EQ curve
     double magnitudeDb(double hz, double fs) const
     {
-        const double w = 2.0 * juce::MathConstants<double>::pi * hz / fs;
+        const double w = 2.0 * kPi * hz / fs;
         const std::complex<double> z = std::polar(1.0, -w), z2 = z * z;
         const auto h = (b0 + b1 * z + b2 * z2) / (1.0 + a1 * z + a2 * z2);
         return 20.0 * std::log10(std::abs(h) + 1e-12);
@@ -78,9 +80,9 @@ struct Detector {
     double fs = 48000.0, lastRel = -1.0;
     Pole fast, slow;
     void prepare(double f) { fs = f; fast.set(2.0, fs); lastRel = -1.0; }
-    double levelDb(double x, double relMs)
+    void setRelease(double relMs) { if (relMs != lastRel) { slow.set(relMs, fs); lastRel = relMs; } }
+    double levelDb(double x)
     {
-        if (relMs != lastRel) { slow.set(relMs, fs); lastRel = relMs; }
         const double r = std::abs(x);
         const double env = std::max(fast.step(r), slow.step(r));
         return 20.0 * std::log10(env + 1e-9);
@@ -92,10 +94,9 @@ struct Comp {
     Detector det;
     Pole red;
     void prepare(double fs) { det.prepare(fs); red.set(10.0, fs); }
-    double gain(double x, double thr, double ratio, double makeup, double relMs)
+    double gain(double x, double thr, double ratio, double makeup)
     {
-        const double lvl = det.levelDb(x, relMs);
-        const double over = std::max(lvl - thr, 0.0) * (1.0 - 1.0 / ratio);
+        const double over = std::max(det.levelDb(x) - thr, 0.0) * (1.0 - 1.0 / ratio);
         return dbToLin(makeup - red.step(over));
     }
 };
@@ -105,15 +106,59 @@ struct Gate {
     Detector det;
     Pole pole;
     void prepare(double fs) { det.prepare(fs); pole.set(5.0, fs); }
-    double gain(double x, double thr, double relMs) { return pole.step(det.levelDb(x, relMs) > thr ? 1.0 : 0.0); }
+    double gain(double x, double thr) { return pole.step(det.levelDb(x) > thr ? 1.0 : 0.0); }
 };
 
-// One input channel: gate, compressor, EQ, gain. Pan and mixing happen in Mixer.
+// Delay-line pitch shifter: two taps sweep a 50 ms window half a period apart, Hann crossfade.
+// shortcut: no formant correction, voices sound "chipmunk"/"monster" at large shifts; add PSOLA if that matters.
+struct PitchShift {
+    std::vector<float> buf;
+    int mask = 0, w = 0;
+    double window = 2400.0, phase = 0.0;
+
+    void prepare(double fs)
+    {
+        window = fs * 0.05;
+        int size = 1;
+        while (size < (int) window + 4) size <<= 1;
+        buf.assign((size_t) size, 0.0f);
+        mask = size - 1;
+        w = 0;
+        phase = 0.0;
+    }
+
+    double read(double delay) const
+    {
+        const double p = (double) w - delay;
+        const int i = (int) std::floor(p);
+        const double f = p - i;
+        const float a = buf[(size_t) (i & mask)], b = buf[(size_t) ((i + 1) & mask)];
+        return a + (b - a) * f;
+    }
+
+    double process(double x, double ratio)
+    {
+        buf[(size_t) w] = (float) x;
+        phase += (1.0 - ratio) / window;
+        phase -= std::floor(phase);
+        double y = 0.0;
+        for (double off : { 0.0, 0.5 }) {
+            double p = phase + off;
+            p -= std::floor(p);
+            y += read(1.0 + p * window) * (0.5 - 0.5 * std::cos(2.0 * kPi * p));
+        }
+        w = (w + 1) & mask;
+        return y;
+    }
+};
+
+// One input channel: gate, compressor, EQ, voice, gain. Pan and mixing happen in Mixer.
 struct Strip {
     std::atomic<float> gainDb { 0.0f }, pan { 0.0f }, peak { 0.0f };
-    std::atomic<bool> mute { false }, gateOn { false }, compOn { false };
+    std::atomic<bool> mute { false }, gateOn { false }, compOn { false }, voiceOn { false };
     std::atomic<float> gateThr { -45.0f }, gateRel { 120.0f };
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
+    std::atomic<float> voiceSemis { 0.0f };
     std::array<std::atomic<float>, kBands> eq;
 
     Strip()
@@ -127,43 +172,88 @@ struct Strip {
         fs = f;
         gate.prepare(f);
         comp.prepare(f);
+        shifter.prepare(f);
         cachedEq.fill(std::numeric_limits<double>::quiet_NaN());
     }
 
-    // Recomputes only the bands whose gain changed since the last block
-    void updateEq()
+    // Reads every parameter once, so the per-sample loop touches no atomics
+    void beginBlock()
     {
+        nActive = 0;
         for (int b = 0; b < kBands; ++b) {
-            const double db = eq[(size_t) b].load();
+            const double db = eq[(size_t) b].load(std::memory_order_relaxed);
             if (db != cachedEq[(size_t) b]) {
                 cachedEq[(size_t) b] = db;
                 bq[(size_t) b].set(kBandDefs[b].kind, kBandDefs[b].hz, db, fs);
             }
+            if (db != 0.0) active[nActive++] = b;  // a 0 dB band is the identity: skip it
         }
+        muted = mute.load(std::memory_order_relaxed);
+        useGate = gateOn.load(std::memory_order_relaxed);
+        useComp = compOn.load(std::memory_order_relaxed);
+        gThr = gateThr.load(std::memory_order_relaxed);
+        cThr = compThr.load(std::memory_order_relaxed);
+        cRatio = std::max(1.0f, compRatio.load(std::memory_order_relaxed));
+        cMakeup = compMakeup.load(std::memory_order_relaxed);
+        gate.det.setRelease(gateRel.load(std::memory_order_relaxed));
+        comp.det.setRelease(120.0);
+        const float semis = voiceSemis.load(std::memory_order_relaxed);
+        useVoice = voiceOn.load(std::memory_order_relaxed) && semis != 0.0f;
+        ratio = std::pow(2.0, semis / 12.0);
+        lin = dbToLin(gainDb.load(std::memory_order_relaxed));
+        const double ang = ((double) pan.load(std::memory_order_relaxed) + 1.0) * kPi / 4.0;
+        panL = std::cos(ang);
+        panR = std::sin(ang);
     }
 
     double process(double x)
     {
-        if (mute.load()) return 0.0;
-        if (gateOn.load()) x *= gate.gain(x, gateThr.load(), gateRel.load());
-        if (compOn.load()) x *= comp.gain(x, compThr.load(), compRatio.load(), compMakeup.load(), 120.0);
-        for (auto& b : bq) x = b.process(x);
-        return x * dbToLin(gainDb.load());
+        if (muted) return 0.0;
+        if (useGate) x *= gate.gain(x, gThr);
+        if (useComp) x *= comp.gain(x, cThr, cRatio, cMakeup);
+        for (int k = 0; k < nActive; ++k) x = bq[(size_t) active[k]].process(x);
+        if (useVoice) x = shifter.process(x, ratio);
+        return x * lin;
     }
 
-    double fs = 48000.0;
+    double fs = 48000.0, lin = 1.0, panL = std::sqrt(0.5), panR = std::sqrt(0.5), ratio = 1.0;
+    double gThr = -45.0, cThr = -20.0, cRatio = 3.0, cMakeup = 0.0;
+    bool muted = false, useGate = false, useComp = false, useVoice = false;
     std::array<Biquad, kBands> bq;
     std::array<double, kBands> cachedEq;
+    std::array<int, kBands> active {};
+    int nActive = 0;
     Gate gate;
     Comp comp;
+    PitchShift shifter;
 };
 
-// The whole mix: strips -> pan -> master gain -> limiter -> output. Input channel s feeds strip s.
+// Peak limiter: instant attack on the sample peak, 60 ms release, so the output never exceeds the ceiling.
+// (The Python version reused the compressor detector, which let ~4 dB through on a sine.)
+struct Limiter {
+    double rel = 0.0, env = 0.0;
+    void prepare(double fs) { rel = std::exp(-1.0 / (fs * 0.06)); env = 0.0; }
+    double gain(double peak, double ceilLin)
+    {
+        env = std::max(peak, env * rel);
+        return env > ceilLin ? ceilLin / env : 1.0;
+    }
+};
+
+// Keeps the highest value written since the UI last read it, so short peaks are never missed
+inline void holdPeak(std::atomic<float>& a, float v)
+{
+    float cur = a.load(std::memory_order_relaxed);
+    while (v > cur && !a.compare_exchange_weak(cur, v)) {}
+}
+
+// The mix: strips -> pan -> + soundboard -> master gain -> limiter -> output (Discord).
+// Monitor (headphones): the output when "S'écouter" is on, else only the soundboard; plus monitor-only sounds.
 struct Mixer {
     Strip strips[kStrips];
-    Comp limiter;
+    Limiter limiter;
     std::atomic<float> masterDb { 0.0f }, ceiling { -1.0f }, masterPeak { 0.0f };
-    std::atomic<bool> limiterOn { false };
+    std::atomic<bool> limiterOn { false }, monitorOn { false };
 
     void prepare(double fs)
     {
@@ -171,42 +261,47 @@ struct Mixer {
         limiter.prepare(fs);
     }
 
-    // Processes samples [start, start + n) in place: input channels are read, output channels 0 and 1 written
-    void process(juce::AudioBuffer<float>& buf, int start, int n)
+    // in[s] may be null (no such input). board/extra may be null. in[] may alias out (processed per sample).
+    void process(const float* const* in, int numIn, float* outL, float* outR, float* monL, float* monR,
+                 const float* boardL, const float* boardR, const float* extraL, const float* extraR, int n)
     {
-        const int inCh = buf.getNumChannels();
-        const double mg = dbToLin(masterDb.load());
-        const bool lim = limiterOn.load();
-        const double ceil = ceiling.load();
-        for (auto& s : strips) s.updateEq();
+        const double mg = dbToLin(masterDb.load(std::memory_order_relaxed));
+        const bool lim = limiterOn.load(std::memory_order_relaxed);
+        const bool mon = monitorOn.load(std::memory_order_relaxed);
+        const double ceil = dbToLin(ceiling.load(std::memory_order_relaxed));
+        for (auto& s : strips) s.beginBlock();
 
         float stripPk[kStrips] {};
         float mpk = 0.0f;
-        for (int i = start; i < start + n; ++i) {
+        for (int i = 0; i < n; ++i) {
             double L = 0.0, R = 0.0;
             for (int s = 0; s < kStrips; ++s) {
-                const double x = s < inCh ? (double) buf.getSample(s, i) : 0.0;
+                const double x = (s < numIn && in[s] != nullptr) ? (double) in[s][i] : 0.0;
                 const double m = strips[s].process(x);
                 stripPk[s] = std::max(stripPk[s], (float) std::abs(m));
-                const double ang = ((double) strips[s].pan.load() + 1.0) * juce::MathConstants<double>::pi / 4.0;
-                L += m * std::cos(ang);
-                R += m * std::sin(ang);
+                L += m * strips[s].panL;
+                R += m * strips[s].panR;
             }
-            L *= mg;
-            R *= mg;
+            const double bL = boardL ? boardL[i] : 0.0, bR = boardR ? boardR[i] : 0.0;
+            L = (L + bL) * mg;
+            R = (R + bR) * mg;
             if (lim) {
-                const double g = limiter.gain(std::max(std::abs(L), std::abs(R)), ceil, 20.0, 0.0, 60.0);
+                const double g = limiter.gain(std::max(std::abs(L), std::abs(R)), ceil);
                 L *= g;
                 R *= g;
             }
-            L = juce::jlimit(-1.0, 1.0, L);
-            R = juce::jlimit(-1.0, 1.0, R);
+            L = std::clamp(L, -1.0, 1.0);
+            R = std::clamp(R, -1.0, 1.0);
             mpk = std::max(mpk, (float) std::max(std::abs(L), std::abs(R)));
-            buf.setSample(0, i, (float) L);
-            buf.setSample(1, i, (float) R);
+            const double xL = extraL ? extraL[i] : 0.0, xR = extraR ? extraR[i] : 0.0;
+            const double mL = (mon ? L : bL * mg) + xL, mR = (mon ? R : bR * mg) + xR;
+            outL[i] = (float) L;
+            outR[i] = (float) R;
+            monL[i] = (float) std::clamp(mL, -1.0, 1.0);
+            monR[i] = (float) std::clamp(mR, -1.0, 1.0);
         }
-        for (int s = 0; s < kStrips; ++s) strips[s].peak.store(stripPk[s]);
-        masterPeak.store(mpk);
+        for (int s = 0; s < kStrips; ++s) holdPeak(strips[s].peak, stripPk[s]);
+        holdPeak(masterPeak, mpk);
     }
 };
 

@@ -4,32 +4,44 @@ class VisxeurApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
-    const juce::String getApplicationVersion() override { return "0.2.0"; }
+    const juce::String getApplicationVersion() override { return "0.3.0"; }
+    bool moreThanOneInstanceAllowed() override { return false; }
 
-    void initialise(const juce::String&) override
+    void initialise(const juce::String& commandLine) override
     {
         window = std::make_unique<MainWindow>(getApplicationName());
+        // Started by Windows at login ("Au démarrage"): stay in the taskbar
+        if (commandLine.contains("--minimized")) window->setMinimised(true);
     }
 
     void shutdown() override { window = nullptr; }
-
     void systemRequestedQuit() override { quit(); }
 
-    void anotherInstanceStarted(const juce::String&) override {}
+    // A second launch brings the running window back instead of opening another mixer on the same devices
+    void anotherInstanceStarted(const juce::String&) override
+    {
+        if (window != nullptr)
+        {
+            window->setMinimised(false);
+            window->toFront(true);
+        }
+    }
 
 private:
+    // Borderless window: MainComponent draws its own title bar (drag, minimise, maximise, close)
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        explicit MainWindow(juce::String name)
-            : DocumentWindow(name, juce::Colours::black, DocumentWindow::allButtons)
+        explicit MainWindow(juce::String name) : DocumentWindow(name, juce::Colours::black, 0)
         {
-            setUsingNativeTitleBar(true);
-            setContentOwned(new MainComponent(), true);
-            setResizable(true, true);
-            setResizeLimits(1000, 640, 3000, 2000);
-            centreWithSize(1180, 760);
+            setUsingNativeTitleBar(false);
+            setTitleBarHeight(0);
+            setContentOwned(new MainComponent(), false);
+            setResizable(true, false);
+            setResizeLimits(1100, 700, 4000, 3000);
+            centreWithSize(1240, 800);
             setVisible(true);
+            getContentComponent()->grabKeyboardFocus();
         }
 
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
