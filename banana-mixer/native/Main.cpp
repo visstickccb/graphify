@@ -5,8 +5,9 @@ class VisxeurApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
-    const juce::String getApplicationVersion() override { return "0.8.0"; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
+    // After an in-app update the new exe starts while the old one is still closing
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }
 
     void initialise(const juce::String& commandLine) override
     {

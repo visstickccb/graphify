@@ -33,6 +33,13 @@ inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xd1121218), r.getX(), r.getY(),
                                            juce::Colour(0xdb06060a), r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle(r, 24.0f);
+    // Glass sheen: soft light on the upper part and a thin highlight along the top edge
+    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.055f), r.getX(), r.getY(),
+                                           juce::Colours::transparentWhite, r.getX(), r.getY() + juce::jmin(140.0f, r.getHeight() * 0.45f), false));
+    g.fillRoundedRectangle(r, 24.0f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.22f), r.getCentreX(), r.getY(),
+                                           juce::Colours::transparentWhite, r.getX() + 24.0f, r.getY(), true));
+    g.drawHorizontalLine((int) r.getY() + 1, r.getX() + 24.0f, r.getRight() - 24.0f);
     juce::ColourGradient rim(magenta.withAlpha(0.6f), r.getTopLeft(), cyan.withAlpha(0.3f), r.getBottomRight(), false);
     rim.addColour(0.45, cyan.withAlpha(0.3f));
     g.setGradientFill(rim);

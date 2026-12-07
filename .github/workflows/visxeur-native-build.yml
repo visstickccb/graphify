@@ -8,7 +8,7 @@ on:
       - ".github/workflows/visxeur-native-build.yml"
 
 permissions:
-  contents: read
+  contents: write  # publishes the release the app updates itself from
 
 jobs:
   build:
@@ -39,3 +39,18 @@ jobs:
           name: VisxeurAudio-native-exe
           path: out/*.exe
           retention-days: 30
+      # The app's update button reads releases/latest: one release per version, the exe as its asset
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path banana-mixer\native\CMakeLists.txt -Pattern 'project\(VisxeurAudio VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          $exe = Get-ChildItem out -Filter *.exe | Select-Object -First 1
+          if ($exe.Name -ne 'VisxeurAudio.exe') { Copy-Item $exe.FullName out\VisxeurAudio.exe -Force }
+          gh release view "v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "v$v" out\VisxeurAudio.exe --clobber
+          } else {
+            gh release create "v$v" out\VisxeurAudio.exe --target $env:GITHUB_SHA --title "Visxeur Audio $v" --notes "Telecharge VisxeurAudio.exe. Les versions suivantes s'installent depuis le bouton de mise a jour de l'appli." --latest
+          }

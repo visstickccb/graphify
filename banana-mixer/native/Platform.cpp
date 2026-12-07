@@ -105,7 +105,11 @@ bool vx::setDefaultDevice(const std::string& name, bool input)
     return false;
 }
 
+// Asked 30 times a second, so a tap shorter than one poll also counts (low bit = pressed since last call)
+bool vx::keyDown(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
+
 #else
 std::string vx::defaultDeviceName(bool) { return {}; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
+bool vx::keyDown(int) { return false; }
 #endif

@@ -10,9 +10,12 @@ namespace vx {
 struct Clip {
     juce::String name;
     juce::File file;
-    juce::AudioBuffer<float> audio;  // stereo, at the file's own rate
+    std::vector<int16_t> pcm;  // 16-bit, interleaved, mono kept mono: a quarter of the float stereo memory
+    int channels = 1, frames = 0;
     double rate = 48000.0;
-    double seconds() const { return audio.getNumSamples() / rate; }
+    double seconds() const { return frames / rate; }
+    float at(int frame, int ch) const { return pcm[(size_t) (frame * channels + juce::jmin(ch, channels - 1))] * (1.0f / 32767.0f); }
+    void put(int frame, int ch, float v) { pcm[(size_t) (frame * channels + ch)] = (int16_t) juce::roundToInt(juce::jlimit(-1.0f, 1.0f, v) * 32767.0f); }
 };
 
 class Soundboard
@@ -47,9 +50,16 @@ public:
         c->name = f.getFileNameWithoutExtension();
         c->file = f;
         c->rate = r->sampleRate;
-        c->audio.setSize(2, len);
-        r->read(&c->audio, 0, len, 0, true, true);
-        if (r->numChannels == 1) c->audio.copyFrom(1, 0, c->audio, 0, 0, len);
+        c->channels = r->numChannels == 1 ? 1 : 2;
+        c->frames = len;
+        c->pcm.resize((size_t) len * (size_t) c->channels);
+        juce::AudioBuffer<float> chunk(c->channels, 32768);  // decoded in pieces so a long file never sits in RAM as float
+        for (int pos = 0; pos < len; pos += chunk.getNumSamples()) {
+            const int k = juce::jmin(chunk.getNumSamples(), len - pos);
+            r->read(&chunk, 0, k, pos, true, c->channels > 1);
+            for (int ch = 0; ch < c->channels; ++ch)
+                for (int i = 0; i < k; ++i) c->put(pos + i, ch, chunk.getSample(ch, i));
+        }
         return c;
     }
 
@@ -141,8 +151,9 @@ public:
         auto c = std::make_shared<Clip>();
         c->name = "Test micro";
         c->rate = fs;
-        c->audio.setSize(2, (int) (fs * 5.0));
-        c->audio.clear();
+        c->channels = 2;
+        c->frames = (int) (fs * 5.0);
+        c->pcm.assign((size_t) c->frames * 2, 0);
         std::shared_ptr<Clip> old;
         {
             const juce::SpinLock::ScopedLockType l(lock);
@@ -177,10 +188,9 @@ public:
         const float g = juce::Decibels::decibelsToGain(gainDb.load(std::memory_order_relaxed), -100.0f);
         for (auto& v : voices) {
             if (v.clip == nullptr) continue;
-            const auto& a = v.clip->audio;
-            const double step = v.clip->rate / fs;
-            const int len = a.getNumSamples();
-            const float *sl = a.getReadPointer(0), *sr = a.getReadPointer(1);
+            const Clip& a = *v.clip;
+            const double step = a.rate / fs;
+            const int len = a.frames;
             float* dl = v.monitorOnly ? extraL : boardL;
             float* dr = v.monitorOnly ? extraR : boardR;
             const float vg = v.monitorOnly ? 1.0f : g;
@@ -188,8 +198,9 @@ public:
                 const int k = (int) v.pos;
                 if (k + 1 >= len) { v.clip = nullptr; break; }
                 const float f = (float) (v.pos - k);
-                dl[i] += vg * (sl[k] + (sl[k + 1] - sl[k]) * f);
-                dr[i] += vg * (sr[k] + (sr[k + 1] - sr[k]) * f);
+                const float l0 = a.at(k, 0), l1 = a.at(k + 1, 0), r0 = a.at(k, 1), r1 = a.at(k + 1, 1);
+                dl[i] += vg * (l0 + (l1 - l0) * f);
+                dr[i] += vg * (r0 + (r1 - r0) * f);
                 v.pos += step;
             }
         }
@@ -200,12 +211,11 @@ public:
     {
         const juce::SpinLock::ScopedTryLockType l(lock);
         if (!l.isLocked() || testState != 1 || testClip == nullptr) return;
-        auto& a = testClip->audio;
-        const int k = juce::jmin(n, a.getNumSamples() - testPos);
-        a.copyFrom(0, testPos, L, k);
-        a.copyFrom(1, testPos, R, k);
+        auto& a = *testClip;
+        const int k = juce::jmin(n, a.frames - testPos);
+        for (int i = 0; i < k; ++i) { a.put(testPos + i, 0, L[i]); a.put(testPos + i, 1, R[i]); }
         testPos += k;
-        if (testPos >= a.getNumSamples()) {
+        if (testPos >= a.frames) {
             testState = 2;
             startVoice(testClip.get(), true);
         }
@@ -239,7 +249,7 @@ private:
 class MonitorOut : public juce::AudioIODeviceCallback
 {
 public:
-    MonitorOut() { fifo.setTotalSize(kSize); buf.setSize(2, kSize); }
+    MonitorOut() { fifo.setTotalSize(kSize); buf.setSize(2, kSize); tmp.setSize(2, kSize); }
     ~MonitorOut() override { close(); }
 
     // Opens the device at the main device's rate so the pitch matches. Returns an error message or "".
@@ -285,19 +295,36 @@ public:
     void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* out, int numOut, int n,
                                           const juce::AudioIODeviceCallbackContext&) override
     {
-        // Two clocks drift apart: drop the surplus so the headphone delay stays about two blocks
-        const int keep = 2 * n + 256;
-        if (fifo.getNumReady() > keep + n) fifo.finishedRead(fifo.getNumReady() - keep - n);
+        // Two clocks drift apart. Small drift: read one sample more or less and stretch it over the block
+        // (inaudible, no click). Big gap (a stall): drop the surplus at once.
+        const int keep = 2 * n + 256, ready = fifo.getNumReady();
+        if (ready > keep + 8 * n) fifo.finishedRead(ready - keep - n);
+        const int avail = fifo.getNumReady();
+        const int m = n < 2 || n + 1 > kSize ? n : avail > keep + n ? n + 1 : avail < keep / 2 && avail >= n ? n - 1 : n;
+        const int got = juce::jmin(m, avail);
         int s1, n1, s2, n2;
-        fifo.prepareToRead(juce::jmin(n, fifo.getNumReady()), s1, n1, s2, n2);
-        for (int ch = 0; ch < numOut; ++ch) {
-            if (out[ch] == nullptr) continue;
-            const int src = juce::jmin(ch, 1);
-            juce::FloatVectorOperations::copy(out[ch], buf.getReadPointer(src, s1), n1);
-            if (n2 > 0) juce::FloatVectorOperations::copy(out[ch] + n1, buf.getReadPointer(src, s2), n2);
-            juce::FloatVectorOperations::clear(out[ch] + n1 + n2, n - n1 - n2);
+        fifo.prepareToRead(got, s1, n1, s2, n2);
+        for (int ch = 0; ch < 2; ++ch) {
+            tmp.copyFrom(ch, 0, buf, ch, s1, n1);
+            if (n2 > 0) tmp.copyFrom(ch, n1, buf, ch, s2, n2);
         }
         fifo.finishedRead(n1 + n2);
+        for (int ch = 0; ch < numOut; ++ch) {
+            if (out[ch] == nullptr) continue;
+            const float* src = tmp.getReadPointer(juce::jmin(ch, 1));
+            if (got == m && m != n) {
+                const double step = (double) (m - 1) / (double) (n - 1);
+                for (int i = 0; i < n; ++i) {
+                    const double p = i * step;
+                    const int k = juce::jmin((int) p, m - 2);
+                    out[ch][i] = src[k] + (src[k + 1] - src[k]) * (float) (p - k);
+                }
+            } else {
+                const int c = juce::jmin(got, n);
+                juce::FloatVectorOperations::copy(out[ch], src, c);
+                juce::FloatVectorOperations::clear(out[ch] + c, n - c);
+            }
+        }
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
@@ -307,7 +334,7 @@ private:
     static constexpr int kSize = 16384;
     juce::AudioDeviceManager dm;
     juce::AbstractFifo fifo { kSize };
-    juce::AudioBuffer<float> buf;
+    juce::AudioBuffer<float> buf, tmp;
     bool running = false;
 };
 

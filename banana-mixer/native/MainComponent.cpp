@@ -1,7 +1,9 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
 #include "Platform.h"
+#include <algorithm>
 #include <functional>
+#include <utility>
 #include <initializer_list>
 #include <memory>
 
@@ -270,8 +272,12 @@ struct IntelliPad : Card
 struct MasterView : Card
 {
     explicit MasterView(vx::Mixer& m)
-        : mixer(m), fader(-60.0, 6.0, m.masterDb.load()), limiter("Limiteur", Pill::Look::grad)
+        : mixer(m), fader(-60.0, 6.0, m.masterDb.load()), limiter("Limiteur", Pill::Look::grad), resetAll(tx("Tout remettre à 0"), Pill::Look::hot)
     {
+        momentary(resetAll);
+        resetAll.setTooltip(tx("Remettre tous les réglages par défaut (confirmation demandée)"));
+        resetAll.onClick = [this] { if (onReset) onReset(); };
+        addAndMakeVisible(resetAll);
         styleLabel(name, 14.0f, text, true, juce::Justification::centred);
         name.setText("Master", juce::dontSendNotification);
         styleLabel(db, 14.0f, text, false, juce::Justification::centred);
@@ -317,7 +323,9 @@ struct MasterView : Card
         auto r = getLocalBounds().reduced(14, 18);
         name.setBounds(r.removeFromTop(20));
         r.removeFromTop(14);
-        const int fh = juce::jlimit(160, 360, r.getHeight() - 170);
+        resetAll.setBounds(r.removeFromBottom(36));
+        r.removeFromBottom(12);
+        const int fh = juce::jlimit(140, 360, r.getHeight() - 170);
         fader.setBounds(r.removeFromTop(fh).withSizeKeepingCentre(50, fh));
         r.removeFromTop(12);
         db.setBounds(r.removeFromTop(18));
@@ -333,9 +341,10 @@ struct MasterView : Card
     vx::Mixer& mixer;
     juce::Label name, db, clipLabel, ceilLabel;
     Fader fader;
-    Pill limiter;
+    Pill limiter, resetAll;
     juce::Slider ceil;
     int clipTicks = 0;
+    std::function<void()> onReset;
 };
 
 // Device pickers: microphone, output Discord listens to, headphones
@@ -901,14 +910,19 @@ struct FxPage : juce::Component
 
 struct Pad : juce::Component
 {
-    Pad(int i, const vx::Clip& c) : index(i), del(tx("×"))
+    Pad(int i, const vx::Clip& c, int keyCode) : index(i), del(tx("×"))
     {
         name = c.name;
-        meta = juce::String(c.seconds(), 1) + " s" + (i < 9 ? tx(" · touche ") + juce::String(i + 1) : juce::String());
+        meta = juce::String(c.seconds(), 1) + " s";
         momentary(del);
         del.setTooltip("Supprimer ce son");
         del.onClick = [this] { if (onDelete) onDelete(); };
         addAndMakeVisible(del);
+        momentary(key);
+        key.setTooltip(tx("Choisir la touche qui joue ce son, même en jeu (Échap = retirer la touche)"));
+        key.onClick = [this] { if (onBind) onBind(); };
+        setKey(keyCode);
+        addAndMakeVisible(key);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
@@ -931,25 +945,36 @@ struct Pad : juce::Component
         g.drawText(name, r.reduced(14.0f).withTrimmedRight(26.0f).removeFromTop(22.0f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
-        g.drawText(playing ? tx("● lecture") : locked ? tx("Premium · son verrouillé") : meta, r.reduced(14.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
+        g.drawText(playing ? tx("● lecture") : locked ? tx("Premium · son verrouillé") : meta,
+                   r.reduced(14.0f).withTrimmedRight(84.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
     }
 
-    void resized() override { del.setBounds(getWidth() - 40, 12, 28, 28); }
+    void setKey(int code)
+    {
+        key.setButtonText(code > 0 ? juce::KeyPress(code).getTextDescription().toUpperCase() : tx("+ Touche"));
+        key.setToggleState(code > 0, juce::dontSendNotification);
+    }
+
+    void resized() override
+    {
+        del.setBounds(getWidth() - 40, 12, 28, 28);
+        key.setBounds(getWidth() - 96, getHeight() - 40, 80, 26);
+    }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { over = false; repaint(); }
     void mouseUp(const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onPlay) onPlay(); }
 
     int index;
     juce::String name, meta;
-    Pill del;
+    Pill del, key { "", Pill::Look::chan };
     bool playing = false, over = false, locked = false;
-    std::function<void()> onPlay, onDelete;
+    std::function<void()> onPlay, onDelete, onBind;
 };
 
 struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 {
-    BoardPage(vx::Soundboard& b, std::function<double()> rateFn)
-        : board(b), rate(std::move(rateFn)), importBtn("Importer"), testBtn("Test micro 5 s"), stopBtn(tx("Tout arrêter"))
+    BoardPage(vx::Soundboard& b, juce::PropertiesFile& p, std::function<double()> rateFn)
+        : board(b), props(p), rate(std::move(rateFn)), importBtn("Importer"), testBtn("Test micro 5 s"), stopBtn(tx("Tout arrêter"))
     {
         for (auto* p : { &importBtn, &testBtn, &stopBtn }) momentary(*p);
         importBtn.onClick = [this] { choose(); };
@@ -1028,14 +1053,20 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     void rebuild()
     {
         pads.clear();
+        keys.assign((size_t) board.size(), 0);
+        held.assign((size_t) board.size(), true);  // a key already down when the page is built does not fire
+        capturing = -1;
         for (int i = 0; i < board.size(); ++i)
         {
-            auto p = std::make_unique<Pad>(i, board.clip(i));
+            keys[(size_t) i] = props.getIntValue(bindKey(i), 0);
+            auto p = std::make_unique<Pad>(i, board.clip(i), keys[(size_t) i]);
             p->locked = limit >= 0 && i >= limit;
             p->onPlay = [this, i] { trigger(i); };
+            p->onBind = [this, i] { startCapture(i); };
             juce::Component::SafePointer<BoardPage> self(this);
             p->onDelete = [this, i, self]
             {
+                props.removeValue(bindKey(i));
                 board.remove(i);
                 // Rebuild after this click handler returns: it belongs to the pad that rebuild deletes
                 juce::MessageManager::callAsync([self] { if (self != nullptr) self->rebuild(); });
@@ -1046,6 +1077,51 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         empty.setVisible(pads.empty());
         layoutPads();
     }
+
+    // Binds are saved per file name, so they follow the sound across restarts and reordering
+    juce::String bindKey(int i) const { return "bind/" + board.clip(i).file.getFileName(); }
+
+    void startCapture(int i)
+    {
+        if (capturing >= 0 && capturing < (int) pads.size()) pads[(size_t) capturing]->setKey(keys[(size_t) capturing]);
+        capturing = i;
+        pads[(size_t) i]->key.setButtonText(tx("Appuie…"));
+        setWantsKeyboardFocus(true);
+        grabKeyboardFocus();
+        msg.setColour(juce::Label::textColourId, cyan);
+        msg.setText(tx("Appuie sur la touche pour « ") + board.clip(i).name + tx(" » · Échap pour retirer"), juce::dontSendNotification);
+    }
+
+    bool keyPressed(const juce::KeyPress& k) override
+    {
+        if (capturing < 0 || capturing >= (int) pads.size()) return false;
+        const int i = std::exchange(capturing, -1);
+        const int code = k == juce::KeyPress::escapeKey ? 0 : k.getKeyCode();
+        keys[(size_t) i] = code;
+        held[(size_t) i] = true;
+        if (code > 0) props.setValue(bindKey(i), code); else props.removeValue(bindKey(i));
+        props.saveIfNeeded();
+        pads[(size_t) i]->setKey(code);
+        msg.setColour(juce::Label::textColourId, muted);
+        msg.setText(code > 0 ? tx("Touche ") + pads[(size_t) i]->key.getButtonText() + tx(" liée à « ") + board.clip(i).name + tx(" »")
+                             : tx("Touche retirée"), juce::dontSendNotification);
+        return true;
+    }
+
+    // 30 Hz from the main timer, focused or not: a bound key plays its sound even while a game has the focus.
+    // The low 16 bits of a JUCE key code are the Windows virtual key.
+    void pollKeys()
+    {
+        for (size_t i = 0; i < keys.size(); ++i)
+        {
+            if (keys[i] <= 0 || (int) i == capturing) continue;
+            const bool down = vx::keyDown(keys[i] & 0xffff);
+            if (down && !held[i]) trigger((int) i);
+            held[i] = down;
+        }
+    }
+
+    bool isBound(int keyCode) const { return keyCode > 0 && std::find(keys.begin(), keys.end(), keyCode) != keys.end(); }
 
     void trigger(int i)
     {
@@ -1127,7 +1203,11 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     vx::Soundboard& board;
+    juce::PropertiesFile& props;
     std::function<double()> rate;
+    std::vector<int> keys;
+    std::vector<bool> held;
+    int capturing = -1;
     Pill importBtn, testBtn, stopBtn;
     juce::Label volLabel, volVal, msg, empty;
     juce::Slider vol;
@@ -1751,6 +1831,14 @@ MainComponent::MainComponent()
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
 
+    // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
+    juce::File::getSpecialLocation(juce::File::currentExecutableFile).getSiblingFile("VisxeurAudio.old.exe").deleteFile();
+    ui::momentary(updateBtn);
+    updateBtn.setTooltip(tx("Rechercher une mise à jour"));
+    updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
+    addAndMakeVisible(updateBtn);
+    checkUpdate(false);
+
     minBtn.onClick = [this] { if (auto* w = getTopLevelComponent()->getPeer()) w->setMinimised(true); };
     maxBtn.onClick = [this] { toggleMaximise(); };
     closeBtn.onClick = [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); };
@@ -1803,7 +1891,7 @@ void MainComponent::createPages()
     mixPage = std::make_unique<ui::MixPage>(mixer);
     fxPage = std::make_unique<ui::FxPage>(mixer);
     outPage = std::make_unique<ui::OutPage>();
-    boardPage = std::make_unique<ui::BoardPage>(board, [this] { return rate; });
+    boardPage = std::make_unique<ui::BoardPage>(board, *props, [this] { return rate; });
     voicePage = std::make_unique<ui::VoicePage>(mixer);
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
@@ -1825,7 +1913,7 @@ void MainComponent::createPages()
     tb.autostart.onClick = [this] { setAutostart(outPage->toolbar.autostart.getToggleState()); };
     tb.onDevicesChanged = [this] { applyDevices(); };
     tb.onInstallCable = [this] { installCable(); };
-    tb.onReset = [this]
+    tb.onReset = mixPage->master.onReset = [this]
     {
         dialog(tx("Réinitialiser les paramètres ?"),
                tx("Volumes, effets, antibruit, égaliseur, voix et Intellipan reviennent à leurs valeurs par défaut. "
@@ -2376,7 +2464,8 @@ void MainComponent::resized()
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     listen.setBounds(w - 138 - 16 - 136, 11, 136, 38);
-    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(640, right - left);
+    updateBtn.setBounds(w - 138 - 16 - 136 - 8 - 42, 11, 42, 38);
+    const int left = 382, right = w - 138 - 16 - 136 - 8 - 42 - 12, tw = juce::jmin(640, right - left);
     tabs->setBounds(left + (right - left - tw) / 2, 6, tw, 48);
     const auto pages = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
@@ -2431,9 +2520,10 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
     if (e.y < kHeader) toggleMaximise();
 }
 
-// Alt+1..6 tabs, Space stop sounds, F listen, M mute input 1, 1..9 pads on the Soundboard tab
+// Alt+1..6 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
+    if (boardPage->isBound(key.getKeyCode())) return true;  // the poll plays it: do not also run a shortcut
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
@@ -2452,7 +2542,6 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
         m.store(!m.load());
         return true;
     }
-    if (currentTab == 3 && c >= '1' && c <= '9') { boardPage->trigger((int) (c - '1')); return true; }
     return false;
 }
 
@@ -2460,6 +2549,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     watchCable();
+    boardPage->pollKeys();
     ++ticks;
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
@@ -2468,4 +2558,112 @@ void MainComponent::timerCallback()
     if (currentTab == 0) mixPage->refresh();
     if (currentTab == 3) boardPage->refresh();
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
+}
+
+// ---------------------------------------------------------------- In-app update (GitHub releases, published by the CI)
+
+static int versionKey(juce::String v)
+{
+    const auto p = juce::StringArray::fromTokens(v.trimCharactersAtStart("vV"), ".", "");
+    return p[0].getIntValue() * 1000000 + p[1].getIntValue() * 1000 + p[2].getIntValue();
+}
+
+void MainComponent::checkUpdate(bool manual)
+{
+    if (updateBusy) return;
+    updateBusy = true;
+    updateBtn.setButtonText(tx("…"));
+    juce::Component::SafePointer<MainComponent> self(this);
+    jobs.addJob([self, manual]
+    {
+        int st = 0;
+        auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases/latest")
+                      .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                             .withExtraHeaders("User-Agent: VisxeurAudio\r\nAccept: application/vnd.github+json")
+                                             .withConnectionTimeoutMs(10000)
+                                             .withStatusCode(&st));
+        const auto r = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
+        juce::String tag = r["tag_name"].toString(), url;
+        if (auto* assets = r["assets"].getArray())
+            for (auto& a : *assets)
+                if (a["name"].toString().endsWithIgnoreCase(".exe")) url = a["browser_download_url"].toString();
+        juce::MessageManager::callAsync([self, manual, tag, url]
+        {
+            if (self == nullptr) return;
+            auto& m = *self;
+            m.updateBusy = false;
+            m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+            const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
+            const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);
+            m.updateUrl = newer ? url : juce::String();
+            m.updateVersion = newer ? tag.trimCharactersAtStart("vV") : juce::String();
+            m.updateBtn.setToggleState(newer, juce::dontSendNotification);
+            m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer")
+                                         : tx("Rechercher une mise à jour"));
+            if (newer && manual) m.downloadUpdate(url, m.updateVersion);
+            else if (manual)
+                m.dialog(tx("Mise à jour"), tag.isEmpty() ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
+                                                           : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });
+        });
+    });
+}
+
+void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
+{
+    // Trust boundary: only this repository's release files
+    if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/")) return;
+    dialog(tx("Mise à jour ") + version,
+           tx("Visxeur Audio ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes réglages, tes sons et ton compte sont gardés."),
+           { tx("Mettre à jour"), "Plus tard" },
+           [this, url](int r, const juce::StringArray&)
+           {
+               if (r != 1 || updateBusy) return;
+               updateBusy = true;
+               updateBtn.setButtonText(tx("…"));
+               updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
+               juce::Component::SafePointer<MainComponent> self(this);
+               jobs.addJob([self, url]
+               {
+                   const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+                   const auto fresh = me.getSiblingFile("VisxeurAudio.new.exe");
+                   fresh.deleteFile();
+                   int st = 0;
+                   bool ok = false;
+                   if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                                                     .withExtraHeaders("User-Agent: VisxeurAudio")
+                                                                     .withConnectionTimeoutMs(15000)
+                                                                     .withStatusCode(&st)))
+                   {
+                       if (auto out = fresh.createOutputStream())
+                       {
+                           ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;
+                           out->flush();
+                           ok = ok && out->getStatus().wasOk();
+                       }
+                   }
+                   juce::MemoryBlock head;
+                   ok = ok && fresh.loadFileAsData(head) && head.getSize() > 1000000 && head[0] == 'M' && head[1] == 'Z';  // a real Windows exe
+                   juce::MessageManager::callAsync([self, ok, me, fresh]
+                   {
+                       if (self == nullptr) return;
+                       auto& m = *self;
+                       m.updateBusy = false;
+                       m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+                       const auto old = me.getSiblingFile("VisxeurAudio.old.exe");
+                       old.deleteFile();
+                       if (ok && me.moveFileTo(old))
+                       {
+                           if (fresh.moveFileTo(me))
+                           {
+                               m.saveSettings();
+                               if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
+                           }
+                           else old.moveFileTo(me);  // put the running version back
+                       }
+                       fresh.deleteFile();
+                       m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
+                                                      "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
+                   });
+               });
+           });
 }

@@ -64,6 +64,8 @@ private:
     void forumShare();
     void forumInstall(int id, const juce::String& title);
     void forumDelete(int id, const juce::String& title);
+    void checkUpdate(bool manual);
+    void downloadUpdate(const juce::String& url, const juce::String& version);
 
     // Declared first so the pages that reference them are destroyed after them
     vx::Mixer mixer;
@@ -81,6 +83,9 @@ private:
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
     ui::Pill accountBtn { "Se connecter", ui::Pill::Look::grad };
+    ui::Pill updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
+    juce::String updateUrl, updateVersion;  // set when GitHub has a newer release
+    bool updateBusy = false;
     juce::Image logo;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };

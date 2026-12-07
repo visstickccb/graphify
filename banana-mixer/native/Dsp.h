@@ -32,7 +32,11 @@ struct Biquad {
         const double w0 = 2.0 * kPi * f0 / fs;
         const double cw = std::cos(w0), sw = std::sin(w0);
         double b[3], a[3];
-        if (kind == 1) {
+        if (kind == 3) {  // high-pass (gain ignored)
+            const double al = sw / (2.0 * q);
+            b[0] = (1 + cw) / 2; b[1] = -(1 + cw); b[2] = (1 + cw) / 2;
+            a[0] = 1 + al; a[1] = -2 * cw; a[2] = 1 - al;
+        } else if (kind == 1) {
             const double al = sw / (2.0 * q);
             b[0] = 1 + al * A; b[1] = -2 * cw; b[2] = 1 - al * A;
             a[0] = 1 + al / A; a[1] = -2 * cw; a[2] = 1 - al / A;
@@ -107,7 +111,14 @@ struct Gate {
     Detector det;
     Pole pole;
     void prepare(double fs) { det.prepare(fs); pole.set(5.0, fs); }
-    double gain(double x, double thr) { return pole.step(det.levelDb(x) > thr ? 1.0 : 0.0); }
+    bool open = false;
+    // 6 dB hysteresis: a level hovering at the threshold no longer flutters the gate (crackle)
+    double gain(double x, double thr)
+    {
+        const double lv = det.levelDb(x);
+        open = open ? lv > thr - 6.0 : lv > thr;
+        return pole.step(open ? 1.0 : 0.0);
+    }
 };
 
 // Delay-line pitch shifter: two taps sweep a 50 ms window half a period apart, Hann crossfade.
@@ -220,6 +231,7 @@ struct Strip {
         comp.prepare(f);
         shifter.prepare(f);
         denoise.prepare(f);
+        rumble.set(3, 70.0, 0.0, f, 0.707);  // always on: DC, desk thumps and fan hum never reach the mix
         uhqHp.set(0, 200.0, -9.0, f);          // thin the low end before the drive
         uhqPresence.set(1, 2800.0, 6.0, f, 0.9);
         uhqTone.set(2, 9000.0, -10.0, f);       // tame the fizz the clipping makes
@@ -279,6 +291,7 @@ struct Strip {
     double process(double x)
     {
         if (muted) return 0.0;
+        x = rumble.process(x);
         if (useNr) x = denoise.process(x, nrMix);
         if (useGate) x *= gate.gain(x, gThr);
         if (useComp) x *= comp.gain(x, cThr, cRatio, cMakeup);
@@ -304,7 +317,7 @@ struct Strip {
     bool useNr = false, useUhq = false, monsterDrive = false;
     double nrMix = 1.0;
     Denoise denoise;
-    Biquad uhqHp, uhqPresence, uhqTone;
+    Biquad rumble, uhqHp, uhqPresence, uhqTone;
     Biquad tiltLo, tiltHi, air;
     double ipCacheX = 0.0, ipCacheY = 0.0, echoMix = 0.0;
     std::vector<float> echo;

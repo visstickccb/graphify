@@ -44,7 +44,7 @@ int main()
     // 0 dB EQ, centre pan: each side is 0.5 * sqrt(1/2)
     m.process(ins, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n);
     float pk = 0;
-    for (float v : outL) pk = std::max(pk, std::abs(v));
+    for (int i = 960; i < n; ++i) pk = std::max(pk, std::abs(outL[i]));  // after the rumble filter's 20 ms start-up
     std::printf("centre pan peak %.4f (expect 0.3536)\n", pk);
     assert(std::abs(pk - 0.3536f) < 0.002f);
     // Monitor is silent while "S'écouter" is off and nothing plays on the soundboard
@@ -122,6 +122,21 @@ int main()
         std::printf("uhq: quiet peak %.5f, loud peak %.3f\n", pkQuiet, pkLoud);
         std::fflush(stdout);
         assert(pkQuiet < 0.002 && pkLoud <= 0.6);  // tanh caps at 0.55, the tone shelf adds a little overshoot
+    }
+    // Rumble filter: DC offset is removed, a 1 kHz voice tone passes untouched
+    {
+        vx::Strip s;
+        s.prepare(FS);
+        s.beginBlock();
+        double dc = 0, pk = 0;
+        for (int i = 0; i < 48000; ++i) dc = s.process(0.3);
+        for (int i = 0; i < 48000; ++i) {
+            const double y = s.process(0.5 * std::sin(2 * vx::kPi * 1000.0 * i / FS));
+            if (i > 960) pk = std::max(pk, std::abs(y));
+        }
+        std::printf("rumble: dc left %.5f, 1 kHz peak %.3f\n", dc, pk);
+        std::fflush(stdout);
+        assert(std::abs(dc) < 1e-3 && pk > 0.49 && pk < 0.51);
     }
     std::puts("dsp ok");
 }
