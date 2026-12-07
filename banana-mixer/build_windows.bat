@@ -3,7 +3,7 @@ rem Builds dist\VisxeurAudio\ and a zip ready to share. Run on Windows, from thi
 python -m pip install -r requirements.txt pyinstaller || goto :fail
 python -m PyInstaller --noconfirm --name VisxeurAudio ^
   --add-data "web;web" ^
-  --collect-all pyrnnoise --collect-all imageio_ffmpeg --collect-all pedalboard --collect-all sounddevice ^
+  --collect-all pyrnnoise --collect-all audiolab --collect-all imageio_ffmpeg --collect-all pedalboard --collect-all sounddevice ^
   app.py || goto :fail
 powershell -NoProfile -Command "Compress-Archive -Force -Path dist\VisxeurAudio -DestinationPath dist\VisxeurAudio-windows.zip" || goto :fail
 echo.
