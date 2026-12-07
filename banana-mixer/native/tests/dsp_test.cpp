@@ -64,5 +64,26 @@ int main()
     m.strips[0].mute = true;
     m.process(ins, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n);
     for (float v : outL) assert(v == 0.0f);
+
+    // Intellipan VOICE: Hi side boosts a 6 kHz tone, Lo side cuts it; top adds an echo tail after the input stops
+    auto ipPeak = [&](float x, float y, double hz, bool silenceAfter) {
+        vx::Strip s;
+        s.prepare(FS);
+        s.ipVoice = true; s.ipX = x; s.ipY = y;
+        s.beginBlock();
+        double p = 0;
+        for (int i = 0; i < 24000; ++i) {
+            const double in = silenceAfter && i >= 4800 ? 0.0 : 0.5 * std::sin(2 * vx::kPi * hz * i / FS);
+            const double o = s.process(in);
+            if (i >= (silenceAfter ? 4800 + 7680 : 12000)) p = std::max(p, std::abs(o));
+        }
+        return p;
+    };
+    const double hi = ipPeak(1.0f, 0.0f, 6000.0, false), lo = ipPeak(-1.0f, 0.0f, 6000.0, false);
+    std::printf("intellipan 6 kHz: Hi %.3f  Lo %.3f\n", hi, lo);
+    assert(hi > 0.5 * 1.8 && lo < 0.5 * 0.6);
+    const double tail = ipPeak(0.0f, 1.0f, 440.0, true), dry = ipPeak(0.0f, 0.0f, 440.0, true);
+    std::printf("intellipan echo tail %.3f (dry %.3f)\n", tail, dry);
+    assert(tail > 0.05 && dry < 1e-3);
     std::puts("dsp ok");
 }

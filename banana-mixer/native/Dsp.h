@@ -160,6 +160,9 @@ struct Strip {
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
     std::atomic<float> voiceSemis { 0.0f };
     std::array<std::atomic<float>, kBands> eq;
+    // Intellipan, VOICE mode: x -1..1 = tone tilt (Lo..Hi), y 0..1 = brightness + echo. PAN mode only moves `pan`.
+    std::atomic<bool> ipVoice { false };
+    std::atomic<float> ipX { 0.0f }, ipY { 0.0f };
 
     Strip()
     {
@@ -173,6 +176,9 @@ struct Strip {
         gate.prepare(f);
         comp.prepare(f);
         shifter.prepare(f);
+        echo.assign((size_t) (f * 0.16), 0.0f);
+        echoPos = 0;
+        ipCacheX = ipCacheY = std::numeric_limits<double>::quiet_NaN();
         cachedEq.fill(std::numeric_limits<double>::quiet_NaN());
     }
 
@@ -201,6 +207,18 @@ struct Strip {
         useVoice = voiceOn.load(std::memory_order_relaxed) && semis != 0.0f;
         ratio = std::pow(2.0, semis / 12.0);
         lin = dbToLin(gainDb.load(std::memory_order_relaxed));
+        useIp = ipVoice.load(std::memory_order_relaxed);
+        if (useIp) {
+            const double x = ipX.load(std::memory_order_relaxed), y = ipY.load(std::memory_order_relaxed);
+            if (x != ipCacheX || y != ipCacheY) {
+                ipCacheX = x;
+                ipCacheY = y;
+                tiltLo.set(0, 250.0, -x * 7.0, fs);
+                tiltHi.set(2, 3500.0, x * 7.0, fs);
+                air.set(2, 9000.0, y * 6.0, fs);
+            }
+            echoMix = y * 0.3;
+        }
         const double ang = ((double) pan.load(std::memory_order_relaxed) + 1.0) * kPi / 4.0;
         panL = std::cos(ang);
         panR = std::sin(ang);
@@ -213,12 +231,25 @@ struct Strip {
         if (useComp) x *= comp.gain(x, cThr, cRatio, cMakeup);
         for (int k = 0; k < nActive; ++k) x = bq[(size_t) active[k]].process(x);
         if (useVoice) x = shifter.process(x, ratio);
+        if (useIp) {
+            x = air.process(tiltHi.process(tiltLo.process(x)));
+            if (echoMix > 0.0 && !echo.empty()) {
+                const double d = echo[(size_t) echoPos];
+                echo[(size_t) echoPos] = (float) (x + d * 0.35);
+                echoPos = (echoPos + 1) % (int) echo.size();
+                x += d * echoMix;
+            }
+        }
         return x * lin;
     }
 
     double fs = 48000.0, lin = 1.0, panL = std::sqrt(0.5), panR = std::sqrt(0.5), ratio = 1.0;
     double gThr = -45.0, cThr = -20.0, cRatio = 3.0, cMakeup = 0.0;
-    bool muted = false, useGate = false, useComp = false, useVoice = false;
+    bool muted = false, useGate = false, useComp = false, useVoice = false, useIp = false;
+    Biquad tiltLo, tiltHi, air;
+    double ipCacheX = 0.0, ipCacheY = 0.0, echoMix = 0.0;
+    std::vector<float> echo;
+    int echoPos = 0;
     std::array<Biquad, kBands> bq;
     std::array<double, kBands> cachedEq;
     std::array<int, kBands> active {};

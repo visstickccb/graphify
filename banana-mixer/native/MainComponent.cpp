@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "BinaryData.h"
 #include <functional>
 #include <initializer_list>
 #include <memory>
@@ -117,8 +118,6 @@ struct StripView : Card
         name.setText(tx("Entrée ") + juce::String(index + 1), juce::dontSendNotification);
         styleLabel(db, 14.0f, text, false, juce::Justification::centred);
         db.setText(db1(s.gainDb.load()), juce::dontSendNotification);
-        styleLabel(panLabel, 11.0f, muted, false, juce::Justification::centred);
-        panLabel.setText("Panoramique", juce::dontSendNotification);
 
         fader.slider.onValueChange = [this]
         {
@@ -126,13 +125,11 @@ struct StripView : Card
             strip.gainDb.store(g);
             db.setText(db1(g), juce::dontSendNotification);
         };
-        styleSlider(pan, juce::Slider::LinearHorizontal, -1.0, 1.0, 0.05, s.pan.load(), 0.0, cyan);
-        pan.onValueChange = [this] { strip.pan.store((float) pan.getValue()); };
         muteBtn.setToggleState(s.mute.load(), juce::dontSendNotification);
         muteBtn.onClick = [this] { strip.mute.store(muteBtn.getToggleState()); };
         muteBtn.setTooltip("Raccourci : M (canal 1)");
 
-        for (auto* c : std::initializer_list<juce::Component*> { &name, &fader, &db, &panLabel, &pan, &muteBtn })
+        for (auto* c : std::initializer_list<juce::Component*> { &name, &fader, &db, &muteBtn })
             addAndMakeVisible(c);
     }
 
@@ -148,22 +145,125 @@ struct StripView : Card
         auto r = getLocalBounds().reduced(14, 18);
         name.setBounds(r.removeFromTop(20));
         r.removeFromTop(14);
-        const int fh = juce::jlimit(160, 360, r.getHeight() - 150);
+        const int fh = juce::jlimit(160, 420, r.getHeight() - 100);
         fader.setBounds(r.removeFromTop(fh).withSizeKeepingCentre(50, fh));
         r.removeFromTop(12);
         db.setBounds(r.removeFromTop(18));
-        r.removeFromTop(10);
-        panLabel.setBounds(r.removeFromTop(14));
-        pan.setBounds(r.removeFromTop(22));
-        r.removeFromTop(10);
+        r.removeFromTop(14);
         muteBtn.setBounds(r.removeFromTop(36));
     }
 
     vx::Strip& strip;
-    juce::Label name, db, panLabel;
+    juce::Label name, db;
     Fader fader;
-    juce::Slider pan;
     Pill muteBtn;
+};
+
+// Intellipan, as on VoiceMeeter: drag the orange dot. VOICE: left/right = Lo/Hi tone, up = brightness + echo.
+// PAN: left/right = panoramic. Double-click puts the dot back in the middle.
+struct IntelliPad : Card
+{
+    IntelliPad(vx::Strip& s, int index) : strip(s), voiceBtn("VOICE", Pill::Look::chan), panBtn("PAN", Pill::Look::chan)
+    {
+        styleLabel(title, 14.0f, text, true);
+        title.setText(tx("Intellipan · Entrée ") + juce::String(index + 1), juce::dontSendNotification);
+        for (auto* b : { &voiceBtn, &panBtn })
+        {
+            b->setRadioGroupId(100 + index);
+            b->onClick = [this] { strip.ipVoice.store(voiceBtn.getToggleState()); repaint(); };
+            addAndMakeVisible(*b);
+        }
+        (s.ipVoice.load() ? voiceBtn : panBtn).setToggleState(true, juce::dontSendNotification);
+        voiceBtn.setTooltip(tx("Couleur de la voix : grave/aigu, brillance et écho"));
+        panBtn.setTooltip(tx("Position gauche/droite dans le mix"));
+        addAndMakeVisible(title);
+        setMouseCursor(juce::MouseCursor::CrosshairCursor);
+    }
+
+    bool voiceMode() const { return strip.ipVoice.load(); }
+
+    juce::Point<float> dot() const
+    {
+        const float x = voiceMode() ? strip.ipX.load() : strip.pan.load();
+        const float y = voiceMode() ? strip.ipY.load() : 0.5f;
+        return { pad.getX() + (x + 1.0f) * 0.5f * pad.getWidth(), pad.getBottom() - y * pad.getHeight() };
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        Card::paint(g);
+        g.setColour(juce::Colour(0xff0b0b12));
+        g.fillRoundedRectangle(pad, 16.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.06f));
+        for (int i = 1; i < 4; ++i)
+        {
+            g.drawVerticalLine((int) (pad.getX() + pad.getWidth() * (float) i / 4.0f), pad.getY() + 8.0f, pad.getBottom() - 8.0f);
+            g.drawHorizontalLine((int) (pad.getY() + pad.getHeight() * (float) i / 4.0f), pad.getX() + 8.0f, pad.getRight() - 8.0f);
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.12f));
+        g.drawRoundedRectangle(pad, 16.0f, 1.0f);
+        const auto edge = pad.reduced(12.0f, 8.0f);
+        g.setFont(font(12.0f, true));
+        g.setColour(muted);
+        if (voiceMode())
+        {
+            g.drawText("fx echo / brightness", edge, juce::Justification::centredTop);
+            g.drawText("Lo", edge, juce::Justification::bottomLeft);
+            g.drawText("Hi", edge, juce::Justification::bottomRight);
+        }
+        else
+        {
+            g.drawText("L", edge, juce::Justification::centredLeft);
+            g.drawText("R", edge, juce::Justification::centredRight);
+        }
+        const auto d = dot();
+        const juce::Colour orange(0xffffa31a);
+        juce::Path c;
+        c.addEllipse(d.x - 9.0f, d.y - 9.0f, 18.0f, 18.0f);
+        glow(g, c, orange.withAlpha(0.7f), 16);
+        g.setColour(orange);
+        g.fillPath(c);
+        g.setColour(juce::Colours::white.withAlpha(0.9f));
+        g.fillEllipse(d.x - 3.0f, d.y - 3.0f, 6.0f, 6.0f);
+    }
+
+    void moveTo(juce::Point<float> p)
+    {
+        const float x = juce::jlimit(-1.0f, 1.0f, (p.x - pad.getX()) / pad.getWidth() * 2.0f - 1.0f);
+        const float y = juce::jlimit(0.0f, 1.0f, (pad.getBottom() - p.y) / pad.getHeight());
+        if (voiceMode()) { strip.ipX.store(x); strip.ipY.store(y); }
+        else strip.pan.store(std::abs(x) < 0.04f ? 0.0f : x);  // snap to centre
+        repaint();
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override { if (pad.contains(e.position)) { grabbed = true; moveTo(e.position); } }
+    void mouseDrag(const juce::MouseEvent& e) override { if (grabbed) moveTo(e.position); }
+    void mouseUp(const juce::MouseEvent&) override { grabbed = false; }
+    void mouseDoubleClick(const juce::MouseEvent& e) override
+    {
+        if (!pad.contains(e.position)) return;
+        if (voiceMode()) { strip.ipX.store(0.0f); strip.ipY.store(0.0f); }
+        else strip.pan.store(0.0f);
+        repaint();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(18, 18);
+        auto top = r.removeFromTop(34);
+        panBtn.setBounds(top.removeFromRight(70));
+        voiceBtn.setBounds(top.removeFromRight(82));
+        title.setBounds(top);
+        r.removeFromTop(14);
+        const int side = juce::jmin(r.getWidth(), r.getHeight());
+        pad = r.withSizeKeepingCentre(r.getWidth(), side).withY(r.getY()).toFloat();
+    }
+
+    vx::Strip& strip;
+    juce::Label title;
+    Pill voiceBtn, panBtn;
+    juce::Rectangle<float> pad;
+    bool grabbed = false;
 };
 
 struct MasterView : Card
@@ -240,8 +340,8 @@ struct MasterView : Card
 // Device pickers: microphone, output Discord listens to, headphones
 struct Toolbar : Card
 {
-    Toolbar() : autostart(tx("Au démarrage"), Pill::Look::grad),
-                link(tx("Télécharger VB-CABLE"), juce::URL("https://vb-audio.com/Cable/"))
+    Toolbar() : autostart(tx("Au démarrage"), Pill::Look::grad), reset(tx("Réinitialiser")),
+                link(tx("Installer VB-CABLE automatiquement"), juce::URL())
     {
         const char* caps[] { "Micro", "Vers Discord (sortie)", "Casque (s'écouter)" };
         juce::ComboBox* boxes[] { &mic, &out, &mon };
@@ -259,6 +359,11 @@ struct Toolbar : Card
         link.setFont(font(13.0f, true), false, juce::Justification::centredRight);
         link.setColour(juce::HyperlinkButton::textColourId, cyan);
         autostart.setTooltip(tx("Lancer Visxeur Audio (réduit) quand Windows démarre"));
+        momentary(reset);
+        reset.setTooltip(tx("Remettre tous les réglages par défaut (les périphériques et les sons sont gardés)"));
+        reset.onClick = [this] { if (onReset) onReset(); };
+        link.onClick = [this] { if (onInstallCable) onInstallCable(); };
+        addAndMakeVisible(reset);
         addAndMakeVisible(hint);
         addAndMakeVisible(link);
         addAndMakeVisible(autostart);
@@ -292,6 +397,8 @@ struct Toolbar : Card
     {
         auto r = getLocalBounds().reduced(18, 12);
         auto top = r.removeFromTop(48);
+        reset.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 36).translated(0, 8));
+        top.removeFromRight(8);
         autostart.setBounds(top.removeFromRight(150).withSizeKeepingCentre(150, 36).translated(0, 8));
         top.removeFromRight(16);
         const int gw = (top.getWidth() - 24) / 3;
@@ -306,15 +413,15 @@ struct Toolbar : Card
         }
         r.removeFromTop(8);
         auto h = r.removeFromTop(20);
-        if (link.isVisible()) link.setBounds(h.removeFromRight(180));
+        if (link.isVisible()) link.setBounds(h.removeFromRight(250));
         hint.setBounds(h);
     }
 
     juce::Label micCap, outCap, monCap, hint;
     juce::ComboBox mic, out, mon;
-    Pill autostart;
+    Pill autostart, reset;
     juce::HyperlinkButton link;
-    std::function<void()> onDevicesChanged;
+    std::function<void()> onDevicesChanged, onReset, onInstallCable;
     bool silent = false;
 };
 
@@ -327,6 +434,8 @@ struct MixPage : juce::Component
         {
             strips[i] = std::make_unique<StripView>(m.strips[i], i);
             addAndMakeVisible(*strips[i]);
+            pads[i] = std::make_unique<IntelliPad>(m.strips[i], i);
+            addAndMakeVisible(*pads[i]);
         }
         addAndMakeVisible(master);
     }
@@ -349,10 +458,18 @@ struct MixPage : juce::Component
             s->setBounds(r.removeFromLeft(160));
             r.removeFromLeft(14);
         }
+        r.removeFromLeft(2);
+        const int pw = (r.getWidth() - 14 * (vx::kStrips - 1)) / vx::kStrips;
+        for (auto& p : pads)
+        {
+            p->setBounds(r.removeFromLeft(pw));
+            r.removeFromLeft(14);
+        }
     }
 
     Toolbar toolbar;
     std::unique_ptr<StripView> strips[vx::kStrips];
+    std::unique_ptr<IntelliPad> pads[vx::kStrips];
     MasterView master;
 };
 
@@ -690,6 +807,7 @@ struct Pad : juce::Component
         juce::Path shape;
         shape.addRoundedRectangle(r, 22.0f);
         if (playing) glow(g, shape, magenta.withAlpha(0.55f), 18);
+        if (locked) g.setOpacity(0.45f);
         const auto tint = juce::Colour::fromHSV(std::fmod(0.86f + 0.13f * (float) index, 1.0f), 0.75f, 1.0f, 1.0f);
         g.setGradientFill(juce::ColourGradient(tint.withAlpha(playing ? 0.32f : over ? 0.22f : 0.14f), r.getX(), r.getY(),
                                                juce::Colour(0xe0060609), r.getRight(), r.getBottom(), false));
@@ -702,7 +820,7 @@ struct Pad : juce::Component
         g.drawText(name, r.reduced(14.0f).withTrimmedRight(26.0f).removeFromTop(22.0f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
-        g.drawText(playing ? tx("● lecture") : meta, r.reduced(14.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
+        g.drawText(playing ? tx("● lecture") : locked ? tx("Premium · son verrouillé") : meta, r.reduced(14.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
     }
 
     void resized() override { del.setBounds(getWidth() - 40, 12, 28, 28); }
@@ -713,7 +831,7 @@ struct Pad : juce::Component
     int index;
     juce::String name, meta;
     Pill del;
-    bool playing = false, over = false;
+    bool playing = false, over = false, locked = false;
     std::function<void()> onPlay, onDelete;
 };
 
@@ -771,7 +889,15 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         int ok = 0;
         juce::String err;
         for (auto& p : paths)
+        {
+            if (limit >= 0 && board.size() >= limit)
+            {
+                err = tx("Version gratuite : ") + juce::String(limit) + tx(" sons maximum. Premium = sons illimités.");
+                if (onLocked) onLocked(err);
+                break;
+            }
             if (board.import(juce::File(p), err)) ++ok;
+        }
         msg.setColour(juce::Label::textColourId, err.isEmpty() ? muted : hot);
         msg.setText(err.isNotEmpty() ? err : juce::String(ok) + (ok > 1 ? tx(" sons importés") : tx(" son importé")),
                     juce::dontSendNotification);
@@ -794,7 +920,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         for (int i = 0; i < board.size(); ++i)
         {
             auto p = std::make_unique<Pad>(i, board.clip(i));
-            p->onPlay = [this, i] { board.toggle(i); };
+            p->locked = limit >= 0 && i >= limit;
+            p->onPlay = [this, i] { trigger(i); };
             juce::Component::SafePointer<BoardPage> self(this);
             p->onDelete = [this, i, self]
             {
@@ -809,7 +936,20 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         layoutPads();
     }
 
-    void trigger(int i) { if (i < board.size()) board.toggle(i); }
+    void trigger(int i)
+    {
+        if (limit >= 0 && i >= limit) { if (onLocked) onLocked(tx("Ce son est au-delà des ") + juce::String(limit) + tx(" sons de la version gratuite.")); }
+        else if (i < board.size()) board.toggle(i);
+    }
+
+    // -1 = unlimited (Premium)
+    void setLimit(int l)
+    {
+        if (l == limit) return;
+        limit = l;
+        if (l >= 0) for (int i = l; i < board.size(); ++i) if (board.isPlaying(i)) board.toggle(i);
+        rebuild();
+    }
 
     void refresh()
     {
@@ -886,6 +1026,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     std::unique_ptr<juce::FileChooser> chooser;
     juce::Rectangle<int> drop;
     bool dragOver = false;
+    int limit = -1;
+    std::function<void(const juce::String&)> onLocked;
 };
 
 // ---------------------------------------------------------------- Voix
@@ -910,6 +1052,12 @@ struct VoicePage : juce::Component
             const int semis = st;
             p->onClick = [this, semis]
             {
+                if (!allowed(semis))
+                {
+                    sync();
+                    if (onLocked) onLocked(tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
+                    return;
+                }
                 knob.slider.setValue(semis, juce::sendNotificationSync);
                 if (semis != 0 && head.flag && !head.flag->load()) { head.flag->store(true); head.set(true); }
                 sync();
@@ -923,6 +1071,9 @@ struct VoicePage : juce::Component
                        "Les grands décalages sonnent volontairement « monstre » ou « chipmunk »."),
                      juce::dontSendNotification);
         panel.addAndMakeVisible(note);
+        styleLabel(free, 13.0f, juce::Colour(0xffffb545), true, juce::Justification::centred);
+        free.setText(tx("Version gratuite : voix Grave uniquement · les autres voix et le réglage fin sont Premium"), juce::dontSendNotification);
+        panel.addChildComponent(free);
         picker.onPick = [this](int c)
         {
             auto& s = mixer.strips[c];
@@ -933,10 +1084,28 @@ struct VoicePage : juce::Component
         picker.pick(0);
     }
 
+    static constexpr int kFreeSemis = -5;  // "Grave"
+    bool allowed(int semis) const { return premium || semis == 0 || semis == kFreeSemis; }
+
     void sync()
     {
         const int v = (int) std::round(knob.slider.getValue());
-        for (auto& [pill, st] : presets) pill->setToggleState(st == v, juce::dontSendNotification);
+        for (auto& [pill, st] : presets)
+        {
+            pill->setToggleState(st == v, juce::dontSendNotification);
+            pill->setAlpha(allowed(st) ? 1.0f : 0.45f);
+        }
+    }
+
+    // Free: knob locked, only the Normal and Grave presets (the caller already clamped the stored values)
+    void setPremium(bool p)
+    {
+        premium = p;
+        knob.setEnabled(p);
+        knob.setAlpha(p ? 1.0f : 0.6f);
+        if (knob.target != nullptr) knob.bind(knob.target);
+        free.setVisible(!p);
+        sync();
     }
 
     void resized() override
@@ -960,6 +1129,8 @@ struct VoicePage : juce::Component
         }
         r.removeFromTop(16);
         note.setBounds(r.removeFromTop(44));
+        r.removeFromTop(6);
+        free.setBounds(r.removeFromTop(20));
     }
 
     vx::Mixer& mixer;
@@ -968,7 +1139,9 @@ struct VoicePage : juce::Component
     ChannelPicker picker;
     Knob knob;
     std::vector<std::pair<std::unique_ptr<Pill>, int>> presets;
-    juce::Label note;
+    juce::Label note, free;
+    bool premium = true;
+    std::function<void(const juce::String&)> onLocked;
 };
 
 // ---------------------------------------------------------------- Tabs
@@ -1072,6 +1245,7 @@ MainComponent::MainComponent()
 {
     setOpaque(true);
     setWantsKeyboardFocus(true);
+    juce::LookAndFeel::setDefaultLookAndFeel(&ui::theme());  // dialogs and menus in the app's colours
 
     juce::PropertiesFile::Options opts;
     opts.applicationName = "VisxeurAudio";
@@ -1081,6 +1255,7 @@ MainComponent::MainComponent()
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
     board.loadSaved();
+    logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
     ui::styleLabel(brand, 16.0f, ui::text, true);
     brand.setText("VISXEUR AUDIO", juce::dontSendNotification);
@@ -1091,6 +1266,14 @@ MainComponent::MainComponent()
     listen.setTooltip(tx("Entendre ta voix traitée dans le casque · raccourci F"));
     listen.onClick = [this] { mixer.monitorOn.store(listen.getToggleState()); };
     addAndMakeVisible(listen);
+
+    account = std::make_unique<vx::Account>(*props);
+    account->onChange = [this] { applyAccount(); };
+    account->onMessage = [](const juce::String& m)
+    { juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Compte Visxeur", m); };
+    ui::momentary(accountBtn);
+    accountBtn.onClick = [this] { accountMenu(); };
+    addAndMakeVisible(accountBtn);
 
     minBtn.onClick = [this] { if (auto* w = getTopLevelComponent()->getPeer()) w->setMinimised(true); };
     maxBtn.onClick = [this] { toggleMaximise(); };
@@ -1106,20 +1289,7 @@ MainComponent::MainComponent()
     tabs->onSelect = [this](int i) { selectTab(i); };
     addAndMakeVisible(*tabs);
 
-    mixPage = std::make_unique<ui::MixPage>(mixer);
-    fxPage = std::make_unique<ui::FxPage>(mixer);
-    boardPage = std::make_unique<ui::BoardPage>(board, [this] { return rate; });
-    voicePage = std::make_unique<ui::VoicePage>(mixer);
-    addChildComponent(*mixPage);
-    addChildComponent(*fxPage);
-    addChildComponent(*boardPage);
-    addChildComponent(*voicePage);
-    selectTab(0);
-
-    auto& tb = mixPage->toolbar;
-    tb.autostart.setToggleState(autostartEnabled(), juce::dontSendNotification);
-    tb.autostart.onClick = [this] { setAutostart(mixPage->toolbar.autostart.getToggleState()); };
-    tb.onDevicesChanged = [this] { applyDevices(); };
+    createPages();
 
     // Restore the last devices; on first run send to "CABLE Input" if VB-CABLE is installed
     auto saved = juce::parseXML(props->getValue("audioDevices"));
@@ -1146,17 +1316,219 @@ MainComponent::MainComponent()
     startTimerHz(30);
 }
 
+// (Re)builds the four pages from the current mixer values: at start and after "Réinitialiser"
+void MainComponent::createPages()
+{
+    mixPage = std::make_unique<ui::MixPage>(mixer);
+    fxPage = std::make_unique<ui::FxPage>(mixer);
+    boardPage = std::make_unique<ui::BoardPage>(board, [this] { return rate; });
+    voicePage = std::make_unique<ui::VoicePage>(mixer);
+    addChildComponent(*mixPage);
+    addChildComponent(*fxPage);
+    addChildComponent(*boardPage);
+    addChildComponent(*voicePage);
+
+    auto& tb = mixPage->toolbar;
+    tb.autostart.setToggleState(autostartEnabled(), juce::dontSendNotification);
+    tb.autostart.onClick = [this] { setAutostart(mixPage->toolbar.autostart.getToggleState()); };
+    tb.onDevicesChanged = [this] { applyDevices(); };
+    tb.onInstallCable = [this] { installCable(); };
+    tb.onReset = [this]
+    {
+        juce::Component::SafePointer<MainComponent> self(this);
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                         .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                                         .withTitle(tx("Réinitialiser les paramètres ?"))
+                                         .withMessage(tx("Volumes, effets, égaliseur, voix et Intellipan reviennent à leurs valeurs "
+                                                         "par défaut. Tes périphériques, tes sons et ton compte sont gardés."))
+                                         .withButton(tx("Réinitialiser"))
+                                         .withButton("Annuler"),
+                                     [self](int result) { if (result == 1 && self != nullptr) self->resetSettings(); });
+    };
+    const auto locked = [this](const juce::String& why) { askPremium(why); };
+    boardPage->onLocked = locked;
+    voicePage->onLocked = locked;
+
+    if (getWidth() > 0) resized();
+    if (deviceManager.getCurrentDeviceTypeObject() != nullptr) refreshDeviceLists();
+    selectTab(currentTab);
+    applyAccount();
+}
+
+void MainComponent::resetSettings()
+{
+    auto fresh = std::make_unique<vx::Mixer>();
+    std::atomic<float> freshBoard { 0.0f };
+    const auto now = floatParams(mixer, board.gainDb), def = floatParams(*fresh, freshBoard);
+    for (size_t i = 0; i < now.size(); ++i) now[i].second->store(def[i].second->load());
+    const auto nowB = boolParams(mixer), defB = boolParams(*fresh);
+    for (size_t i = 0; i < nowB.size(); ++i) nowB[i].second->store(defB[i].second->load());
+    saveSettings();
+    createPages();
+}
+
+// ---------------------------------------------------------------- Account and Premium
+
+void MainComponent::applyAccount()
+{
+    const bool premium = account->premium();
+    if (!premium)  // free: clamp what Premium allowed before (saved settings, expired role)
+        for (auto& s : mixer.strips)
+        {
+            const float v = s.voiceSemis.load();
+            if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) s.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
+        }
+    boardPage->setLimit(premium ? -1 : 3);
+    voicePage->setPremium(premium);
+    accountBtn.setButtonText(account->busy() ? tx("Connexion…")
+                             : !account->connected() ? juce::String("Se connecter")
+                             : account->displayName() + (premium ? tx(" · Premium") : juce::String()));
+    accountBtn.setToggleState(premium, juce::dontSendNotification);
+    accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
+}
+
+void MainComponent::accountMenu()
+{
+    juce::PopupMenu m;
+    m.setLookAndFeel(&ui::theme());
+    if (!account->connected())
+    {
+        m.addItem(1, tx("Se connecter / créer un compte (Google ou Discord)"), !account->busy());
+        m.addItem(4, tx("Passer Premium sur le Discord"));
+    }
+    else
+    {
+        m.addSectionHeader(account->displayName() + (account->premium() ? tx(" · Premium ✓") : tx(" · Gratuit")));
+        m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
+        if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
+        m.addItem(3, tx("Actualiser le statut Premium"));
+        m.addSeparator();
+        m.addItem(5, tx("Se déconnecter"));
+    }
+    juce::Component::SafePointer<MainComponent> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&accountBtn), [self](int r)
+    {
+        if (self == nullptr) return;
+        auto& a = *self->account;
+        if (r == 1) a.login();
+        if (r == 2) juce::URL(a.accountUrl()).launchInDefaultBrowser();
+        if (r == 3) a.refresh();
+        if (r == 4) juce::URL(a.inviteUrl()).launchInDefaultBrowser();
+        if (r == 5) a.logout();
+    });
+}
+
+void MainComponent::askPremium(const juce::String& why)
+{
+    const bool connected = account->connected();
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                     .withIconType(juce::MessageBoxIconType::InfoIcon)
+                                     .withTitle("Visxeur Premium")
+                                     .withMessage(why + tx("\n\nPremium : sons illimités et toutes les voix. Il s'obtient sur le Discord "
+                                                           "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur."))
+                                     .withButton(connected ? tx("Passer Premium") : tx("Se connecter"))
+                                     .withButton("Plus tard"),
+                                 [self, connected](int r)
+                                 {
+                                     if (r != 1 || self == nullptr) return;
+                                     if (connected) juce::URL(self->account->inviteUrl()).launchInDefaultBrowser();
+                                     else self->account->login();
+                                 });
+}
+
+// ---------------------------------------------------------------- VB-CABLE
+
+// Downloads the official driver pack from vb-audio.com (not bundled: VB-Audio's licence), runs its setup
+// (Windows asks for admin rights), then watches the device list for "CABLE Input" and selects it.
+void MainComponent::installCable()
+{
+    if (cableBusy.exchange(true)) return;
+    auto& hint = mixPage->toolbar.hint;
+    hint.setText(tx("Téléchargement de VB-CABLE depuis vb-audio.com…"), juce::dontSendNotification);
+    juce::Component::SafePointer<MainComponent> self(this);
+    jobs.addJob([self]
+    {
+        const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurVBCABLE");
+        dir.deleteRecursively();
+        dir.createDirectory();
+        const auto zip = dir.getChildFile("vbcable.zip");
+        juce::File setup;
+        for (auto* url : { "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip",
+                           "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip" })
+        {
+            int status = 0;
+            auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                                           .withConnectionTimeoutMs(15000).withStatusCode(&status));
+            if (in == nullptr || status != 200) continue;
+            {
+                zip.deleteFile();
+                juce::FileOutputStream out(zip);
+                if (!out.openedOk() || out.writeFromInputStream(*in, -1) < 100000) continue;
+            }
+            juce::ZipFile z(zip);
+            if (z.getNumEntries() == 0 || z.uncompressTo(dir).failed()) continue;
+            const auto found = dir.findChildFiles(juce::File::findFiles, true, "VBCABLE_Setup_x64.exe");
+            if (!found.isEmpty()) { setup = found[0]; break; }
+        }
+        juce::MessageManager::callAsync([self, setup]
+        {
+            if (self == nullptr) return;
+            self->cableBusy = false;
+            auto& h = self->mixPage->toolbar.hint;
+            // startAsProcess goes through ShellExecute, so the setup's admin manifest brings up the Windows prompt
+            if (setup.existsAsFile() && setup.startAsProcess("-i -h"))
+            {
+                h.setText(tx("Accepte la fenêtre Windows (administrateur) et clique « Install Driver ». "
+                             "« CABLE Input » sera choisi tout seul (sinon redémarre le PC)."),
+                          juce::dontSendNotification);
+                self->cableWatchTicks = 30 * 60 * 5;  // 5 minutes at 30 Hz
+            }
+            else
+            {
+                h.setText(tx("Téléchargement impossible : la page VB-CABLE s'est ouverte, installe-le depuis là."),
+                          juce::dontSendNotification);
+                juce::URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();
+            }
+        });
+    });
+}
+
+// Every 2 s while the installer may be running: rescan, and route the output to CABLE Input once it exists
+void MainComponent::watchCable()
+{
+    if (cableWatchTicks <= 0 || --cableWatchTicks % 60 != 0) return;
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    if (type == nullptr) return;
+    type->scanForDevices();
+    for (auto& n : type->getDeviceNames(false))
+        if (n.containsIgnoreCase("CABLE Input"))
+        {
+            cableWatchTicks = 0;
+            auto setup = deviceManager.getAudioDeviceSetup();
+            setup.outputDeviceName = n;
+            deviceManager.setAudioDeviceSetup(setup, true);
+            openMonitor();
+            refreshDeviceLists();
+            saveSettings();
+            return;
+        }
+}
+
 MainComponent::~MainComponent()
 {
+    jobs.removeAllJobs(true, 20000);
+    account = nullptr;
     saveSettings();
     monitor.close();
     shutdownAudio();
+    juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
 }
 
-std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatParams()
+std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatParams(vx::Mixer& mixer, std::atomic<float>& boardDb)
 {
     std::vector<std::pair<juce::String, std::atomic<float>*>> v {
-        { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &board.gainDb } };
+        { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &boardDb } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -1164,14 +1536,14 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
         for (auto& kv : std::initializer_list<std::pair<const char*, std::atomic<float>*>> {
                  { "gain", &s.gainDb }, { "pan", &s.pan }, { "gateThr", &s.gateThr }, { "gateRel", &s.gateRel },
                  { "compThr", &s.compThr }, { "compRatio", &s.compRatio }, { "compMakeup", &s.compMakeup },
-                 { "voiceSemis", &s.voiceSemis } })
+                 { "voiceSemis", &s.voiceSemis }, { "ipX", &s.ipX }, { "ipY", &s.ipY } })
             v.push_back({ p + kv.first, kv.second });
         for (int b = 0; b < vx::kBands; ++b) v.push_back({ p + "eq" + juce::String(b), &s.eq[(size_t) b] });
     }
     return v;
 }
 
-std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolParams()
+std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolParams(vx::Mixer& mixer)
 {
     std::vector<std::pair<juce::String, std::atomic<bool>*>> v { { "limiter", &mixer.limiterOn }, { "monitor", &mixer.monitorOn } };
     for (int i = 0; i < vx::kStrips; ++i)
@@ -1182,22 +1554,23 @@ std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolPara
         v.push_back({ p + "gate", &s.gateOn });
         v.push_back({ p + "comp", &s.compOn });
         v.push_back({ p + "voice", &s.voiceOn });
+        v.push_back({ p + "ipVoice", &s.ipVoice });
     }
     return v;
 }
 
 void MainComponent::loadSettings()
 {
-    for (auto& [k, a] : floatParams())
+    for (auto& [k, a] : floatParams(mixer, board.gainDb))
         if (props->containsKey(k)) a->store((float) props->getDoubleValue(k));
-    for (auto& [k, a] : boolParams())
+    for (auto& [k, a] : boolParams(mixer))
         if (props->containsKey(k)) a->store(props->getBoolValue(k));
 }
 
 void MainComponent::saveSettings()
 {
-    for (auto& [k, a] : floatParams()) props->setValue(k, (double) a->load());
-    for (auto& [k, a] : boolParams()) props->setValue(k, a->load());
+    for (auto& [k, a] : floatParams(mixer, board.gainDb)) props->setValue(k, (double) a->load());
+    for (auto& [k, a] : boolParams(mixer)) props->setValue(k, a->load());
     if (auto xml = deviceManager.createStateXml()) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
     props->saveIfNeeded();
@@ -1304,15 +1677,8 @@ void MainComponent::paint(juce::Graphics& g)
         a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.09f), w * 0.82f, h * 0.78f,
                                                juce::Colours::transparentBlack, w * 1.2f, h * 0.78f, true));
         a.fillAll();
-        // Logo mark: gradient ring with three bars
-        const juce::Rectangle<float> logo(22.0f, 15.0f, 28.0f, 28.0f);
-        juce::Path ring;
-        ring.addEllipse(logo.reduced(1.5f));
-        a.setGradientFill(ui::gradientH(logo));
-        a.strokePath(ring, juce::PathStrokeType(2.5f));
-        const float heights[] { 8.0f, 14.0f, 10.0f };
-        for (int i = 0; i < 3; ++i)
-            a.fillRoundedRectangle(logo.getCentreX() - 6.5f + (float) i * 5.0f, logo.getCentreY() - heights[i] / 2.0f, 3.0f, heights[i], 1.5f);
+        a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
         a.setColour(juce::Colours::white.withAlpha(0.06f));
         a.drawHorizontalLine(kHeader, 0.0f, w);
     }
@@ -1322,12 +1688,14 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth();
-    brand.setBounds(60, 0, 220, kHeader);
+    brand.setBounds(60, 0, 150, kHeader);
+    accountBtn.setBounds(210, 11, 160, 38);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     listen.setBounds(w - 138 - 16 - 136, 11, 136, 38);
-    tabs->setBounds((w - 500) / 2, 6, 500, 48);
+    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(500, right - left);
+    tabs->setBounds(left + (right - left - tw) / 2, 6, tw, 48);
     const auto pages = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(),
                                 (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get() })
@@ -1406,6 +1774,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 // 30 frames per second, only for what is on screen
 void MainComponent::timerCallback()
 {
+    watchCable();
     if (!isShowing()) return;
     tabs->tick();
     if (currentTab == 0) mixPage->refresh();

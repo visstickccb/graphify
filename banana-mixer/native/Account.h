@@ -1,0 +1,156 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace vx {
+
+// Visxeur account on the site (worker visstick-communaute, routes /visxeur/api/...).
+// Login: the app asks for a device code, opens /visxeur?code=... in the browser, then polls until the page validates it
+// and hands back a token. Premium = Discord role, checked by the site; the app re-asks every 10 minutes.
+// shortcut: the Premium flag lives on the client, so a patched exe can unlock it; move features server-side if that matters.
+class Account : private juce::Timer
+{
+public:
+    static constexpr const char* site = "https://visstick-communaute.visstickcb.workers.dev";
+    static constexpr const char* defaultInvite = "https://discord.gg/G4hnhakaYt";
+
+    explicit Account(juce::PropertiesFile& p) : props(p)
+    {
+        token = props.getValue("vxToken");
+        name = props.getValue("vxName");
+        prem = props.getBoolValue("vxPremium", false);  // last known state, so Premium still works offline
+        invite = props.getValue("vxInvite", defaultInvite);
+        if (token.isNotEmpty()) refresh();
+        startTimer(10 * 60 * 1000);
+    }
+
+    ~Account() override
+    {
+        stopTimer();
+        quit = true;
+        wake.signal();
+        pool.removeAllJobs(true, 20000);
+    }
+
+    bool connected() const { return token.isNotEmpty(); }
+    bool premium() const { return connected() && prem; }
+    bool busy() const { return loggingIn; }
+    juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
+    juce::String discordName() const { return discord; }
+    juce::String inviteUrl() const { return invite; }
+    juce::String accountUrl() const { return juce::String(site) + "/visxeur"; }
+
+    std::function<void()> onChange;                       // message thread
+    std::function<void(const juce::String&)> onMessage;  // message thread, for errors and hints
+
+    void login()
+    {
+        if (loggingIn) return;
+        loggingIn = true;
+        changed();
+        pool.addJob([this]
+        {
+            int st = 0;
+            const auto r = http("/visxeur/api/appareil", true, {}, st);
+            const auto code = r["code"].toString(), link = r["lien"].toString();
+            if (code.isEmpty() || !link.startsWith(site))
+                return post([](Account& a) { a.loggingIn = false; a.changed(); a.say(juce::String::fromUTF8("Site Visxeur injoignable, vérifie ta connexion.")); });
+            post([link](Account&) { juce::URL(link).launchInDefaultBrowser(); });
+            for (int i = 0; i < 300 && !quit; ++i)  // the code lives 10 minutes
+            {
+                wake.wait(2000);
+                if (quit) return;
+                const auto p = http("/visxeur/api/appareil/" + code, false, {}, st);
+                const auto t = p["jeton"].toString();
+                if (t.length() == 64 && t.containsOnly("0123456789abcdef"))
+                    return post([t](Account& a) { a.loggingIn = false; a.setToken(t); a.refresh(); });
+                if (st == 404) break;
+            }
+            post([](Account& a) { a.loggingIn = false; a.changed(); a.say(juce::String::fromUTF8("Connexion expirée : relance-la depuis le bouton compte.")); });
+        });
+    }
+
+    void logout()
+    {
+        const auto t = token;
+        pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
+        setToken({});
+        name = discord = {};
+        prem = false;
+        save();
+        changed();
+    }
+
+    void refresh()
+    {
+        if (token.isEmpty()) return;
+        const auto t = token;
+        pool.addJob([this, t]
+        {
+            int st = 0;
+            const auto r = http("/visxeur/api/moi", false, t, st);
+            post([r, st, t](Account& a)
+            {
+                if (a.token != t) return;  // logged out meanwhile
+                if (st == 200 && r["connecte"].isBool() && !(bool) r["connecte"])
+                {
+                    a.logout();  // token revoked on the site
+                    return;
+                }
+                if (st != 200 || !r.isObject()) return;  // offline: keep the last known state
+                a.name = r["nom"].toString();
+                a.discord = r["discord"].toString();
+                a.prem = (bool) r["premium"];
+                if (r["invitation"].toString().startsWith("https://")) a.invite = r["invitation"].toString();
+                a.save();
+                a.changed();
+            });
+        });
+    }
+
+private:
+    void timerCallback() override { refresh(); }
+
+    static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status)
+    {
+        juce::URL u(juce::String(site) + path);
+        if (postMethod) u = u.withPOSTData("{}");
+        juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/json";
+        if (bearer.isNotEmpty()) headers << "\r\nAuthorization: Bearer " << bearer;
+        status = 0;
+        auto stream = u.createInputStream(juce::URL::InputStreamOptions(postMethod ? juce::URL::ParameterHandling::inPostData
+                                                                                    : juce::URL::ParameterHandling::inAddress)
+                                              .withExtraHeaders(headers)
+                                              .withConnectionTimeoutMs(10000)
+                                              .withStatusCode(&status));
+        return stream != nullptr ? juce::JSON::parse(stream->readEntireStreamAsString()) : juce::var();
+    }
+
+    // Runs fn on the message thread if the account still exists
+    void post(std::function<void(Account&)> fn)
+    {
+        juce::MessageManager::callAsync([w = self, fn] { if (auto* a = w.get()) fn(*a); });
+    }
+
+    void setToken(const juce::String& t) { token = t; save(); }
+    void save()
+    {
+        props.setValue("vxToken", token);
+        props.setValue("vxName", name);
+        props.setValue("vxPremium", prem);
+        props.setValue("vxInvite", invite);
+        props.saveIfNeeded();
+    }
+    void changed() { if (onChange) onChange(); }
+    void say(const juce::String& m) { if (onMessage) onMessage(m); }
+
+    juce::PropertiesFile& props;
+    JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
+    juce::String token, name, discord, invite;
+    bool prem = false, loggingIn = false;
+    std::atomic<bool> quit { false };
+    juce::WaitableEvent wake;
+    juce::WeakReference<Account> self { this };
+    juce::ThreadPool pool { 2 };  // last member: destroyed (and joined) first
+};
+
+} // namespace vx

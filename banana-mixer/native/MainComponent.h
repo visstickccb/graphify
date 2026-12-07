@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Dsp.h"
 #include "Soundboard.h"
+#include "Account.h"
 #include "Theme.h"
 
 namespace ui
@@ -41,14 +42,22 @@ private:
     void openMonitor();
     void loadSettings();
     void saveSettings();
-    std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams();
-    std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams();
+    static std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams(vx::Mixer&, std::atomic<float>& boardDb);
+    static std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams(vx::Mixer&);
+    void createPages();
+    void resetSettings();
+    void applyAccount();
+    void accountMenu();
+    void askPremium(const juce::String& why);
+    void installCable();
+    void watchCable();
 
     // Declared first so the pages that reference them are destroyed after them
     vx::Mixer mixer;
     vx::Soundboard board;
     vx::MonitorOut monitor;
     std::unique_ptr<juce::PropertiesFile> props;
+    std::unique_ptr<vx::Account> account;
 
     std::atomic<bool> mainIsMonitor { false };  // no virtual cable: the output device is the headphones
     double rate = 48000.0;
@@ -58,6 +67,8 @@ private:
 
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
+    ui::Pill accountBtn { "Se connecter", ui::Pill::Look::grad };
+    juce::Image logo;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     std::unique_ptr<ui::TabBar> tabs;
@@ -71,6 +82,9 @@ private:
     juce::ComponentDragger dragger;
     juce::Rectangle<int> restoreBounds;
     bool maximised = false, dragging = false;
+    int cableWatchTicks = 0;  // > 0 while waiting for "CABLE Input" to appear after the installer ran
+    std::atomic<bool> cableBusy { false };
+    juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

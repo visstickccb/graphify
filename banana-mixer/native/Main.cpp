@@ -1,10 +1,11 @@
 #include "MainComponent.h"
+#include "BinaryData.h"
 
 class VisxeurApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
-    const juce::String getApplicationVersion() override { return "0.3.0"; }
+    const juce::String getApplicationVersion() override { return "0.4.0"; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
     void initialise(const juce::String& commandLine) override
@@ -36,6 +37,7 @@ private:
         {
             setUsingNativeTitleBar(false);
             setTitleBarHeight(0);
+            setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
             setContentOwned(new MainComponent(), false);
             setResizable(true, false);
             setResizeLimits(1100, 700, 4000, 3000);

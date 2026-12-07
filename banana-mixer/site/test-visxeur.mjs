@@ -1,0 +1,93 @@
+// node test-visxeur.mjs : runs the Visxeur worker module against SQLite (as D1) and a fake Discord
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert";
+
+const db = new DatabaseSync(":memory:");
+const stmt = (sql, args = []) => ({
+  bind: (...a) => stmt(sql, a),
+  first: async () => db.prepare(sql).get(...args) ?? null,
+  all: async () => ({ results: db.prepare(sql).all(...args) }),
+  run: async () => db.prepare(sql).run(...args),
+  _exec: () => (/^\s*(SELECT|WITH)|RETURNING/i.test(sql) ? { results: db.prepare(sql).all(...args) } : (db.prepare(sql).run(...args), { results: [] })),
+});
+const D1 = { prepare: (sql) => stmt(sql), batch: async (l) => l.map((s) => s._exec()) };
+
+let roles = [];
+globalThis.fetch = async (url, opts = {}) => {
+  if (String(url).endsWith("/oauth2/@me")) return new Response(JSON.stringify({ application: { id: "BOT" }, user: { id: "4242", username: "vis", global_name: "Vis" } }));
+  throw new Error("unexpected fetch " + url);
+};
+const prelude = `
+const API = "https://discord.com/api/v10";
+const ENTETES_PAGE = { "Content-Type": "text/html" };
+const PAGE_PANEL = "<html><head><title>x</title></head><body><svg width=\\"0\\"></svg></body></html>";
+const json = (data, statut = 200, entetes = {}) => new Response(JSON.stringify(data), { status: statut, headers: Object.assign({ "Content-Type": "application/json" }, entetes) });
+const cookieDe = (request, nom) => { const m = (request.headers.get("Cookie") || "").match(new RegExp("(?:^|;\\\\s*)" + nom + "=([0-9a-f]{64})")); return m ? m[1] : null; };
+const hex = (b) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(j))));
+const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
+async function discord(env, methode, chemin) { return globalThis.__discord(chemin); }
+`;
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel };";
+const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
+
+const env = { DB: D1, BOT_ID: "BOT", URL_BOT: "https://site", INVITATION: "https://discord.gg/x" };
+const call = async (method, path, { body, cookie, bearer, header = true } = {}) => {
+  const h = new Headers();
+  if (header) h.set("X-Visxeur", "1");
+  if (cookie) h.set("Cookie", cookie);
+  if (bearer) h.set("Authorization", "Bearer " + bearer);
+  const req = new Request("https://site" + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const r = await mod.visxeur(env, req, new URL(req.url));
+  return { status: r.status, data: r.headers.get("Content-Type")?.includes("json") ? await r.json() : await r.text(), cookie: r.headers.get("Set-Cookie") };
+};
+
+// App asks for a device code, page not logged in
+const dev = await call("POST", "/visxeur/api/appareil", { header: false });
+assert.match(dev.data.code, /^[A-Z2-9]{8}$/);
+assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).data.attente, true);
+assert.equal((await call("GET", "/visxeur/api/moi")).data.connecte, false);
+// Forged cross-site POST is refused
+assert.equal((await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" }, header: false })).status, 403);
+// Discord login creates the account and a session cookie
+const login = await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" } });
+assert.equal(login.status, 200);
+const cookie = login.cookie.split(";")[0];
+// Page validates the app code, the app picks the token up once
+assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code: dev.data.code }, cookie })).status, 200);
+const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
+assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
+assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
+// Free account: 3 sounds, grave voice
+let moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.equal(moi.data.premium, false);
+assert.equal(moi.data.limites.sons, 3);
+// Gets the Premium role: after the 2 min cache, premium is on
+roles = ["1579610610432217209"];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.equal(moi.data.premium, true);
+assert.equal(moi.data.limites.sons, null);
+// Role removed: premium off again
+roles = [];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
+assert.equal((await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton })).data.premium, false);
+// Discord down: keeps the last known state
+globalThis.__discord = async () => ({ ok: false, code: 500 });
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0, premium = 1").run();
+assert.equal((await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton })).data.premium, true);
+// Validating without a session is refused
+const dev2 = await call("POST", "/visxeur/api/appareil", { header: false });
+assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code: dev2.data.code } })).status, 401);
+// App logout kills the app token
+await call("POST", "/visxeur/api/deconnexion", { bearer: pick.data.jeton });
+assert.equal((await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton })).data.connecte, false);
+// Page renders, panel stats
+const page = await call("GET", "/visxeur", { header: false });
+assert.ok(page.data.includes("Visxeur Audio") && page.data.includes('"BOT"'));
+const panel = await mod.vxPanel(env);
+assert.equal(panel.total, 1);
+assert.equal(panel.discord, 1);
+console.log("visxeur worker ok", panel);
