@@ -26,8 +26,9 @@ py app.py --input "<entrée multicanal ou micro>" --output "CABLE Input" --monit
 
 ## Blue Yeti
 
-Par défaut, l'entrée est le premier périphérique dont le nom contient « Yeti ». Branche le micro, lance
-`py app.py --output "CABLE Input" --strips 2`, et l'entrée est trouvée sans rien écrire.
+Par défaut, l'entrée est le **micro par défaut de Windows** (Paramètres > Système > Son > Entrée) : n'importe quel micro
+ou casque avec micro. Un micro mono donne un canal, un micro stéréo (comme le Yeti) donne deux canaux, détectés tout seuls.
+Pour choisir un autre micro sans changer Windows : `py app.py --input "nom du micro"`.
 
 Réglages à faire sur le Yeti lui-même, car le logiciel ne les pilote pas :
 - **Gain** : le molette à l'arrière. Vise des pics autour de -12 dB dans Windows.

@@ -14,6 +14,8 @@ def list_devices():
 def resolve_device(value, kind):
     """Device index, or a name fragment. A name shows once per driver (MME, DirectSound, WASAPI...):
     take WASAPI, the one that opens input and output together with low latency."""
+    if value is None:  # None = the Windows default device
+        return None
     if str(value).isdigit():
         return int(value)
     hits = [i for i, d in enumerate(sd.query_devices())
@@ -22,6 +24,11 @@ def resolve_device(value, kind):
         raise ValueError(f"aucun périphérique {kind} ne contient « {value} »")
     wasapi = [i for i in hits if "WASAPI" in sd.query_hostapis(sd.query_devices(i)["hostapi"])["name"]]
     return (wasapi or hits)[0]
+
+
+def input_channels(value):
+    """How many channels the input offers, so the mixer opens one strip per channel (mono mic = 1)."""
+    return sd.query_devices(resolve_device(value, "input"), "input")["max_input_channels"]
 
 
 class Engine:

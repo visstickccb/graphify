@@ -15,14 +15,26 @@ DEVICES = [
 ]
 HOSTAPIS = [{"name": "MME"}, {"name": "Windows DirectSound"}, {"name": "Windows WASAPI"}]
 fake = types.ModuleType("sounddevice")
-fake.query_devices = lambda i=None: DEVICES if i is None else DEVICES[i]
+def _query(device=None, kind=None):
+    if device is None and kind:  # the Windows default device for that direction
+        return next(d for d in DEVICES if d[f"max_{kind}_channels"] > 0)
+    return DEVICES if device is None else DEVICES[device]
+
+
+fake.query_devices = _query
 fake.query_hostapis = lambda i: HOSTAPIS[i]
 sys.modules["sounddevice"] = fake
 
-from mixer.engine import resolve_device  # noqa: E402
+from mixer.engine import input_channels, resolve_device  # noqa: E402
 
 
 class ResolveDeviceTests(unittest.TestCase):
+    def test_none_means_windows_default(self):
+        self.assertIsNone(resolve_device(None, "input"))
+
+    def test_default_mic_channels(self):
+        self.assertEqual(input_channels(None), 2)
+
     def test_name_with_several_drivers_picks_wasapi(self):
         self.assertEqual(resolve_device("Yeti", "input"), 2)
 
