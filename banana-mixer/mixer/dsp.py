@@ -6,7 +6,7 @@ from scipy.signal import sosfilt
 
 from mixer.effects import Dynamics, Effects, default_fx, default_limiter
 from mixer.nr import NoiseReducer
-from mixer import vst
+from mixer import autostart, vst
 from mixer.soundboard import Soundboard
 
 # Six bands: low shelf, four peaks, high shelf. Q is fixed for the peaks.
@@ -187,4 +187,5 @@ class Mixer:
             ],
             "soundboard": self.soundboard.state(),
             "buses": self.buses,
+            "autostart": autostart.enabled(),
         }

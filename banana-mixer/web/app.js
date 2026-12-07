@@ -517,6 +517,7 @@ function buildVst(slots) {
     return d;
   }));
 }
+$("autostart").addEventListener("click", () => now("/api/autostart", { on: !lastState.autostart }));
 $("vst-scan").addEventListener("click", () => call("/api/vst/scan", undefined, "GET").then((list) => {
   $("vst-opts").replaceChildren(...list.map((p) => Object.assign(document.createElement("option"), { value: p })));
   setStatus(list.length ? `${list.length} plugin(s) trouvé(s)` : "Aucun plugin VST3 dans le dossier système");
@@ -619,6 +620,7 @@ function render(s) {
   flashClip(s.master_peak);
   if (masterGain !== document.activeElement) masterGain.value = s.master_db;
   masterDb.textContent = fmt(s.master_db) + " dB";
+  $("autostart").setAttribute("aria-pressed", String(s.autostart));
   $("limiter").setAttribute("aria-pressed", String(s.limiter.on));
   $("limiter").textContent = s.limiter.on ? "Limiteur on" : "Limiteur";
   if ($("ceil") !== document.activeElement) $("ceil").value = s.limiter.ceiling;

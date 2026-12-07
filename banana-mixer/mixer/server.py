@@ -8,7 +8,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler
 
 from mixer.dsp import clamp
-from mixer import vst
+from mixer import autostart, vst
 from mixer.effects import validate_fx
 from mixer.soundboard import UnknownClip, decode
 
@@ -130,6 +130,8 @@ def make_handler(mixer):
                     if name != "limiter":
                         raise ValueError(f"effet inconnu sur le master : {name}")
                     mixer.limiter.update(validate_fx("limiter", data))
+                elif path == "/api/autostart":
+                    autostart.set_enabled(bool(data["on"]))
                 elif path == "/api/monitor":
                     mixer.monitor_on = bool(data["on"])
                 elif path.startswith("/api/bus/"):
