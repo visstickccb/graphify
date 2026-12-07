@@ -11,9 +11,17 @@ def list_devices():
             for i, d in enumerate(sd.query_devices())]
 
 
-def resolve_device(value):
-    """Accepts a device index or a name fragment, like sounddevice does."""
-    return int(value) if str(value).isdigit() else value
+def resolve_device(value, kind):
+    """Device index, or a name fragment. A name shows once per driver (MME, DirectSound, WASAPI...):
+    take WASAPI, the one that opens input and output together with low latency."""
+    if str(value).isdigit():
+        return int(value)
+    hits = [i for i, d in enumerate(sd.query_devices())
+            if value.lower() in d["name"].lower() and d[f"max_{kind}_channels"] > 0]
+    if not hits:
+        raise ValueError(f"aucun périphérique {kind} ne contient « {value} »")
+    wasapi = [i for i in hits if "WASAPI" in sd.query_hostapis(sd.query_devices(i)["hostapi"])["name"]]
+    return (wasapi or hits)[0]
 
 
 class Engine:
@@ -21,14 +29,14 @@ class Engine:
         self.mixer = mixer
         self._mon = collections.deque(maxlen=16)  # blocks waiting for the monitor device
         self.stream = sd.Stream(
-            device=(resolve_device(in_device), resolve_device(out_device)),
+            device=(resolve_device(in_device, "input"), resolve_device(out_device, "output")),
             samplerate=mixer.fs, blocksize=blocksize, channels=(len(mixer.strips), mixer.out_channels),
             dtype="float32", callback=self._callback,
         )
         self.monitor = None
         if monitor_device is not None:
             self.monitor = sd.OutputStream(
-                device=resolve_device(monitor_device), samplerate=mixer.fs, blocksize=blocksize,
+                device=resolve_device(monitor_device, "output"), samplerate=mixer.fs, blocksize=blocksize,
                 channels=2, dtype="float32", callback=self._monitor_callback,
             )
 
