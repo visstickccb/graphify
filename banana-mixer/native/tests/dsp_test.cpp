@@ -1,4 +1,5 @@
-// Self-check for Dsp.h, no JUCE needed: g++ -std=c++17 -O2 -I.. dsp_test.cpp && ./a.out
+// Self-check for Dsp.h, no JUCE needed. RNNoise v0.1.1 (VLAs patched as in CMakeLists.txt) built into R:
+//   gcc -c -O2 -IR/include R/src/*.c && g++ -std=c++17 -O2 -I.. -IR/include dsp_test.cpp *.o -lm && ./a.out
 #include "../Dsp.h"
 #include <cassert>
 #include <cstdio>
@@ -85,5 +86,42 @@ int main()
     const double tail = ipPeak(0.0f, 1.0f, 440.0, true), dry = ipPeak(0.0f, 0.0f, 440.0, true);
     std::printf("intellipan echo tail %.3f (dry %.3f)\n", tail, dry);
     assert(tail > 0.05 && dry < 1e-3);
+    // Antibruit (RNNoise): steady white noise is mostly removed after the network settles
+    {
+        vx::Strip s;
+        s.prepare(FS);
+        s.nrOn = true;
+        s.beginBlock();
+        unsigned seed = 1;
+        double inE = 0, outE = 0;
+        for (int i = 0; i < 48000 * 4; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const double nz = 0.05 * (((seed >> 8) & 0xffff) / 32768.0 - 1.0);
+            const double y = s.process(nz);
+            if (i >= 48000 * 3) { inE += nz * nz; outE += y * y; }
+        }
+        std::printf("antibruit: noise %.1f dB lower\n", 10 * std::log10(inE / (outE + 1e-12)));
+        assert(outE < inE * 0.1);
+    }
+    // UHQ: quiet noise is gated to silence, loud voice is clipped hard but never past 0.6
+    {
+        vx::Strip s;
+        s.prepare(FS);
+        s.voiceOn = true;
+        s.uhq = true;
+        s.beginBlock();
+        double pkQuiet = 0, pkLoud = 0;
+        unsigned seed = 7;
+        for (int i = 0; i < 48000 * 2; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            const double nz = 0.0005 * (((seed >> 8) & 0xffff) / 32768.0 - 1.0);
+            const double y = s.process(nz);
+            if (i > 48000) pkQuiet = std::max(pkQuiet, std::abs(y));
+        }
+        for (int i = 0; i < 48000; ++i) pkLoud = std::max(pkLoud, std::abs(s.process(0.9 * std::sin(2 * vx::kPi * 300.0 * i / FS))));
+        std::printf("uhq: quiet peak %.5f, loud peak %.3f\n", pkQuiet, pkLoud);
+        std::fflush(stdout);
+        assert(pkQuiet < 0.002 && pkLoud <= 0.6);  // tanh caps at 0.55, the tone shelf adds a little overshoot
+    }
     std::puts("dsp ok");
 }

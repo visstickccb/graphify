@@ -843,8 +843,13 @@ struct ChannelPicker
 
 struct FxPage : juce::Component
 {
-    explicit FxPage(vx::Mixer& m) : mixer(m), gate("Porte"), comp("Compresseur")
+    explicit FxPage(vx::Mixer& m) : mixer(m), gate("Porte"), comp("Compresseur"), denoise("Antibruit")
     {
+        denoise.addKnob(std::make_unique<Knob>(tx("Intensité"), 0.0, 1.0, 0.05, 1.0,
+                                               [](double v) { return juce::String((int) std::round(v * 100.0)) + " %"; }));
+        denoise.bind(m.nrOn, { &m.nrAmount });  // every input: see vx::Mixer
+        denoise.head.title.setTooltip(tx("Réseau neuronal RNNoise : garde ta voix, enlève ventilo, clavier, bruits de fond"));
+        addAndMakeVisible(denoise);
         const auto fdb = [](double v) { return db1(v); };
         const auto fms = [](double v) { return juce::String((int) std::round(v)) + " ms"; };
         const auto fratio = [](double v) { return juce::String(v, 1) + ":1"; };
@@ -877,15 +882,18 @@ struct FxPage : juce::Component
         const int leftW = (r.getWidth() - 16) * 17 / 27;
         eq.setBounds(r.removeFromLeft(leftW));
         r.removeFromLeft(16);
-        gate.setBounds(r.removeFromTop(r.getHeight() / 2 - 8));
-        r.removeFromTop(16);
+        const int h = (r.getHeight() - 24) / 3;
+        denoise.setBounds(r.removeFromTop(h));
+        r.removeFromTop(12);
+        gate.setBounds(r.removeFromTop(h));
+        r.removeFromTop(12);
         comp.setBounds(r);
     }
 
     vx::Mixer& mixer;
     ChannelPicker picker;
     EqCard eq;
-    ModCard gate, comp;
+    ModCard gate, comp, denoise;
     int channel = 0;
 };
 
@@ -1137,91 +1145,96 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 
 struct VoicePage : juce::Component
 {
+    struct Preset { const char* label; int semis; bool uhq; };
+    static constexpr int kFreeSemis = -5;  // "Grave", the only voice in the free version
+
     explicit VoicePage(vx::Mixer& m)
         : mixer(m), knob("Hauteur", -12.0, 12.0, 1.0, 0.0, [](double v)
           {
               const int s = (int) std::round(v);
-              return s == 0 ? tx("Voix normale") : (s > 0 ? "+" : "") + juce::String(s) + tx(" demi-tons");
+              return s == 0 ? tx("Hauteur normale") : (s > 0 ? "+" : "") + juce::String(s) + tx(" demi-tons");
           }, 132)
     {
         addAndMakeVisible(panel);
         head.init(panel, "Modificateur de voix");
-        picker.init(panel);
+        head.bind(m.voiceOn);
+        head.onToggle = [this](bool) { sync(); };
         panel.addAndMakeVisible(knob);
-        static const std::pair<const char*, int> list[] { { "Normal", 0 }, { "Grave", -5 }, { "Monstre", -9 }, { "Aigu", 5 }, { "Chipmunk", 9 } };
-        for (auto& [label, st] : list)
+        knob.bind(&m.voiceSemis);
+        static const Preset list[] { { "Normal", 0, false }, { "Grave", kFreeSemis, false }, { "Monstre", -10, false },
+                                     { "Aigu", 5, false }, { "Chipmunk", 9, false }, { "UHQ", 0, true } };
+        for (auto& pr : list)
         {
-            auto p = std::make_unique<Pill>(label, Pill::Look::chan);
-            const int semis = st;
-            p->onClick = [this, semis]
-            {
-                if (!allowed(semis))
-                {
-                    sync();
-                    if (onLocked) onLocked(tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
-                    return;
-                }
-                knob.slider.setValue(semis, juce::sendNotificationSync);
-                if (semis != 0 && head.flag && !head.flag->load()) { head.flag->store(true); head.set(true); }
-                sync();
-            };
+            auto p = std::make_unique<Pill>(pr.label, Pill::Look::chan);
+            const Preset preset = pr;
+            p->onClick = [this, preset] { choose(preset); };
+            if (preset.uhq) p->setTooltip(tx("Voix saturée façon micro UHQ, tous les bruits autour coupés"));
             panel.addAndMakeVisible(*p);
-            presets.push_back({ std::move(p), semis });
+            presets.push_back({ std::move(p), preset });
         }
-        knob.onChange = [this](double) { sync(); };
+        knob.onChange = [this](double) { mixer.uhq.store(false); sync(); };
         styleLabel(note, 13.0f, muted, false, juce::Justification::centred);
-        note.setText(tx("Change la hauteur de ta voix en direct, sur Discord comme dans le casque. "
-                       "Les grands décalages sonnent volontairement « monstre » ou « chipmunk »."),
+        note.setText(tx("S'applique en direct à ton micro, partout (Discord, jeux…) et dans le casque avec « S'écouter ». "
+                       "UHQ : voix saturée, bruits coupés."),
                      juce::dontSendNotification);
         panel.addAndMakeVisible(note);
         styleLabel(free, 13.0f, juce::Colour(0xffffb545), true, juce::Justification::centred);
-        free.setText(tx("Version gratuite : voix Grave uniquement · les autres voix et le réglage fin sont Premium"), juce::dontSendNotification);
+        free.setText(tx("Version gratuite : voix Grave uniquement · les autres voix, UHQ et le réglage fin sont Premium"), juce::dontSendNotification);
         panel.addChildComponent(free);
-        picker.onPick = [this](int c)
-        {
-            auto& s = mixer.strips[c];
-            knob.bind(&s.voiceSemis);
-            head.bind(s.voiceOn);
-            sync();
-        };
-        picker.pick(0);
+        sync();
     }
 
-    static constexpr int kFreeSemis = -5;  // "Grave"
-    bool allowed(int semis) const { return premium || semis == 0 || semis == kFreeSemis; }
+    bool allowed(const Preset& p) const { return premium || (!p.uhq && (p.semis == 0 || p.semis == kFreeSemis)); }
+
+    void choose(const Preset& p)
+    {
+        if (!allowed(p))
+        {
+            sync();
+            if (onLocked) onLocked(tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
+            return;
+        }
+        knob.slider.setValue(p.semis, juce::sendNotificationSync);
+        mixer.uhq.store(p.uhq);
+        const bool on = p.uhq || p.semis != 0;  // picking a voice switches the effect on, "Normal" switches it off
+        mixer.voiceOn.store(on);
+        head.set(on);
+        sync();
+    }
 
     void sync()
     {
         const int v = (int) std::round(knob.slider.getValue());
-        for (auto& [pill, st] : presets)
+        const bool uhq = mixer.uhq.load(), on = mixer.voiceOn.load();
+        for (auto& [pill, pr] : presets)
         {
-            pill->setToggleState(st == v, juce::dontSendNotification);
-            pill->setAlpha(allowed(st) ? 1.0f : 0.45f);
+            const bool active = pr.uhq ? (uhq && on) : (!uhq && pr.semis == v && (on || pr.semis == 0));
+            pill->setToggleState(active, juce::dontSendNotification);
+            pill->setAlpha(allowed(pr) ? 1.0f : 0.45f);
         }
     }
 
-    // Free: knob locked, only the Normal and Grave presets (the caller already clamped the stored values)
+    // Free: knob locked, only Normal and Grave (the caller already clamped the stored values)
     void setPremium(bool p)
     {
         premium = p;
         knob.setEnabled(p);
         knob.setAlpha(p ? 1.0f : 0.6f);
-        if (knob.target != nullptr) knob.bind(knob.target);
+        knob.bind(&mixer.voiceSemis);
+        head.set(mixer.voiceOn.load());
         free.setVisible(!p);
         sync();
     }
 
     void resized() override
     {
-        auto p = getLocalBounds().withSizeKeepingCentre(juce::jmin(620, getWidth()), juce::jmin(500, getHeight()));
+        auto p = getLocalBounds().withSizeKeepingCentre(juce::jmin(760, getWidth()), juce::jmin(470, getHeight()));
         panel.setBounds(p.withY(4));
         auto r = panel.getLocalBounds().reduced(28, 24);
         head.layout(r.removeFromTop(34));
-        r.removeFromTop(14);
-        picker.layout(r.removeFromTop(36).withSizeKeepingCentre(116 * vx::kStrips + 8, 36));
         r.removeFromTop(16);
         knob.setBounds(r.removeFromTop(176).withSizeKeepingCentre(220, 176));
-        r.removeFromTop(16);
+        r.removeFromTop(18);
         auto row = r.removeFromTop(38);
         const int pw = 104, total = pw * (int) presets.size() + 8 * ((int) presets.size() - 1);
         row = row.withSizeKeepingCentre(total, 38);
@@ -1239,9 +1252,8 @@ struct VoicePage : juce::Component
     vx::Mixer& mixer;
     Card panel;
     PowerHead head;
-    ChannelPicker picker;
     Knob knob;
-    std::vector<std::pair<std::unique_ptr<Pill>, int>> presets;
+    std::vector<std::pair<std::unique_ptr<Pill>, Preset>> presets;
     juce::Label note, free;
     bool premium = true;
     std::function<void(const juce::String&)> onLocked;
@@ -1426,6 +1438,163 @@ struct ForumPage : juce::Component
     std::function<void(int, juce::String)> onInstall, onDelete;
 };
 
+// ---------------------------------------------------------------- Liquid glass dialog
+
+// Modal dialog drawn inside the window: frosted (blurred) copy of what is behind, glass tint, light sheen,
+// neon rim. Result: 1 for the first button, 2 for the second..., 0 for Escape.
+struct GlassDialog : juce::Component
+{
+    using Fields = std::vector<std::pair<juce::String, juce::String>>;  // caption, initial text
+
+    GlassDialog(juce::Component& host, const juce::String& title, const juce::String& message,
+                const juce::StringArray& buttons, const Fields& fields)
+    {
+        // Frosted backdrop: shrink, blur, and draw it back stretched (cheap, and smoother than a full-size blur)
+        const auto snap = host.createComponentSnapshot(host.getLocalBounds(), true, 1.0f);
+        frosted = snap.rescaled(juce::jmax(1, snap.getWidth() / 8), juce::jmax(1, snap.getHeight() / 8), juce::Graphics::mediumResamplingQuality);
+        juce::ImageConvolutionKernel k(7);
+        k.createGaussianBlur(2.2f);
+        k.applyToImage(frosted, frosted, frosted.getBounds());
+        k.applyToImage(frosted, frosted, frosted.getBounds());
+
+        styleLabel(titleL, 21.0f, text, true, juce::Justification::centred);
+        titleL.setText(title, juce::dontSendNotification);
+        styleLabel(msgL, 14.0f, juce::Colours::white.withAlpha(0.78f), false, juce::Justification::centredTop);
+        msgL.setText(message, juce::dontSendNotification);
+        msgL.setMinimumHorizontalScale(1.0f);
+        addAndMakeVisible(titleL);
+        addAndMakeVisible(msgL);
+        for (auto& [caption, value] : fields)
+        {
+            auto cap = std::make_unique<juce::Label>();
+            styleLabel(*cap, 12.0f, muted, true);
+            cap->setText(caption.toUpperCase(), juce::dontSendNotification);
+            auto ed = std::make_unique<juce::TextEditor>();
+            ed->setFont(font(15.0f));
+            ed->setText(value, false);
+            ed->setIndents(14, 9);
+            ed->setColour(juce::TextEditor::backgroundColourId, juce::Colours::white.withAlpha(0.06f));
+            ed->setColour(juce::TextEditor::outlineColourId, juce::Colours::white.withAlpha(0.16f));
+            ed->setColour(juce::TextEditor::focusedOutlineColourId, cyan.withAlpha(0.8f));
+            ed->setColour(juce::TextEditor::textColourId, text);
+            ed->setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
+            ed->setColour(juce::CaretComponent::caretColourId, cyan);
+            ed->onReturnKey = [this] { finish(1); };
+            ed->onEscapeKey = [this] { finish(0); };
+            addAndMakeVisible(*cap);
+            addAndMakeVisible(*ed);
+            captions.push_back(std::move(cap));
+            editors.push_back(std::move(ed));
+        }
+        for (int i = 0; i < buttons.size(); ++i)
+        {
+            auto b = std::make_unique<Pill>(buttons[i], i == 0 ? Pill::Look::grad : Pill::Look::plain);
+            momentary(*b);
+            b->setToggleState(i == 0, juce::dontSendNotification);  // main action filled
+            b->onClick = [this, i] { finish(i + 1); };
+            addAndMakeVisible(*b);
+            btns.push_back(std::move(b));
+        }
+        setWantsKeyboardFocus(true);
+        // Message height from its wrapped width
+        const float w = (float) kWidth - 64.0f;
+        juce::GlyphArrangement ga;
+        ga.addJustifiedText(font(14.0f), message, 0.0f, 0.0f, w, juce::Justification::centred);
+        msgH = message.isEmpty() ? 0 : (int) std::ceil(ga.getBoundingBox(0, -1, true).getHeight()) + 6;
+        panelH = 30 + 30 + 10 + msgH + (int) editors.size() * 64 + 22 + 44 + 28;
+        setBounds(host.getLocalBounds());
+    }
+
+    static constexpr int kWidth = 480;
+
+    std::shared_ptr<juce::StringArray> values = std::make_shared<juce::StringArray>();
+
+    void finish(int r)
+    {
+        values->clear();
+        for (auto& e : editors) values->add(e->getText().trim());
+        exitModalState(r);
+    }
+
+    bool keyPressed(const juce::KeyPress& k) override
+    {
+        if (k == juce::KeyPress::escapeKey) { finish(0); return true; }
+        if (k == juce::KeyPress::returnKey) { finish(1); return true; }
+        return false;
+    }
+
+    juce::Rectangle<float> panel() const
+    {
+        return getLocalBounds().toFloat().withSizeKeepingCentre((float) kWidth, (float) panelH).translated(0.0f, -10.0f);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(juce::Colours::black.withAlpha(0.45f));
+        const auto r = panel();
+        const float rad = 30.0f;
+        juce::Path shape;
+        shape.addRoundedRectangle(r, rad);
+        juce::DropShadow(juce::Colours::black.withAlpha(0.7f), 40, { 0, 14 }).drawForPath(g, shape);
+        glow(g, shape, magenta.withAlpha(0.18f), 30);
+        {
+            juce::Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(shape);
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImage(frosted, getLocalBounds().toFloat());
+            // tint: dark glass, a touch of the brand colours bleeding through
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0x8c14141e), r.getX(), r.getY(), juce::Colour(0xb006060b), r.getX(), r.getBottom(), false));
+            g.fillRect(r);
+            g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.10f), r.getX(), r.getY(), juce::Colours::transparentBlack, r.getCentreX(), r.getCentreY(), true));
+            g.fillRect(r);
+            g.setGradientFill(juce::ColourGradient(cyan.withAlpha(0.08f), r.getRight(), r.getBottom(), juce::Colours::transparentBlack, r.getCentreX(), r.getCentreY(), true));
+            g.fillRect(r);
+            // liquid sheen across the top
+            juce::Path sheen;
+            sheen.addEllipse(r.getX() - r.getWidth() * 0.1f, r.getY() - r.getHeight() * 0.55f, r.getWidth() * 1.2f, r.getHeight() * 0.85f);
+            g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.13f), r.getCentreX(), r.getY(),
+                                                   juce::Colours::white.withAlpha(0.0f), r.getCentreX(), r.getY() + r.getHeight() * 0.3f, false));
+            g.fillPath(sheen);
+        }
+        // inner light edge (bright on top, fading down) and neon rim
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.35f), r.getX(), r.getY(),
+                                               juce::Colours::white.withAlpha(0.04f), r.getX(), r.getBottom(), false));
+        g.drawRoundedRectangle(r.reduced(1.5f), rad - 1.5f, 1.2f);
+        juce::ColourGradient rim(magenta.withAlpha(0.75f), r.getTopLeft(), cyan.withAlpha(0.6f), r.getBottomRight(), false);
+        g.setGradientFill(rim);
+        g.drawRoundedRectangle(r, rad, 1.3f);
+    }
+
+    void resized() override
+    {
+        auto r = panel().toNearestInt().reduced(32, 28);
+        titleL.setBounds(r.removeFromTop(30));
+        r.removeFromTop(10);
+        msgL.setBounds(r.removeFromTop(msgH));
+        for (size_t i = 0; i < editors.size(); ++i)
+        {
+            r.removeFromTop(8);
+            captions[i]->setBounds(r.removeFromTop(16));
+            editors[i]->setBounds(r.removeFromTop(38));
+            r.removeFromTop(2);
+        }
+        r.removeFromTop(22);
+        auto row = r.removeFromTop(44);
+        const int bw = 150, total = bw * (int) btns.size() + 10 * ((int) btns.size() - 1);
+        row = row.withSizeKeepingCentre(total, 44);
+        for (auto& b : btns) { b->setBounds(row.removeFromLeft(bw)); row.removeFromLeft(10); }
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override { if (!panel().contains(e.position)) finish(0); }
+
+    juce::Image frosted;
+    juce::Label titleL, msgL;
+    std::vector<std::unique_ptr<juce::Label>> captions;
+    std::vector<std::unique_ptr<juce::TextEditor>> editors;
+    std::vector<std::unique_ptr<Pill>> btns;
+    int msgH = 0, panelH = 200;
+};
+
 // ---------------------------------------------------------------- Tabs
 
 // Glass tab bar with a gradient lens that slides under the active label, as in web/style.css
@@ -1552,8 +1721,7 @@ MainComponent::MainComponent()
 
     account = std::make_unique<vx::Account>(*props);
     account->onChange = [this] { applyAccount(); };
-    account->onMessage = [](const juce::String& m)
-    { juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Compte Visxeur", m); };
+    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
@@ -1634,15 +1802,11 @@ void MainComponent::createPages()
     tb.onInstallCable = [this] { installCable(); };
     tb.onReset = [this]
     {
-        juce::Component::SafePointer<MainComponent> self(this);
-        juce::AlertWindow::showAsync(juce::MessageBoxOptions()
-                                         .withIconType(juce::MessageBoxIconType::QuestionIcon)
-                                         .withTitle(tx("Réinitialiser les paramètres ?"))
-                                         .withMessage(tx("Volumes, effets, égaliseur, voix et Intellipan reviennent à leurs valeurs "
-                                                         "par défaut. Tes périphériques, tes sons et ton compte sont gardés."))
-                                         .withButton(tx("Réinitialiser"))
-                                         .withButton("Annuler"),
-                                     [self](int result) { if (result == 1 && self != nullptr) self->resetSettings(); });
+        dialog(tx("Réinitialiser les paramètres ?"),
+               tx("Volumes, effets, antibruit, égaliseur, voix et Intellipan reviennent à leurs valeurs par défaut. "
+                  "Tes périphériques, tes sons et ton compte sont gardés."),
+               { tx("Réinitialiser"), "Annuler" },
+               [this](int r, const juce::StringArray&) { if (r == 1) resetSettings(); });
     };
     const auto locked = [this](const juce::String& why) { askPremium(why); };
     boardPage->onLocked = locked;
@@ -1666,17 +1830,36 @@ void MainComponent::resetSettings()
     createPages();
 }
 
+// One liquid-glass dialog for every message, question and form of the app
+void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+                           std::function<void(int, const juce::StringArray&)> done,
+                           const std::vector<std::pair<juce::String, juce::String>>& fields)
+{
+    // Deferred: a dialog opened from another one's answer is built once that one is gone (clean frosted backdrop)
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::MessageManager::callAsync([self, title, message, buttons, done, fields]
+    {
+        if (self == nullptr) return;
+        auto* d = new ui::GlassDialog(*self, title, message, buttons, fields);
+        auto values = d->values;
+        self->addAndMakeVisible(d);
+        d->enterModalState(true, juce::ModalCallbackFunction::create([done, values](int r) { if (done) done(r, *values); }), true);
+        if (!d->editors.empty()) d->editors.front()->grabKeyboardFocus();
+        else d->grabKeyboardFocus();
+    });
+}
+
 // ---------------------------------------------------------------- Account and Premium
 
 void MainComponent::applyAccount()
 {
     const bool premium = account->premium();
     if (!premium)  // free: clamp what Premium allowed before (saved settings, expired role)
-        for (auto& s : mixer.strips)
-        {
-            const float v = s.voiceSemis.load();
-            if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) s.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
-        }
+    {
+        const float v = mixer.voiceSemis.load();
+        if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) mixer.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
+        mixer.uhq.store(false);
+    }
     boardPage->setLimit(premium ? -1 : 3);
     forumPage->setPremium(premium);
     voicePage->setPremium(premium);
@@ -1721,20 +1904,16 @@ void MainComponent::accountMenu()
 void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
-    juce::Component::SafePointer<MainComponent> self(this);
-    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
-                                     .withIconType(juce::MessageBoxIconType::InfoIcon)
-                                     .withTitle("Visxeur Premium")
-                                     .withMessage(why + tx("\n\nPremium : sons illimités et toutes les voix. Il s'obtient sur le Discord "
-                                                           "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur."))
-                                     .withButton(connected ? tx("Passer Premium") : tx("Se connecter"))
-                                     .withButton("Plus tard"),
-                                 [self, connected](int r)
-                                 {
-                                     if (r != 1 || self == nullptr) return;
-                                     if (connected) juce::URL(self->account->inviteUrl()).launchInDefaultBrowser();
-                                     else self->account->login();
-                                 });
+    dialog("Visxeur Premium",
+           why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ et le forum des configs. Il s'obtient sur le Discord "
+                    "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur."),
+           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           [this, connected](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               if (connected) juce::URL(account->inviteUrl()).launchInDefaultBrowser();
+               else account->login();
+           });
 }
 
 // ---------------------------------------------------------------- VB-CABLE
@@ -1844,9 +2023,10 @@ void MainComponent::routePcSound(bool force)
 
     outPage->setPcStatus(out, casque, in, micVx);
     if (force && (out != casque || (micVx.isNotEmpty() && in != micVx)))
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Windows"),
-                                               tx("Windows n'a pas accepté le changement. Dans les paramètres son de Windows, choisis « ") + casque
-                                                   + tx(" » en sortie et « CABLE Output » en entrée."));
+        dialog(tx("Windows"),
+               tx("Windows n'a pas accepté le changement. Dans les paramètres son de Windows, choisis « ") + casque
+                   + tx(" » en sortie et « CABLE Output » en entrée."),
+               { "OK" });
 }
 
 // ---------------------------------------------------------------- Forum
@@ -1856,10 +2036,10 @@ static juce::Range<float> configRange(const juce::String& key)
 {
     if (key == "masterDb" || key == "boardDb") return { -60.0f, 6.0f };
     if (key == "ceiling") return { -12.0f, 0.0f };
-    const auto k = key.fromFirstOccurrenceOf(".", false, false);
+    const auto k = key.containsChar('.') ? key.fromFirstOccurrenceOf(".", false, false) : key;
     if (k == "gain") return { -60.0f, 12.0f };
     if (k == "pan" || k == "ipX") return { -1.0f, 1.0f };
-    if (k == "ipY") return { 0.0f, 1.0f };
+    if (k == "ipY" || k == "nrAmount") return { 0.0f, 1.0f };
     if (k == "gateThr") return { -80.0f, -10.0f };
     if (k == "gateRel") return { 20.0f, 500.0f };
     if (k == "compThr") return { -40.0f, 0.0f };
@@ -1916,81 +2096,68 @@ void MainComponent::forumShare()
 {
     if (!account->premium()) { askPremium(tx("Partager ta config sur le forum est réservé au Premium.")); return; }
     const auto setup = deviceManager.getAudioDeviceSetup();
-    auto* w = new juce::AlertWindow(tx("Partager ma config"), tx("Elle sera visible par tout le monde dans l'onglet Forum."),
-                                    juce::MessageBoxIconType::NoIcon, this);
-    w->addTextEditor("titre", "", "Titre");
-    w->addTextEditor("micro", setup.inputDeviceName, "Ton micro");
-    w->addTextEditor("casque", monitorDevice, "Ton casque");
-    w->addButton("Publier", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    w->addButton("Annuler", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-    juce::Component::SafePointer<MainComponent> self(this);
-    w->enterModalState(true, juce::ModalCallbackFunction::create([self, w](int r)
-    {
-        if (r != 1 || self == nullptr) return;
-        auto* o = new juce::DynamicObject();
-        o->setProperty("titre", w->getTextEditorContents("titre").trim());
-        o->setProperty("micro", w->getTextEditorContents("micro").trim());
-        o->setProperty("casque", w->getTextEditorContents("casque").trim());
-        o->setProperty("reglages", self->currentConfig());
-        self->account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
-        {
-            if (self == nullptr) return;
-            if (st != 200) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
-            self->forumRefresh();
-        });
-    }), true);
+    dialog(tx("Partager ma config"),
+           tx("Tout ce que tu as réglé part avec : gain et volumes, égaliseur, antibruit, porte, compresseur, voix, "
+              "Intellipan, limiteur et volume de la soundboard. Visible par tout le monde dans l'onglet Forum."),
+           { "Publier", "Annuler" },
+           [this](int r, const juce::StringArray& v)
+           {
+               if (r != 1) return;
+               if (v[0].isEmpty()) { dialog("Forum", tx("Donne un titre à ta config."), { "OK" }); return; }
+               auto* o = new juce::DynamicObject();
+               o->setProperty("titre", v[0]);
+               o->setProperty("micro", v[1]);
+               o->setProperty("casque", v[2]);
+               o->setProperty("reglages", currentConfig());
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   if (st != 200) self->dialog("Forum", apiError(st, res), { "OK" });
+                   else self->dialog("Forum", tx("Ta config est en ligne dans le forum."), { "OK" });
+                   self->forumRefresh();
+               });
+           },
+           { { "Titre", "" }, { "Ton micro", setup.inputDeviceName }, { "Ton casque", monitorDevice } });
 }
 
 void MainComponent::forumInstall(int id, const juce::String& title)
 {
     if (!account->premium()) { askPremium(tx("Installer les configs des autres est réservé au Premium.")); return; }
-    juce::Component::SafePointer<MainComponent> self(this);
-    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
-                                     .withIconType(juce::MessageBoxIconType::QuestionIcon)
-                                     .withTitle(tx("Installer « ") + title + tx(" » ?"))
-                                     .withMessage(tx("Tes volumes, effets, égaliseur, voix et Intellipan seront remplacés. "
-                                                     "Tes périphériques et tes sons ne changent pas."))
-                                     .withButton("Installer")
-                                     .withButton("Annuler"),
-                                 [self, id, title](int r)
-                                 {
-                                     if (r != 1 || self == nullptr) return;
-                                     self->account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
-                                     {
-                                         if (self == nullptr) return;
-                                         if (st != 200 || !res["reglages"].isObject())
-                                         {
-                                             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
-                                             return;
-                                         }
-                                         self->applyConfig(res["reglages"]);
-                                         self->forumRefresh();
-                                         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Forum",
-                                                                                tx("Config « ") + title + tx(" » installée."));
-                                     });
-                                 });
+    dialog(tx("Installer « ") + title + tx(" » ?"),
+           tx("Tous tes réglages (gain, volumes, effets, antibruit, égaliseur, voix, Intellipan) sont remplacés par les siens. "
+              "Tes périphériques et tes sons ne changent pas."),
+           { "Installer", "Annuler" },
+           [this, id, title](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   if (st != 200 || !res["reglages"].isObject()) { self->dialog("Forum", apiError(st, res), { "OK" }); return; }
+                   self->applyConfig(res["reglages"]);
+                   self->forumRefresh();
+                   self->dialog("Forum", tx("Config « ") + title + tx(" » installée."), { "OK" });
+               });
+           });
 }
 
 void MainComponent::forumDelete(int id, const juce::String& title)
 {
-    juce::Component::SafePointer<MainComponent> self(this);
-    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
-                                     .withIconType(juce::MessageBoxIconType::WarningIcon)
-                                     .withTitle(tx("Supprimer « ") + title + tx(" » du forum ?"))
-                                     .withButton("Supprimer")
-                                     .withButton("Annuler"),
-                                 [self, id](int r)
-                                 {
-                                     if (r != 1 || self == nullptr) return;
-                                     self->account->call("/visxeur/api/forum/" + juce::String(id) + "/supprimer", juce::var(new juce::DynamicObject()),
-                                                         [self](int st, juce::var res)
-                                                         {
-                                                             if (self == nullptr) return;
-                                                             if (st != 200)
-                                                                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
-                                                             self->forumRefresh();
-                                                         });
-                                 });
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Elle disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+           [this, id](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum/" + juce::String(id) + "/supprimer", juce::var(new juce::DynamicObject()),
+                             [self](int st, juce::var res)
+                             {
+                                 if (self == nullptr) return;
+                                 if (st != 200) self->dialog("Forum", apiError(st, res), { "OK" });
+                                 self->forumRefresh();
+                             });
+           });
 }
 
 juce::String MainComponent::windowState() const { return props->getValue("window"); }
@@ -2008,7 +2175,8 @@ MainComponent::~MainComponent()
 std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatParams(vx::Mixer& mixer, std::atomic<float>& boardDb)
 {
     std::vector<std::pair<juce::String, std::atomic<float>*>> v {
-        { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &boardDb } };
+        { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &boardDb },
+        { "voiceSemis", &mixer.voiceSemis }, { "nrAmount", &mixer.nrAmount } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2016,7 +2184,7 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
         for (auto& kv : std::initializer_list<std::pair<const char*, std::atomic<float>*>> {
                  { "gain", &s.gainDb }, { "pan", &s.pan }, { "gateThr", &s.gateThr }, { "gateRel", &s.gateRel },
                  { "compThr", &s.compThr }, { "compRatio", &s.compRatio }, { "compMakeup", &s.compMakeup },
-                 { "voiceSemis", &s.voiceSemis }, { "ipX", &s.ipX }, { "ipY", &s.ipY } })
+                 { "ipX", &s.ipX }, { "ipY", &s.ipY } })
             v.push_back({ p + kv.first, kv.second });
         for (int b = 0; b < vx::kBands; ++b) v.push_back({ p + "eq" + juce::String(b), &s.eq[(size_t) b] });
     }
@@ -2025,7 +2193,8 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
 
 std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolParams(vx::Mixer& mixer)
 {
-    std::vector<std::pair<juce::String, std::atomic<bool>*>> v { { "limiter", &mixer.limiterOn }, { "monitor", &mixer.monitorOn } };
+    std::vector<std::pair<juce::String, std::atomic<bool>*>> v { { "limiter", &mixer.limiterOn }, { "monitor", &mixer.monitorOn },
+        { "voice", &mixer.voiceOn }, { "uhq", &mixer.uhq }, { "nr", &mixer.nrOn } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2033,7 +2202,6 @@ std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolPara
         v.push_back({ p + "mute", &s.mute });
         v.push_back({ p + "gate", &s.gateOn });
         v.push_back({ p + "comp", &s.compOn });
-        v.push_back({ p + "voice", &s.voiceOn });
         v.push_back({ p + "ipVoice", &s.ipVoice });
     }
     return v;
@@ -2086,7 +2254,7 @@ void MainComponent::applyDevices()
     refreshDeviceLists();
     routePcSound(false);
     if (err.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Périphérique audio"), err);
+        dialog(tx("Périphérique audio"), err, { "OK" });
     saveSettings();
 }
 

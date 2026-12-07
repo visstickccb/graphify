@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurAudio VERSION 0.6.0)
+project(VisxeurAudio VERSION 0.7.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -9,6 +9,32 @@ FetchContent_Declare(juce
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(juce)
 
+# RNNoise v0.1.1 (Xiph, BSD-3, model weights included) for the antibruit. It has no CMake build and uses C99
+# variable-length arrays that MSVC lacks: the five VLAs get a fixed size (largest real length is 1728).
+FetchContent_Declare(rnnoise
+    GIT_REPOSITORY https://github.com/xiph/rnnoise.git
+    GIT_TAG v0.1.1
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(rnnoise)
+set(RN ${rnnoise_SOURCE_DIR})
+function(rn_patch file from to)
+    file(READ ${RN}/src/${file} code)
+    string(REPLACE "${from}" "${to}" code "${code}")
+    file(WRITE ${RN}/src/${file} "${code}")
+endfunction()
+rn_patch(celt_lpc.c "opus_val16 xx[n]" "opus_val16 xx[2048]")
+rn_patch(pitch.c "opus_val16 x_lp4[len>>2]" "opus_val16 x_lp4[2048]")
+rn_patch(pitch.c "opus_val16 y_lp4[lag>>2]" "opus_val16 y_lp4[2048]")
+rn_patch(pitch.c "opus_val32 xcorr[max_pitch>>1]" "opus_val32 xcorr[2048]")
+rn_patch(pitch.c "opus_val32 yy_lookup[maxperiod+1]" "opus_val32 yy_lookup[2048]")
+add_library(rnnoise STATIC ${RN}/src/celt_lpc.c ${RN}/src/denoise.c ${RN}/src/kiss_fft.c ${RN}/src/pitch.c
+                           ${RN}/src/rnn.c ${RN}/src/rnn_data.c ${RN}/src/rnn_reader.c)
+target_include_directories(rnnoise PUBLIC ${RN}/include)
+target_compile_definitions(rnnoise PRIVATE _USE_MATH_DEFINES)
+if(MSVC)
+    target_compile_options(rnnoise PRIVATE /wd4244 /wd4305 /wd4996)
+endif()
+
 # Logo from web/logo.png: exe and taskbar icon, and drawn in the header (BinaryData::logo_png)
 juce_add_gui_app(VisxeurAudio PRODUCT_NAME "Visxeur Audio" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(VisxeurData SOURCES assets/logo.png)
@@ -16,9 +42,9 @@ target_sources(VisxeurAudio PRIVATE Main.cpp MainComponent.cpp Platform.cpp)
 target_compile_definitions(VisxeurAudio PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1
-    JUCE_APPLICATION_NAME_STRING="Visxeur Audio" JUCE_APPLICATION_VERSION_STRING="0.6.0")
+    JUCE_APPLICATION_NAME_STRING="Visxeur Audio" JUCE_APPLICATION_VERSION_STRING="0.7.0")
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurAudio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_link_libraries(VisxeurAudio PRIVATE VisxeurData
+target_link_libraries(VisxeurAudio PRIVATE VisxeurData rnnoise
     juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_gui_basics juce::juce_core
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

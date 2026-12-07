@@ -9,6 +9,7 @@
 #include <complex>
 #include <limits>
 #include <vector>
+#include "rnnoise.h"
 
 namespace vx {
 
@@ -152,6 +153,46 @@ struct PitchShift {
     }
 };
 
+// RNNoise (Xiph, BSD): a small neural network trained to keep speech and drop everything else (fans, keyboard,
+// street). Works on 480-sample frames at 48 kHz, so the output lags 10 ms. mix blends with the aligned dry signal.
+// shortcut: bypassed when the device does not run at 48 kHz; resample around it if 44.1 kHz devices matter.
+struct Denoise {
+    static constexpr int N = 480;
+    DenoiseState* st = nullptr;
+    float in[N] {}, out[N] {}, dry[N] {};
+    int pos = 0;
+    bool ok = false;
+
+    Denoise() = default;
+    Denoise(const Denoise&) = delete;
+    Denoise& operator=(const Denoise&) = delete;
+    ~Denoise() { if (st) rnnoise_destroy(st); }
+
+    void prepare(double fs)
+    {
+        ok = std::abs(fs - 48000.0) < 1.0;
+        if (ok && st == nullptr) st = rnnoise_create(nullptr);
+        ok = ok && st != nullptr;
+        pos = 0;
+        std::fill(std::begin(out), std::end(out), 0.0f);
+        std::fill(std::begin(dry), std::end(dry), 0.0f);
+    }
+
+    double process(double x, double mix)
+    {
+        if (!ok) return x;
+        const double y = out[pos] * mix + dry[pos] * (1.0 - mix);
+        in[pos] = (float) (x * 32768.0);  // RNNoise works on 16-bit sample values
+        dry[pos] = (float) x;             // overwritten only after its delayed copy was read above
+        if (++pos == N) {
+            pos = 0;
+            rnnoise_process_frame(st, out, in);
+            for (float& v : out) v *= 1.0f / 32768.0f;
+        }
+        return y;
+    }
+};
+
 // One input channel: gate, compressor, EQ, voice, gain. Pan and mixing happen in Mixer.
 struct Strip {
     std::atomic<float> gainDb { 0.0f }, pan { 0.0f }, peak { 0.0f };
@@ -159,6 +200,8 @@ struct Strip {
     std::atomic<float> gateThr { -45.0f }, gateRel { 120.0f };
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
     std::atomic<float> voiceSemis { 0.0f };
+    std::atomic<bool> nrOn { false }, uhq { false };  // antibruit; "UHQ" voice = no noise at all + saturated voice
+    std::atomic<float> nrAmount { 1.0f };
     std::array<std::atomic<float>, kBands> eq;
     // Intellipan, VOICE mode: x -1..1 = tone tilt (Lo..Hi), y 0..1 = brightness + echo. PAN mode only moves `pan`.
     std::atomic<bool> ipVoice { false };
@@ -176,6 +219,10 @@ struct Strip {
         gate.prepare(f);
         comp.prepare(f);
         shifter.prepare(f);
+        denoise.prepare(f);
+        uhqHp.set(0, 200.0, -9.0, f);          // thin the low end before the drive
+        uhqPresence.set(1, 2800.0, 6.0, f, 0.9);
+        uhqTone.set(2, 9000.0, -10.0, f);       // tame the fizz the clipping makes
         echo.assign((size_t) (f * 0.16), 0.0f);
         echoPos = 0;
         ipCacheX = ipCacheY = std::numeric_limits<double>::quiet_NaN();
@@ -195,9 +242,13 @@ struct Strip {
             if (db != 0.0) active[nActive++] = b;  // a 0 dB band is the identity: skip it
         }
         muted = mute.load(std::memory_order_relaxed);
-        useGate = gateOn.load(std::memory_order_relaxed);
+        useUhq = voiceOn.load(std::memory_order_relaxed) && uhq.load(std::memory_order_relaxed);
+        useNr = nrOn.load(std::memory_order_relaxed) || useUhq;
+        nrMix = useUhq ? 1.0 : std::clamp((double) nrAmount.load(std::memory_order_relaxed), 0.0, 1.0);
+        useGate = gateOn.load(std::memory_order_relaxed) || useUhq;
         useComp = compOn.load(std::memory_order_relaxed);
         gThr = gateThr.load(std::memory_order_relaxed);
+        if (useUhq && !gateOn.load(std::memory_order_relaxed)) gThr = -50.0;  // UHQ: silence between words
         cThr = compThr.load(std::memory_order_relaxed);
         cRatio = std::max(1.0f, compRatio.load(std::memory_order_relaxed));
         cMakeup = compMakeup.load(std::memory_order_relaxed);
@@ -206,6 +257,7 @@ struct Strip {
         const float semis = voiceSemis.load(std::memory_order_relaxed);
         useVoice = voiceOn.load(std::memory_order_relaxed) && semis != 0.0f;
         ratio = std::pow(2.0, semis / 12.0);
+        monsterDrive = useVoice && semis <= -8.0f;  // "Monstre": a bit of grit on top of the drop
         lin = dbToLin(gainDb.load(std::memory_order_relaxed));
         useIp = ipVoice.load(std::memory_order_relaxed);
         if (useIp) {
@@ -227,10 +279,13 @@ struct Strip {
     double process(double x)
     {
         if (muted) return 0.0;
+        if (useNr) x = denoise.process(x, nrMix);
         if (useGate) x *= gate.gain(x, gThr);
         if (useComp) x *= comp.gain(x, cThr, cRatio, cMakeup);
         for (int k = 0; k < nActive; ++k) x = bq[(size_t) active[k]].process(x);
         if (useVoice) x = shifter.process(x, ratio);
+        if (monsterDrive) x = std::tanh(x * 3.0) * 0.6;
+        if (useUhq) x = uhqTone.process(std::tanh(uhqPresence.process(uhqHp.process(x)) * 24.0) * 0.55);
         if (useIp) {
             x = air.process(tiltHi.process(tiltLo.process(x)));
             if (echoMix > 0.0 && !echo.empty()) {
@@ -246,6 +301,10 @@ struct Strip {
     double fs = 48000.0, lin = 1.0, panL = std::sqrt(0.5), panR = std::sqrt(0.5), ratio = 1.0;
     double gThr = -45.0, cThr = -20.0, cRatio = 3.0, cMakeup = 0.0;
     bool muted = false, useGate = false, useComp = false, useVoice = false, useIp = false;
+    bool useNr = false, useUhq = false, monsterDrive = false;
+    double nrMix = 1.0;
+    Denoise denoise;
+    Biquad uhqHp, uhqPresence, uhqTone;
     Biquad tiltLo, tiltHi, air;
     double ipCacheX = 0.0, ipCacheY = 0.0, echoMix = 0.0;
     std::vector<float> echo;
@@ -285,6 +344,10 @@ struct Mixer {
     Limiter limiter;
     std::atomic<float> masterDb { 0.0f }, ceiling { -1.0f }, masterPeak { 0.0f };
     std::atomic<bool> limiterOn { false }, monitorOn { false };
+    // Voice and antibruit act on every input: a stereo mic feeds the same voice into both, and an untreated
+    // copy in the second one would cover the effect (the "voice changer does nothing" bug).
+    std::atomic<bool> voiceOn { false }, uhq { false }, nrOn { false };
+    std::atomic<float> voiceSemis { 0.0f }, nrAmount { 1.0f };
 
     void prepare(double fs)
     {
@@ -300,7 +363,14 @@ struct Mixer {
         const bool lim = limiterOn.load(std::memory_order_relaxed);
         const bool mon = monitorOn.load(std::memory_order_relaxed);
         const double ceil = dbToLin(ceiling.load(std::memory_order_relaxed));
-        for (auto& s : strips) s.beginBlock();
+        for (auto& s : strips) {
+            s.voiceOn.store(voiceOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.uhq.store(uhq.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.voiceSemis.store(voiceSemis.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.nrOn.store(nrOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.nrAmount.store(nrAmount.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.beginBlock();
+        }
 
         float stripPk[kStrips] {};
         float mpk = 0.0f;

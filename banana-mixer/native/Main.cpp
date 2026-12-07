@@ -5,7 +5,7 @@ class VisxeurApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
-    const juce::String getApplicationVersion() override { return "0.6.0"; }
+    const juce::String getApplicationVersion() override { return "0.7.0"; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
     void initialise(const juce::String& commandLine) override
