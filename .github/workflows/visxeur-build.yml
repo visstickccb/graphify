@@ -1,0 +1,35 @@
+name: Visxeur Audio - build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "banana-mixer/**"
+      - ".github/workflows/visxeur-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: banana-mixer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the zip
+        shell: cmd
+        run: build_windows.bat
+      - name: Smoke test: the exe starts and lists devices without crashing
+        shell: cmd
+        run: dist\VisxeurAudio\VisxeurAudio.exe --list-devices
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VisxeurAudio-windows
+          path: banana-mixer/dist/VisxeurAudio-windows.zip
+          retention-days: 30

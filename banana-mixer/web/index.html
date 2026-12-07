@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visxeur Audio</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="aura" aria-hidden="true"></div>
+  <header class="top">
+    <div class="brand"><img class="logo" src="logo.svg" alt="Visxeur Audio"><h1>Visxeur Audio</h1></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <span class="lens" aria-hidden="true"></span>
+      <button role="tab" id="tab-mix" aria-controls="panel-mix" aria-selected="true" type="button">Mixeur <kbd>Alt 1</kbd></button>
+      <button role="tab" id="tab-fx" aria-controls="panel-fx" aria-selected="false" tabindex="-1" type="button">Effets <kbd>Alt 2</kbd></button>
+      <button role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false" tabindex="-1" type="button">Soundboard <kbd>Alt 3</kbd></button>
+    </nav>
+    <div class="top-right">
+      <span id="chip-latency" class="chip" title="Latence du flux audio">— ms</span>
+      <span id="chip-xruns" class="chip" title="Coupures audio depuis le démarrage">0 coupure</span>
+      <button id="monitor" class="pill" type="button" aria-pressed="false" title="Raccourci : F">Écouter</button>
+      <span id="status" class="status">Connexion…</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- MIXEUR -->
+    <section id="panel-mix" role="tabpanel" aria-labelledby="tab-mix" class="desk">
+      <div class="mix-main">
+        <div class="toolbar card">
+          <span class="toolbar-label">Preset</span>
+          <button id="preset-save" class="pill" type="button">Sauver</button>
+          <button id="preset-load" class="pill" type="button">Charger</button>
+          <input id="preset-file" type="file" accept="application/json,.json" hidden>
+          <span id="preset-msg" class="muted"></span>
+        </div>
+        <div class="analyzer card" aria-label="Analyseur de spectre" role="img">
+          <div id="bars" class="bars"></div>
+          <span class="analyzer-label">Sortie</span>
+        </div>
+        <div id="strips" class="strips"></div>
+        <div id="buses" class="buses" hidden></div>
+      </div>
+      <aside class="master card" aria-label="Master">
+        <div class="strip-name">Master</div>
+        <div class="fader">
+          <div class="meter" aria-hidden="true"><div id="master-level" class="level"></div></div>
+          <input id="master-gain" class="gain" type="range" min="-60" max="6" step="0.5" value="0" aria-label="Volume master">
+        </div>
+        <output id="master-db" class="db">0.0 dB</output>
+        <span id="led-clip" class="led" title="Saturation">Clip</span>
+        <button id="limiter" class="pill" type="button" aria-pressed="false">Limiteur</button>
+        <label class="ceil">Plafond <output id="ceil-db">-1.0 dB</output>
+          <input id="ceil" type="range" min="-12" max="0" step="0.5" value="-1" aria-label="Plafond du limiteur">
+        </label>
+      </aside>
+    </section>
+
+    <!-- EFFETS -->
+    <section id="panel-fx" role="tabpanel" aria-labelledby="tab-fx" class="fx" hidden>
+      <div class="chan-pick" id="chan-pick" role="radiogroup" aria-label="Canal"></div>
+
+      <div class="fx-grid">
+        <article class="card eq-card">
+          <header class="card-head">
+            <h2>Égaliseur</h2>
+            <button id="nr" class="pill" type="button" aria-pressed="false">Anti-bruit</button>
+          </header>
+          <svg id="eq-curve" class="curve" viewBox="0 0 600 180" preserveAspectRatio="none" aria-label="Réponse de l'égaliseur"></svg>
+          <div id="bands" class="bands"></div>
+        </article>
+
+        <article class="card mod" id="mod-gate">
+          <header class="card-head">
+            <h2>Porte</h2>
+            <button class="pill power" type="button" data-fx="gate" aria-pressed="false">Off</button>
+          </header>
+          <div class="knobs" id="knobs-gate"></div>
+        </article>
+
+        <article class="card mod" id="mod-comp">
+          <header class="card-head">
+            <h2>Compresseur</h2>
+            <button class="pill power" type="button" data-fx="comp" aria-pressed="false">Off</button>
+          </header>
+          <div class="knobs" id="knobs-comp"></div>
+        </article>
+
+        <article class="card mod" id="mod-autotune">
+          <header class="card-head">
+            <h2>Autotune</h2>
+            <button class="pill power" type="button" data-fx="autotune" aria-pressed="false">Off</button>
+          </header>
+          <div class="readout"><span id="pitch-note">—</span><span id="pitch-hz" class="muted"></span></div>
+          <div class="keys" id="keys" role="radiogroup" aria-label="Tonalité"></div>
+          <div class="seg" id="scale" role="radiogroup" aria-label="Gamme">
+            <button type="button" data-scale="chromatic" role="radio" aria-checked="true">Chromatique</button>
+            <button type="button" data-scale="major" role="radio" aria-checked="false">Majeur</button>
+            <button type="button" data-scale="minor" role="radio" aria-checked="false">Mineur</button>
+          </div>
+          <div class="knobs" id="knobs-autotune"></div>
+        </article>
+
+        <article class="card mod" id="mod-echo">
+          <header class="card-head">
+            <h2>Écho</h2>
+            <button class="pill power" type="button" data-fx="echo" aria-pressed="false">Off</button>
+          </header>
+          <div class="knobs" id="knobs-echo"></div>
+        </article>
+
+        <article class="card mod" id="mod-delay">
+          <header class="card-head">
+            <h2>Delay</h2>
+            <button class="pill power" type="button" data-fx="delay" aria-pressed="false">Off</button>
+          </header>
+          <div class="knobs" id="knobs-delay"></div>
+        </article>
+
+        <article class="card mod" id="mod-vst">
+          <header class="card-head">
+            <h2>Plugins VST</h2>
+            <button id="vst-scan" class="pill" type="button">Scanner</button>
+          </header>
+          <div class="vst-add">
+            <input id="vst-path" type="text" list="vst-opts" placeholder="Chemin du fichier .vst3" aria-label="Chemin du plugin VST3">
+            <datalist id="vst-opts"></datalist>
+            <button id="vst-add" class="pill" type="button">Ajouter</button>
+          </div>
+          <p id="vst-msg" class="vst-err"></p>
+          <div id="vst-slots" class="vst-slots"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- SOUNDBOARD -->
+    <section id="panel-board" role="tabpanel" aria-labelledby="tab-board" class="board" hidden>
+      <label id="drop" class="drop card">
+        <input id="file" type="file" accept="audio/*,video/*" multiple hidden>
+        <span class="drop-title">Déposer des fichiers audio ou vidéo</span>
+        <span class="drop-sub">MP4, MP3, WAV… la piste audio est extraite et gardée après redémarrage</span>
+      </label>
+      <div class="board-bar">
+        <label class="board-gain">Volume
+          <input id="board-gain" type="range" min="-60" max="6" step="0.5" value="0" aria-label="Volume soundboard">
+          <output id="board-gain-db">0.0 dB</output>
+        </label>
+        <div class="board-actions">
+          <button id="test-mic" class="pill" type="button">Test micro 5 s</button>
+          <button id="stop-all" class="pill" type="button">Tout arrêter</button>
+        </div>
+      </div>
+      <div id="pads" class="pads" aria-live="polite"></div>
+      <p id="empty" class="empty">Aucun son importé.</p>
+    </section>
+  </main>
+
+  <footer class="keys-help"><kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>3</kbd> onglets · <kbd>Espace</kbd> tout arrêter · <kbd>F</kbd> écouter · <kbd>1</kbd>–<kbd>9</kbd> pads (onglet Soundboard)</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
