@@ -387,7 +387,7 @@ struct Toolbar : Card
         fill(mon, outs, curMon);
         silent = false;
         const bool cable = curOut.containsIgnoreCase("CABLE");
-        hint.setText(cable ? tx("Sur Discord : Paramètres › Voix et vidéo › Micro = « CABLE Output (VB-Audio Virtual Cable) »")
+        hint.setText(cable ? tx("Discord, jeux, OBS : laisse leur micro sur « Par défaut », Visxeur est le micro de Windows.")
                            : tx("Pour que Discord t'entende : installe VB-CABLE, relance, puis choisis « CABLE Input » ci-dessus."),
                      juce::dontSendNotification);
         hint.setColour(juce::Label::textColourId, cable ? muted : juce::Colour(0xffffb545));
@@ -476,7 +476,7 @@ struct MixPage : juce::Component
 // headphones, not into CABLE Input (VB-CABLE makes itself the default when installed).
 struct OutPage : juce::Component
 {
-    OutPage() : fixBtn(tx("Mettre le son du PC sur le casque")), autoBtn("Automatique", Pill::Look::grad),
+    OutPage() : fixBtn(tx("Tout régler maintenant")), autoBtn("Automatique", Pill::Look::grad),
                 soundBtn(tx("Paramètres son de Windows"))
     {
         addAndMakeVisible(toolbar);
@@ -486,19 +486,20 @@ struct OutPage : juce::Component
         momentary(soundBtn);
         fixBtn.onClick = [this] { if (onFix) onFix(); };
         autoBtn.onClick = [this] { if (onAuto) onAuto(autoBtn.getToggleState()); };
-        autoBtn.setTooltip(tx("Si Windows envoie le son du PC dans CABLE Input, le remettre tout seul sur le casque"));
+        autoBtn.setTooltip(tx("Garder tout seul : son du PC sur le casque, et Visxeur comme micro de Windows"));
         soundBtn.onClick = [] { juce::URL("ms-settings:sound").launchInDefaultBrowser(); };
         styleLabel(pcTitle, 16.0f, text, true);
-        pcTitle.setText(tx("Son du PC dans le casque"), juce::dontSendNotification);
+        pcTitle.setText(tx("Partout dans Windows"), juce::dontSendNotification);
         styleLabel(pcStatus, 14.0f, muted, true);
+        styleLabel(micStatus, 14.0f, muted, true);
         styleLabel(pcNote, 13.0f, muted);
-        pcNote.setText(tx("Spotify, les jeux et les notifications Discord sortent par la sortie par défaut de Windows. "
-                          "Elle doit être ton casque : sinon tu ne les entends plus et ils partent sur Discord avec ta voix."),
+        pcNote.setText(tx("Le casque reçoit tout le son du PC (Spotify, jeux, notifications), et ta voix traitée par Visxeur "
+                          "devient le micro de Windows : Discord, jeux, OBS, navigateur l'utilisent sans rien régler."),
                        juce::dontSendNotification);
         styleLabel(routeTitle, 16.0f, text, true);
         routeTitle.setText(tx("Le trajet du son"), juce::dontSendNotification);
         static const char* lines[] {
-            "Ton micro  ›  Visxeur (effets, voix, soundboard)  ›  CABLE Input  ›  Discord (micro = « CABLE Output »)",
+            "Ton micro  ›  Visxeur (effets, voix, soundboard)  ›  CABLE Input  ›  micro de Windows « CABLE Output » (Discord, jeux…)",
             "Spotify, jeux, notifications  ›  Windows  ›  Casque",
             "S'écouter (bouton en haut, touche F)  ›  ta voix traitée  ›  Casque" };
         for (int i = 0; i < 3; ++i)
@@ -507,13 +508,19 @@ struct OutPage : juce::Component
             route[i].setText(tx(lines[i]), juce::dontSendNotification);
             routeCard.addAndMakeVisible(route[i]);
         }
-        for (auto* c : std::initializer_list<juce::Component*> { &pcTitle, &pcStatus, &pcNote, &fixBtn, &autoBtn, &soundBtn })
+        for (auto* c : std::initializer_list<juce::Component*> { &pcTitle, &pcStatus, &micStatus, &pcNote, &fixBtn, &autoBtn, &soundBtn })
             pcCard.addAndMakeVisible(c);
         routeCard.addAndMakeVisible(routeTitle);
     }
 
-    void setPcStatus(const juce::String& windowsOut, const juce::String& casque)
+    void setPcStatus(const juce::String& windowsOut, const juce::String& casque, const juce::String& windowsIn, const juce::String& micVx)
     {
+        juce::String m = micVx.isEmpty() ? tx("Micro : installe VB-CABLE et choisis « CABLE Input » ci-dessus pour que Visxeur soit ton micro partout.")
+                       : windowsIn == micVx ? tx("✓  Micro de Windows : Visxeur (« ") + micVx + tx(" »), dans toutes les applis")
+                                            : tx("Micro de Windows : « ") + windowsIn + tx(" », pas Visxeur : tes applis entendent ta voix brute.");
+        if (micStatus.getText() != m) micStatus.setText(m, juce::dontSendNotification);
+        micStatus.setColour(juce::Label::textColourId, micVx.isNotEmpty() && windowsIn == micVx ? cyan : juce::Colour(0xffffb545));
+        const bool micOk = micVx.isEmpty() || windowsIn == micVx;
         juce::String t;
         juce::Colour c = muted;
         if (windowsOut.isEmpty()) t = tx("Sortie de Windows illisible : vérifie-la dans les paramètres son.");
@@ -526,8 +533,9 @@ struct OutPage : juce::Component
         else t = tx("Le son du PC sort sur « ") + windowsOut + tx(" », pas sur le casque choisi ici.");
         if (pcStatus.getText() != t) pcStatus.setText(t, juce::dontSendNotification);
         pcStatus.setColour(juce::Label::textColourId, c);
-        fixBtn.setEnabled(windowsOut != casque);
-        fixBtn.setAlpha(windowsOut != casque ? 1.0f : 0.5f);
+        const bool allOk = windowsOut == casque && micOk;
+        fixBtn.setEnabled(!allOk);
+        fixBtn.setAlpha(allOk ? 0.5f : 1.0f);
     }
 
     void resized() override
@@ -535,7 +543,7 @@ struct OutPage : juce::Component
         auto r = getLocalBounds();
         toolbar.setBounds(r.removeFromTop(108));
         r.removeFromTop(16);
-        pcCard.setBounds(r.removeFromTop(200));
+        pcCard.setBounds(r.removeFromTop(228));
         r.removeFromTop(16);
         routeCard.setBounds(r.removeFromTop(170));
 
@@ -543,11 +551,12 @@ struct OutPage : juce::Component
         pcTitle.setBounds(p.removeFromTop(24));
         p.removeFromTop(8);
         pcStatus.setBounds(p.removeFromTop(24));
+        micStatus.setBounds(p.removeFromTop(24));
         p.removeFromTop(6);
         pcNote.setBounds(p.removeFromTop(40));
         p.removeFromTop(12);
         auto row = p.removeFromTop(40);
-        fixBtn.setBounds(row.removeFromLeft(300));
+        fixBtn.setBounds(row.removeFromLeft(230));
         row.removeFromLeft(10);
         autoBtn.setBounds(row.removeFromLeft(150));
         row.removeFromLeft(10);
@@ -561,7 +570,7 @@ struct OutPage : juce::Component
 
     Toolbar toolbar;
     Card pcCard, routeCard;
-    juce::Label pcTitle, pcStatus, pcNote, routeTitle, route[3];
+    juce::Label pcTitle, pcStatus, micStatus, pcNote, routeTitle, route[3];
     Pill fixBtn, autoBtn, soundBtn;
     std::function<void()> onFix;
     std::function<void(bool)> onAuto;
@@ -1238,6 +1247,185 @@ struct VoicePage : juce::Component
     std::function<void(const juce::String&)> onLocked;
 };
 
+// ---------------------------------------------------------------- Forum
+
+inline const juce::Colour ceoRed { 0xffff2b2b }, premiumGold { 0xffffd23f };
+
+// Small crown, the Premium prefix
+inline void drawCrown(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
+{
+    juce::Path p;
+    const float x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight();
+    p.startNewSubPath(x, y + h * 0.85f);
+    p.lineTo(x, y + h * 0.25f);
+    p.lineTo(x + w * 0.3f, y + h * 0.55f);
+    p.lineTo(x + w * 0.5f, y);
+    p.lineTo(x + w * 0.7f, y + h * 0.55f);
+    p.lineTo(x + w, y + h * 0.25f);
+    p.lineTo(x + w, y + h * 0.85f);
+    p.closeSubPath();
+    g.setColour(c);
+    g.fillPath(p);
+    g.fillRect(x, y + h * 0.9f, w, h * 0.1f);
+}
+
+// Author with rank: CEO in thick red, Premium in gold with a crown prefix, others grey
+inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& rank)
+{
+    if (rank == "ceo")
+    {
+        const auto t = "CEO  " + name;
+        g.setColour(ceoRed);
+        g.setFont(font(15.0f, true).withExtraKerningFactor(0.02f));
+        g.drawText(t, r, juce::Justification::centredLeft, true);
+        g.drawText(t, r.translated(0.6f, 0.0f), juce::Justification::centredLeft, true);  // extra weight
+    }
+    else if (rank == "premium")
+    {
+        drawCrown(g, r.removeFromLeft(16.0f).withSizeKeepingCentre(16.0f, 12.0f), premiumGold);
+        r.removeFromLeft(6.0f);
+        g.setColour(premiumGold);
+        g.setFont(font(15.0f, true));
+        g.drawText(name, r, juce::Justification::centredLeft, true);
+    }
+    else
+    {
+        g.setColour(muted);
+        g.setFont(font(15.0f));
+        g.drawText(name, r, juce::Justification::centredLeft, true);
+    }
+}
+
+struct ForumItem : juce::Component
+{
+    explicit ForumItem(const juce::var& c) : installBtn("Installer", Pill::Look::grad), delBtn("Supprimer", Pill::Look::hot)
+    {
+        id = (int) c["id"];
+        title = c["titre"].toString();
+        author = c["auteur"].toString();
+        rank = c["rang"].toString();
+        const auto when = juce::Time((juce::int64) (double) c["cree"]);
+        info = tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
+             + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?"))
+             + "   ·   " + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
+        for (auto* b : { &installBtn, &delBtn }) momentary(*b);
+        installBtn.setToggleState(true, juce::dontSendNotification);  // filled gradient look
+        installBtn.onClick = [this] { if (onInstall) onInstall(id, title); };
+        delBtn.onClick = [this] { if (onDelete) onDelete(id, title); };
+        addAndMakeVisible(installBtn);
+        addChildComponent(delBtn);
+        delBtn.setVisible((bool) c["supprimable"]);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(2.0f, 6.0f);
+        paintCard(g, r);
+        auto t = r.reduced(22.0f, 14.0f).withTrimmedRight(260.0f);
+        g.setColour(text);
+        g.setFont(font(17.0f, true));
+        g.drawText(title, t.removeFromTop(24.0f), juce::Justification::centredLeft, true);
+        drawAuthor(g, t.removeFromTop(22.0f), author, rank);
+        g.setColour(muted);
+        g.setFont(font(12.5f));
+        g.drawText(info, t.removeFromTop(20.0f), juce::Justification::centredLeft, true);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(20, 0);
+        installBtn.setBounds(r.removeFromRight(120).withSizeKeepingCentre(120, 38));
+        r.removeFromRight(8);
+        delBtn.setBounds(r.removeFromRight(116).withSizeKeepingCentre(116, 38));
+    }
+
+    int id = 0;
+    juce::String title, author, rank, info;
+    Pill installBtn, delBtn;
+    std::function<void(int, juce::String)> onInstall, onDelete;
+};
+
+// Everyone reads; Premium (and the CEO) share their config with "Config" and install the others'
+struct ForumPage : juce::Component
+{
+    ForumPage() : shareBtn("Config", Pill::Look::grad), reloadBtn("Actualiser")
+    {
+        styleLabel(heading, 22.0f, text, true);
+        heading.setText("Forum des configs", juce::dontSendNotification);
+        styleLabel(sub, 13.0f, muted);
+        sub.setText(tx("Les réglages partagés par la communauté. Publier et installer une config : Premium."), juce::dontSendNotification);
+        styleLabel(status, 14.0f, muted, false, juce::Justification::centred);
+        for (auto* b : { &shareBtn, &reloadBtn }) momentary(*b);
+        shareBtn.setToggleState(true, juce::dontSendNotification);
+        shareBtn.setTooltip(tx("Partager ta config (titre, micro, casque et tous tes réglages)"));
+        shareBtn.onClick = [this] { if (onShare) onShare(); };
+        reloadBtn.onClick = [this] { if (onReload) onReload(); };
+        view.setViewedComponent(&list, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &shareBtn, &reloadBtn, &view, &status })
+            addAndMakeVisible(c);
+        setStatus(tx("Chargement…"));
+    }
+
+    void setStatus(const juce::String& t) { status.setText(t, juce::dontSendNotification); status.setVisible(t.isNotEmpty()); }
+
+    void setItems(const juce::var& configs)
+    {
+        items.clear();
+        if (auto* arr = configs.getArray())
+            for (auto& c : *arr)
+            {
+                auto it = std::make_unique<ForumItem>(c);
+                it->onInstall = [this](int i, juce::String t) { if (onInstall) onInstall(i, t); };
+                it->onDelete = [this](int i, juce::String t) { if (onDelete) onDelete(i, t); };
+                list.addAndMakeVisible(*it);
+                items.push_back(std::move(it));
+            }
+        setStatus(items.empty() ? tx("Aucune config pour l'instant. Sois le premier à partager la tienne avec « Config ».") : juce::String());
+        layoutItems();
+    }
+
+    void setPremium(bool p)
+    {
+        shareBtn.setAlpha(p ? 1.0f : 0.55f);
+        for (auto& it : items) it->installBtn.setAlpha(p ? 1.0f : 0.55f);
+        premium = p;
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto top = r.removeFromTop(64);
+        reloadBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 40));
+        top.removeFromRight(8);
+        shareBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 40));
+        heading.setBounds(top.removeFromTop(34));
+        sub.setBounds(top);
+        r.removeFromTop(12);
+        view.setBounds(r);
+        status.setBounds(r.removeFromTop(60));
+        layoutItems();
+    }
+
+    void layoutItems()
+    {
+        const int w = juce::jmax(300, view.getWidth() - 12), h = 104;
+        for (size_t i = 0; i < items.size(); ++i) items[i]->setBounds(0, (int) i * h, w, h);
+        list.setSize(w, (int) items.size() * h);
+        setPremium(premium);
+    }
+
+    juce::Label heading, sub, status;
+    Pill shareBtn, reloadBtn;
+    juce::Viewport view;
+    juce::Component list;
+    std::vector<std::unique_ptr<ForumItem>> items;
+    bool premium = false;
+    std::function<void()> onShare, onReload;
+    std::function<void(int, juce::String)> onInstall, onDelete;
+};
+
 // ---------------------------------------------------------------- Tabs
 
 // Glass tab bar with a gradient lens that slides under the active label, as in web/style.css
@@ -1268,7 +1456,7 @@ struct TabBar : juce::Component
     void paint(juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced(6.0f);
-        const float h = r.getHeight(), lw = (r.getWidth() - 8.0f) / 5.0f, inner = h - 8.0f;
+        const float h = r.getHeight(), lw = (r.getWidth() - 8.0f) / 6.0f, inner = h - 8.0f;
         g.setColour(juce::Colours::white.withAlpha(0.04f));
         g.fillRoundedRectangle(r, h * 0.5f);
         g.setColour(juce::Colours::white.withAlpha(0.10f));
@@ -1281,17 +1469,17 @@ struct TabBar : juce::Component
         g.setGradientFill(gradientH(lensR));
         g.fillPath(lp);
 
-        static const char* names[] { "Mixeur", "Effets", "Sortie", "Soundboard", "Voix" };
-        for (int i = 0; i < 5; ++i)
+        static const char* names[] { "Mixeur", "Effets", "Sortie", "Soundboard", "Voix", "Forum" };
+        for (int i = 0; i < 6; ++i)
         {
             g.setColour(i == selected ? dark : i == hover ? text : muted);
-            g.setFont(font(14.0f, i == selected));
+            g.setFont(font(13.5f, i == selected));
             g.drawText(names[i], juce::Rectangle<float>(r.getX() + 4.0f + (float) i * lw, r.getY() + 4.0f, lw, inner),
                        juce::Justification::centred, false);
         }
     }
 
-    int tabAt(int x) const { return juce::jlimit(0, 4, (int) (((float) x - 10.0f) / (((float) getWidth() - 20.0f) / 5.0f))); }
+    int tabAt(int x) const { return juce::jlimit(0, 5, (int) (((float) x - 10.0f) / (((float) getWidth() - 20.0f) / 6.0f))); }
     void mouseDown(const juce::MouseEvent& e) override { if (onSelect) onSelect(tabAt(e.x)); }
     void mouseMove(const juce::MouseEvent& e) override { if (tabAt(e.x) != hover) { hover = tabAt(e.x); repaint(); } }
     void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
@@ -1347,7 +1535,7 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
-    currentTab = juce::jlimit(0, 4, props->getIntValue("tab", 0));
+    currentTab = juce::jlimit(0, 5, props->getIntValue("tab", 0));
     pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved();
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
@@ -1398,15 +1586,16 @@ MainComponent::MainComponent()
         if (monitorDevice.containsIgnoreCase("CABLE"))  // Windows default taken by VB-CABLE: real headphones instead
             for (auto& n : outs)
                 if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
+        auto setup = deviceManager.getAudioDeviceSetup();
+        const auto before = setup;
         if (saved == nullptr)
             for (auto& n : outs)
-                if (n.containsIgnoreCase("CABLE Input"))
-                {
-                    auto setup = deviceManager.getAudioDeviceSetup();
-                    setup.outputDeviceName = n;
-                    deviceManager.setAudioDeviceSetup(setup, true);
-                    break;
-                }
+                if (n.containsIgnoreCase("CABLE Input")) { setup.outputDeviceName = n; break; }
+        // Once Visxeur is the Windows mic, "default input" is CABLE Output: that would loop our own output back in
+        if (setup.inputDeviceName.isEmpty() || setup.inputDeviceName.containsIgnoreCase("CABLE"))
+            for (auto& n : type->getDeviceNames(true))
+                if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
+        if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
     }
     openMonitor();
     refreshDeviceLists();
@@ -1423,6 +1612,12 @@ void MainComponent::createPages()
     outPage = std::make_unique<ui::OutPage>();
     boardPage = std::make_unique<ui::BoardPage>(board, [this] { return rate; });
     voicePage = std::make_unique<ui::VoicePage>(mixer);
+    forumPage = std::make_unique<ui::ForumPage>();
+    addChildComponent(*forumPage);
+    forumPage->onReload = [this] { forumRefresh(); };
+    forumPage->onShare = [this] { forumShare(); };
+    forumPage->onInstall = [this](int id, juce::String title) { forumInstall(id, title); };
+    forumPage->onDelete = [this](int id, juce::String title) { forumDelete(id, title); };
     addChildComponent(*mixPage);
     addChildComponent(*fxPage);
     addChildComponent(*outPage);
@@ -1483,6 +1678,7 @@ void MainComponent::applyAccount()
             if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) s.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
         }
     boardPage->setLimit(premium ? -1 : 3);
+    forumPage->setPremium(premium);
     voicePage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
@@ -1621,19 +1817,180 @@ void MainComponent::watchCable()
         }
 }
 
-// Keeps Windows' default output (the PC's sound) on the headphones. force: the button; otherwise only undo CABLE.
+// Windows defaults, "partout" for every app:
+//  - output (Spotify, games, notifications) = the headphones, never CABLE Input (VB-CABLE takes it when installed)
+//  - input (Discord, games, OBS, browser...) = CABLE Output, i.e. the voice processed by Visxeur
+// force: the buttons; otherwise only when the "Automatique" toggle is on.
 void MainComponent::routePcSound(bool force)
 {
-    const auto casque = monitorDevice.isNotEmpty() ? monitorDevice : deviceManager.getAudioDeviceSetup().outputDeviceName;
-    auto now = juce::String::fromUTF8(vx::defaultOutputName().c_str());
-    const bool wrong = now != casque && (force || (pcAuto && now.containsIgnoreCase("CABLE")));
-    if (wrong && casque.isNotEmpty() && !casque.containsIgnoreCase("CABLE") && vx::setDefaultOutput(casque.toStdString()))
-        now = juce::String::fromUTF8(vx::defaultOutputName().c_str());
-    outPage->setPcStatus(now, casque);
-    if (force && now != casque)
-        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Son du PC"),
-                                               tx("Windows n'a pas accepté le changement. Choisis « ") + casque
-                                                   + tx(" » comme sortie dans les paramètres son de Windows."));
+    const auto winName = [](bool input) { return juce::String::fromUTF8(vx::defaultDeviceName(input).c_str()); };
+    const auto setup = deviceManager.getAudioDeviceSetup();
+
+    const auto casque = monitorDevice.isNotEmpty() ? monitorDevice : setup.outputDeviceName;
+    auto out = winName(false);
+    if (out != casque && (force || pcAuto) && casque.isNotEmpty() && !casque.containsIgnoreCase("CABLE")
+        && (force || out.containsIgnoreCase("CABLE")) && vx::setDefaultDevice(casque.toStdString(), false))
+        out = winName(false);
+
+    // The mic every app should use: the cable's recording side, if Visxeur actually plays into the cable
+    juce::String micVx;
+    if (setup.outputDeviceName.containsIgnoreCase("CABLE"))
+        if (auto* type = deviceManager.getCurrentDeviceTypeObject())
+            for (auto& n : type->getDeviceNames(true))
+                if (n.containsIgnoreCase("CABLE Output")) { micVx = n; break; }
+    auto in = winName(true);
+    if (micVx.isNotEmpty() && in != micVx && (force || pcAuto) && vx::setDefaultDevice(micVx.toStdString(), true))
+        in = winName(true);
+
+    outPage->setPcStatus(out, casque, in, micVx);
+    if (force && (out != casque || (micVx.isNotEmpty() && in != micVx)))
+        juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, tx("Windows"),
+                                               tx("Windows n'a pas accepté le changement. Dans les paramètres son de Windows, choisis « ") + casque
+                                                   + tx(" » en sortie et « CABLE Output » en entrée."));
+}
+
+// ---------------------------------------------------------------- Forum
+
+// Allowed range of each shared setting (configs come from other people: never trust their values)
+static juce::Range<float> configRange(const juce::String& key)
+{
+    if (key == "masterDb" || key == "boardDb") return { -60.0f, 6.0f };
+    if (key == "ceiling") return { -12.0f, 0.0f };
+    const auto k = key.fromFirstOccurrenceOf(".", false, false);
+    if (k == "gain") return { -60.0f, 12.0f };
+    if (k == "pan" || k == "ipX") return { -1.0f, 1.0f };
+    if (k == "ipY") return { 0.0f, 1.0f };
+    if (k == "gateThr") return { -80.0f, -10.0f };
+    if (k == "gateRel") return { 20.0f, 500.0f };
+    if (k == "compThr") return { -40.0f, 0.0f };
+    if (k == "compRatio") return { 1.0f, 20.0f };
+    if (k == "compMakeup") return { 0.0f, 24.0f };
+    if (k == "voiceSemis" || k.startsWith("eq")) return { -12.0f, 12.0f };
+    return {};
+}
+
+static bool sharedBool(const juce::String& key) { return key != "monitor" && !key.endsWith(".mute"); }
+
+juce::var MainComponent::currentConfig()
+{
+    auto* o = new juce::DynamicObject();
+    for (auto& [k, a] : floatParams(mixer, board.gainDb)) o->setProperty(k, (double) a->load());
+    for (auto& [k, a] : boolParams(mixer)) if (sharedBool(k)) o->setProperty(k, a->load());
+    return juce::var(o);
+}
+
+void MainComponent::applyConfig(const juce::var& r)
+{
+    for (auto& [k, a] : floatParams(mixer, board.gainDb))
+    {
+        const auto v = r[juce::Identifier(k)];
+        const auto range = configRange(k);
+        if ((v.isDouble() || v.isInt() || v.isInt64()) && !range.isEmpty() && std::isfinite((double) v))
+            a->store(range.clipValue((float) (double) v));
+    }
+    for (auto& [k, a] : boolParams(mixer))
+        if (sharedBool(k) && r[juce::Identifier(k)].isBool()) a->store((bool) r[juce::Identifier(k)]);
+    saveSettings();
+    createPages();
+}
+
+static juce::String apiError(int status, const juce::var& r)
+{
+    if (r["erreur"].toString().isNotEmpty()) return r["erreur"].toString();
+    return status == 0 ? tx("Pas de connexion au site Visxeur.") : tx("Erreur du site (") + juce::String(status) + ")";
+}
+
+void MainComponent::forumRefresh()
+{
+    juce::Component::SafePointer<MainComponent> self(this);
+    account->call("/visxeur/api/forum", {}, [self](int st, juce::var r)
+    {
+        if (self == nullptr) return;
+        if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }
+        self->forumPage->setItems(r["configs"]);
+        self->forumPage->setPremium(self->account->premium());
+    });
+}
+
+void MainComponent::forumShare()
+{
+    if (!account->premium()) { askPremium(tx("Partager ta config sur le forum est réservé au Premium.")); return; }
+    const auto setup = deviceManager.getAudioDeviceSetup();
+    auto* w = new juce::AlertWindow(tx("Partager ma config"), tx("Elle sera visible par tout le monde dans l'onglet Forum."),
+                                    juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor("titre", "", "Titre");
+    w->addTextEditor("micro", setup.inputDeviceName, "Ton micro");
+    w->addTextEditor("casque", monitorDevice, "Ton casque");
+    w->addButton("Publier", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    w->addButton("Annuler", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    juce::Component::SafePointer<MainComponent> self(this);
+    w->enterModalState(true, juce::ModalCallbackFunction::create([self, w](int r)
+    {
+        if (r != 1 || self == nullptr) return;
+        auto* o = new juce::DynamicObject();
+        o->setProperty("titre", w->getTextEditorContents("titre").trim());
+        o->setProperty("micro", w->getTextEditorContents("micro").trim());
+        o->setProperty("casque", w->getTextEditorContents("casque").trim());
+        o->setProperty("reglages", self->currentConfig());
+        self->account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
+        {
+            if (self == nullptr) return;
+            if (st != 200) juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
+            self->forumRefresh();
+        });
+    }), true);
+}
+
+void MainComponent::forumInstall(int id, const juce::String& title)
+{
+    if (!account->premium()) { askPremium(tx("Installer les configs des autres est réservé au Premium.")); return; }
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                     .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                                     .withTitle(tx("Installer « ") + title + tx(" » ?"))
+                                     .withMessage(tx("Tes volumes, effets, égaliseur, voix et Intellipan seront remplacés. "
+                                                     "Tes périphériques et tes sons ne changent pas."))
+                                     .withButton("Installer")
+                                     .withButton("Annuler"),
+                                 [self, id, title](int r)
+                                 {
+                                     if (r != 1 || self == nullptr) return;
+                                     self->account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+                                     {
+                                         if (self == nullptr) return;
+                                         if (st != 200 || !res["reglages"].isObject())
+                                         {
+                                             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
+                                             return;
+                                         }
+                                         self->applyConfig(res["reglages"]);
+                                         self->forumRefresh();
+                                         juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::InfoIcon, "Forum",
+                                                                                tx("Config « ") + title + tx(" » installée."));
+                                     });
+                                 });
+}
+
+void MainComponent::forumDelete(int id, const juce::String& title)
+{
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::AlertWindow::showAsync(juce::MessageBoxOptions()
+                                     .withIconType(juce::MessageBoxIconType::WarningIcon)
+                                     .withTitle(tx("Supprimer « ") + title + tx(" » du forum ?"))
+                                     .withButton("Supprimer")
+                                     .withButton("Annuler"),
+                                 [self, id](int r)
+                                 {
+                                     if (r != 1 || self == nullptr) return;
+                                     self->account->call("/visxeur/api/forum/" + juce::String(id) + "/supprimer", juce::var(new juce::DynamicObject()),
+                                                         [self](int st, juce::var res)
+                                                         {
+                                                             if (self == nullptr) return;
+                                                             if (st != 200)
+                                                                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Forum", apiError(st, res));
+                                                             self->forumRefresh();
+                                                         });
+                                 });
 }
 
 juce::String MainComponent::windowState() const { return props->getValue("window"); }
@@ -1708,7 +2065,10 @@ void MainComponent::refreshDeviceLists()
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     if (type == nullptr) return;
     const auto setup = deviceManager.getAudioDeviceSetup();
-    outPage->toolbar.setLists(type->getDeviceNames(true), type->getDeviceNames(false),
+    juce::StringArray ins;  // our own cable is never a mic for Visxeur itself (it would loop)
+    for (auto& n : type->getDeviceNames(true))
+        if (!n.containsIgnoreCase("CABLE")) ins.add(n);
+    outPage->toolbar.setLists(ins, type->getDeviceNames(false),
                               setup.inputDeviceName, setup.outputDeviceName, monitorDevice);
     outPage->toolbar.resized();
 }
@@ -1822,11 +2182,11 @@ void MainComponent::resized()
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     listen.setBounds(w - 138 - 16 - 136, 11, 136, 38);
-    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(560, right - left);
+    const int left = 382, right = w - 138 - 16 - 136 - 12, tw = juce::jmin(640, right - left);
     tabs->setBounds(left + (right - left - tw) / 2, 6, tw, 48);
     const auto pages = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
-                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get() })
+                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get(), (juce::Component*) forumPage.get() })
         p->setBounds(pages);
 }
 
@@ -1839,6 +2199,8 @@ void MainComponent::selectTab(int index)
     outPage->setVisible(index == 2);
     boardPage->setVisible(index == 3);
     voicePage->setVisible(index == 4);
+    forumPage->setVisible(index == 5);
+    if (index == 5) forumRefresh();
 }
 
 void MainComponent::toggleMaximise()
@@ -1875,13 +2237,13 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
     if (e.y < kHeader) toggleMaximise();
 }
 
-// Alt+1..5 tabs, Space stop sounds, F listen, M mute input 1, 1..9 pads on the Soundboard tab
+// Alt+1..6 tabs, Space stop sounds, F listen, M mute input 1, 1..9 pads on the Soundboard tab
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
-        if (c >= '1' && c <= '5') { selectTab((int) (c - '1')); return true; }
+        if (c >= '1' && c <= '6') { selectTab((int) (c - '1')); return true; }
         return false;
     }
     if (key == juce::KeyPress::spaceKey) { board.stopAll(); return true; }

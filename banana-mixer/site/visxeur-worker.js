@@ -15,6 +15,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_comptes (id INTEGER PRIMARY KEY AUTOINCREMENT, google_id TEXT UNIQUE, email TEXT, nom TEXT, discord_id TEXT UNIQUE, discord_nom TEXT, premium INTEGER DEFAULT 0, premium_verifie INTEGER DEFAULT 0, cree INTEGER, vu INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
   ]);
   vxTablesPretes = true;
 }
@@ -189,6 +190,64 @@ async function visxeur(env, request, url) {
     const jeton = await vxNouvelleSession(env, c.id, "appli");
     await env.DB.prepare("UPDATE vx_appareils SET compte_id = ?, jeton = ? WHERE code = ?").bind(c.id, jeton, code).run();
     return json({ ok: true });
+  }
+  if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
+  return json({ erreur: "Introuvable." }, 404);
+}
+
+// Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le CEO peut tout supprimer.
+const vxEstCeo = (env, c) => !!c && !!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO);
+
+// Réglages d'une config : uniquement des nombres et des booléens sous des noms simples (l'appli borne chaque valeur)
+function vxReglages(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r) || Object.keys(r).length > 200) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(r)) {
+    if (!/^[\w.]{1,40}$/.test(k) || !(typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)))) return null;
+    out[k] = v;
+  }
+  return out;
+}
+
+async function vxForum(env, request, m, p) {
+  const c = await vxCompteDe(env, request);
+  if (p === "/visxeur/api/forum" && m === "GET") {
+    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, c.nom, c.discord_nom, " +
+      "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
+      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id ORDER BY f.id DESC LIMIT 100").bind(VX_CEO, env.PROPRIO || VX_CEO).all();
+    const ceo = vxEstCeo(env, c);
+    return json({
+      premium: c ? await vxPremium(env, c) : false,
+      configs: r.results.map(x => ({ id: x.id, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
+        auteur: x.nom || x.discord_nom || "Membre", rang: x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
+    });
+  }
+  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
+  let r;
+  if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)\/supprimer$/)) && m === "POST") {
+    const f = await env.DB.prepare("SELECT compte_id FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
+    if (!f) return json({ erreur: "Config introuvable." }, 404);
+    if (f.compte_id !== c.id && !vxEstCeo(env, c)) return json({ erreur: "Ce n'est pas ta config." }, 403);
+    await env.DB.prepare("DELETE FROM vx_configs WHERE id = ?").bind(Number(r[1])).run();
+    return json({ ok: true });
+  }
+  if (!(await vxPremium(env, c))) return json({ erreur: "Réservé au Premium." }, 403);
+  if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)$/)) && m === "GET") {
+    const f = await env.DB.prepare("SELECT id, titre, reglages FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
+    if (!f) return json({ erreur: "Config introuvable." }, 404);
+    await env.DB.prepare("UPDATE vx_configs SET installs = installs + 1 WHERE id = ?").bind(f.id).run();
+    return json({ id: f.id, titre: f.titre, reglages: JSON.parse(f.reglages) });
+  }
+  if (p === "/visxeur/api/forum" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const titre = texte(d.titre, 60), reglages = vxReglages(d.reglages);
+    if (!titre) return json({ erreur: "Donne un titre à ta config." }, 400);
+    if (!reglages) return json({ erreur: "Config illisible." }, 400);
+    const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_configs WHERE compte_id = ? AND cree > ?").bind(c.id, Date.now() - 60000).first();
+    if (recent && recent.n > 0) return json({ erreur: "Attends une minute avant de republier." }, 429);
+    const f = await env.DB.prepare("INSERT INTO vx_configs (compte_id, titre, micro, casque, reglages, cree) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(c.id, titre, texte(d.micro, 80), texte(d.casque, 80), JSON.stringify(reglages), Date.now()).first();
+    return json({ ok: true, id: f.id });
   }
   return json({ erreur: "Introuvable." }, 404);
 }

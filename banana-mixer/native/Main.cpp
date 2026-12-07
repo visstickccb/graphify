@@ -5,7 +5,7 @@ class VisxeurApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
-    const juce::String getApplicationVersion() override { return "0.5.0"; }
+    const juce::String getApplicationVersion() override { return "0.6.0"; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
     void initialise(const juce::String& commandLine) override
@@ -41,8 +41,8 @@ private:
             auto* content = new MainComponent();
             setContentOwned(content, false);
             setResizable(true, false);
-            setResizeLimits(1100, 700, 4000, 3000);
-            centreWithSize(1240, 800);
+            setResizeLimits(1200, 720, 4000, 3000);
+            centreWithSize(1300, 820);
             if (content->windowState().isNotEmpty()) restoreWindowStateFromString(content->windowState());
             setVisible(true);
             getContentComponent()->grabKeyboardFocus();

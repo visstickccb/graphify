@@ -73,22 +73,22 @@ IMMDeviceEnumerator* enumerator()
 }
 } // namespace
 
-std::string vx::defaultOutputName()
+std::string vx::defaultDeviceName(bool input)
 {
     Com com;
     Ptr<IMMDeviceEnumerator> en { enumerator() };
     Ptr<IMMDevice> dev;
-    if (!en.p || FAILED(en->GetDefaultAudioEndpoint(eRender, eMultimedia, &dev.p))) return {};
+    if (!en.p || FAILED(en->GetDefaultAudioEndpoint(input ? eCapture : eRender, eMultimedia, &dev.p))) return {};
     return nameOf(dev.p);
 }
 
-bool vx::setDefaultOutput(const std::string& name)
+bool vx::setDefaultDevice(const std::string& name, bool input)
 {
     Com com;
     Ptr<IMMDeviceEnumerator> en { enumerator() };
     Ptr<IMMDeviceCollection> all;
     UINT count = 0;
-    if (!en.p || FAILED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &all.p)) || FAILED(all->GetCount(&count))) return false;
+    if (!en.p || FAILED(en->EnumAudioEndpoints(input ? eCapture : eRender, DEVICE_STATE_ACTIVE, &all.p)) || FAILED(all->GetCount(&count))) return false;
     for (UINT i = 0; i < count; ++i)
     {
         Ptr<IMMDevice> dev;
@@ -106,6 +106,6 @@ bool vx::setDefaultOutput(const std::string& name)
 }
 
 #else
-std::string vx::defaultOutputName() { return {}; }
-bool vx::setDefaultOutput(const std::string&) { return false; }
+std::string vx::defaultDeviceName(bool) { return {}; }
+bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 #endif

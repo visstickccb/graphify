@@ -110,13 +110,28 @@ public:
         });
     }
 
+    // Any site API call (forum...): body = null for GET. done(status, json) runs on the message thread.
+    void call(const juce::String& path, const juce::var& body, std::function<void(int, juce::var)> done)
+    {
+        const auto t = token;
+        const bool isPost = !body.isVoid();
+        const auto text = isPost ? juce::JSON::toString(body, true) : juce::String();
+        pool.addJob([this, path, t, isPost, text, done]
+        {
+            int st = 0;
+            const auto r = http(path, isPost, t, st, text);
+            post([st, r, done](Account&) { done(st, r); });
+        });
+    }
+
 private:
     void timerCallback() override { refresh(); }
 
-    static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status)
+    static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
+                          const juce::String& body = "{}")
     {
         juce::URL u(juce::String(site) + path);
-        if (postMethod) u = u.withPOSTData("{}");
+        if (postMethod) u = u.withPOSTData(body);
         juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/json";
         if (bearer.isNotEmpty()) headers << "\r\nAuthorization: Bearer " << bearer;
         status = 0;

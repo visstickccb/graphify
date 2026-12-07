@@ -11,6 +11,7 @@ struct TabBar;
 struct MixPage;
 struct FxPage;
 struct OutPage;
+struct ForumPage;
 struct BoardPage;
 struct VoicePage;
 }
@@ -54,6 +55,12 @@ private:
     void installCable();
     void watchCable();
     void routePcSound(bool force);
+    juce::var currentConfig();
+    void applyConfig(const juce::var& reglages);
+    void forumRefresh();
+    void forumShare();
+    void forumInstall(int id, const juce::String& title);
+    void forumDelete(int id, const juce::String& title);
 
     // Declared first so the pages that reference them are destroyed after them
     vx::Mixer mixer;
@@ -80,6 +87,7 @@ private:
     std::unique_ptr<ui::OutPage> outPage;
     std::unique_ptr<ui::BoardPage> boardPage;
     std::unique_ptr<ui::VoicePage> voicePage;
+    std::unique_ptr<ui::ForumPage> forumPage;
     int currentTab = 0;
 
     juce::Image aura;  // background glow, drawn once per resize instead of every frame

@@ -95,7 +95,31 @@ globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } }
 db.prepare("UPDATE vx_comptes SET discord_id = '805183404056379463', premium = 0, premium_verifie = 0").run();
 const dev3 = await call("POST", "/visxeur/api/appareil", { header: false });
 await call("POST", "/visxeur/api/appareil/valider", { body: { code: dev3.data.code }, cookie });
-const ceo = await call("GET", "/visxeur/api/moi", { bearer: (await call("GET", "/visxeur/api/appareil/" + dev3.data.code)).data.jeton });
+const ceoTok = (await call("GET", "/visxeur/api/appareil/" + dev3.data.code)).data.jeton;
+const ceo = await call("GET", "/visxeur/api/moi", { bearer: ceoTok });
 assert.equal(ceo.data.premium, true);
 assert.equal(ceo.data.ceo, true);
+// Forum: anyone reads, Premium/CEO publishes and installs, bad payloads refused
+assert.deepEqual((await call("GET", "/visxeur/api/forum")).data.configs, []);
+const pub = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { titre: "Voix radio", micro: "Shure", casque: "HD 600", reglages: { "s0.gain": 3, "s0.voice": true } } });
+assert.equal(pub.status, 200);
+assert.equal((await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { titre: "x", reglages: { a: 1 } } })).status, 429);
+assert.equal((await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { titre: "x", reglages: { a: "<script>" } } })).status, 400);
+const list = (await call("GET", "/visxeur/api/forum", { bearer: ceoTok })).data;
+assert.equal(list.configs[0].rang, "ceo");
+assert.equal(list.configs[0].supprimable, true);
+assert.equal((await call("GET", "/visxeur/api/forum")).data.configs[0].supprimable, false);
+assert.equal((await call("GET", "/visxeur/api/forum/" + pub.data.id)).status, 401);
+const got = await call("GET", "/visxeur/api/forum/" + pub.data.id, { bearer: ceoTok });
+assert.equal(got.data.reglages["s0.gain"], 3);
+// A free account can read but not install or publish
+db.prepare("INSERT INTO vx_comptes (discord_id, nom, premium, premium_verifie, cree) VALUES ('777', 'Free', 0, 0, 0)").run();
+const freeId = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '777'").get().id;
+const freeTok = "f".repeat(64);
+db.prepare("INSERT INTO vx_sessions (jeton, compte_id, expire, type) VALUES (?, ?, ?, 'appli')").run(
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(freeTok))), x => x.toString(16).padStart(2, "0")).join(""), freeId, Date.now() + 1e7);
+assert.equal((await call("GET", "/visxeur/api/forum/" + pub.data.id, { bearer: freeTok })).status, 403);
+assert.equal((await call("POST", "/visxeur/api/forum", { bearer: freeTok, body: { titre: "a", reglages: {} } })).status, 403);
+assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: freeTok })).status, 403);
+assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: ceoTok })).status, 200);
 console.log("visxeur worker ok", panel);
