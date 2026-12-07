@@ -379,6 +379,16 @@ struct Toolbar : Card
         addAndMakeVisible(autostart);
     }
 
+    // Status next to each device caption: green = running, red = missing, off or failed to open
+    void setStatus(int i, bool ok, const juce::String& why)
+    {
+        static const char* caps[] { "Micro", "Vers Discord (CABLE Input)", "Casque" };
+        juce::Label* labels[] { &micCap, &outCap, &monCap };
+        const auto t = (tx(caps[i]) + tx("  ●  ") + why).toUpperCase();
+        if (labels[i]->getText() != t) labels[i]->setText(t, juce::dontSendNotification);
+        labels[i]->setColour(juce::Label::textColourId, ok ? juce::Colour(0xff3ddc84) : hot);
+    }
+
     static void fill(juce::ComboBox& box, const juce::StringArray& names, const juce::String& current)
     {
         box.clear(juce::dontSendNotification);
@@ -2278,6 +2288,14 @@ juce::String MainComponent::windowState() const { return props->getValue("window
 MainComponent::~MainComponent()
 {
     jobs.removeAllJobs(true, 20000);
+    // Visxeur closed: hand Windows back the real mic, otherwise every app would record the silent cable
+    if (pcAuto)
+    {
+        const auto mic = deviceManager.getAudioDeviceSetup().inputDeviceName;
+        if (juce::String::fromUTF8(vx::defaultDeviceName(true).c_str()).containsIgnoreCase("CABLE")
+            && mic.isNotEmpty() && !mic.containsIgnoreCase("CABLE"))
+            vx::setDefaultDevice(mic.toStdString(), true);
+    }
     account = nullptr;
     saveSettings();
     monitor.close();
@@ -2484,6 +2502,7 @@ void MainComponent::selectTab(int index)
     voicePage->setVisible(index == 4);
     forumPage->setVisible(index == 5);
     if (index == 5) forumRefresh();
+    if (index == 2) deviceStatus();
 }
 
 void MainComponent::toggleMaximise()
@@ -2557,6 +2576,7 @@ void MainComponent::timerCallback()
     tabs->tick();
     if (currentTab == 0) mixPage->refresh();
     if (currentTab == 3) boardPage->refresh();
+    if (currentTab == 2 && ticks % 15 == 0) deviceStatus();
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }
 
@@ -2666,4 +2686,22 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                    });
                });
            });
+}
+
+// Sortie tab: is each chosen device actually there and running?
+void MainComponent::deviceStatus()
+{
+    auto& tb = outPage->toolbar;
+    const auto setup = deviceManager.getAudioDeviceSetup();
+    auto* dev = deviceManager.getCurrentAudioDevice();
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    const bool running = dev != nullptr && dev->isOpen() && dev->isPlaying();
+    const auto present = [type](const juce::String& n, bool input) { return type != nullptr && n.isNotEmpty() && type->getDeviceNames(input).contains(n); };
+
+    const bool micOk = running && present(setup.inputDeviceName, true) && dev->getActiveInputChannels().countNumberOfSetBits() > 0;
+    tb.setStatus(0, micOk, micOk ? tx("connecté") : setup.inputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté ou éteint"));
+    const bool outOk = running && present(setup.outputDeviceName, false);
+    tb.setStatus(1, outOk, outOk ? tx("connecté") : setup.outputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté"));
+    const bool monOk = mainIsMonitor.load() ? outOk : monitor.isOpen() && present(monitorDevice, false);
+    tb.setStatus(2, monOk, monOk ? tx("connecté") : tx("non détecté ou éteint"));
 }

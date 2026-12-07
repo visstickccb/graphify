@@ -55,6 +55,7 @@ private:
     void installCable();
     void watchCable();
     void routePcSound(bool force);
+    void deviceStatus();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                 std::function<void(int, const juce::StringArray&)> done = {},
                 const std::vector<std::pair<juce::String, juce::String>>& fields = {});
