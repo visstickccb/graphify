@@ -24,7 +24,7 @@ jobs:
       - name: Build the zip
         shell: cmd
         run: build_windows.bat
-      - name: Smoke test: the exe starts and lists devices without crashing
+      - name: Smoke test - the exe starts and lists devices without crashing
         shell: cmd
         run: dist\VisxeurAudio\VisxeurAudio.exe --list-devices
         continue-on-error: true
