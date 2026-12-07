@@ -1308,9 +1308,32 @@ inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::
     }
 }
 
+// Round icon button that draws a trash can; used by the CEO to remove a config
+struct TrashButton : juce::Button
+{
+    TrashButton() : juce::Button("Supprimer") { setClickingTogglesState(false); }
+    void paintButton(juce::Graphics& g, bool over, bool down) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(3.0f);
+        g.setColour(hot.withAlpha(down ? 0.32f : over ? 0.22f : 0.14f));
+        g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        g.setColour(hot.withAlpha(over ? 0.9f : 0.6f));
+        g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.0f);
+        auto c = r.getCentre();
+        const float w = 11.0f, h = 12.0f;
+        juce::Rectangle<float> body(c.x - w / 2, c.y - h / 2 + 2.0f, w, h - 2.0f);
+        g.setColour(hot);
+        g.drawRoundedRectangle(body, 1.5f, 1.4f);                              // can
+        g.drawLine(c.x - w / 2 - 2.0f, body.getY(), c.x + w / 2 + 2.0f, body.getY(), 1.4f);  // lid
+        g.drawLine(c.x - 2.0f, body.getY() - 3.0f, c.x + 2.0f, body.getY() - 3.0f, 1.4f);    // handle
+        for (float dx : { -3.0f, 0.0f, 3.0f }) g.drawLine(c.x + dx, body.getY() + 3.0f, c.x + dx, body.getBottom() - 2.0f, 1.0f);  // ribs
+    }
+    std::function<void()> onPress;
+};
+
 struct ForumItem : juce::Component
 {
-    explicit ForumItem(const juce::var& c) : installBtn("Installer", Pill::Look::grad), delBtn("Supprimer", Pill::Look::hot)
+    explicit ForumItem(const juce::var& c) : installBtn("Installer", Pill::Look::grad)
     {
         id = (int) c["id"];
         title = c["titre"].toString();
@@ -1320,9 +1343,10 @@ struct ForumItem : juce::Component
         info = tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
              + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?"))
              + "   ·   " + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
-        for (auto* b : { &installBtn, &delBtn }) momentary(*b);
+        momentary(installBtn);
         installBtn.setToggleState(true, juce::dontSendNotification);  // filled gradient look
         installBtn.onClick = [this] { if (onInstall) onInstall(id, title); };
+        delBtn.setTooltip(tx("Supprimer cette config"));
         delBtn.onClick = [this] { if (onDelete) onDelete(id, title); };
         addAndMakeVisible(installBtn);
         addChildComponent(delBtn);
@@ -1348,12 +1372,13 @@ struct ForumItem : juce::Component
         auto r = getLocalBounds().reduced(20, 0);
         installBtn.setBounds(r.removeFromRight(120).withSizeKeepingCentre(120, 38));
         r.removeFromRight(8);
-        delBtn.setBounds(r.removeFromRight(116).withSizeKeepingCentre(116, 38));
+        delBtn.setBounds(r.removeFromRight(44).withSizeKeepingCentre(40, 40));
     }
 
     int id = 0;
     juce::String title, author, rank, info;
-    Pill installBtn, delBtn;
+    Pill installBtn;
+    TrashButton delBtn;
     std::function<void(int, juce::String)> onInstall, onDelete;
 };
 
@@ -2284,6 +2309,7 @@ void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate
 // Audio thread: soundboard -> mixer -> output, monitor mix -> headphones (or into the output if same device)
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
 {
+    juce::ScopedNoDenormals noDenormals;  // biquads/echo/pitch leave tiny values that otherwise stall the FPU
     auto& buf = *info.buffer;
     if (buf.getNumChannels() < 2 || capacity == 0)
     {
@@ -2435,7 +2461,7 @@ void MainComponent::timerCallback()
 {
     watchCable();
     ++ticks;
-    if (ticks % 90 == 0) saveSettings();       // every 3 s: changes survive a crash or a forced close
+    if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
     tabs->tick();

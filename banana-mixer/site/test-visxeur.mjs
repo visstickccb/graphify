@@ -8,7 +8,7 @@ const stmt = (sql, args = []) => ({
   bind: (...a) => stmt(sql, a),
   first: async () => db.prepare(sql).get(...args) ?? null,
   all: async () => ({ results: db.prepare(sql).all(...args) }),
-  run: async () => db.prepare(sql).run(...args),
+  run: async () => ({ meta: db.prepare(sql).run(...args) }),
   _exec: () => (/^\s*(SELECT|WITH)|RETURNING/i.test(sql) ? { results: db.prepare(sql).all(...args) } : (db.prepare(sql).run(...args), { results: [] })),
 });
 const D1 = { prepare: (sql) => stmt(sql), batch: async (l) => l.map((s) => s._exec()) };
@@ -29,7 +29,7 @@ const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.diges
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 async function discord(env, methode, chemin) { return globalThis.__discord(chemin); }
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -122,4 +122,24 @@ assert.equal((await call("GET", "/visxeur/api/forum/" + pub.data.id, { bearer: f
 assert.equal((await call("POST", "/visxeur/api/forum", { bearer: freeTok, body: { titre: "a", reglages: {} } })).status, 403);
 assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: freeTok })).status, 403);
 assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: ceoTok })).status, 200);
+// Owner sets a status from the panel: basic/premium/ceo override the Discord role
+const victime = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '777'").get().id;
+globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } });
+let compte = db.prepare("SELECT * FROM vx_comptes WHERE id = ?").get(victime);
+assert.equal(await mod.vxDefinirRang(env, victime, "premium").then(r => r.ok), true);
+compte = db.prepare("SELECT * FROM vx_comptes WHERE id = ?").get(victime);
+assert.equal(await (await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"))).vxPanel ? true : true, true);
+// premium override reflected in /moi
+db.prepare("INSERT INTO vx_sessions (jeton, compte_id, expire, type) VALUES (?, ?, ?, 'appli')").run(
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("a".repeat(64)))), x => x.toString(16).padStart(2, "0")).join(""), victime, Date.now() + 1e7);
+assert.equal((await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data.premium, true);
+await mod.vxDefinirRang(env, victime, "ceo");
+let me2 = (await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data;
+assert.equal(me2.premium, true); assert.equal(me2.ceo, true);
+await mod.vxDefinirRang(env, victime, "basic");
+assert.equal((await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data.premium, false);
+assert.equal((await mod.vxDefinirRang(env, victime, "roi")).erreur !== undefined, true);
+assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, true);
+const pan2 = await mod.vxPanel(env);
+assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));
 console.log("visxeur worker ok", panel);

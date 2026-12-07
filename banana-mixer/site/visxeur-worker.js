@@ -12,11 +12,12 @@ let vxTablesPretes = false;
 async function vxTables(env) {
   if (vxTablesPretes) return;
   await env.DB.batch([
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_comptes (id INTEGER PRIMARY KEY AUTOINCREMENT, google_id TEXT UNIQUE, email TEXT, nom TEXT, discord_id TEXT UNIQUE, discord_nom TEXT, premium INTEGER DEFAULT 0, premium_verifie INTEGER DEFAULT 0, cree INTEGER, vu INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_comptes (id INTEGER PRIMARY KEY AUTOINCREMENT, google_id TEXT UNIQUE, email TEXT, nom TEXT, discord_id TEXT UNIQUE, discord_nom TEXT, premium INTEGER DEFAULT 0, premium_verifie INTEGER DEFAULT 0, rang_manuel TEXT, cree INTEGER, vu INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
   ]);
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   vxTablesPretes = true;
 }
 
@@ -43,6 +44,8 @@ async function vxNouvelleSession(env, compteId, type) {
 
 // Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
 async function vxPremium(env, c) {
+  if (c.rang_manuel === "ceo" || c.rang_manuel === "premium") return true;   // statut fixé depuis le panel
+  if (c.rang_manuel === "basic") return false;
   if (!c.discord_id) return false;
   if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
     if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
@@ -60,7 +63,7 @@ async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
-    discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: c.discord_id === VX_CEO || c.discord_id === env.PROPRIO,
+    discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
     limites: { sons: premium ? null : VX_SONS_GRATUITS, voix: premium ? "toutes" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
@@ -196,7 +199,7 @@ async function visxeur(env, request, url) {
 }
 
 // Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le CEO peut tout supprimer.
-const vxEstCeo = (env, c) => !!c && !!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO);
+const vxEstCeo = (env, c) => !!c && (c.rang_manuel === "ceo" || (!!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO)));
 
 // Réglages d'une config : uniquement des nombres et des booléens sous des noms simples (l'appli borne chaque valeur)
 function vxReglages(r) {
@@ -256,11 +259,25 @@ async function vxForum(env, request, m, p) {
 async function vxPanel(env) {
   await vxTables(env);
   const semaine = Date.now() - 7 * 86400000;
+  const ceo = env.PROPRIO || VX_CEO;
   const [liste, chiffres] = await env.DB.batch([
-    env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id IS NOT NULL AS discord, google_id IS NOT NULL AS google, premium, cree, vu FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300"),
+    env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, " +
+      "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' ELSE 'basic' END AS rang " +
+      "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
     env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
   ]);
-  return Object.assign({ comptes: liste.results, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+  const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
+    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
+  return Object.assign({ comptes, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+}
+
+// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "premium", "ceo", ou "" pour revenir au rôle Discord
+async function vxDefinirRang(env, id, rang) {
+  await vxTables(env);
+  if (!["", "basic", "premium", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
+  const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium_verifie = 0 WHERE id = ?").bind(rang || null, Number(id)).run();
+  if (!r.meta || !r.meta.changes) return { erreur: "Compte introuvable." };
+  return { ok: true };
 }
 
 const VX_ENTETES = Object.assign({}, ENTETES_PAGE, {
