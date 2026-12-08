@@ -1429,13 +1429,15 @@ struct ForumItem : juce::Component
         title = c["titre"].toString();
         author = c["auteur"].toString();
         rank = c["rang"].toString();
+        sound = c["type"].toString() == "soundboard";
         const auto when = juce::Time((juce::int64) (double) c["cree"]);
-        info = tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
-             + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?"))
-             + "   ·   " + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
+        const auto tail = juce::String("   ·   ") + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
+        info = sound ? tx("Soundboard   ·   ") + juce::String((int) c["sons"]) + tx(" son(s)") + tail
+                     : tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
+                       + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?")) + tail;
         momentary(installBtn);
         installBtn.setToggleState(true, juce::dontSendNotification);  // filled gradient look
-        installBtn.onClick = [this] { if (onInstall) onInstall(id, title); };
+        installBtn.onClick = [this] { if (onInstall) onInstall(id, title, sound); };
         delBtn.setTooltip(tx("Supprimer cette config"));
         delBtn.onClick = [this] { if (onDelete) onDelete(id, title); };
         addAndMakeVisible(installBtn);
@@ -1466,31 +1468,34 @@ struct ForumItem : juce::Component
     }
 
     int id = 0;
+    bool sound = false;
     juce::String title, author, rank, info;
     Pill installBtn;
     TrashButton delBtn;
-    std::function<void(int, juce::String)> onInstall, onDelete;
+    std::function<void(int, juce::String, bool)> onInstall;
+    std::function<void(int, juce::String)> onDelete;
 };
 
 // Everyone reads; Premium (and the CEO) share their config with "Config" and install the others'
 struct ForumPage : juce::Component
 {
-    ForumPage() : shareBtn("Config", Pill::Look::grad), reloadBtn("Actualiser")
+    ForumPage() : shareBtn("Config", Pill::Look::grad), soundBtn("Soundboard", Pill::Look::grad), reloadBtn("Actualiser")
     {
         styleLabel(heading, 22.0f, text, true);
-        heading.setText("Forum des configs", juce::dontSendNotification);
+        heading.setText("Forum", juce::dontSendNotification);
         styleLabel(sub, 13.0f, muted);
-        sub.setText(tx("Les réglages partagés par la communauté. Publier et installer une config : Premium."), juce::dontSendNotification);
+        sub.setText(tx("Les réglages et les soundboards partagés par la communauté. Publier et installer : Premium."), juce::dontSendNotification);
         styleLabel(status, 14.0f, muted, false, juce::Justification::centred);
-        for (auto* b : { &shareBtn, &reloadBtn }) momentary(*b);
-        shareBtn.setToggleState(true, juce::dontSendNotification);
+        for (auto* b : { &shareBtn, &soundBtn, &reloadBtn }) momentary(*b);
         shareBtn.setTooltip(tx("Partager ta config (titre, micro, casque et tous tes réglages)"));
-        shareBtn.onClick = [this] { if (onShare) onShare(); };
+        soundBtn.setTooltip(tx("Partager ta soundboard (10 sons max, 8 Mo au total)"));
+        shareBtn.onClick = [this] { if (onShare) onShare(false); };
+        soundBtn.onClick = [this] { if (onShare) onShare(true); };
         reloadBtn.onClick = [this] { if (onReload) onReload(); };
         view.setViewedComponent(&list, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &shareBtn, &reloadBtn, &view, &status })
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &shareBtn, &soundBtn, &reloadBtn, &view, &status })
             addAndMakeVisible(c);
         setStatus(tx("Chargement…"));
     }
@@ -1504,18 +1509,19 @@ struct ForumPage : juce::Component
             for (auto& c : *arr)
             {
                 auto it = std::make_unique<ForumItem>(c);
-                it->onInstall = [this](int i, juce::String t) { if (onInstall) onInstall(i, t); };
+                it->onInstall = [this](int i, juce::String t, bool snd) { if (onInstall) onInstall(i, t, snd); };
                 it->onDelete = [this](int i, juce::String t) { if (onDelete) onDelete(i, t); };
                 list.addAndMakeVisible(*it);
                 items.push_back(std::move(it));
             }
-        setStatus(items.empty() ? tx("Aucune config pour l'instant. Sois le premier à partager la tienne avec « Config ».") : juce::String());
+        setStatus(items.empty() ? tx("Rien pour l'instant. Sois le premier à partager ta config ou ta soundboard.") : juce::String());
         layoutItems();
     }
 
     void setPremium(bool p)
     {
         shareBtn.setAlpha(p ? 1.0f : 0.55f);
+        soundBtn.setAlpha(p ? 1.0f : 0.55f);
         for (auto& it : items) it->installBtn.setAlpha(p ? 1.0f : 0.55f);
         premium = p;
     }
@@ -1527,6 +1533,8 @@ struct ForumPage : juce::Component
         reloadBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 40));
         top.removeFromRight(8);
         shareBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 40));
+        top.removeFromRight(8);
+        soundBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(130, 40));
         heading.setBounds(top.removeFromTop(34));
         sub.setBounds(top);
         r.removeFromTop(12);
@@ -1544,13 +1552,15 @@ struct ForumPage : juce::Component
     }
 
     juce::Label heading, sub, status;
-    Pill shareBtn, reloadBtn;
+    Pill shareBtn, soundBtn, reloadBtn;
     juce::Viewport view;
     juce::Component list;
     std::vector<std::unique_ptr<ForumItem>> items;
     bool premium = false;
-    std::function<void()> onShare, onReload;
-    std::function<void(int, juce::String)> onInstall, onDelete;
+    std::function<void(bool)> onShare;  // true = soundboard
+    std::function<void()> onReload;
+    std::function<void(int, juce::String, bool)> onInstall;
+    std::function<void(int, juce::String)> onDelete;
 };
 
 // ---------------------------------------------------------------- Liquid glass dialog
@@ -1906,8 +1916,8 @@ void MainComponent::createPages()
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
     forumPage->onReload = [this] { forumRefresh(); };
-    forumPage->onShare = [this] { forumShare(); };
-    forumPage->onInstall = [this](int id, juce::String title) { forumInstall(id, title); };
+    forumPage->onShare = [this](bool sound) { sound ? forumShareSound() : forumShare(); };
+    forumPage->onInstall = [this](int id, juce::String title, bool sound) { sound ? forumInstallSound(id, title) : forumInstall(id, title); };
     forumPage->onDelete = [this](int id, juce::String title) { forumDelete(id, title); };
     addChildComponent(*mixPage);
     addChildComponent(*fxPage);
@@ -2242,6 +2252,88 @@ void MainComponent::forumShare()
                });
            },
            { { "Titre", "" }, { "Ton micro", setup.inputDeviceName }, { "Ton casque", monitorDevice } });
+}
+
+// Sends every sound of the soundboard (as base64 files, 10 max, 8 MB in all). The server keeps them in pieces.
+void MainComponent::forumShareSound()
+{
+    if (!account->premium()) { askPremium(tx("Partager ta soundboard sur le forum est réservé au Premium.")); return; }
+    if (board.size() == 0) { dialog("Forum", tx("Ta soundboard est vide : importe des sons avant de la partager."), { "OK" }); return; }
+    if (board.size() > 10) { dialog("Forum", tx("Une soundboard partagée compte 10 sons au maximum. Retire-en quelques-uns."), { "OK" }); return; }
+    dialog(tx("Partager ma soundboard"),
+           tx("Les ") + juce::String(board.size()) + tx(" sons de ta soundboard sont envoyés au forum (8 Mo au total). "
+              "Tout le monde pourra les installer dans sa soundboard."),
+           { "Publier", "Annuler" },
+           [this](int r, const juce::StringArray& v)
+           {
+               if (r != 1) return;
+               if (v[0].isEmpty()) { dialog("Forum", tx("Donne un titre à ta soundboard."), { "OK" }); return; }
+               juce::Array<juce::var> sons;
+               juce::int64 total = 0;
+               for (int i = 0; i < board.size(); ++i)
+               {
+                   const auto& f = board.clip(i).file;
+                   juce::MemoryBlock mb;
+                   if (!f.loadFileAsData(mb)) { dialog("Forum", tx("Un son est introuvable sur ton PC : ") + f.getFileName(), { "OK" }); return; }
+                   total += (juce::int64) mb.getSize();
+                   if (total > 8 * 1024 * 1024) { dialog("Forum", tx("Soundboard trop lourde (8 Mo au total). Retire un son ou raccourcis-les."), { "OK" }); return; }
+                   auto* o = new juce::DynamicObject();
+                   o->setProperty("nom", f.getFileNameWithoutExtension().substring(0, 45) + f.getFileExtension());
+                   o->setProperty("data", juce::Base64::toBase64(mb.getData(), mb.getSize()));
+                   sons.add(juce::var(o));
+               }
+               auto* o = new juce::DynamicObject();
+               o->setProperty("type", "soundboard");
+               o->setProperty("titre", v[0]);
+               o->setProperty("sons", juce::var(sons));
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   if (st != 200) self->dialog("Forum", apiError(st, res), { "OK" });
+                   else self->dialog("Forum", tx("Ta soundboard est en ligne dans le forum."), { "OK" });
+                   self->forumRefresh();
+               });
+           },
+           { { "Titre", "" } });
+}
+
+// Adds the shared sounds to the soundboard; the file names are cleaned and only audio extensions are accepted
+void MainComponent::forumInstallSound(int id, const juce::String& title)
+{
+    if (!account->premium()) { askPremium(tx("Installer les soundboards des autres est réservé au Premium.")); return; }
+    dialog(tx("Installer « ") + title + tx(" » ?"),
+           tx("Ses sons sont ajoutés à ta soundboard. Tes sons actuels, tes réglages et tes périphériques ne changent pas."),
+           { "Installer", "Annuler" },
+           [this, id, title](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   auto* arr = res["sons"].getArray();
+                   if (st != 200 || arr == nullptr) { self->dialog("Forum", apiError(st, res), { "OK" }); return; }
+                   const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurAudio-" + juce::Uuid().toString());
+                   dir.createDirectory();
+                   static const juce::StringArray okExt { ".wav", ".mp3", ".flac", ".ogg", ".aif", ".aiff" };  // never a video: no ffmpeg on shared files
+                   int added = 0;
+                   for (auto& son : *arr)
+                   {
+                       juce::MemoryBlock mb;
+                       const auto name = son["nom"].toString();
+                       const auto ext = juce::File::createFileWithoutCheckingPath(name).getFileExtension().toLowerCase();
+                       if (!okExt.contains(ext) || !mb.fromBase64Encoding(son["data"].toString())) continue;
+                       const auto f = dir.getChildFile(juce::File::createLegalFileName(juce::File(name).getFileNameWithoutExtension()) + ext);
+                       juce::String err;
+                       if (f.replaceWithData(mb.getData(), mb.getSize()) && self->board.import(f, err)) ++added;
+                   }
+                   dir.deleteRecursively();
+                   self->boardPage->rebuild();
+                   self->dialog("Forum", added > 0 ? tx("« ") + title + tx(" » installée : ") + juce::String(added) + tx(" son(s) ajoutés à ta soundboard.")
+                                                    : tx("Aucun son n'a pu être lu."), { "OK" });
+               });
+           });
 }
 
 void MainComponent::forumInstall(int id, const juce::String& title)

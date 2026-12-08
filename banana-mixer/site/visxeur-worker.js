@@ -16,8 +16,10 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
+  await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -212,16 +214,40 @@ function vxReglages(r) {
   return out;
 }
 
+// Soundboard partagée : 1 à 10 fichiers audio en base64, 8 Mo au total. Rangés par morceaux pour rester sous les limites de D1.
+const VX_SON_MAX = 10, VX_SON_OCTETS = 8 * 1024 * 1024, VX_MORCEAU = 60000;
+
+function vxSons(s) {
+  if (!Array.isArray(s) || s.length < 1 || s.length > VX_SON_MAX) return null;
+  let total = 0;
+  const out = s.map((x) => {
+    const nom = texte(x && x.nom, 60), data = x && typeof x.data === "string" ? x.data : "";
+    total += data.length;
+    return nom && data && /^[A-Za-z0-9+/]*={0,2}$/.test(data) ? { nom, data } : null;
+  });
+  return out.every(Boolean) && total <= Math.ceil(VX_SON_OCTETS * 4 / 3) ? out : null;
+}
+
+async function vxEnregistrerSons(env, id, sons) {
+  const lots = [];
+  sons.forEach((son, i) => {
+    for (let k = 0, m = 0; k < son.data.length; k += VX_MORCEAU, m++)
+      lots.push(env.DB.prepare("INSERT INTO vx_sons (config_id, ordre, morceau, nom, data) VALUES (?, ?, ?, ?, ?)").bind(id, i, m, son.nom, son.data.slice(k, k + VX_MORCEAU)));
+  });
+  for (let k = 0; k < lots.length; k += 50) await env.DB.batch(lots.slice(k, k + 50));
+}
+
 async function vxForum(env, request, m, p) {
   const c = await vxCompteDe(env, request);
   if (p === "/visxeur/api/forum" && m === "GET") {
-    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, c.nom, c.discord_nom, " +
+    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, c.nom, c.discord_nom, " +
+      "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
       "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id ORDER BY f.id DESC LIMIT 100").bind(VX_CEO, env.PROPRIO || VX_CEO).all();
     const ceo = vxEstCeo(env, c);
     return json({
       premium: c ? await vxPremium(env, c) : false,
-      configs: r.results.map(x => ({ id: x.id, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
+      configs: r.results.map(x => ({ id: x.id, type: x.type || "config", sons: x.nb_sons || 0, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
         auteur: x.nom || x.discord_nom || "Membre", rang: x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
     });
   }
@@ -232,24 +258,43 @@ async function vxForum(env, request, m, p) {
     if (!f) return json({ erreur: "Config introuvable." }, 404);
     if (f.compte_id !== c.id && !vxEstCeo(env, c)) return json({ erreur: "Ce n'est pas ta config." }, 403);
     await env.DB.prepare("DELETE FROM vx_configs WHERE id = ?").bind(Number(r[1])).run();
+    await env.DB.prepare("DELETE FROM vx_sons WHERE config_id = ?").bind(Number(r[1])).run();
     return json({ ok: true });
   }
   if (!(await vxPremium(env, c))) return json({ erreur: "Réservé au Premium." }, 403);
   if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)$/)) && m === "GET") {
-    const f = await env.DB.prepare("SELECT id, titre, reglages FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
+    const f = await env.DB.prepare("SELECT id, titre, reglages, type FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
     if (!f) return json({ erreur: "Config introuvable." }, 404);
     await env.DB.prepare("UPDATE vx_configs SET installs = installs + 1 WHERE id = ?").bind(f.id).run();
+    if (f.type === "soundboard") {
+      const rows = await env.DB.prepare("SELECT ordre, morceau, nom, data FROM vx_sons WHERE config_id = ? ORDER BY ordre, morceau").bind(f.id).all();
+      const sons = [];
+      for (const x of rows.results) {
+        if (!sons[x.ordre] || x.morceau === 0) sons[x.ordre] = { nom: x.nom, data: "" };
+        sons[x.ordre].data += x.data;
+      }
+      return json({ id: f.id, titre: f.titre, type: "soundboard", sons: sons.filter(Boolean) });
+    }
     return json({ id: f.id, titre: f.titre, reglages: JSON.parse(f.reglages) });
   }
   if (p === "/visxeur/api/forum" && m === "POST") {
     const d = await request.json().catch(() => ({}));
-    const titre = texte(d.titre, 60), reglages = vxReglages(d.reglages);
-    if (!titre) return json({ erreur: "Donne un titre à ta config." }, 400);
-    if (!reglages) return json({ erreur: "Config illisible." }, 400);
+    const titre = texte(d.titre, 60), soundboard = d.type === "soundboard";
+    const reglages = soundboard ? {} : vxReglages(d.reglages), sons = soundboard ? vxSons(d.sons) : null;
+    if (!titre) return json({ erreur: "Donne un titre." }, 400);
+    if (soundboard ? !sons : !reglages) return json({ erreur: soundboard ? "Soundboard illisible (1 à 10 sons, 8 Mo max)." : "Config illisible." }, 400);
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_configs WHERE compte_id = ? AND cree > ?").bind(c.id, Date.now() - 60000).first();
     if (recent && recent.n > 0) return json({ erreur: "Attends une minute avant de republier." }, 429);
-    const f = await env.DB.prepare("INSERT INTO vx_configs (compte_id, titre, micro, casque, reglages, cree) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
-      .bind(c.id, titre, texte(d.micro, 80), texte(d.casque, 80), JSON.stringify(reglages), Date.now()).first();
+    const f = await env.DB.prepare("INSERT INTO vx_configs (compte_id, titre, micro, casque, reglages, cree, type) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(c.id, titre, texte(d.micro, 80), texte(d.casque, 80), JSON.stringify(reglages), Date.now(), soundboard ? "soundboard" : "config").first();
+    if (sons) {
+      try { await vxEnregistrerSons(env, f.id, sons); }
+      catch (e) {  // no half-saved soundboard in the forum
+        await env.DB.prepare("DELETE FROM vx_sons WHERE config_id = ?").bind(f.id).run();
+        await env.DB.prepare("DELETE FROM vx_configs WHERE id = ?").bind(f.id).run();
+        return json({ erreur: "Envoi interrompu, réessaie." }, 500);
+      }
+    }
     return json({ ok: true, id: f.id });
   }
   return json({ erreur: "Introuvable." }, 404);

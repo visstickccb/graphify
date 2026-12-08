@@ -63,7 +63,9 @@ private:
     void applyConfig(const juce::var& reglages);
     void forumRefresh();
     void forumShare();
+    void forumShareSound();
     void forumInstall(int id, const juce::String& title);
+    void forumInstallSound(int id, const juce::String& title);
     void forumDelete(int id, const juce::String& title);
     void checkUpdate(bool manual);
     void downloadUpdate(const juce::String& url, const juce::String& version);

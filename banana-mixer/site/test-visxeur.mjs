@@ -122,6 +122,29 @@ assert.equal((await call("GET", "/visxeur/api/forum/" + pub.data.id, { bearer: f
 assert.equal((await call("POST", "/visxeur/api/forum", { bearer: freeTok, body: { titre: "a", reglages: {} } })).status, 403);
 assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: freeTok })).status, 403);
 assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprimer", { bearer: ceoTok })).status, 200);
+// Soundboard : 1 à 10 sons en base64, rangés par morceaux, relus à l'identique
+{
+  const son = (nom, n) => ({ nom, data: "QUJD".repeat(n) });
+  assert.equal((await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "soundboard", titre: "Vide", sons: [] } })).status, 400);
+  assert.equal((await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "soundboard", titre: "Mauvais", sons: [{ nom: "a", data: "@@" }] } })).status, 400);
+  const tooMany = Array.from({ length: 11 }, (_, i) => son("s" + i, 1));
+  assert.equal((await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "soundboard", titre: "Trop", sons: tooMany } })).status, 400);
+  const big = [son("Airhorn", 50000), son("GG", 3)];  // 200 000 caractères : 4 morceaux pour le premier son
+  const up = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "soundboard", titre: "Mes sons", sons: big } });
+  assert.equal(up.status, 200);
+  db.prepare("UPDATE vx_configs SET cree = 0").run();  // la limite d'une publication par minute gênerait le test suivant
+  const listed = (await call("GET", "/visxeur/api/forum", { bearer: ceoTok })).data.configs.find((c) => c.id === up.data.id);
+  assert.equal(listed.type, "soundboard");
+  assert.equal(listed.sons, 2);
+  const back = await call("GET", "/visxeur/api/forum/" + up.data.id, { bearer: ceoTok });
+  assert.equal(back.data.type, "soundboard");
+  assert.deepEqual(back.data.sons.map((x) => x.nom), ["Airhorn", "GG"]);
+  assert.equal(back.data.sons[0].data, big[0].data);
+  assert.equal(back.data.sons[1].data, big[1].data);
+  assert.equal((await call("POST", "/visxeur/api/forum/" + up.data.id + "/supprimer", { bearer: ceoTok })).status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM vx_sons WHERE config_id = ?").get(up.data.id).n, 0);
+  console.log("soundboard ok");
+}
 // Owner sets a status from the panel: basic/premium/ceo override the Discord role
 const victime = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '777'").get().id;
 globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } });
