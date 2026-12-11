@@ -27,9 +27,21 @@ inline juce::ColourGradient gradientH(juce::Rectangle<float> r)
     return juce::ColourGradient(magenta, r.getX(), r.getCentreY(), cyan, r.getRight(), r.getCentreY(), false);
 }
 
+// Flat look (VX Optic): plain surfaces, hairline borders, one soft accent, no glow. Visxeur Audio keeps the glass look.
+inline bool flat = false;
+inline const juce::Colour accent { 0xff7fdcf0 };
+
 // Gradient-rim card: dark glass fill, magenta-to-cyan rim
 inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
 {
+    if (flat)
+    {
+        g.setColour(juce::Colour(0xff0c0d11));
+        g.fillRoundedRectangle(r, 18.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.065f));
+        g.drawRoundedRectangle(r.reduced(0.5f), 18.0f, 1.0f);
+        return;
+    }
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xd1121218), r.getX(), r.getY(),
                                            juce::Colour(0xdb06060a), r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle(r, 24.0f);
@@ -68,6 +80,17 @@ public:
         const float rad = r.getHeight() * 0.5f;
         const bool on = getToggleState();
         const bool filled = on && (look == Look::grad || look == Look::hot);
+        if (flat)
+        {
+            const bool chip = look == Look::chan && on;
+            g.setColour(filled ? (look == Look::hot ? hot : accent)
+                               : chip ? accent.withAlpha(over ? 0.18f : 0.13f) : juce::Colours::white.withAlpha(over ? 0.075f : 0.04f));
+            g.fillRoundedRectangle(r, rad);
+            g.setColour(filled ? dark : look == Look::chan && !on ? muted.brighter(over ? 0.3f : 0.0f) : ui::text);
+            g.setFont(font(13.0f, filled || chip));
+            g.drawText(getButtonText(), r, juce::Justification::centred, false);
+            return;
+        }
         if (filled)
         {
             juce::Path shape;
@@ -95,6 +118,19 @@ public:
 private:
     Look look;
 };
+
+// Start menu entry, so typing the app's name (or "visxeur") in Windows search finds it; made again when the exe has moved
+inline void startMenuEntry(const juce::String& name)
+{
+   #if JUCE_WINDOWS
+    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+    const auto lnk = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                         .getChildFile("Microsoft\\Windows\\Start Menu\\Programs").getChildFile(name + ".lnk");
+    if (lnk.getLinkedTarget() != me) me.createShortcut(name, lnk);
+   #else
+    juce::ignoreUnused(name);
+   #endif
+}
 
 // Button that acts once per click instead of staying on
 inline void momentary(Pill& p) { p.setClickingTogglesState(false); }

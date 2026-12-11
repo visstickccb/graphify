@@ -1481,6 +1481,7 @@ MainComponent::MainComponent()
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     juce::File::getSpecialLocation(juce::File::currentExecutableFile).getSiblingFile("VisxeurAudio.old.exe").deleteFile();
+    ui::startMenuEntry("Visxeur Audio");
     ui::momentary(updateBtn);
     updateBtn.setTooltip(tx("Rechercher une mise à jour"));
     updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
