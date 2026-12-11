@@ -1472,7 +1472,9 @@ MainComponent::MainComponent()
     listen.onClick = [this] { mixer.monitorOn.store(listen.getToggleState()); };
     addAndMakeVisible(listen);
 
+    vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
+    account->sendCrash("audio");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
     ui::momentary(accountBtn);
@@ -1494,17 +1496,24 @@ MainComponent::MainComponent()
     struct Tray : juce::SystemTrayIconComponent
     {
         std::function<void()> show;
+        std::function<void(juce::PopupMenu&)> voices;  // fills the voice items (ids from 100)
+        std::function<void(int)> pickVoice;
         void mouseDown(const juce::MouseEvent& e) override
         {
             if (!e.mods.isPopupMenu()) { show(); return; }
-            juce::PopupMenu m;
+            juce::PopupMenu m, v;
+            voices(v);
             m.addItem(1, "Ouvrir Visxeur Audio");
+            m.addSeparator();
+            m.addSubMenu("Voix", v);
+            m.addSeparator();
             m.addItem(2, "Quitter");
             juce::Process::makeForegroundProcess();
             m.showMenuAsync(juce::PopupMenu::Options(), [this](int r)
             {
                 if (r == 1) show();
                 if (r == 2) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+                if (r >= 100) pickVoice(r - 100);
             });
         }
     };
@@ -1515,6 +1524,20 @@ MainComponent::MainComponent()
         w->setVisible(true);
         if (auto* peer = w->getPeer()) peer->setMinimised(false);
         w->toFront(true);
+    };
+    // Voices from the tray, same Premium rule as the Voix tab (locked ones are greyed)
+    t->voices = [this](juce::PopupMenu& m)
+    {
+        for (int i = 0; i < (int) voicePage->presets.size(); ++i)
+        {
+            auto& [pill, pr] = voicePage->presets[(size_t) i];
+            const bool ok = voicePage->allowed(pr);
+            m.addItem(100 + i, juce::String::fromUTF8(pr.label) + (ok ? "" : "  (Premium)"), ok, pill->getToggleState());
+        }
+    };
+    t->pickVoice = [this](int i)
+    {
+        if (i < (int) voicePage->presets.size()) voicePage->choose(voicePage->presets[(size_t) i].second);
     };
     tray = std::move(t);
     {

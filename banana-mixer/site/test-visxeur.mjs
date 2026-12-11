@@ -60,9 +60,14 @@ assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
 assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
 assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
-// Free account: 3 sounds, grave voice
+// New account: 12 h Premium trial, then free (3 sounds, grave voice)
 let moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.equal(moi.data.premium, true);
+assert.ok(moi.data.essai_fin > Date.now() + 11.9 * 3600000 && moi.data.essai_fin <= Date.now() + 12 * 3600000);
+db.prepare("UPDATE vx_comptes SET essai_fin = ?").run(Date.now() - 1);
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, false);
+assert.equal(moi.data.essai_fin, null);
 assert.equal(moi.data.limites.sons, 3);
 // Gets the Premium role: after the 2 min cache, premium is on
 roles = ["1579610610432217209"];
@@ -173,6 +178,12 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal((await call("POST", "/visxeur/api/forum/99999/aimer", { bearer: freeTok })).status, 404);
   db.prepare("DELETE FROM vx_configs WHERE titre = 'Vieux'").run();
   console.log("likes ok");
+  // Crash report: no account needed, capped size, shown in the panel per app
+  assert.equal((await call("POST", "/visxeur/api/crash", { body: { app: "optic", version: "0.6.0", texte: "x".repeat(9000) } })).status, 200);
+  const cr = (await mod.vxPanel(env)).crashs;
+  assert.deepEqual([cr[0].app, cr[0].version, cr[0].texte.length], ["optic", "0.6.0", 6000]);
+  assert.equal((await call("POST", "/visxeur/api/crash", { body: { app: "x" }, header: false })).status, 403);
+  console.log("crash ok");
   // Panel "Application": forum figures split per app
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);

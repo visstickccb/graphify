@@ -47,7 +47,7 @@ int main()
     { auto v = defaults(); v[saturation] = 80; v[vibrance] = -100; v[red] = 40; v[brightness] = 30;
       const auto b = basic(v); assert(b[saturation] == 50 && b[vibrance] == -100 && b[red] == 40 && b[brightness] == 30); }
     for (auto& p : presets)
-        if (std::string(p.name) == premiumPreset) { const auto v = presetValues(p); assert(basic(v) != v); }
+        if (premiumPreset(p.name)) { const auto v = presetValues(p); assert(basic(v) != v); }
     for (int i = 0; i < count; ++i) { auto v = defaults(); v[i] = params[i].hi; assert((basic(v) != v) == (premiumParam(i) || i == saturation || i == vibrance)); }
 
     // Shadows +100 lifts the dark end, darks of a game stay visible

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 
 // Screen filter maths, without JUCE (tested in tests/filter_test.cpp).
 // Two parts, as Windows applies them: a 3x3 colour matrix (saturation, hue) on the desktop image,
@@ -133,7 +134,7 @@ inline void pixel(const Matrix& m, const Ramp& r, unsigned char& R, unsigned cha
 
 // Built-in profiles: only the values that differ from the defaults
 struct Preset { const char* name; std::array<std::pair<Id, float>, 7> set; };
-inline const std::array<Preset, 7> presets {{
+inline const std::array<Preset, 8> presets {{
     { "Cinéma argentique", {{ { contrast, 15 }, { saturation, -15 }, { shadows, 10 }, { highlights, -10 }, { blacks, 20 }, { whites, -8 }, { temperature, 12 } }} },
     { "Jeu", {{ { shadows, 45 }, { darks, 30 }, { brightness, 5 }, { vibrance, 25 }, { saturation, 10 }, { clarity, 20 }, { highlights, -10 } }} },
     { "Chaud", {{ { temperature, 35 }, { tint, 5 } }} },
@@ -141,11 +142,12 @@ inline const std::array<Preset, 7> presets {{
     { "Vif", {{ { saturation, 35 }, { vibrance, 30 }, { contrast, 12 } }} },
     { "Désaturé", {{ { saturation, -60 }, { contrast, 8 } }} },
     { "Mode nuit", {{ { brightness, -10 }, { temperature, 60 }, { blue, -25 } }} },
+    { "Rust nuit", {{ { shadows, 60 }, { darks, 45 }, { gamma, 1.25f }, { brightness, 10 }, { blacks, 25 }, { contrast, -5 }, { vibrance, 15 } }} },
 }};
 
 // Free (Basic) account: the Visibilité, Tonalité and Balance des blancs sections are Premium, colour stops at +50
 inline bool premiumParam(int id) { return id >= shadows && id < red; }
-inline constexpr const char* premiumPreset = "Mode nuit";
+inline bool premiumPreset(const std::string& name) { return name == "Mode nuit" || name == "Rust nuit"; }
 inline Values basic(Values v)
 {
     for (int i = shadows; i < red; ++i) v[i] = params[i].def;

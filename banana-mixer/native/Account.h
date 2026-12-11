@@ -19,6 +19,7 @@ public:
         name = props.getValue("vxName");
         prem = props.getBoolValue("vxPremium", false);
         ceoFlag = props.getBoolValue("vxCeo", false);  // last known state, so Premium still works offline
+        trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
         if (token.isNotEmpty()) refresh();
         startTimer(10 * 60 * 1000);
@@ -33,7 +34,8 @@ public:
     }
 
     bool connected() const { return token.isNotEmpty(); }
-    bool premium() const { return connected() && (prem || ceoFlag); }
+    // The 12 h trial ends on time even offline (prem is only the site's last answer)
+    bool premium() const { return connected() && (ceoFlag || (prem && (trialEnd == 0 || juce::Time::currentTimeMillis() < trialEnd))); }
     bool ceo() const { return connected() && ceoFlag; }
     bool busy() const { return loggingIn; }
     juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
@@ -78,6 +80,7 @@ public:
         setToken({});
         name = discord = {};
         prem = ceoFlag = false;
+        trialEnd = 0;
         save();
         changed();
     }
@@ -103,6 +106,10 @@ public:
                 a.discord = r["discord"].toString();
                 a.prem = (bool) r["premium"];
                 a.ceoFlag = (bool) r["ceo"];
+                a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
+                // Ask again right when the trial ends, so Premium goes away then and not up to 10 min later
+                const auto left = a.trialEnd - juce::Time::currentTimeMillis();
+                a.startTimer(left > 0 && left < 10 * 60 * 1000 ? (int) left + 2000 : 10 * 60 * 1000);
                 if (r["invitation"].toString().startsWith("https://")) a.invite = r["invitation"].toString();
                 a.save();
                 a.changed();
@@ -111,6 +118,31 @@ public:
     }
 
     // Any site API call (forum...): body = null for GET. done(status, json) runs on the message thread.
+    // Crash report: the handler writes it while the app dies, the next launch sends it to the site
+    static juce::File crashFile()
+    {
+        return juce::File::getSpecialLocation(juce::File::tempDirectory)
+            .getChildFile(juce::JUCEApplication::getInstance()->getApplicationName() + " crash.txt");
+    }
+    static void installCrashHandler()
+    {
+        juce::SystemStats::setApplicationCrashHandler([](void*)
+        {
+            crashFile().replaceWithText(juce::SystemStats::getOperatingSystemName() + "\n" + juce::SystemStats::getStackBacktrace());
+        });
+    }
+    void sendCrash(const juce::String& app)
+    {
+        const auto f = crashFile();
+        if (!f.existsAsFile()) return;
+        auto* o = new juce::DynamicObject();
+        o->setProperty("app", app);
+        o->setProperty("version", juce::JUCEApplication::getInstance()->getApplicationVersion());
+        o->setProperty("texte", f.loadFileAsString().substring(0, 6000));
+        f.deleteFile();
+        call("/visxeur/api/crash", juce::var(o), [](int, juce::var) {});
+    }
+
     void call(const juce::String& path, const juce::var& body, std::function<void(int, juce::var)> done)
     {
         const auto t = token;
@@ -156,6 +188,7 @@ private:
         props.setValue("vxName", name);
         props.setValue("vxPremium", prem);
         props.setValue("vxCeo", ceoFlag);
+        props.setValue("vxTrialEnd", trialEnd);
         props.setValue("vxInvite", invite);
         props.saveIfNeeded();
     }
@@ -166,6 +199,7 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite;
     bool prem = false, ceoFlag = false, loggingIn = false;
+    juce::int64 trialEnd = 0;  // end of the 12 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false };
     juce::WaitableEvent wake;
     juce::WeakReference<Account> self { this };

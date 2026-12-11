@@ -74,6 +74,8 @@ juce::StringArray runningPrograms()
 }
 
 void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
+bool keyPressed(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
+bool keyHeld(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
 std::vector<Monitor> monitors()
 {
@@ -227,6 +229,8 @@ std::vector<Monitor> monitors()
 }
 void lowFootprint() {}
 void trimMemory() {}
+bool keyPressed(int) { return false; }
+bool keyHeld(int) { return false; }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
 juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}

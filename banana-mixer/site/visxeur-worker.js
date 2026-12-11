@@ -5,7 +5,7 @@
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
-const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3;
+const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_ESSAI_MS = 12 * 3600000;
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
 
@@ -16,11 +16,13 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN essai_fin INTEGER").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -49,6 +51,7 @@ async function vxNouvelleSession(env, compteId, type) {
 async function vxPremium(env, c) {
   if (c.rang_manuel === "ceo" || c.rang_manuel === "premium") return true;   // statut fixé depuis le panel
   if (c.rang_manuel === "basic") return false;
+  if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 12 h à la création du compte
   if (!c.discord_id) return false;
   if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
     if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
@@ -67,6 +70,7 @@ async function vxMoi(env, c) {
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
+    essai_fin: (c.essai_fin || 0) > Date.now() && !c.rang_manuel ? c.essai_fin : null,
     limites: { sons: premium ? null : VX_SONS_GRATUITS, voix: premium ? "toutes" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
@@ -98,6 +102,7 @@ async function vxIdentite(env, request, cle, valeur, infos) {
   }
   const r = await env.DB.prepare("INSERT INTO vx_comptes (" + cle + ", " + champs.join(", ") + ", cree, vu) VALUES (?" + ", ?".repeat(champs.length) + ", ?, ?) RETURNING id")
     .bind(valeur, ...champs.map(k => infos[k]), Date.now(), Date.now()).first();
+  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + VX_ESSAI_MS, r.id).run();
   return { compteId: r.id, session: await vxNouvelleSession(env, r.id, "web") };
 }
 
@@ -195,6 +200,15 @@ async function visxeur(env, request, url) {
     if (!a || a.jeton) return json({ erreur: "Ce code a expiré : relance la connexion depuis l'appli." }, 404);
     const jeton = await vxNouvelleSession(env, c.id, "appli");
     await env.DB.prepare("UPDATE vx_appareils SET compte_id = ?, jeton = ? WHERE code = ?").bind(c.id, jeton, code).run();
+    return json({ ok: true });
+  }
+  // Rapport de plantage envoyé par l'appli au lancement suivant (sans compte, taille bornée, 300 derniers gardés)
+  if (p === "/visxeur/api/crash" && m === "POST") {
+    const d = await request.json().catch(() => ({}));
+    const app = d.app === "optic" ? "optic" : "audio";
+    await env.DB.prepare("INSERT INTO vx_crashs (app, version, texte, cree) VALUES (?, ?, ?, ?)")
+      .bind(app, String(d.version || "").slice(0, 20), String(d.texte || "").slice(0, 6000), Date.now()).run();
+    await env.DB.prepare("DELETE FROM vx_crashs WHERE id <= (SELECT MAX(id) - 300 FROM vx_crashs)").run();
     return json({ ok: true });
   }
   if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
@@ -322,18 +336,19 @@ async function vxPanel(env) {
   await vxTables(env);
   const semaine = Date.now() - 7 * 86400000;
   const ceo = env.PROPRIO || VX_CEO;
-  const [liste, chiffres, forum] = await env.DB.batch([
-    env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, " +
+  const [liste, chiffres, forum, crashs] = await env.DB.batch([
+    env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, COALESCE(essai_fin, 0) AS essai_fin, " +
       "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' ELSE 'basic' END AS rang " +
       "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
     env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
     env.DB.prepare("SELECT COALESCE(type, 'config') = 'vision' AS optic, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
+    env.DB.prepare("SELECT app, version, texte, cree FROM vx_crashs ORDER BY id DESC LIMIT 60"),
   ]);
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.optic ? "optic" : "audio"] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
-    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
-  return Object.assign({ comptes, forum: parApp, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
+  return Object.assign({ comptes, forum: parApp, crashs: crashs.results, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
 }
 
 // Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "premium", "ceo", ou "" pour revenir au rôle Discord
@@ -402,7 +417,7 @@ function afficher(d) {
     return;
   }
   $("#vx-sous").innerHTML = "Connecté : <b>" + e(d.nom) + "</b>" + (d.email ? " · " + e(d.email) : "");
-  h += '<p style="margin:0;font-weight:700">' + (d.ceo ? "CEO : accès complet ✓" : d.premium ? "Premium actif ✓" : "Basic : version gratuite") + "</p>";
+  h += '<p style="margin:0;font-weight:700">' + (d.ceo ? "CEO : accès complet ✓" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 3600000)) + " h ✓" : d.premium ? "Premium actif ✓" : "Basic : version gratuite") + "</p>";
   if (code) h += '<button class="btn btn-nacre btn-large" id="vx-valider" type="button">Activer l’appli sur ce PC</button>';
   if (!d.discord) h += '<a class="btn ' + (code ? "btn-discret" : "btn-nacre") + ' btn-large" id="vx-discord" href="#">' + DISCORD_SVG + "Lier mon Discord</a>";
   else h += '<p style="margin:0;color:var(--doux)">Discord lié : ' + e(d.discord) + "</p>";

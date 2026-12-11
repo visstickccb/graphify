@@ -16,6 +16,8 @@ juce::StringArray runningPrograms();
 
 // Gives Windows back the memory the app is not using (when it goes to the tray)
 void trimMemory();
+bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)
+bool keyHeld(int vk);
 
 // Puts the filter on the screen and takes it off (Windows only; does nothing elsewhere).
 // The tone curve goes in each chosen monitor's gamma ramp, on top of the ramp the monitor had before (its colour

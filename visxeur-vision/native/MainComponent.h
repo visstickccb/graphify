@@ -13,6 +13,7 @@ struct Editor;
 struct ProfilesPanel;
 struct ShotsPanel;
 struct Status;
+struct KeysPage;
 }
 
 // Root component: own title bar, profiles on the left, sliders in the middle, game screenshots on the right.
@@ -86,10 +87,14 @@ private:
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
-        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan },
+        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan }, tabKeys { "Raccourcis", ui::Pill::Look::chan },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     int tab = 0;
     std::unique_ptr<ui::ForumPage> forumPage;
+    std::unique_ptr<ui::KeysPage> keysPage;
+    std::map<juce::String, bool> keyHeld;  // hotkeys already down at the last poll
+    void pollKeys();
+    void refreshKeyActions();
     std::unique_ptr<ui::Status> status;
     std::unique_ptr<ui::ProfilesPanel> profiles;
     std::unique_ptr<ui::Editor> editor;

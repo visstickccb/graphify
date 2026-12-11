@@ -664,6 +664,107 @@ struct ShotsPanel : Card
     Shots shots;
     Pill import { "Importer des captures" };
 };
+// "Raccourcis" tab: the user gives each action a key of their own (Ctrl / Alt / Maj allowed); polled even in game
+struct KeysPage : juce::Component
+{
+    KeysPage()
+    {
+        styleLabel(heading, 22.0f, text, true);
+        heading.setText("Raccourcis", juce::dontSendNotification);
+        styleLabel(sub, 13.0f, muted);
+        sub.setText(tx("Clique sur une action puis appuie sur ta touche (avec Ctrl, Alt ou Maj si tu veux). Échap retire le raccourci. Ça marche aussi en jeu."),
+                    juce::dontSendNotification);
+        view.setViewedComponent(&list, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        for (auto* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &view }) addAndMakeVisible(c);
+        setWantsKeyboardFocus(true);
+    }
+
+    // ids and labels of the actions, in order (the filter switch, then one per profile)
+    void setActions(const juce::StringArray& newIds, const juce::StringArray& labels)
+    {
+        if (newIds == ids) return;
+        ids = newIds;
+        capturing = -1;
+        rows.clear();
+        for (int i = 0; i < ids.size(); ++i)
+        {
+            auto r = std::make_unique<Row>();
+            styleLabel(r->name, 14.0f, text);
+            r->name.setText(labels[i], juce::dontSendNotification);
+            momentary(r->key);
+            r->key.onClick = [this, i] { startCapture(i); };
+            list.addAndMakeVisible(r->name);
+            list.addAndMakeVisible(r->key);
+            rows.push_back(std::move(r));
+        }
+        refreshKeys();
+        resized();
+    }
+
+    void refreshKeys()
+    {
+        for (int i = 0; i < (int) rows.size(); ++i)
+        {
+            const auto k = keys.count(ids[i]) ? keys.at(ids[i]) : juce::String();
+            rows[(size_t) i]->key.setButtonText(k.isNotEmpty() ? k.toUpperCase() : tx("+ Touche"));
+            rows[(size_t) i]->key.setToggleState(k.isNotEmpty(), juce::dontSendNotification);
+        }
+    }
+
+    void startCapture(int i)
+    {
+        refreshKeys();
+        capturing = i;
+        rows[(size_t) i]->key.setButtonText(tx("Appuie…"));
+        grabKeyboardFocus();
+    }
+
+    bool keyPressed(const juce::KeyPress& k) override
+    {
+        if (capturing < 0 || capturing >= ids.size()) return false;
+        const auto id = ids[std::exchange(capturing, -1)];
+        if (k == juce::KeyPress::escapeKey) keys.erase(id);
+        else
+        {
+            const auto desc = k.getTextDescription();
+            for (auto it = keys.begin(); it != keys.end();) it = it->second == desc ? keys.erase(it) : std::next(it);  // one key, one action
+            keys[id] = desc;
+        }
+        refreshKeys();
+        if (onChange) onChange();
+        return true;
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        heading.setBounds(r.removeFromTop(34));
+        sub.setBounds(r.removeFromTop(22));
+        r.removeFromTop(14);
+        view.setBounds(r);
+        const int w = r.getWidth() - 12;
+        list.setSize(w, (int) rows.size() * 54);
+        for (int i = 0; i < (int) rows.size(); ++i)
+        {
+            rows[(size_t) i]->name.setBounds(4, i * 54, w - 200, 46);
+            rows[(size_t) i]->key.setBounds(w - 190, i * 54 + 4, 186, 38);
+        }
+    }
+
+    struct Row { juce::Label name; Pill key { "", Pill::Look::chan }; };
+    std::map<juce::String, juce::String> keys;  // action id -> key description (JUCE KeyPress text)
+    std::function<void()> onChange;
+    int capturing = -1;
+
+private:
+    juce::Label heading, sub;
+    juce::Viewport view;
+    juce::Component list;
+    juce::StringArray ids;
+    std::vector<std::unique_ptr<Row>> rows;
+};
 } // namespace ui
 
 using ui::tx;
@@ -771,9 +872,9 @@ MainComponent::MainComponent()
     profiles = std::make_unique<ui::ProfilesPanel>();
     profiles->onSelect = [this](const juce::String& n)
     {
-        if (n == tx(vv::premiumPreset) && !account->premium())
+        if (vv::premiumPreset(n.toStdString()) && !account->premium())
         {
-            askPremium(tx("Le profil Mode nuit est réservé au Premium."));
+            askPremium(tx("Le profil ") + n + tx(" est réservé au Premium."));
             profiles->setNames(names(), selected);
             return;
         }
@@ -814,7 +915,13 @@ MainComponent::MainComponent()
     forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
     forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*forumPage);
-    for (auto* t : { &tabSettings, &tabForum })
+    keysPage = std::make_unique<ui::KeysPage>();
+    if (auto* o = juce::JSON::parse(props->getValue("hotkeys")).getDynamicObject())
+        for (auto& p : o->getProperties()) keysPage->keys[p.name.toString()] = p.value.toString();
+    keysPage->onChange = [this] { save(); };
+    addChildComponent(*keysPage);
+    tabKeys.onClick = [this] { selectTab(2); };
+    for (auto* t : { &tabSettings, &tabForum, &tabKeys })
     {
         ui::momentary(*t);
         addAndMakeVisible(t);
@@ -822,7 +929,9 @@ MainComponent::MainComponent()
     tabSettings.onClick = [this] { selectTab(0); };
     tabForum.onClick = [this] { selectTab(1); };
 
+    vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
+    account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
     ui::momentary(accountBtn);
@@ -942,7 +1051,7 @@ void MainComponent::changed(int id, float value)
 // What reaches the screen: Basic accounts get the free part only; the built-in profiles (except Mode nuit) stay whole
 vv::Values MainComponent::effective() const
 {
-    const bool freePreset = findPreset(selected) != nullptr && selected != tx(vv::premiumPreset);
+    const bool freePreset = findPreset(selected) != nullptr && !vv::premiumPreset(selected.toStdString());
     return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values);
 }
 
@@ -1156,6 +1265,9 @@ void MainComponent::save()
     auto* g = new juce::DynamicObject();
     for (auto& [exe, p] : games) g->setProperty(exe, p);
     props->setValue("games", juce::JSON::toString(juce::var(g), true));
+    auto* k = new juce::DynamicObject();
+    for (auto& [id, key] : keysPage->keys) k->setProperty(id, key);
+    props->setValue("hotkeys", juce::JSON::toString(juce::var(k), true));
 }
 
 void MainComponent::timerCallback()
@@ -1167,6 +1279,7 @@ void MainComponent::timerCallback()
         shots->shots.preview(display.isOn() ? nullptr : &v);
     }
     if (++ticks % 20 == 0 && display.isOn()) display.keep();
+    pollKeys();
     if (ticks % 30 == 0) watchGames();
 }
 
@@ -1195,6 +1308,9 @@ void MainComponent::selectTab(int index)
     tab = index;
     tabSettings.setToggleState(index == 0, juce::dontSendNotification);
     tabForum.setToggleState(index == 1, juce::dontSendNotification);
+    tabKeys.setToggleState(index == 2, juce::dontSendNotification);
+    keysPage->setVisible(index == 2);
+    if (index == 2) refreshKeyActions();
     for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get() })
         c->setVisible(index == 0);
     forumPage->setVisible(index == 1);
@@ -1249,7 +1365,7 @@ void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
     dialog("Visxeur Premium",
-           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, le profil Mode nuit, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visstick "
+           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visstick "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
@@ -1364,10 +1480,11 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth();
-    brand.setBounds(60, 0, 160, kHeader);
-    accountBtn.setBounds(220, 11, 170, 38);
-    tabSettings.setBounds(404, 11, 110, 38);
-    tabForum.setBounds(520, 11, 100, 38);
+    brand.setBounds(60, 0, 140, kHeader);
+    accountBtn.setBounds(200, 11, 140, 38);  // three tabs must fit left of the update button at the 1260 px minimum
+    tabSettings.setBounds(348, 11, 90, 38);
+    tabForum.setBounds(444, 11, 74, 38);
+    tabKeys.setBounds(524, 11, 100, 38);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
@@ -1380,6 +1497,7 @@ void MainComponent::resized()
     profiles->setBounds(body.removeFromLeft(250));
     body.removeFromLeft(18);
     forumPage->setBounds(body);
+    keysPage->setBounds(body);
     shots->setBounds(body.removeFromRight(300));
     body.removeFromRight(18);
     auto head = body.removeFromTop(64).withTrimmedLeft(6);
@@ -1627,5 +1745,35 @@ void MainComponent::watchGames()
     {
         select(names().contains(beforeGame) ? beforeGame : customName());
         setActive(beforeOn);
+    }
+}
+
+// ---------------------------------------------------------------- Hotkeys (Raccourcis tab)
+
+void MainComponent::refreshKeyActions()
+{
+    juce::StringArray ids { "toggle" }, labels { tx("Activer / arrêter le filtre") };
+    for (auto& n : names()) { ids.add("p:" + n); labels.add(tx("Profil « ") + n + tx(" »")); }
+    keysPage->setActions(ids, labels);
+}
+
+// Every 100 ms: a hotkey fires once when pressed, with exactly its Ctrl / Alt / Maj (so V alone does not fire Ctrl+V)
+void MainComponent::pollKeys()
+{
+    if (keysPage->keys.empty() || keysPage->capturing >= 0) return;
+    for (auto& [id, desc] : keysPage->keys)
+    {
+        const auto k = juce::KeyPress::createFromDescription(desc);
+        const auto m = k.getModifiers();
+        const bool down = vv::keyPressed(k.getKeyCode() & 0xffff) && m.isCtrlDown() == vv::keyHeld(0x11)
+                          && m.isAltDown() == vv::keyHeld(0x12) && m.isShiftDown() == vv::keyHeld(0x10);
+        const bool was = std::exchange(keyHeld[id], down);
+        if (!down || was) continue;
+        if (id == "toggle") setActive(!display.isOn());
+        else if (const auto name = id.substring(2); names().contains(name))
+        {
+            profiles->onSelect(name);  // same Premium gate as a click
+            if (selected == name) setActive(true);
+        }
     }
 }
