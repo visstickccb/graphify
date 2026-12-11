@@ -461,6 +461,7 @@ struct ShotsPanel : Card
 } // namespace ui
 
 using ui::tx;
+using ui::apiError;
 
 // ---------------------------------------------------------------- Helpers
 
@@ -587,6 +588,29 @@ MainComponent::MainComponent()
     shots->shots.onChange = [this] { shots->resized(); shots->setActive(display.isOn()); previewDirty = true; save(); };
     shots->import.onClick = [this] { importShots(); };
     addAndMakeVisible(*shots);
+
+    forumPage = std::make_unique<ui::ForumPage>(false);
+    forumPage->onShare = [this](bool) { forumShare(); };
+    forumPage->onReload = [this] { forumRefresh(); };
+    forumPage->onInstall = [this](int id, juce::String t, bool) { forumInstall(id, t); };
+    forumPage->onDelete = [this](int id, juce::String t) { forumDelete(id, t); };
+    addChildComponent(*forumPage);
+    for (auto* t : { &tabSettings, &tabForum })
+    {
+        ui::momentary(*t);
+        addAndMakeVisible(t);
+    }
+    tabSettings.onClick = [this] { selectTab(0); };
+    tabForum.onClick = [this] { selectTab(1); };
+
+    account = std::make_unique<vx::Account>(*props);
+    account->onChange = [this] { applyAccount(); };
+    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    ui::momentary(accountBtn);
+    accountBtn.onClick = [this] { accountMenu(); };
+    addAndMakeVisible(accountBtn);
+    applyAccount();
+    selectTab(0);
 
     select(selected);
     showScreens();
@@ -880,6 +904,153 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
     });
 }
 
+// ---------------------------------------------------------------- Account and forum
+
+void MainComponent::selectTab(int index)
+{
+    tab = index;
+    tabSettings.setToggleState(index == 0, juce::dontSendNotification);
+    tabForum.setToggleState(index == 1, juce::dontSendNotification);
+    for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get() })
+        c->setVisible(index == 0);
+    forumPage->setVisible(index == 1);
+    if (index == 1) forumRefresh();
+}
+
+void MainComponent::applyAccount()
+{
+    const bool premium = account->premium();
+    forumPage->setPremium(premium);
+    accountBtn.setButtonText(account->busy() ? tx("Connexion…")
+                             : !account->connected() ? juce::String("Se connecter")
+                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : tx(" · Basic")));
+    accountBtn.setToggleState(premium, juce::dontSendNotification);
+    accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
+                                               : tx("Créer un compte ou se connecter (Google ou Discord)"));
+}
+
+void MainComponent::accountMenu()
+{
+    juce::PopupMenu m;
+    if (!account->connected())
+    {
+        m.addItem(1, tx("Se connecter / créer un compte (Google ou Discord)"), !account->busy());
+        m.addItem(4, tx("Passer Premium sur le Discord"));
+    }
+    else
+    {
+        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : tx(" · Basic")));
+        m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
+        if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
+        m.addItem(3, tx("Actualiser le statut Premium"));
+        m.addSeparator();
+        m.addItem(5, tx("Se déconnecter"));
+    }
+    juce::Component::SafePointer<MainComponent> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&accountBtn), [self](int r)
+    {
+        if (self == nullptr) return;
+        auto& a = *self->account;
+        if (r == 1) a.login();
+        if (r == 2) juce::URL(a.accountUrl()).launchInDefaultBrowser();
+        if (r == 3) a.refresh();
+        if (r == 4) juce::URL(a.inviteUrl()).launchInDefaultBrowser();
+        if (r == 5) a.logout();
+    });
+}
+
+void MainComponent::askPremium(const juce::String& why)
+{
+    const bool connected = account->connected();
+    dialog("Visxeur Premium",
+           why + tx("\n\nPremium : publier et installer des profils sur le forum. Il s'obtient sur le Discord Visstick "
+                    "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio."),
+           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           [this, connected](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               if (connected) juce::URL(account->inviteUrl()).launchInDefaultBrowser();
+               else account->login();
+           });
+}
+
+void MainComponent::forumRefresh()
+{
+    juce::Component::SafePointer<MainComponent> self(this);
+    account->call("/visxeur/api/forum?app=vision", {}, [self](int st, juce::var r)
+    {
+        if (self == nullptr) return;
+        if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }
+        self->forumPage->setItems(r["configs"]);
+        self->forumPage->setPremium(self->account->premium());
+    });
+}
+
+void MainComponent::forumShare()
+{
+    if (!account->premium()) { askPremium(tx("Partager un profil sur le forum est réservé au Premium.")); return; }
+    dialog(tx("Partager mon profil"),
+           tx("Les réglages actuels (profil « ") + selected + tx(" ») partent sur le forum, visibles par tout le monde."),
+           { "Publier", "Annuler" },
+           [this](int r, const juce::StringArray& v)
+           {
+               if (r != 1) return;
+               if (v[0].isEmpty()) { dialog("Forum", tx("Donne un titre à ton profil."), { "OK" }); return; }
+               auto* o = new juce::DynamicObject();
+               o->setProperty("type", "vision");
+               o->setProperty("titre", v[0]);
+               o->setProperty("reglages", toVar(values));
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   self->dialog("Forum", st == 200 ? tx("Ton profil est en ligne dans le forum.") : apiError(st, res), { "OK" });
+                   self->forumRefresh();
+               });
+           },
+           { { "Titre", selected == customName() ? juce::String() : selected } });
+}
+
+// Installing adds the profile to the list on the left: nothing the user made is replaced
+void MainComponent::forumInstall(int id, const juce::String& title)
+{
+    if (!account->premium()) { askPremium(tx("Installer les profils des autres est réservé au Premium.")); return; }
+    juce::Component::SafePointer<MainComponent> self(this);
+    account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+    {
+        if (self == nullptr) return;
+        if (st != 200 || res["type"].toString() != "vision" || !res["reglages"].isObject())
+        {
+            self->dialog("Forum", st != 200 ? apiError(st, res) : tx("Ce n'est pas un profil Visxeur Vision."), { "OK" });
+            return;
+        }
+        const auto base = title.trim().substring(0, 40).isNotEmpty() ? title.trim().substring(0, 40) : juce::String("Forum");
+        auto name = base;
+        for (int k = 2; self->names().contains(name); ++k) name = base + " " + juce::String(k);
+        self->user.push_back({ name, fromVar(res["reglages"]) });
+        self->select(name);
+        self->forumRefresh();
+        self->dialog("Forum", tx("« ") + name + tx(" » est ajouté à tes profils, et sélectionné."), { "OK" });
+    });
+}
+
+void MainComponent::forumDelete(int id, const juce::String& title)
+{
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+           [this, id](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum/" + juce::String(id) + "/supprimer", juce::var(new juce::DynamicObject()),
+                             [self](int st, juce::var res)
+                             {
+                                 if (self == nullptr) return;
+                                 if (st != 200) self->dialog("Forum", apiError(st, res), { "OK" });
+                                 self->forumRefresh();
+                             });
+           });
+}
+
 // ---------------------------------------------------------------- Window
 
 void MainComponent::paint(juce::Graphics& g)
@@ -907,7 +1078,10 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth();
-    brand.setBounds(60, 0, 180, kHeader);
+    brand.setBounds(60, 0, 160, kHeader);
+    accountBtn.setBounds(220, 11, 170, 38);
+    tabSettings.setBounds(404, 11, 110, 38);
+    tabForum.setBounds(520, 11, 100, 38);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
@@ -918,6 +1092,7 @@ void MainComponent::resized()
     auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
     profiles->setBounds(body.removeFromLeft(250));
     body.removeFromLeft(18);
+    forumPage->setBounds(body);
     shots->setBounds(body.removeFromRight(300));
     body.removeFromRight(18);
     auto head = body.removeFromTop(64).withTrimmedLeft(6);

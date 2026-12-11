@@ -7,6 +7,8 @@ on:
       - "visxeur-vision/native/**"
       - "banana-mixer/native/Theme.h"
       - "banana-mixer/native/Glass.h"
+      - "banana-mixer/native/Forum.h"
+      - "banana-mixer/native/Account.h"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:

@@ -3,6 +3,8 @@
 #include "Display.h"
 #include "Theme.h"
 #include "Glass.h"
+#include "Forum.h"
+#include "Account.h"
 
 namespace ui
 {
@@ -40,6 +42,14 @@ private:
     void exportProfile(const juce::String& name);
     void importProfile();
     void importShots();
+    void selectTab(int index);
+    void applyAccount();
+    void accountMenu();
+    void askPremium(const juce::String& why);
+    void forumRefresh();
+    void forumShare();
+    void forumInstall(int id, const juce::String& title);
+    void forumDelete(int id, const juce::String& title);
     juce::StringArray names() const;
     vv::Values valuesOf(const juce::String& name) const;
     std::pair<juce::String, vv::Values>* findUser(const juce::String& name);
@@ -51,6 +61,7 @@ private:
 
     vv::Display display;
     std::unique_ptr<juce::PropertiesFile> props;
+    std::unique_ptr<vx::Account> account;  // the Visxeur account, shared with Visxeur Audio: same site, same Premium role
     vv::Values values, custom;                                // custom: the "Personnalisé" profile
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
@@ -62,7 +73,10 @@ private:
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
-    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" };
+    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
+        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan };
+    int tab = 0;
+    std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::Status> status;
     std::unique_ptr<ui::ProfilesPanel> profiles;
     std::unique_ptr<ui::Editor> editor;

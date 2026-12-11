@@ -145,6 +145,24 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM vx_sons WHERE config_id = ?").get(up.data.id).n, 0);
   console.log("soundboard ok");
 }
+// Visxeur Vision : ses profils d'écran ont leur propre liste, l'Audio ne les voit pas
+{
+  const vis = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "vision", titre: "Rust nuit", reglages: { shadows: 45, gamma: 1.2 } } });
+  assert.equal(vis.status, 200);
+  db.prepare("UPDATE vx_configs SET cree = 0").run();
+  const audio = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { titre: "Voix", reglages: { "s0.gain": 1 } } });
+  db.prepare("UPDATE vx_configs SET cree = 0").run();
+  const visList = (await call("GET", "/visxeur/api/forum?app=vision")).data.configs;
+  assert.deepEqual(visList.map((x) => [x.id, x.type]), [[vis.data.id, "vision"]]);
+  assert.ok(!(await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.type === "vision"));
+  assert.ok((await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.id === audio.data.id));
+  const back = await call("GET", "/visxeur/api/forum/" + vis.data.id, { bearer: ceoTok });
+  assert.equal(back.data.type, "vision");
+  assert.deepEqual(back.data.reglages, { shadows: 45, gamma: 1.2 });
+  assert.equal((await call("GET", "/visxeur/api/forum/" + vis.data.id, { bearer: freeTok })).status, 403);
+  for (const id of [vis.data.id, audio.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
+  console.log("vision ok");
+}
 // Owner sets a status from the panel: basic/premium/ceo override the Discord role
 const victime = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '777'").get().id;
 globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } });

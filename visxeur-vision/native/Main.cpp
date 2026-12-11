@@ -39,7 +39,7 @@ private:
             setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
             setContentOwned(new MainComponent(), false);
             setResizable(true, false);
-            setResizeLimits(1120, 700, 4000, 3000);
+            setResizeLimits(1200, 700, 4000, 3000);
             centreWithSize(1320, 840);
             setVisible(true);
         }

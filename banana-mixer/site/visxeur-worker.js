@@ -1,5 +1,5 @@
 // =====================================================================
-//  Visxeur Audio : comptes (Google ou Discord), Premium = rôle Discord, connexion de l'appli Windows
+//  Visxeur Audio et Visxeur Vision : un seul compte (Google ou Discord), Premium = rôle Discord, connexion des applis Windows
 //  Pages : /visxeur (compte). API : /visxeur/api/... ; l'onglet « Visxeur » du panel lit /api/visxeur.
 //  Google : variables GOOGLE_CLIENT_ID et secret GOOGLE_CLIENT_SECRET (sans elles, seul Discord est proposé).
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
@@ -240,10 +240,11 @@ async function vxEnregistrerSons(env, id, sons) {
 async function vxForum(env, request, m, p) {
   const c = await vxCompteDe(env, request);
   if (p === "/visxeur/api/forum" && m === "GET") {
+    const vision = new URL(request.url).searchParams.get("app") === "vision";
     const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
-      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id ORDER BY f.id DESC LIMIT 100").bind(VX_CEO, env.PROPRIO || VX_CEO).all();
+      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id WHERE (COALESCE(f.type, 'config') = 'vision') = ? ORDER BY f.id DESC LIMIT 100").bind(VX_CEO, env.PROPRIO || VX_CEO, vision ? 1 : 0).all();
     const ceo = vxEstCeo(env, c);
     return json({
       premium: c ? await vxPremium(env, c) : false,
@@ -275,18 +276,18 @@ async function vxForum(env, request, m, p) {
       }
       return json({ id: f.id, titre: f.titre, type: "soundboard", sons: sons.filter(Boolean) });
     }
-    return json({ id: f.id, titre: f.titre, reglages: JSON.parse(f.reglages) });
+    return json({ id: f.id, titre: f.titre, type: f.type || "config", reglages: JSON.parse(f.reglages) });
   }
   if (p === "/visxeur/api/forum" && m === "POST") {
     const d = await request.json().catch(() => ({}));
-    const titre = texte(d.titre, 60), soundboard = d.type === "soundboard";
+    const titre = texte(d.titre, 60), soundboard = d.type === "soundboard", type = soundboard ? "soundboard" : d.type === "vision" ? "vision" : "config";
     const reglages = soundboard ? {} : vxReglages(d.reglages), sons = soundboard ? vxSons(d.sons) : null;
     if (!titre) return json({ erreur: "Donne un titre." }, 400);
     if (soundboard ? !sons : !reglages) return json({ erreur: soundboard ? "Soundboard illisible (1 à 10 sons, 8 Mo max)." : "Config illisible." }, 400);
     const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_configs WHERE compte_id = ? AND cree > ?").bind(c.id, Date.now() - 60000).first();
     if (recent && recent.n > 0) return json({ erreur: "Attends une minute avant de republier." }, 429);
     const f = await env.DB.prepare("INSERT INTO vx_configs (compte_id, titre, micro, casque, reglages, cree, type) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
-      .bind(c.id, titre, texte(d.micro, 80), texte(d.casque, 80), JSON.stringify(reglages), Date.now(), soundboard ? "soundboard" : "config").first();
+      .bind(c.id, titre, texte(d.micro, 80), texte(d.casque, 80), JSON.stringify(reglages), Date.now(), type).first();
     if (sons) {
       try { await vxEnregistrerSons(env, f.id, sons); }
       catch (e) {  // no half-saved soundboard in the forum
@@ -332,7 +333,7 @@ const VX_ENTETES = Object.assign({}, ENTETES_PAGE, {
 // Même feuille de style et mêmes icônes que le panel : la page fait partie du site sans en changer le design
 function vxPage(env) {
   const tete = (PAGE_PANEL.match(/<head>[\s\S]*?<\/head>/) || ["<head><meta charset=\"utf-8\"></head>"])[0]
-    .replace(/<title>[\s\S]*?<\/title>/, "<title>Visxeur Audio · Compte</title>").replace(/<link rel="manifest"[^>]*>/, "");
+    .replace(/<title>[\s\S]*?<\/title>/, "<title>Visxeur · Compte</title>").replace(/<link rel="manifest"[^>]*>/, "");
   const icones = (PAGE_PANEL.match(/<svg width="0"[\s\S]*?<\/svg>/) || [""])[0];
   return "<!doctype html>\n<html lang=\"fr\">\n" + tete + "\n<body>\n" + icones + VX_CORPS
     .replace("__BOT_ID__", env.BOT_ID).replace("__ADRESSE__", env.URL_BOT + "/connexion") + "\n</body>\n</html>";
@@ -342,8 +343,8 @@ const VX_CORPS = `
 <section id="connexion">
   <div class="carte-connexion">
     <svg class="logo"><use href="#logo"/></svg>
-    <h1 class="nacre">Visxeur Audio</h1>
-    <p id="vx-sous">Ton compte pour l'appli de mixage</p>
+    <h1 class="nacre">Visxeur</h1>
+    <p id="vx-sous">Ton compte pour Visxeur Audio et Visxeur Vision</p>
     <div id="vx-contenu" style="display:grid;gap:10px;width:100%"><p class="chargement">Chargement…</p></div>
     <div class="message-connexion" id="vx-msg" role="status"></div>
     <small>Premium : rôle Premium sur le Discord Visstick, compte Discord lié.</small>
@@ -374,7 +375,7 @@ function lienDiscord() {
 function afficher(d) {
   var c = $("#vx-contenu"), code = codeAppli(), h = "";
   if (!d.connecte) {
-    $("#vx-sous").textContent = code ? "Connecte-toi pour activer Visxeur Audio sur ton PC" : "Crée ton compte ou connecte-toi";
+    $("#vx-sous").textContent = code ? "Connecte-toi pour activer l'appli Visxeur sur ton PC" : "Crée ton compte ou connecte-toi";
     if (d.google) h += '<a class="btn btn-nacre btn-large" href="/visxeur/google">Continuer avec Google</a>';
     h += '<a class="btn ' + (d.google ? "btn-discret" : "btn-nacre") + ' btn-large" id="vx-discord" href="#">' + DISCORD_SVG + "Continuer avec Discord</a>";
     c.innerHTML = h;
@@ -382,8 +383,8 @@ function afficher(d) {
     return;
   }
   $("#vx-sous").innerHTML = "Connecté : <b>" + e(d.nom) + "</b>" + (d.email ? " · " + e(d.email) : "");
-  h += '<p style="margin:0;font-weight:700">' + (d.premium ? "Premium actif ✓" : "Version gratuite : 3 sons, voix grave") + "</p>";
-  if (code) h += '<button class="btn btn-nacre btn-large" id="vx-valider" type="button">Activer Visxeur Audio sur ce PC</button>';
+  h += '<p style="margin:0;font-weight:700">' + (d.ceo ? "CEO : accès complet ✓" : d.premium ? "Premium actif ✓" : "Basic : version gratuite") + "</p>";
+  if (code) h += '<button class="btn btn-nacre btn-large" id="vx-valider" type="button">Activer l’appli sur ce PC</button>';
   if (!d.discord) h += '<a class="btn ' + (code ? "btn-discret" : "btn-nacre") + ' btn-large" id="vx-discord" href="#">' + DISCORD_SVG + "Lier mon Discord</a>";
   else h += '<p style="margin:0;color:var(--doux)">Discord lié : ' + e(d.discord) + "</p>";
   if (!d.premium) h += '<a class="btn btn-discret btn-large" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>';
@@ -393,7 +394,7 @@ function afficher(d) {
   if ($("#vx-valider")) $("#vx-valider").addEventListener("click", function () {
     api("/visxeur/api/appareil/valider", { code: code }).then(function () {
       try { sessionStorage.removeItem("vx_code"); } catch (err) {}
-      msg("C'est bon ! Retourne dans Visxeur Audio, tu es connecté.");
+      msg("C'est bon ! Retourne dans l'appli Visxeur, tu es connecté.");
       charger();
     }).catch(function (err) { msg(err.message, true); });
   });

@@ -5,6 +5,7 @@
 #include "Account.h"
 #include "Theme.h"
 #include "Glass.h"
+#include "Forum.h"
 
 namespace ui
 {
