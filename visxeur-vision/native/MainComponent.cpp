@@ -36,6 +36,15 @@ struct VisionLook : Theme
         g.fillPath(thumb);
     }
 
+    void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&) override
+    {
+        const auto b = path.getBounds();
+        g.setColour(juce::Colour(0xf20b0b11));
+        g.fillPath(path);
+        g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.6f), b.getTopLeft(), cyan.withAlpha(0.35f), b.getBottomRight(), false));
+        g.strokePath(path, juce::PathStrokeType(1.0f));
+    }
+
     juce::Label* createSliderTextBox(juce::Slider& s) override
     {
         auto* l = Theme::createSliderTextBox(s);
@@ -290,6 +299,139 @@ struct Editor : juce::Component
 
     std::vector<std::unique_ptr<Section>> cards;
     Unpick unpick;
+};
+
+// Screen picker: the screens drawn where Windows places them; a click turns one on or off
+struct ScreensPanel : juce::Component
+{
+    ScreensPanel(std::vector<vv::Monitor> m, std::function<bool(const juce::String&)> isOn, std::function<void(const juce::String&)> toggle,
+                 std::function<bool()> linked)
+        : list(std::move(m)), on(std::move(isOn)), flip(std::move(toggle)), isLinked(std::move(linked))
+    {
+        setSize(460, 330);
+    }
+
+    juce::Rectangle<float> map() const { return { 24.0f, 74.0f, (float) getWidth() - 48.0f, 186.0f }; }
+
+    std::vector<juce::Rectangle<float>> layout() const
+    {
+        std::vector<juce::Rectangle<float>> out;
+        if (list.empty()) return out;
+        juce::Rectangle<int> all;
+        for (auto& s : list) all = all.isEmpty() ? juce::Rectangle<int>(s.x, s.y, s.width, s.height) : all.getUnion({ s.x, s.y, s.width, s.height });
+        const auto area = map();
+        const float k = juce::jmin(area.getWidth() / (float) all.getWidth(), area.getHeight() / (float) all.getHeight());
+        const float ox = area.getCentreX() - (float) all.getWidth() * k * 0.5f, oy = area.getCentreY() - (float) all.getHeight() * k * 0.5f;
+        for (auto& s : list)
+            out.push_back(juce::Rectangle<float>(ox + (float) (s.x - all.getX()) * k, oy + (float) (s.y - all.getY()) * k,
+                                                 (float) s.width * k, (float) s.height * k).reduced(5.0f));
+        return out;
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(text);
+        g.setFont(font(15.0f, true));
+        g.drawText(tx("Écrans filtrés"), 24, 18, getWidth() - 48, 22, juce::Justification::centredLeft);
+        g.setColour(muted);
+        g.setFont(font(12.5f));
+        g.drawText(tx("Clique sur un écran pour l'allumer ou le couper"), 24, 40, getWidth() - 48, 18, juce::Justification::centredLeft);
+        const auto rects = layout();
+        if (rects.empty())
+        {
+            g.drawText(tx("Aucun écran trouvé"), map(), juce::Justification::centred);
+        }
+        for (size_t i = 0; i < rects.size(); ++i)
+        {
+            const auto r = rects[i];
+            const bool lit = on(list[i].device), over = (int) i == hover;
+            juce::Path shape;
+            shape.addRoundedRectangle(r, 10.0f);
+            if (lit)
+            {
+                glow(g, shape, magenta.withAlpha(0.3f), 12);
+                juce::ColourGradient fill(magenta.withAlpha(over ? 0.32f : 0.24f), r.getTopLeft(), cyan.withAlpha(over ? 0.32f : 0.24f), r.getBottomRight(), false);
+                g.setGradientFill(fill);
+                g.fillPath(shape);
+                g.setGradientFill(juce::ColourGradient(magenta, r.getTopLeft(), cyan, r.getBottomRight(), false));
+                g.strokePath(shape, juce::PathStrokeType(1.6f));
+            }
+            else
+            {
+                g.setColour(juce::Colours::white.withAlpha(over ? 0.08f : 0.04f));
+                g.fillPath(shape);
+                g.setColour(juce::Colours::white.withAlpha(over ? 0.3f : 0.16f));
+                g.strokePath(shape, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            g.setColour(lit ? text : muted);
+            g.setFont(font(juce::jlimit(18.0f, 34.0f, r.getHeight() * 0.32f), true));
+            g.drawText(juce::String((int) i + 1), r.withTrimmedBottom(r.getHeight() * 0.25f), juce::Justification::centred);
+            g.setFont(font(11.5f, true));
+            g.setColour(lit ? text.withAlpha(0.8f) : muted.withAlpha(0.8f));
+            g.drawText(juce::String(list[i].width) + tx(" × ") + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
+                       r.withTrimmedTop(r.getHeight() * 0.55f), juce::Justification::centred);
+            // corner check: on or off at a glance
+            const auto dot = juce::Rectangle<float>(18.0f, 18.0f).withPosition(r.getRight() - 26.0f, r.getY() + 8.0f);
+            if (lit)
+            {
+                g.setGradientFill(gradientH(dot));
+                g.fillEllipse(dot);
+                juce::Path tick;
+                tick.startNewSubPath(dot.getX() + 5.0f, dot.getCentreY());
+                tick.lineTo(dot.getX() + 8.0f, dot.getBottom() - 5.5f);
+                tick.lineTo(dot.getRight() - 4.5f, dot.getY() + 5.5f);
+                g.setColour(dark);
+                g.strokePath(tick, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            else
+            {
+                g.setColour(juce::Colours::white.withAlpha(0.25f));
+                g.drawEllipse(dot.reduced(1.0f), 1.2f);
+            }
+        }
+        auto foot = juce::Rectangle<int>(24, 274, getWidth() - 48, getHeight() - 290);
+        g.setFont(font(12.0f));
+        if (isLinked())
+        {
+            g.setColour(hot);
+            g.drawFittedText(tx("Ta carte graphique applique le filtre à tous ses écrans en même temps : "
+                                "elle ne permet pas d'en filtrer un seul."), foot, juce::Justification::topLeft, 3);
+        }
+        else
+        {
+            g.setColour(muted);
+            g.drawFittedText(tx("Saturation, vibrance et teinte s'appliquent seulement quand tous les écrans sont filtrés "
+                                "(Windows ne sait pas les limiter à un écran)."), foot, juce::Justification::topLeft, 3);
+        }
+    }
+
+    int at(juce::Point<float> p) const
+    {
+        const auto rects = layout();
+        for (size_t i = 0; i < rects.size(); ++i)
+            if (rects[i].contains(p)) return (int) i;
+        return -1;
+    }
+
+    void mouseMove(const juce::MouseEvent& e) override
+    {
+        const int h = at(e.position);
+        if (h != hover) { hover = h; setMouseCursor(h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); }
+    }
+    void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        const int i = at(e.position);
+        if (i < 0) return;
+        flip(list[(size_t) i].device);
+        repaint();
+    }
+
+    std::vector<vv::Monitor> list;
+    std::function<bool(const juce::String&)> on;
+    std::function<void(const juce::String&)> flip;
+    std::function<bool()> isLinked;
+    int hover = -1;
 };
 
 // ---------------------------------------------------------------- Profiles
@@ -793,6 +935,18 @@ void MainComponent::apply()
 {
     previewDirty = true;
     if (display.isOn() && !display.apply(effective(), devices())) askUnlock();
+    tellLinked();
+}
+
+// Said once per launch: on some cards one ramp drives every screen, so a single screen can't be filtered alone
+void MainComponent::tellLinked()
+{
+    if (!display.isOn() || !display.linked() || askedLinked) return;
+    askedLinked = true;
+    dialog(tx("Un seul écran : pas possible ici"),
+           tx("Ta carte graphique applique le filtre à tous ses écrans en même temps, même ceux que tu as décochés. "
+              "C'est son pilote qui fonctionne comme ça : VX Optic ne peut pas filtrer un seul écran sur ce PC."),
+           { "OK" });
 }
 
 void MainComponent::setActive(bool on)
@@ -800,6 +954,7 @@ void MainComponent::setActive(bool on)
     if (on)
     {
         if (!display.apply(effective(), devices())) askUnlock();
+        tellLinked();
     }
     else
         display.off();
@@ -848,25 +1003,19 @@ void MainComponent::showScreens()
 
 void MainComponent::monitorMenu()
 {
-    const auto list = vv::monitors();
-    juce::PopupMenu m;
-    if (list.empty()) m.addItem(1, tx("Aucun écran trouvé"), false);
-    for (size_t i = 0; i < list.size(); ++i)
-        m.addItem((int) i + 10, tx("Écran ") + juce::String((int) i + 1) + tx("  ·  ") + juce::String(list[i].width) + tx("×")
-                                    + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
-                  true, !monitorsOff.contains(list[i].device));
-    m.addSeparator();
-    m.addItem(2, tx("Saturation, vibrance et teinte : seulement quand tous les écrans sont filtrés"), false);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&screensBtn), [this, list](int r)
-    {
-        if (r < 10) return;
-        const auto& d = list[(size_t) r - 10].device;
-        if (monitorsOff.contains(d)) monitorsOff.removeString(d);
-        else monitorsOff.add(d);
-        showScreens();
-        apply();
-        save();
-    });
+    auto panel = std::make_unique<ui::ScreensPanel>(
+        vv::monitors(),
+        [this](const juce::String& d) { return !monitorsOff.contains(d); },
+        [this](const juce::String& d)
+        {
+            if (monitorsOff.contains(d)) monitorsOff.removeString(d);
+            else monitorsOff.add(d);
+            showScreens();
+            apply();
+            save();
+        },
+        [this] { return display.linked(); });
+    juce::CallOutBox::launchAsynchronously(std::move(panel), screensBtn.getBounds(), this);
 }
 
 void MainComponent::addMenu()

@@ -34,7 +34,8 @@ BOOL CALLBACK addMonitor(HMONITOR h, HDC, LPRECT, LPARAM list)
     info.cbSize = sizeof(info);
     if (GetMonitorInfoW(h, &info))
         reinterpret_cast<std::vector<Monitor>*>(list)->push_back({ juce::String(info.szDevice), (int) (info.rcMonitor.right - info.rcMonitor.left),
-                                                                   (int) (info.rcMonitor.bottom - info.rcMonitor.top), (info.dwFlags & MONITORINFOF_PRIMARY) != 0 });
+                                                                   (int) (info.rcMonitor.bottom - info.rcMonitor.top), (info.dwFlags & MONITORINFOF_PRIMARY) != 0,
+                                                                   (int) info.rcMonitor.left, (int) info.rcMonitor.top });
     return TRUE;
 }
 
@@ -93,6 +94,10 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         mine.erase(it->first);
         it = base.erase(it);
     }
+    // The screens left out, as they are before we write: if one of them changes, the driver links the screens
+    std::map<juce::String, Words> others;
+    for (auto& m : monitors())
+        if (!devices.contains(m.device) && gammaRamp(m.device, others[m.device], false)) {}
     const auto r = ramp(v);
     bool ok = true;
     for (auto& d : devices)
@@ -117,6 +122,15 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         else { ok = false; mine.erase(d); }
     }
     save();
+    linkedScreens = false;
+    for (auto& [d, before] : others)
+    {
+        Words now;
+        if (!gammaRamp(d, now, false)) continue;
+        for (size_t i = 0; i < now.size(); ++i)
+            if (std::abs((int) now[i] - (int) before[i]) > 512) { linkedScreens = true; break; }
+        if (linkedScreens) journal << d << " : modifie aussi (le pilote applique le filtre a tous ses ecrans)\n";
+    }
     saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
 
     // Windows' colour effect covers every monitor at once: with a screen left out, saturation and hue stay off
@@ -189,7 +203,12 @@ bool unlockGammaRange()
 }
 
 #else
-std::vector<Monitor> monitors() { return {}; }
+std::vector<Monitor> monitors()
+{
+    // shortcut: test screens for the picker on Linux builds (VXOPTIC_FAKE_SCREENS=1), none otherwise
+    if (juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_SCREENS", {}).isEmpty()) return {};
+    return { { "\\\\.\\DISPLAY1", 2560, 1440, true, 0, 0 }, { "\\\\.\\DISPLAY2", 1920, 1080, false, 2560, 200 } };
+}
 void lowFootprint() {}
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const Values&, const juce::StringArray&) { on = true; return true; }

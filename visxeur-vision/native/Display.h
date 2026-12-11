@@ -5,7 +5,7 @@
 
 namespace vv
 {
-struct Monitor { juce::String device; int width = 0, height = 0; bool primary = false; };
+struct Monitor { juce::String device; int width = 0, height = 0; bool primary = false; int x = 0, y = 0; };
 std::vector<Monitor> monitors();
 
 // Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game
@@ -26,6 +26,8 @@ public:
     void off();
     void keep();  // puts our ramp back after a game, a sleep or a display change reset it
     bool isOn() const { return on; }
+    // true: the graphics driver put our ramp on a screen left out too (one ramp for every screen of the card)
+    bool linked() const { return linkedScreens; }
 
     using Words = std::array<uint16_t, 768>;  // the WORD[3][256] of Get/SetDeviceGammaRamp
 
@@ -33,7 +35,7 @@ private:
     void save();
     juce::File saved;
     std::map<juce::String, Words> base, mine;
-    bool on = false, mag = false;
+    bool on = false, mag = false, linkedScreens = false;
 };
 
 // Lifts that limit: GdiIcmGammaRange = 256 in HKLM (asks for admin rights). Takes effect after a restart.

@@ -34,6 +34,7 @@ private:
     void setActive(bool on);
     void apply();
     void askUnlock();
+    void tellLinked();
     juce::StringArray devices() const;
     void showScreens();
     void monitorMenu();
@@ -69,7 +70,7 @@ private:
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
     juce::StringArray monitorsOff;                            // device names of the screens left out
-    bool askedUnlock = false, previewDirty = true, askedCap = false;
+    bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
     int ticks = 0;
