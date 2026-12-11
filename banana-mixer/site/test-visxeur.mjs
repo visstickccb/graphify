@@ -160,6 +160,19 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal(back.data.type, "vision");
   assert.deepEqual(back.data.reglages, { shadows: 45, gamma: 1.2 });
   assert.equal((await call("GET", "/visxeur/api/forum/" + vis.data.id, { bearer: freeTok })).status, 403);
+  // Thumbs up: free accounts can like, a second press takes it back, "populaires" puts liked first
+  const like = await call("POST", "/visxeur/api/forum/" + audio.data.id + "/aimer", { bearer: freeTok });
+  assert.deepEqual([like.data.aime, like.data.likes], [true, 1]);
+  db.prepare("INSERT INTO vx_configs (compte_id, titre, reglages, cree, type) VALUES (1, 'Vieux', '{}', 0, 'config')").run();
+  const pop = (await call("GET", "/visxeur/api/forum?tri=populaires", { bearer: freeTok })).data.configs;
+  assert.equal(pop[0].id, audio.data.id);
+  assert.equal(pop[0].aime, true);
+  assert.equal((await call("GET", "/visxeur/api/forum?tri=x'); DROP TABLE vx_likes;--")).status, 200);
+  const unlike = await call("POST", "/visxeur/api/forum/" + audio.data.id + "/aimer", { bearer: freeTok });
+  assert.deepEqual([unlike.data.aime, unlike.data.likes], [false, 0]);
+  assert.equal((await call("POST", "/visxeur/api/forum/99999/aimer", { bearer: freeTok })).status, 404);
+  db.prepare("DELETE FROM vx_configs WHERE titre = 'Vieux'").run();
+  console.log("likes ok");
   // Panel "Application": forum figures split per app
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 0.4.7)
+project(VisxeurVision VERSION 0.5.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -21,5 +21,5 @@ target_compile_definitions(VisxeurVision PRIVATE
     JUCE_APPLICATION_NAME_STRING="VX Optic" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics
+target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

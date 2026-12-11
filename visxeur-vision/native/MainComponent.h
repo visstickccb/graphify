@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_gui_extra/juce_gui_extra.h>
 #include "Display.h"
 #include "Theme.h"
 #include "Glass.h"
@@ -35,6 +36,11 @@ private:
     void apply();
     void askUnlock();
     void tellLinked();
+    void hideToTray();
+    void showWindow();
+    void trayMenu();
+    void linkGame(const juce::String& profile);
+    void watchGames();
     juce::StringArray devices() const;
     void showScreens();
     void monitorMenu();
@@ -90,6 +96,11 @@ private:
     std::unique_ptr<ui::ShotsPanel> shots;
     juce::Viewport editorView;
     std::unique_ptr<juce::FileChooser> chooser;
+    std::unique_ptr<juce::SystemTrayIconComponent> tray;
+    bool toldTray = false;
+    std::map<juce::String, juce::String> games;  // game exe (lower case) -> profile, Premium
+    juce::String gameOn, beforeGame;               // game whose profile is on, and the profile it replaced
+    bool beforeOn = false;
 
     juce::ComponentDragger dragger;
     bool dragging = false, maximised = false;

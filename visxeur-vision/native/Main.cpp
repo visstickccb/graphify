@@ -12,8 +12,8 @@ public:
     void initialise(const juce::String& commandLine) override
     {
         window = std::make_unique<MainWindow>(getApplicationName());
-        // Started by Windows at login ("Application automatique"): filter on, window in the taskbar
-        if (commandLine.contains("--minimized")) window->setMinimised(true);
+        // Started by Windows at login ("Application automatique"): filter on, window hidden in the tray
+        if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon
     }
 
     void shutdown() override { window = nullptr; }  // MainComponent's destructor takes the filter off the screen
@@ -23,6 +23,7 @@ public:
     {
         if (window != nullptr)
         {
+            window->setVisible(true);
             window->setMinimised(false);
             window->toFront(true);
         }

@@ -1548,6 +1548,8 @@ void MainComponent::createPages()
     forumPage->onShare = [this](bool sound) { sound ? forumShareSound() : forumShare(); };
     forumPage->onInstall = [this](int id, juce::String title, bool sound) { sound ? forumInstallSound(id, title) : forumInstall(id, title); };
     forumPage->onDelete = [this](int id, juce::String title) { forumDelete(id, title); };
+    forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
+    forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*mixPage);
     addChildComponent(*fxPage);
     addChildComponent(*outPage);
@@ -1839,7 +1841,7 @@ void MainComponent::applyConfig(const juce::var& r)
 void MainComponent::forumRefresh()
 {
     juce::Component::SafePointer<MainComponent> self(this);
-    account->call("/visxeur/api/forum", {}, [self](int st, juce::var r)
+    account->call("/visxeur/api/forum?" + forumPage->query(), {}, [self](int st, juce::var r)
     {
         if (self == nullptr) return;
         if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }

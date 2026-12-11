@@ -16,6 +16,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
@@ -240,16 +241,20 @@ async function vxEnregistrerSons(env, id, sons) {
 async function vxForum(env, request, m, p) {
   const c = await vxCompteDe(env, request);
   if (p === "/visxeur/api/forum" && m === "GET") {
-    const vision = new URL(request.url).searchParams.get("app") === "vision";
+    const q = new URL(request.url).searchParams, vision = q.get("app") === "vision";
+    const ordre = q.get("tri") === "populaires" ? "likes DESC, f.installs DESC, f.id DESC" : "f.id DESC";  // never user text in the SQL
     const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
+      "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
+      "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +
       "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
-      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id WHERE (COALESCE(f.type, 'config') = 'vision') = ? ORDER BY f.id DESC LIMIT 100").bind(VX_CEO, env.PROPRIO || VX_CEO, vision ? 1 : 0).all();
+      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id WHERE (COALESCE(f.type, 'config') = 'vision') = ? ORDER BY " + ordre + " LIMIT 100")
+      .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, vision ? 1 : 0).all();
     const ceo = vxEstCeo(env, c);
     return json({
       premium: c ? await vxPremium(env, c) : false,
       configs: r.results.map(x => ({ id: x.id, type: x.type || "config", sons: x.nb_sons || 0, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
-        auteur: x.nom || x.discord_nom || "Membre", rang: x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
+        likes: x.likes, aime: !!x.aime, auteur: x.nom || x.discord_nom || "Membre", rang: x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
     });
   }
   if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
@@ -260,7 +265,18 @@ async function vxForum(env, request, m, p) {
     if (f.compte_id !== c.id && !vxEstCeo(env, c)) return json({ erreur: "Ce n'est pas ta config." }, 403);
     await env.DB.prepare("DELETE FROM vx_configs WHERE id = ?").bind(Number(r[1])).run();
     await env.DB.prepare("DELETE FROM vx_sons WHERE config_id = ?").bind(Number(r[1])).run();
+    await env.DB.prepare("DELETE FROM vx_likes WHERE config_id = ?").bind(Number(r[1])).run();
     return json({ ok: true });
+  }
+  // Thumbs up: any connected account, once per config; a second press takes it back
+  if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)\/aimer$/)) && m === "POST") {
+    const id = Number(r[1]);
+    if (!(await env.DB.prepare("SELECT 1 AS x FROM vx_configs WHERE id = ?").bind(id).first())) return json({ erreur: "Config introuvable." }, 404);
+    const del = await env.DB.prepare("DELETE FROM vx_likes WHERE config_id = ? AND compte_id = ?").bind(id, c.id).run();
+    const aime = !(del.meta && del.meta.changes);
+    if (aime) await env.DB.prepare("INSERT OR IGNORE INTO vx_likes (config_id, compte_id) VALUES (?, ?)").bind(id, c.id).run();
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_likes WHERE config_id = ?").bind(id).first();
+    return json({ ok: true, aime, likes: n.n });
   }
   if (!(await vxPremium(env, c))) return json({ erreur: "Réservé au Premium." }, 403);
   if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)$/)) && m === "GET") {

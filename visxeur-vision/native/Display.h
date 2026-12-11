@@ -11,6 +11,12 @@ std::vector<Monitor> monitors();
 // Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game
 void lowFootprint();
 
+// Lower-case exe names of the programs running now (one snapshot, a few ms)
+juce::StringArray runningPrograms();
+
+// Gives Windows back the memory the app is not using (when it goes to the tray)
+void trimMemory();
+
 // Puts the filter on the screen and takes it off (Windows only; does nothing elsewhere).
 // The tone curve goes in each chosen monitor's gamma ramp, on top of the ramp the monitor had before (its colour
 // calibration), which is put back at the end. Those ramps are also kept in a file, so a crash is undone at the next launch.

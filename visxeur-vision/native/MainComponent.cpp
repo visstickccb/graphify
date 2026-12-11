@@ -764,7 +764,8 @@ MainComponent::MainComponent()
     maxBtn.setTooltip("Agrandir");
     maxBtn.onClick = [this] { toggleMaximise(); };
     closeBtn.setTooltip("Fermer");
-    closeBtn.onClick = [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); };
+    closeBtn.setTooltip(tx("Fermer la fenêtre (le filtre reste actif près de l'horloge)"));
+    closeBtn.onClick = [this] { hideToTray(); };
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
 
     profiles = std::make_unique<ui::ProfilesPanel>();
@@ -810,6 +811,8 @@ MainComponent::MainComponent()
     forumPage->onReload = [this] { forumRefresh(); };
     forumPage->onInstall = [this](int id, juce::String t, bool) { forumInstall(id, t); };
     forumPage->onDelete = [this](int id, juce::String t) { forumDelete(id, t); };
+    forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
+    forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*forumPage);
     for (auto* t : { &tabSettings, &tabForum })
     {
@@ -844,6 +847,18 @@ MainComponent::MainComponent()
     const bool resume = props->getBoolValue("resumeOn", false);  // filter was on when the update restarted the app
     props->removeValue("resumeOn");
     setActive(props->getBoolValue("auto", false) || resume);
+
+    if (auto* o = juce::JSON::parse(props->getValue("games")).getDynamicObject())
+        for (auto& p : o->getProperties()) games[p.name.toString()] = p.value.toString();
+    struct Tray : juce::SystemTrayIconComponent
+    {
+        explicit Tray(MainComponent& m) : owner(m) {}
+        void mouseDown(const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) owner.trayMenu(); else owner.showWindow(); }
+        MainComponent& owner;
+    };
+    tray = std::make_unique<Tray>(*this);
+    tray->setIconImage(logo, logo);
+    tray->setIconTooltip("VX Optic");
     startTimer(100);
 }
 
@@ -1043,9 +1058,17 @@ void MainComponent::profileMenu(const juce::String& name)
     juce::PopupMenu m;
     m.addItem(1, tx("Exporter…"));
     m.addItem(2, "Supprimer", findUser(name) != nullptr);
-    m.showMenuAsync(juce::PopupMenu::Options(), [this, name](int r)
+    m.addSeparator();
+    juce::String linked;
+    for (auto& [exe, p] : games)
+        if (p == name) linked = exe;
+    m.addItem(3, tx("Lier à un jeu…  (Premium)"));
+    if (linked.isNotEmpty()) m.addItem(4, tx("Délier de ") + linked);
+    m.showMenuAsync(juce::PopupMenu::Options(), [this, name, linked](int r)
     {
         if (r == 1) exportProfile(name);
+        if (r == 3) linkGame(name);
+        if (r == 4) { games.erase(linked); save(); }
         if (r != 2) return;
         dialog("Supprimer le profil ?", tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { "Supprimer", "Annuler" },
                [this, name](int b, const juce::StringArray&)
@@ -1130,6 +1153,9 @@ void MainComponent::save()
     props->setValue("selected", selected);
     props->setValue("monitorsOff", monitorsOff.joinIntoString("\n"));
     props->setValue("shots", shots->shots.files().joinIntoString("\n"));
+    auto* g = new juce::DynamicObject();
+    for (auto& [exe, p] : games) g->setProperty(exe, p);
+    props->setValue("games", juce::JSON::toString(juce::var(g), true));
 }
 
 void MainComponent::timerCallback()
@@ -1141,6 +1167,7 @@ void MainComponent::timerCallback()
         shots->shots.preview(display.isOn() ? nullptr : &v);
     }
     if (++ticks % 20 == 0 && display.isOn()) display.keep();
+    if (ticks % 30 == 0) watchGames();
 }
 
 void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -1236,7 +1263,7 @@ void MainComponent::askPremium(const juce::String& why)
 void MainComponent::forumRefresh()
 {
     juce::Component::SafePointer<MainComponent> self(this);
-    account->call("/visxeur/api/forum?app=vision", {}, [self](int st, juce::var r)
+    account->call("/visxeur/api/forum?app=vision&" + forumPage->query(), {}, [self](int st, juce::var r)
     {
         if (self == nullptr) return;
         if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }
@@ -1519,4 +1546,86 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                    });
                });
            });
+}
+
+// ---------------------------------------------------------------- Tray icon (the filter stays on with the window closed)
+
+void MainComponent::hideToTray()
+{
+    getTopLevelComponent()->setVisible(false);
+    vv::trimMemory();
+    if (!toldTray && tray != nullptr)
+    {
+        toldTray = true;
+        tray->showInfoBubble("VX Optic", tx("Le filtre reste actif ici. Clic droit sur l'icône pour changer de profil ou quitter."));
+    }
+}
+
+void MainComponent::showWindow()
+{
+    auto* w = getTopLevelComponent();
+    w->setVisible(true);
+    if (auto* p = w->getPeer()) p->setMinimised(false);
+    w->toFront(true);
+}
+
+void MainComponent::trayMenu()
+{
+    juce::PopupMenu m, list;
+    const auto all = names();
+    for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, all[i], true, all[i] == selected);
+    m.addItem(1, tx("Ouvrir VX Optic"));
+    m.addSeparator();
+    m.addItem(2, display.isOn() ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+    m.addSubMenu("Profil", list);
+    m.addSeparator();
+    m.addItem(3, "Quitter");
+    juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
+    m.showMenuAsync(juce::PopupMenu::Options(), [this, all](int r)
+    {
+        if (r == 1) showWindow();
+        if (r == 2) setActive(!display.isOn());
+        if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+        if (r >= 100 && r - 100 < all.size()) profiles->onSelect(all[r - 100]);  // same Premium gate as a click in the list
+    });
+}
+
+// ---------------------------------------------------------------- Profile per game (Premium)
+
+void MainComponent::linkGame(const juce::String& profile)
+{
+    if (!account->premium()) { askPremium(tx("Lier un profil à un jeu est réservé au Premium.")); return; }
+    chooser = std::make_unique<juce::FileChooser>(tx("Choisis le programme du jeu"), juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory), "*.exe");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, profile](const juce::FileChooser& fc)
+    {
+        const auto exe = fc.getResult().getFileName().toLowerCase();
+        if (!exe.endsWith(".exe")) return;
+        games[exe] = profile;
+        save();
+        dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Optic passe sur « ") + profile
+                                  + tx(" » et allume le filtre. À la fermeture du jeu, tout revient comme avant."), { "OK" });
+    });
+}
+
+// Every 3 s: a linked game started or stopped? (one process snapshot, nothing when no game is linked)
+void MainComponent::watchGames()
+{
+    if (games.empty() || !account->premium()) return;
+    const auto running = vv::runningPrograms();
+    juce::String found;
+    for (auto& [exe, p] : games)
+        if (running.contains(exe) && names().contains(p)) { found = exe; break; }
+    if (found == gameOn) return;
+    if (gameOn.isEmpty()) { beforeGame = selected; beforeOn = display.isOn(); }
+    gameOn = found;
+    if (found.isNotEmpty())
+    {
+        select(games[found]);
+        setActive(true);
+    }
+    else
+    {
+        select(names().contains(beforeGame) ? beforeGame : customName());
+        setActive(beforeOn);
+    }
 }

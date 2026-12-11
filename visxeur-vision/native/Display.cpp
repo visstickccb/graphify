@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <magnification.h>
+#include <tlhelp32.h>
 #pragma comment(lib, "Magnification.lib")
 #pragma comment(lib, "shell32.lib")
 #endif
@@ -58,6 +59,21 @@ void lowFootprint()
     if (auto f = (SetInfo) (void*) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))
         f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
 }
+
+juce::StringArray runningPrograms()
+{
+    juce::StringArray out;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return out;
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof(e);
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
+        out.addIfNotAlreadyThere(juce::String(e.szExeFile).toLowerCase());
+    CloseHandle(snap);
+    return out;
+}
+
+void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
 
 std::vector<Monitor> monitors()
 {
@@ -210,6 +226,9 @@ std::vector<Monitor> monitors()
     return { { "\\\\.\\DISPLAY1", 2560, 1440, true, 0, 0 }, { "\\\\.\\DISPLAY2", 1920, 1080, false, 2560, 200 } };
 }
 void lowFootprint() {}
+void trimMemory() {}
+// shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
+juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const Values&, const juce::StringArray&) { on = true; return true; }
 void Display::off() { on = false; }
