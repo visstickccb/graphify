@@ -46,6 +46,16 @@ void colourEffect(const Matrix& m)
 }
 }
 
+void lowFootprint()
+{
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    // EcoQoS (Windows 10 1709+): Windows runs this process on efficient cores and low clocks, away from the game
+    struct { ULONG version, controlMask, stateMask; } eco { 1, 1, 1 };  // PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+    using SetInfo = BOOL (WINAPI*)(HANDLE, int, LPVOID, DWORD);
+    if (auto f = (SetInfo) (void*) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))
+        f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
+}
+
 std::vector<Monitor> monitors()
 {
     std::vector<Monitor> list;
@@ -108,8 +118,16 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
     // Windows' colour effect covers every monitor at once: with a screen left out, saturation and hue stay off
     const bool everyScreen = devices.size() >= (int) monitors().size();
     const auto m = everyScreen ? matrix(v) : matrix(defaults());
-    if (!mag && !isIdentity(m)) mag = MagInitialize() != FALSE;
-    if (mag) colourEffect(m);
+    if (isIdentity(m))
+    {
+        // Neutral colours: drop the effect entirely, so Windows stops running a colour pass over every frame
+        if (mag) { colourEffect(m); MagUninitialize(); mag = false; }
+    }
+    else
+    {
+        if (!mag) mag = MagInitialize() != FALSE;
+        if (mag) colourEffect(m);
+    }
     on = true;
     return ok;
 }
@@ -168,6 +186,7 @@ bool unlockGammaRange()
 
 #else
 std::vector<Monitor> monitors() { return {}; }
+void lowFootprint() {}
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const Values&, const juce::StringArray&) { on = true; return true; }
 void Display::off() { on = false; }

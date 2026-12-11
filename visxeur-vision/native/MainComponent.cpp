@@ -579,6 +579,7 @@ MainComponent::MainComponent()
     : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
 {
     setOpaque(true);
+    vv::lowFootprint();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
 
     juce::PropertiesFile::Options opts;

@@ -8,6 +8,9 @@ namespace vv
 struct Monitor { juce::String device; int width = 0, height = 0; bool primary = false; };
 std::vector<Monitor> monitors();
 
+// Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game
+void lowFootprint();
+
 // Puts the filter on the screen and takes it off (Windows only; does nothing elsewhere).
 // The tone curve goes in each chosen monitor's gamma ramp, on top of the ramp the monitor had before (its colour
 // calibration), which is put back at the end. Those ramps are also kept in a file, so a crash is undone at the next launch.
