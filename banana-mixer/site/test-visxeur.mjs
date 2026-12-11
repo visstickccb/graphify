@@ -160,6 +160,9 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal(back.data.type, "vision");
   assert.deepEqual(back.data.reglages, { shadows: 45, gamma: 1.2 });
   assert.equal((await call("GET", "/visxeur/api/forum/" + vis.data.id, { bearer: freeTok })).status, 403);
+  // Panel "Application": forum figures split per app
+  const pan3 = await mod.vxPanel(env);
+  assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);
   for (const id of [vis.data.id, audio.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
   console.log("vision ok");
 }

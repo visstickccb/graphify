@@ -4,7 +4,7 @@ const L = (s) => JSON.stringify(s) + ",";            // one line of the PAGE_PAN
 const inner = (s) => JSON.stringify(s).slice(1, -1); // a fragment inside such a line
 const icon = '    <symbol id="i-visxeur" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14.5" r="2.3" fill="currentColor"/><circle cx="12" cy="8.5" r="2.3" fill="currentColor"/><circle cx="18" cy="12" r="2.3" fill="currentColor"/></g></symbol>';
 const navOld = inner('<a href="#reglages" data-onglet="reglages">');
-const navNew = inner('<a href="#visxeur" data-onglet="visxeur"><svg class="ic"><use href="#i-visxeur"/></svg><span>Visxeur</span></a><a href="#reglages" data-onglet="reglages">');
+const navNew = inner('<a href="#visxeur" data-onglet="visxeur"><svg class="ic"><use href="#i-visxeur"/></svg><span>Application</span></a><a href="#reglages" data-onglet="reglages">');
 const afficherOld = L('  else if (h === "#reglages") vueReglages();');
 const hookOld = L('if (location.pathname === "/connexion" || /access_token=|error=/.test(location.hash)) { if (!retourDiscord()) demarrer(); }');
 const hookNew = L('if (/[#&]state=vx/.test(location.hash)) location.replace("/visxeur" + location.hash); // connexion Discord de la page Visxeur') + "\n" +

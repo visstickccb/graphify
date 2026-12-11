@@ -306,15 +306,18 @@ async function vxPanel(env) {
   await vxTables(env);
   const semaine = Date.now() - 7 * 86400000;
   const ceo = env.PROPRIO || VX_CEO;
-  const [liste, chiffres] = await env.DB.batch([
+  const [liste, chiffres, forum] = await env.DB.batch([
     env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, " +
       "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' ELSE 'basic' END AS rang " +
       "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
     env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
+    env.DB.prepare("SELECT COALESCE(type, 'config') = 'vision' AS optic, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
   ]);
+  const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 } };
+  for (const r of forum.results) parApp[r.optic ? "optic" : "audio"] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
     google: !!c.google, premium: c.rang !== "basic", rang: c.rang, manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
-  return Object.assign({ comptes, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+  return Object.assign({ comptes, forum: parApp, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
 }
 
 // Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "premium", "ceo", ou "" pour revenir au rôle Discord
