@@ -1,0 +1,58 @@
+// g++ -std=c++17 -I.. tests/filter_test.cpp -o filter_test && ./filter_test
+#include "Filter.h"
+#include <cassert>
+#include <cstdio>
+
+int main()
+{
+    using namespace vv;
+    // Defaults change nothing: identity ramp and matrix
+    const auto r0 = ramp(defaults());
+    for (int c = 0; c < 3; ++c)
+        for (int i = 0; i < 256; ++i) assert(std::abs(r0[c][i] - i / 255.0f) < 1e-4f);
+    assert(isIdentity(matrix(defaults())));
+
+    // Hue 360 is a full turn
+    auto v = defaults();
+    v[hue] = 360;
+    assert(isIdentity(matrix(v)));
+
+    // Saturation -100: every colour becomes its grey (all three rows equal)
+    v = defaults();
+    v[saturation] = -100;
+    const auto m = matrix(v);
+    for (int j = 0; j < 3; ++j) assert(std::abs(m[j] - m[3 + j]) < 1e-5f && std::abs(m[j] - m[6 + j]) < 1e-5f);
+
+    // Every slider at both ends, then all at their low or high end: ramps stay in 0..1 and never decrease
+    auto check = [](const Values& values)
+    {
+        for (auto& ch : ramp(values))
+            for (int i = 0; i < 256; ++i) assert(ch[i] >= 0 && ch[i] <= 1 && (i == 0 || ch[i] >= ch[i - 1]));
+    };
+    Values lo = defaults(), hi = defaults();
+    for (int id = 0; id < count; ++id)
+    {
+        v = defaults();
+        v[id] = lo[id] = params[id].lo;
+        check(v);
+        v[id] = hi[id] = params[id].hi;
+        check(v);
+    }
+    check(lo);
+    check(hi);
+    for (auto& p : presets) { const auto r = ramp(presetValues(p)); assert(r[0][255] > 0.5f); }
+
+    // Shadows +100 lifts the dark end, darks of a game stay visible
+    v = defaults();
+    v[shadows] = 100;
+    assert(ramp(v)[1][64] > 64 / 255.0f + 0.05f);
+
+    // Preview pixel: grey stays grey with saturation changes
+    v = defaults();
+    v[saturation] = 80;
+    unsigned char R = 120, G = 120, B = 120;
+    pixel(matrix(v), ramp(v), R, G, B);
+    assert(R == 120 && G == 120 && B == 120);
+
+    std::puts("filter ok");
+}

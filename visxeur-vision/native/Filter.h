@@ -1,0 +1,153 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+// Screen filter maths, without JUCE (tested in tests/filter_test.cpp).
+// Two parts, as Windows applies them: a 3x3 colour matrix (saturation, hue) on the desktop image,
+// then a per-channel tone curve (everything else) in the monitor's gamma ramp.
+namespace vv
+{
+enum Id { brightness, contrast, exposure, gamma, hue, saturation, vibrance,
+          shadows, darks, highlights, dehaze, clarity, blacks, midtones, whites,
+          temperature, tint, red, green, blue, count };
+
+struct Param { const char* key; const char* label; float lo, hi, def; };
+
+inline const std::array<Param, count> params {{
+    { "brightness", "Luminosité", -100, 100, 0 }, { "contrast", "Contraste", -100, 100, 0 },
+    { "exposure", "Exposition", -100, 100, 0 }, { "gamma", "Gamma", 0.5f, 2.0f, 1 },
+    { "hue", "Rotation de la teinte", 0, 360, 0 },
+    { "saturation", "Saturation", -100, 100, 0 }, { "vibrance", "Vibrance", -100, 100, 0 },
+    { "shadows", "Détails des ombres", -100, 100, 0 }, { "darks", "Zones sombres", -100, 100, 0 },
+    { "highlights", "Hautes lumières", -100, 100, 0 }, { "dehaze", "Réduction du voile", -100, 100, 0 },
+    { "clarity", "Clarté", -100, 100, 0 },
+    { "blacks", "Noirs", -100, 100, 0 }, { "midtones", "Tons moyens", -100, 100, 0 }, { "whites", "Blancs", -100, 100, 0 },
+    { "temperature", "Température", -100, 100, 0 }, { "tint", "Teinte", -100, 100, 0 },
+    { "red", "Rouge", -100, 100, 0 }, { "green", "Vert", -100, 100, 0 }, { "blue", "Bleu", -100, 100, 0 },
+}};
+
+struct Section { const char* title; int first, end; };
+inline const std::array<Section, 6> sections {{
+    { "BASIQUE", brightness, saturation }, { "COULEUR", saturation, shadows }, { "VISIBILITÉ", shadows, blacks },
+    { "TONALITÉ", blacks, temperature }, { "BALANCE DES BLANCS", temperature, red }, { "CANAUX RVB", red, count },
+}};
+
+using Values = std::array<float, count>;
+
+inline Values defaults()
+{
+    Values v {};
+    for (int i = 0; i < count; ++i) v[i] = params[i].def;
+    return v;
+}
+
+inline float clamp01(float x) { return std::clamp(x, 0.0f, 1.0f); }
+
+// Tone curve shared by the three channels: input level 0..1 -> output 0..1
+inline float tone(const Values& v, float x)
+{
+    auto k = [&](int i) { return v[i] / 100.0f; };
+    x *= std::exp2(k(exposure) * 2.0f);                         // +-2 stops
+    x += k(brightness) * 0.25f;
+    x = clamp01((x - 0.5f) * std::exp2(k(contrast)) + 0.5f);   // x0.5 to x2 around mid-grey
+    const float haze = k(dehaze) * 0.1f;                         // moves the black point: + clears haze, - adds it
+    x = clamp01((x - haze) / (1.0f - haze));
+    // shortcut: shadows, darks, highlights and clarity are global curves, not local (per-area) contrast like a photo editor;
+    // a real local version needs a GPU pass on the captured screen
+    x += k(shadows) * x * (1 - x) * (1 - x);
+    x += k(darks) * 2.0f * x * std::pow(1 - x, 4.0f);
+    x += k(highlights) * x * x * (1 - x);
+    x += k(clarity) * 2.0f * (x - 0.5f) * x * (1 - x);
+    x = clamp01(x);
+    x = clamp01(x + k(blacks) * 0.15f * (1 - x));                // lift
+    x = std::pow(x, std::exp2(-k(midtones) * 0.6f));             // gamma of the mids
+    x = clamp01(x * (1 + k(whites) * 0.25f));                    // gain
+    return std::pow(x, 1.0f / v[gamma]);
+}
+
+// Per-channel gains: white balance, then the RGB channel sliders
+inline std::array<float, 3> gains(const Values& v)
+{
+    auto k = [&](int i) { return v[i] / 100.0f; };
+    return { (1 + 0.2f * k(temperature)) * (1 + 0.4f * k(red)),
+             (1 - 0.15f * k(tint)) * (1 + 0.4f * k(green)),
+             (1 - 0.2f * k(temperature)) * (1 + 0.4f * k(blue)) };
+}
+
+using Ramp = std::array<std::array<float, 256>, 3>;
+
+// 256 levels per channel, never decreasing (a brighter input never comes out darker)
+inline Ramp ramp(const Values& v)
+{
+    const auto g = gains(v);
+    Ramp r {};
+    for (int i = 0; i < 256; ++i)
+    {
+        const float y = tone(v, (float) i / 255.0f);
+        for (int c = 0; c < 3; ++c) r[c][i] = clamp01(y * g[c]);
+    }
+    for (auto& ch : r)
+        for (int i = 1; i < 256; ++i) ch[i] = std::max(ch[i], ch[i - 1]);
+    return r;
+}
+
+using Matrix = std::array<float, 9>;  // row-major, out = M * in
+
+// Hue rotation about the grey axis, times saturation (same weights as SVG feColorMatrix): greys stay grey
+inline Matrix matrix(const Values& v)
+{
+    // shortcut: vibrance is half-strength saturation; the real one spares already-saturated colours, which a matrix can't do
+    const float s = std::max(0.0f, 1.0f + v[saturation] / 100.0f + 0.5f * v[vibrance] / 100.0f);
+    const float a = v[hue] * 3.14159265f / 180.0f, c = std::cos(a), n = std::sin(a);
+    const float w[3] = { 0.213f, 0.715f, 0.072f };
+    const Matrix h { 0.213f + c * 0.787f - n * 0.213f, 0.715f - c * 0.715f - n * 0.715f, 0.072f - c * 0.072f + n * 0.928f,
+                     0.213f - c * 0.213f + n * 0.143f, 0.715f + c * 0.285f + n * 0.140f, 0.072f - c * 0.072f - n * 0.283f,
+                     0.213f - c * 0.213f - n * 0.787f, 0.715f - c * 0.715f + n * 0.715f, 0.072f + c * 0.928f + n * 0.072f };
+    Matrix m {};
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            for (int k = 0; k < 3; ++k)
+                m[i * 3 + j] += h[i * 3 + k] * ((1 - s) * w[j] + (k == j ? s : 0.0f));
+    return m;
+}
+
+inline bool isIdentity(const Matrix& m)
+{
+    for (int i = 0; i < 9; ++i)
+        if (std::abs(m[i] - (i % 4 == 0 ? 1.0f : 0.0f)) > 1e-4f) return false;
+    return true;
+}
+
+// One pixel through the whole filter, in the screen's order: matrix, then ramp (for the image previews)
+inline void pixel(const Matrix& m, const Ramp& r, unsigned char& R, unsigned char& G, unsigned char& B)
+{
+    const float in[3] = { R / 255.0f, G / 255.0f, B / 255.0f };
+    unsigned char* out[3] = { &R, &G, &B };
+    for (int c = 0; c < 3; ++c)
+    {
+        const float x = clamp01(m[c * 3] * in[0] + m[c * 3 + 1] * in[1] + m[c * 3 + 2] * in[2]);
+        *out[c] = (unsigned char) std::lround(r[c][(size_t) std::lround(x * 255.0f)] * 255.0f);
+    }
+}
+
+// Built-in profiles: only the values that differ from the defaults
+struct Preset { const char* name; std::array<std::pair<Id, float>, 7> set; };
+inline const std::array<Preset, 7> presets {{
+    { "Cinéma argentique", {{ { contrast, 15 }, { saturation, -15 }, { shadows, 10 }, { highlights, -10 }, { blacks, 20 }, { whites, -8 }, { temperature, 12 } }} },
+    { "Jeu", {{ { shadows, 45 }, { darks, 30 }, { brightness, 5 }, { vibrance, 25 }, { saturation, 10 }, { clarity, 20 }, { highlights, -10 } }} },
+    { "Chaud", {{ { temperature, 35 }, { tint, 5 } }} },
+    { "Froid", {{ { temperature, -35 } }} },
+    { "Vif", {{ { saturation, 35 }, { vibrance, 30 }, { contrast, 12 } }} },
+    { "Désaturé", {{ { saturation, -60 }, { contrast, 8 } }} },
+    { "Mode nuit", {{ { brightness, -10 }, { temperature, 60 }, { blue, -25 } }} },
+}};
+
+inline Values presetValues(const Preset& p)
+{
+    Values v = defaults();
+    for (auto& [id, value] : p.set)
+        if (value != 0) v[id] = value;
+    return v;
+}
+} // namespace vv

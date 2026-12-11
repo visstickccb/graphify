@@ -1,0 +1,964 @@
+#include "MainComponent.h"
+#include "BinaryData.h"
+
+namespace ui
+{
+// This app's look: sliders fill from their neutral value to the thumb with the brand gradient, value box on the right
+struct VisionLook : Theme
+{
+    VisionLook()
+    {
+        setColour(juce::Slider::textBoxTextColourId, text);
+        setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::white.withAlpha(0.05f));
+        setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::white.withAlpha(0.12f));
+        setColour(juce::Slider::textBoxHighlightColourId, magenta.withAlpha(0.35f));
+        setColour(juce::TextEditor::textColourId, text);
+        setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
+        setColour(juce::CaretComponent::caretColourId, cyan);
+        setColour(juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha(0.16f));
+    }
+
+    void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
+                          juce::Slider::SliderStyle, juce::Slider& s) override
+    {
+        const juce::Rectangle<float> track((float) x, (float) y + (float) h * 0.5f - 2.0f, (float) w, 4.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.08f));
+        g.fillRoundedRectangle(track, 2.0f);
+        const float zero = (float) x + (float) s.valueToProportionOfLength(s.getDoubleClickReturnValue()) * (float) w;
+        g.setGradientFill(gradientH(track));
+        g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.3f));
+        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
+        juce::Path thumb;
+        thumb.addEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
+        glow(g, thumb, magenta.withAlpha(0.55f), 8);
+        g.setColour(text);
+        g.fillPath(thumb);
+    }
+
+    juce::Label* createSliderTextBox(juce::Slider& s) override
+    {
+        auto* l = Theme::createSliderTextBox(s);
+        l->setFont(font(12.5f, true));
+        l->setJustificationType(juce::Justification::centred);
+        return l;
+    }
+};
+
+VisionLook& look()
+{
+    static VisionLook l;
+    return l;
+}
+
+// On/off switch with its label on the left
+struct Switch : juce::Button
+{
+    explicit Switch(const juce::String& label) : juce::Button(label) { setClickingTogglesState(true); }
+
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const auto track = r.removeFromRight(44.0f).withSizeKeepingCentre(44.0f, 24.0f);
+        const bool on = getToggleState();
+        if (on) g.setGradientFill(gradientH(track));
+        else g.setColour(juce::Colours::white.withAlpha(over ? 0.15f : 0.09f));
+        g.fillRoundedRectangle(track, 12.0f);
+        g.setColour(ui::text);  // qualified: juce::Button has its own private 'text' member
+        g.fillEllipse(on ? track.getRight() - 21.0f : track.getX() + 3.0f, track.getY() + 3.0f, 18.0f, 18.0f);
+        g.setFont(font(13.0f, true));
+        g.drawText(getButtonText(), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
+    }
+};
+
+// "● ACTIF" in green when the filter is on the screen
+struct Status : juce::Component
+{
+    bool on = false;
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(3.0f);
+        const juce::Colour c = on ? juce::Colour(0xff3ddc84) : muted;
+        g.setColour(c.withAlpha(on ? 0.12f : 0.06f));
+        g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
+        g.setColour(c.withAlpha(0.5f));
+        g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.0f);
+        juce::Path dot;
+        dot.addEllipse(r.getX() + 14.0f, r.getCentreY() - 4.0f, 8.0f, 8.0f);
+        if (on) glow(g, dot, c, 8);
+        g.setColour(c);
+        g.fillPath(dot);
+        g.setFont(font(12.5f, true));
+        g.drawText(on ? "ACTIF" : "INACTIF", r.withTrimmedLeft(30.0f), juce::Justification::centredLeft, false);
+    }
+};
+
+struct Card : juce::Component
+{
+    void paint(juce::Graphics& g) override { paintCard(g, getLocalBounds().toFloat().reduced(0.5f)); }
+};
+
+// ---------------------------------------------------------------- Sliders
+
+struct Row : juce::Component
+{
+    Row(int i, std::function<void(int, float)> onChange) : id(i)
+    {
+        const auto& p = vv::params[(size_t) id];
+        styleLabel(name, 13.5f, text.withAlpha(0.88f));
+        name.setText(tx(p.label), juce::dontSendNotification);
+        addAndMakeVisible(name);
+        slider.setSliderStyle(juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 26);
+        slider.setRange(p.lo, p.hi, id == vv::gamma ? 0.01 : 1.0);
+        slider.setDoubleClickReturnValue(true, p.def);
+        slider.setValue(p.def, juce::dontSendNotification);
+        if (id == vv::hue) slider.setTextValueSuffix(tx("°"));
+        slider.setTooltip(tx("Double-clic : valeur neutre"));
+        slider.onValueChange = [this, onChange] { onChange(id, (float) slider.getValue()); };
+        addAndMakeVisible(slider);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        name.setBounds(r.removeFromLeft(180));
+        slider.setBounds(r);
+    }
+
+    const int id;
+    juce::Label name;
+    juce::Slider slider;
+};
+
+// One section in a glass card; a click on its header folds it
+struct Section : Card
+{
+    static constexpr int kHead = 54, kRow = 40;
+
+    Section(const vv::Section& s, std::function<void(int, float)> onChange)
+    {
+        styleLabel(title, 12.5f, text, true);
+        title.setText(tx(s.title), juce::dontSendNotification);
+        title.setInterceptsMouseClicks(false, false);
+        addAndMakeVisible(title);
+        momentary(reset);
+        reset.setTooltip(tx("Remettre la section à zéro"));
+        reset.onClick = [this]
+        {
+            for (auto& r : rows) r->slider.setValue(r->slider.getDoubleClickReturnValue(), juce::sendNotificationSync);
+        };
+        addAndMakeVisible(reset);
+        for (int id = s.first; id < s.end; ++id)
+        {
+            rows.push_back(std::make_unique<Row>(id, onChange));
+            addAndMakeVisible(*rows.back());
+        }
+    }
+
+    int preferredHeight() const { return folded ? kHead : kHead + (int) rows.size() * kRow + 16; }
+
+    void paint(juce::Graphics& g) override
+    {
+        Card::paint(g);
+        juce::Path chevron;  // down when open, right when folded
+        const float cx = 30.0f, cy = (float) kHead * 0.5f;
+        if (folded) { chevron.startNewSubPath(cx - 2.0f, cy - 5.0f); chevron.lineTo(cx + 3.0f, cy); chevron.lineTo(cx - 2.0f, cy + 5.0f); }
+        else { chevron.startNewSubPath(cx - 5.0f, cy - 2.0f); chevron.lineTo(cx, cy + 3.0f); chevron.lineTo(cx + 5.0f, cy - 2.0f); }
+        g.setColour(cyan);
+        g.strokePath(chevron, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(24, 0);
+        auto head = r.removeFromTop(kHead);
+        reset.setBounds(head.removeFromRight(44).withSizeKeepingCentre(44, 34));
+        head.removeFromLeft(22);
+        title.setBounds(head);
+        for (auto& row : rows) row->setBounds(r.removeFromTop(kRow));
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        if (e.y >= kHead || e.mouseWasDraggedSinceMouseDown()) return;
+        folded = !folded;
+        for (auto& row : rows) row->setVisible(!folded);
+        if (onFold) onFold();
+    }
+
+    juce::Label title;
+    Pill reset { tx("↺") };
+    std::vector<std::unique_ptr<Row>> rows;
+    bool folded = false;
+    std::function<void()> onFold;
+};
+
+// All the sections stacked, inside a scrolling view
+struct Editor : juce::Component
+{
+    explicit Editor(std::function<void(int, float)> onChange)
+    {
+        for (auto& s : vv::sections)
+        {
+            cards.push_back(std::make_unique<Section>(s, onChange));
+            cards.back()->onFold = [this] { resized(); };
+            addAndMakeVisible(*cards.back());
+        }
+    }
+
+    void show(const vv::Values& v)
+    {
+        for (auto& c : cards)
+            for (auto& r : c->rows) r->slider.setValue(v[(size_t) r->id], juce::dontSendNotification);
+    }
+
+    void resized() override
+    {
+        int y = 0;
+        for (auto& c : cards)
+        {
+            c->setBounds(0, y, getWidth(), c->preferredHeight());
+            y += c->preferredHeight() + 14;
+        }
+        if (getHeight() != y) setSize(getWidth(), y);
+    }
+
+    std::vector<std::unique_ptr<Section>> cards;
+};
+
+// ---------------------------------------------------------------- Profiles
+
+// Profile row: click selects it, right-click opens its menu
+struct ProfileRow : Pill
+{
+    explicit ProfileRow(const juce::String& name) : Pill(name, Look::chan) { momentary(*this); }
+    std::function<void(bool menu)> onPick;
+    void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
+};
+
+struct ProfilesPanel : Card
+{
+    ProfilesPanel()
+    {
+        styleLabel(title, 12.5f, text, true);
+        title.setText("PROFILS", juce::dontSendNotification);
+        addAndMakeVisible(title);
+        momentary(add);
+        add.setTooltip(tx("Nouveau profil, ou importer un profil"));
+        addAndMakeVisible(add);
+        list.setViewedComponent(&content, false);
+        list.setScrollBarsShown(true, false);
+        list.setScrollBarThickness(6);
+        addAndMakeVisible(list);
+        autoApply.setTooltip(tx("Lance Visxeur Vision avec Windows et active le filtre tout de suite"));
+        addAndMakeVisible(autoApply);
+    }
+
+    void setNames(const juce::StringArray& names, const juce::String& selected)
+    {
+        if (names == shown)
+        {
+            for (auto& row : rows) row->setToggleState(row->getButtonText() == selected, juce::dontSendNotification);
+            return;
+        }
+        shown = names;
+        rows.clear();
+        for (auto& n : names)
+        {
+            rows.push_back(std::make_unique<ProfileRow>(n));
+            auto& row = *rows.back();
+            row.setToggleState(n == selected, juce::dontSendNotification);
+            row.setTooltip(tx("Clic droit : exporter ou supprimer"));
+            row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
+            content.addAndMakeVisible(row);
+        }
+        resized();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(16, 14);
+        auto head = r.removeFromTop(38);
+        add.setBounds(head.removeFromRight(40));
+        title.setBounds(head.withTrimmedLeft(6));
+        autoApply.setBounds(r.removeFromBottom(40).withTrimmedLeft(6));
+        r.removeFromBottom(10);
+        r.removeFromTop(8);
+        list.setBounds(r);
+        const int w = r.getWidth() - 8;
+        for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(0, (int) i * 44, w, 40);
+        content.setSize(w, (int) rows.size() * 44);
+    }
+
+    juce::Label title;
+    Pill add { "+" };
+    juce::Viewport list;
+    juce::Component content;
+    std::vector<std::unique_ptr<ProfileRow>> rows;
+    juce::StringArray shown;
+    Switch autoApply { "Application automatique" };
+    std::function<void(const juce::String&)> onSelect, onMenu;
+};
+
+// ---------------------------------------------------------------- Game screenshots
+
+// The user's own screenshots, shown through the filter so a setting can be judged before it goes on the screen
+struct Shots : juce::Component
+{
+    struct Tile { juce::File file; juce::Image thumb, shown; };
+
+    bool add(const juce::File& f)
+    {
+        const auto img = juce::ImageFileFormat::loadFrom(f);
+        if (!img.isValid()) return false;
+        const int w = juce::jmin(480, img.getWidth());
+        const auto thumb = img.rescaled(w, juce::jmax(1, img.getHeight() * w / img.getWidth()), juce::Graphics::mediumResamplingQuality)
+                               .convertedToFormat(juce::Image::RGB);
+        tiles.push_back({ f, thumb, thumb });
+        return true;
+    }
+
+    juce::StringArray files() const
+    {
+        juce::StringArray list;
+        for (auto& t : tiles) list.add(t.file.getFullPathName());
+        return list;
+    }
+
+    // nullptr: the filter is on the screen already, show the images as they are
+    void preview(const vv::Values* v)
+    {
+        const auto m = v != nullptr ? vv::matrix(*v) : vv::Matrix {};
+        const auto r = v != nullptr ? vv::ramp(*v) : vv::Ramp {};
+        for (auto& t : tiles)
+        {
+            if (v == nullptr) { t.shown = t.thumb; continue; }
+            t.shown = t.thumb.createCopy();
+            juce::Image::BitmapData bd(t.shown, juce::Image::BitmapData::readWrite);
+            for (int y = 0; y < bd.height; ++y)
+                for (int x = 0; x < bd.width; ++x)
+                {
+                    const auto c = bd.getPixelColour(x, y);
+                    auto R = c.getRed(), G = c.getGreen(), B = c.getBlue();
+                    vv::pixel(m, r, R, G, B);
+                    bd.setPixelColour(x, y, juce::Colour(R, G, B));
+                }
+        }
+        repaint();
+    }
+
+    juce::Rectangle<int> tile(int i) const
+    {
+        const int h = getWidth() * 9 / 16;
+        return { 0, i * (h + 12), getWidth(), h };
+    }
+
+    int at(juce::Point<int> p) const
+    {
+        for (int i = 0; i < (int) tiles.size(); ++i)
+            if (tile(i).contains(p)) return i;
+        return -1;
+    }
+
+    void fit(int width) { setSize(width, juce::jmax(1, (int) tiles.size() * (width * 9 / 16 + 12))); }
+
+    void paint(juce::Graphics& g) override
+    {
+        for (int i = 0; i < (int) tiles.size(); ++i)
+        {
+            auto b = tile(i).toFloat().reduced(0.5f);
+            juce::Path shape;
+            shape.addRoundedRectangle(b, 14.0f);
+            {
+                juce::Graphics::ScopedSaveState ss(g);
+                g.reduceClipRegion(shape);
+                g.setOpacity(1.0f);  // drawImage uses the current colour's alpha, left at 0.14 by the previous tile's rim
+                g.drawImage(tiles[(size_t) i].shown, b, juce::RectanglePlacement::fillDestination);
+            }
+            g.setColour(i == hover ? cyan.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.14f));
+            g.drawRoundedRectangle(b, 14.0f, 1.0f);
+            if (i == hover)
+            {
+                const auto badge = b.removeFromBottom(34.0f).removeFromRight(86.0f).reduced(6.0f);
+                g.setColour(juce::Colours::black.withAlpha(0.65f));
+                g.fillRoundedRectangle(badge, badge.getHeight() * 0.5f);
+                g.setColour(text);
+                g.setFont(font(12.0f, true));
+                g.drawText(tx("Ouvrir ↗"), badge, juce::Justification::centred, false);
+            }
+        }
+    }
+
+    void mouseMove(const juce::MouseEvent& e) override { setHover(at(e.getPosition())); }
+    void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
+    void setHover(int i) { if (i != hover) { hover = i; repaint(); } }
+
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        const int i = at(e.getPosition());
+        if (i < 0) return;
+        if (!e.mods.isPopupMenu()) { tiles[(size_t) i].file.startAsProcess(); return; }
+        juce::PopupMenu m;
+        m.addItem(1, "Retirer de la liste");
+        m.showMenuAsync(juce::PopupMenu::Options(), [this, file = tiles[(size_t) i].file](int r)
+        {
+            if (r != 1) return;
+            tiles.erase(std::remove_if(tiles.begin(), tiles.end(), [&](const Tile& t) { return t.file == file; }), tiles.end());
+            hover = -1;
+            if (onChange) onChange();
+        });
+    }
+
+    std::vector<Tile> tiles;
+    int hover = -1;
+    std::function<void()> onChange;
+};
+
+struct ShotsPanel : Card
+{
+    ShotsPanel()
+    {
+        styleLabel(title, 12.5f, text, true);
+        title.setText("IMAGES DU JEU", juce::dontSendNotification);
+        addAndMakeVisible(title);
+        styleLabel(hint, 12.5f, muted, false, juce::Justification::topLeft);
+        addAndMakeVisible(hint);
+        view.setViewedComponent(&shots, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(6);
+        addAndMakeVisible(view);
+        momentary(import);
+        import.setTooltip(tx("Captures PNG ou JPG de tes jeux · clic droit sur une image pour la retirer"));
+        addAndMakeVisible(import);
+    }
+
+    void setActive(bool on)
+    {
+        hint.setText(shots.tiles.empty() ? tx("Ajoute des captures de tes jeux pour voir l'effet du filtre avant de l'activer.")
+                     : on ? tx("Le filtre est sur l'écran : les images le montrent en direct.")
+                          : tx("Aperçu du filtre sur tes captures."),
+                     juce::dontSendNotification);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(16, 14);
+        title.setBounds(r.removeFromTop(38).withTrimmedLeft(6));
+        hint.setBounds(r.removeFromTop(40).withTrimmedLeft(6));
+        import.setBounds(r.removeFromBottom(44));
+        r.removeFromBottom(12);
+        view.setBounds(r);
+        shots.fit(r.getWidth() - 8);
+    }
+
+    juce::Label title, hint;
+    juce::Viewport view;
+    Shots shots;
+    Pill import { "Importer des captures" };
+};
+} // namespace ui
+
+using ui::tx;
+
+// ---------------------------------------------------------------- Helpers
+
+namespace
+{
+constexpr int kHeader = 58;
+const char* runKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\VisxeurVision";
+
+void setAutostart(bool on)
+{
+#if JUCE_WINDOWS
+    if (on)
+        juce::WindowsRegistry::setValue(runKey, "\"" + juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName() + "\" --minimized");
+    else
+        juce::WindowsRegistry::deleteValue(runKey);
+#else
+    juce::ignoreUnused(on, runKey);
+#endif
+}
+
+juce::String customName() { return tx("Personnalisé"); }
+
+juce::var toVar(const vv::Values& v)
+{
+    auto* o = new juce::DynamicObject();
+    for (size_t i = 0; i < v.size(); ++i) o->setProperty(vv::params[i].key, v[i]);
+    return o;
+}
+
+// Values from a file (imported profiles come from anyone): unknown keys ignored, numbers kept in range
+vv::Values fromVar(const juce::var& o)
+{
+    auto v = vv::defaults();
+    for (size_t i = 0; i < v.size(); ++i)
+        if (o.hasProperty(vv::params[i].key))
+            v[i] = juce::jlimit(vv::params[i].lo, vv::params[i].hi, (float) o[vv::params[i].key]);
+    return v;
+}
+
+const vv::Preset* findPreset(const juce::String& name)
+{
+    for (auto& p : vv::presets)
+        if (tx(p.name) == name) return &p;
+    return nullptr;
+}
+} // namespace
+
+// ---------------------------------------------------------------- MainComponent
+
+MainComponent::MainComponent()
+    : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
+{
+    setOpaque(true);
+    juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
+
+    juce::PropertiesFile::Options opts;
+    opts.applicationName = "VisxeurVision";
+    opts.folderName = "VisxeurVision";
+    opts.filenameSuffix = ".settings";
+    opts.osxLibrarySubFolder = "Application Support";
+    props = std::make_unique<juce::PropertiesFile>(opts);
+    custom = fromVar(juce::JSON::parse(props->getValue("custom")));
+    if (auto* list = juce::JSON::parse(props->getValue("profiles")).getArray())
+        for (auto& p : *list)
+            if (p["name"].toString().isNotEmpty()) user.push_back({ p["name"].toString(), fromVar(p["values"]) });
+    monitorsOff.addLines(props->getValue("monitorsOff"));
+    monitorsOff.removeEmptyStrings();
+    selected = props->getValue("selected", customName());
+    if (!names().contains(selected)) selected = customName();
+    values = valuesOf(selected);
+    logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+
+    ui::styleLabel(brand, 16.0f, ui::text, true);
+    brand.setText("VISXEUR VISION", juce::dontSendNotification);
+    brand.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(brand);
+    ui::styleLabel(heading, 24.0f, ui::text, true);
+    ui::styleLabel(sub, 13.0f, ui::muted);
+    addAndMakeVisible(heading);
+    addAndMakeVisible(sub);
+
+    status = std::make_unique<ui::Status>();
+    addAndMakeVisible(*status);
+    ui::momentary(screensBtn);
+    screensBtn.setTooltip(tx("Choisir les écrans filtrés"));
+    screensBtn.onClick = [this] { monitorMenu(); };
+    addAndMakeVisible(screensBtn);
+    ui::momentary(power);
+    power.onClick = [this] { setActive(!display.isOn()); };
+    addAndMakeVisible(power);
+    minBtn.setTooltip(tx("Réduire"));
+    minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
+    maxBtn.setTooltip("Agrandir");
+    maxBtn.onClick = [this] { toggleMaximise(); };
+    closeBtn.setTooltip("Fermer");
+    closeBtn.onClick = [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); };
+    for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
+
+    profiles = std::make_unique<ui::ProfilesPanel>();
+    profiles->onSelect = [this](const juce::String& n) { select(n); };
+    profiles->onMenu = [this](const juce::String& n) { profileMenu(n); };
+    profiles->add.onClick = [this] { addMenu(); };
+    profiles->autoApply.setToggleState(props->getBoolValue("auto", false), juce::dontSendNotification);
+    profiles->autoApply.onClick = [this]
+    {
+        const bool on = profiles->autoApply.getToggleState();
+        props->setValue("auto", on);
+        setAutostart(on);
+        if (on && !display.isOn()) setActive(true);
+    };
+    addAndMakeVisible(*profiles);
+
+    editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); });
+    editorView.setViewedComponent(editor.get(), false);
+    editorView.setScrollBarsShown(true, false);
+    editorView.setScrollBarThickness(6);
+    addAndMakeVisible(editorView);
+
+    shots = std::make_unique<ui::ShotsPanel>();
+    juce::StringArray files;
+    files.addLines(props->getValue("shots"));
+    for (auto& f : files)
+        if (f.isNotEmpty()) shots->shots.add(juce::File(f));
+    shots->shots.onChange = [this] { shots->resized(); shots->setActive(display.isOn()); previewDirty = true; save(); };
+    shots->import.onClick = [this] { importShots(); };
+    addAndMakeVisible(*shots);
+
+    select(selected);
+    showScreens();
+    setActive(props->getBoolValue("auto", false));
+    startTimer(100);
+}
+
+MainComponent::~MainComponent()
+{
+    display.off();
+    props->saveIfNeeded();
+}
+
+// ---------------------------------------------------------------- Profiles and values
+
+juce::StringArray MainComponent::names() const
+{
+    juce::StringArray list { customName() };
+    for (auto& p : vv::presets) list.add(tx(p.name));
+    for (auto& [n, v] : user) list.add(n);
+    return list;
+}
+
+std::pair<juce::String, vv::Values>* MainComponent::findUser(const juce::String& name)
+{
+    for (auto& u : user)
+        if (u.first == name) return &u;
+    return nullptr;
+}
+
+vv::Values MainComponent::valuesOf(const juce::String& name) const
+{
+    if (auto* p = findPreset(name)) return vv::presetValues(*p);
+    for (auto& [n, v] : user)
+        if (n == name) return v;
+    return custom;
+}
+
+void MainComponent::select(const juce::String& name)
+{
+    selected = name;
+    values = valuesOf(name);
+    editor->show(values);
+    profiles->setNames(names(), selected);
+    heading.setText(selected, juce::dontSendNotification);
+    sub.setText(findPreset(selected) != nullptr ? tx("Profil intégré · un réglage modifié passe dans « Personnalisé »")
+                : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
+                                                : tx("Tes réglages · enregistre-les comme profil avec +"),
+                juce::dontSendNotification);
+    apply();
+    save();
+}
+
+// A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
+void MainComponent::changed(int id, float value)
+{
+    values[(size_t) id] = value;
+    if (auto* u = findUser(selected)) u->second = values;
+    else
+    {
+        custom = values;
+        if (selected != customName())
+        {
+            select(customName());
+            return;
+        }
+    }
+    apply();
+    save();
+}
+
+void MainComponent::apply()
+{
+    previewDirty = true;
+    if (display.isOn() && !display.apply(values, devices())) askUnlock();
+}
+
+void MainComponent::setActive(bool on)
+{
+    if (on)
+    {
+        if (!display.apply(values, devices())) askUnlock();
+    }
+    else
+        display.off();
+    const bool now = display.isOn();
+    power.setButtonText(now ? tx("■  Arrêter") : tx("▶  Activer"));
+    power.setToggleState(true, juce::dontSendNotification);
+    status->on = now;
+    status->repaint();
+    shots->setActive(now);
+    previewDirty = true;
+}
+
+// Windows refuses ramps far from neutral unless GdiIcmGammaRange is raised (asked once per launch)
+void MainComponent::askUnlock()
+{
+    if (askedUnlock) return;
+    askedUnlock = true;
+    dialog(tx("Windows limite ce réglage"),
+           tx("Par défaut, Windows refuse les réglages de luminosité ou de contraste trop forts. Visxeur Vision peut lever "
+              "cette limite : Windows te demandera l'accord administrateur, puis il faudra redémarrer le PC."),
+           { "Lever la limite", "Plus tard" },
+           [this](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               const bool ok = vv::unlockGammaRange();
+               dialog(ok ? tx("C'est fait") : tx("Rien n'a changé"),
+                      ok ? tx("Redémarre ton PC : les réglages forts passeront ensuite.")
+                         : tx("La modification a été refusée ou annulée. Les réglages forts restent limités par Windows."),
+                      { "OK" });
+           });
+}
+
+juce::StringArray MainComponent::devices() const
+{
+    juce::StringArray list;
+    for (auto& m : vv::monitors())
+        if (!monitorsOff.contains(m.device)) list.add(m.device);
+    return list;
+}
+
+void MainComponent::showScreens()
+{
+    const auto all = vv::monitors();
+    screensBtn.setButtonText(tx("Écrans  ") + juce::String(devices().size()) + "/" + juce::String((int) all.size()));
+}
+
+void MainComponent::monitorMenu()
+{
+    const auto list = vv::monitors();
+    juce::PopupMenu m;
+    if (list.empty()) m.addItem(1, tx("Aucun écran trouvé"), false);
+    for (size_t i = 0; i < list.size(); ++i)
+        m.addItem((int) i + 10, tx("Écran ") + juce::String((int) i + 1) + tx("  ·  ") + juce::String(list[i].width) + tx("×")
+                                    + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
+                  true, !monitorsOff.contains(list[i].device));
+    m.addSeparator();
+    m.addItem(2, tx("Les couleurs (saturation, teinte) s'appliquent à tous les écrans"), false);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&screensBtn), [this, list](int r)
+    {
+        if (r < 10) return;
+        const auto& d = list[(size_t) r - 10].device;
+        if (monitorsOff.contains(d)) monitorsOff.removeString(d);
+        else monitorsOff.add(d);
+        showScreens();
+        apply();
+        save();
+    });
+}
+
+void MainComponent::addMenu()
+{
+    juce::PopupMenu m;
+    m.addItem(1, tx("Nouveau profil avec les réglages actuels"));
+    m.addItem(2, tx("Importer un profil…"));
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add), [this](int r)
+    {
+        if (r == 2) { importProfile(); return; }
+        if (r != 1) return;
+        dialog("Nouveau profil", {}, { tx("Créer"), "Annuler" }, [this](int b, const juce::StringArray& v)
+        {
+            if (b != 1 || v.isEmpty() || v[0].isEmpty()) return;
+            auto name = v[0].substring(0, 40);
+            for (int k = 2; names().contains(name); ++k) name = v[0].substring(0, 40) + " " + juce::String(k);
+            user.push_back({ name, values });
+            select(name);
+        }, { { "Nom", "" } });
+    });
+}
+
+void MainComponent::profileMenu(const juce::String& name)
+{
+    juce::PopupMenu m;
+    m.addItem(1, tx("Exporter…"));
+    m.addItem(2, "Supprimer", findUser(name) != nullptr);
+    m.showMenuAsync(juce::PopupMenu::Options(), [this, name](int r)
+    {
+        if (r == 1) exportProfile(name);
+        if (r != 2) return;
+        dialog("Supprimer le profil ?", tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { "Supprimer", "Annuler" },
+               [this, name](int b, const juce::StringArray&)
+               {
+                   if (b != 1) return;
+                   user.erase(std::remove_if(user.begin(), user.end(), [&](auto& u) { return u.first == name; }), user.end());
+                   select(selected == name ? customName() : selected);
+               });
+    });
+}
+
+void MainComponent::exportProfile(const juce::String& name)
+{
+    chooser = std::make_unique<juce::FileChooser>("Exporter le profil",
+        juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(juce::File::createLegalFileName(name) + ".vxvision"),
+        "*.vxvision");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
+                         [this, name](const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file == juce::File()) return;
+        auto* o = new juce::DynamicObject();
+        o->setProperty("app", "Visxeur Vision");
+        o->setProperty("nom", name);
+        o->setProperty("reglages", toVar(valuesOf(name)));
+        if (!file.replaceWithText(juce::JSON::toString(juce::var(o))))
+            dialog("Export impossible", tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
+    });
+}
+
+void MainComponent::importProfile()
+{
+    chooser = std::make_unique<juce::FileChooser>("Importer un profil", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+                                                  "*.vxvision;*.json");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file == juce::File()) return;
+        const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
+        if (!json.hasProperty("reglages"))
+        {
+            dialog("Profil illisible", tx("Ce fichier n'est pas un profil Visxeur Vision."), { "OK" });
+            return;
+        }
+        auto base = json["nom"].toString().trim().substring(0, 40);
+        if (base.isEmpty()) base = file.getFileNameWithoutExtension().substring(0, 40);
+        auto name = base;
+        for (int k = 2; names().contains(name); ++k) name = base + " " + juce::String(k);
+        user.push_back({ name, fromVar(json["reglages"]) });
+        select(name);
+    });
+}
+
+void MainComponent::importShots()
+{
+    chooser = std::make_unique<juce::FileChooser>("Importer des captures", juce::File::getSpecialLocation(juce::File::userPicturesDirectory),
+                                                  "*.png;*.jpg;*.jpeg");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                             | juce::FileBrowserComponent::canSelectMultipleItems,
+                         [this](const juce::FileChooser& fc)
+    {
+        int bad = 0;
+        for (auto& f : fc.getResults())
+            if (!shots->shots.files().contains(f.getFullPathName()) && !shots->shots.add(f)) ++bad;
+        if (bad > 0) dialog("Image illisible", juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
+        shots->shots.onChange();
+    });
+}
+
+void MainComponent::save()
+{
+    props->setValue("custom", juce::JSON::toString(toVar(custom), true));
+    juce::Array<juce::var> list;
+    for (auto& [n, v] : user)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("name", n);
+        o->setProperty("values", toVar(v));
+        list.add(o);
+    }
+    props->setValue("profiles", juce::JSON::toString(juce::var(list), true));
+    props->setValue("selected", selected);
+    props->setValue("monitorsOff", monitorsOff.joinIntoString("\n"));
+    props->setValue("shots", shots->shots.files().joinIntoString("\n"));
+}
+
+void MainComponent::timerCallback()
+{
+    if (previewDirty)
+    {
+        previewDirty = false;
+        shots->shots.preview(display.isOn() ? nullptr : &values);
+    }
+    if (++ticks % 20 == 0 && display.isOn()) display.keep();
+}
+
+void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+                           std::function<void(int, const juce::StringArray&)> done,
+                           const std::vector<std::pair<juce::String, juce::String>>& fields)
+{
+    // Deferred: a dialog opened from another one's answer is built once that one is gone (clean frosted backdrop)
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::MessageManager::callAsync([self, title, message, buttons, done, fields]
+    {
+        if (self == nullptr) return;
+        auto* d = new ui::GlassDialog(*self, title, message, buttons, fields);
+        auto values = d->values;
+        self->addAndMakeVisible(d);
+        d->enterModalState(true, juce::ModalCallbackFunction::create([done, values](int r) { if (done) done(r, *values); }), true);
+        if (!d->editors.empty()) d->editors.front()->grabKeyboardFocus();
+        else d->grabKeyboardFocus();
+    });
+}
+
+// ---------------------------------------------------------------- Window
+
+void MainComponent::paint(juce::Graphics& g)
+{
+    if (aura.isNull() || aura.getWidth() != getWidth() || aura.getHeight() != getHeight())
+    {
+        aura = juce::Image(juce::Image::RGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
+        juce::Graphics a(aura);
+        a.fillAll(ui::bg);
+        const float w = (float) getWidth(), h = (float) getHeight();
+        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.08f), w * 0.5f, h * 0.1f,
+                                               juce::Colours::transparentBlack, w * 0.95f, h * 0.1f, true));
+        a.fillAll();
+        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.09f), w * 0.12f, h * 0.9f,
+                                               juce::Colours::transparentBlack, w * 0.55f, h * 0.9f, true));
+        a.fillAll();
+        a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
+        a.setColour(juce::Colours::white.withAlpha(0.06f));
+        a.drawHorizontalLine(kHeader, 0.0f, w);
+    }
+    g.drawImageAt(aura, 0, 0);
+}
+
+void MainComponent::resized()
+{
+    const int w = getWidth();
+    brand.setBounds(60, 0, 180, kHeader);
+    closeBtn.setBounds(w - 46, 0, 46, 34);
+    maxBtn.setBounds(w - 92, 0, 46, 34);
+    minBtn.setBounds(w - 138, 0, 46, 34);
+    power.setBounds(w - 138 - 16 - 150, 11, 150, 38);
+    screensBtn.setBounds(power.getX() - 10 - 120, 11, 120, 38);
+    status->setBounds(screensBtn.getX() - 10 - 116, 11, 116, 38);
+
+    auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
+    profiles->setBounds(body.removeFromLeft(250));
+    body.removeFromLeft(18);
+    shots->setBounds(body.removeFromRight(300));
+    body.removeFromRight(18);
+    auto head = body.removeFromTop(64).withTrimmedLeft(6);
+    heading.setBounds(head.removeFromTop(34));
+    sub.setBounds(head.removeFromTop(22));
+    body.removeFromTop(8);
+    editorView.setBounds(body);
+    editor->setSize(body.getWidth() - 10, editor->getHeight());
+    editor->resized();
+}
+
+void MainComponent::toggleMaximise()
+{
+    auto* window = getTopLevelComponent();
+    if (maximised)
+        window->setBounds(restoreBounds);
+    else
+    {
+        restoreBounds = window->getBounds();
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect(restoreBounds))
+            window->setBounds(d->userArea);  // the work area, so the taskbar stays visible
+    }
+    maximised = !maximised;
+    maxBtn.maximised = maximised;
+    maxBtn.setTooltip(maximised ? "Restaurer" : "Agrandir");
+    maxBtn.repaint();
+}
+
+// The header works as the title bar: drag to move, double-click to maximise
+void MainComponent::mouseDown(const juce::MouseEvent& e)
+{
+    dragging = e.y < kHeader && !maximised;
+    if (dragging) dragger.startDraggingComponent(getTopLevelComponent(), e.getEventRelativeTo(getTopLevelComponent()));
+}
+
+void MainComponent::mouseDrag(const juce::MouseEvent& e)
+{
+    if (dragging) dragger.dragComponent(getTopLevelComponent(), e.getEventRelativeTo(getTopLevelComponent()), nullptr);
+}
+
+void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (e.y < kHeader) toggleMaximise();
+}

@@ -4,6 +4,7 @@
 #include "Soundboard.h"
 #include "Account.h"
 #include "Theme.h"
+#include "Glass.h"
 
 namespace ui
 {

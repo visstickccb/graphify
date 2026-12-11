@@ -96,6 +96,9 @@ private:
     Look look;
 };
 
+// Button that acts once per click instead of staying on
+inline void momentary(Pill& p) { p.setClickingTogglesState(false); }
+
 // Level meter, -60 dB to 0 dB, cyan at the bottom, magenta, then hot at the top
 class Meter : public juce::Component
 {
