@@ -9,32 +9,31 @@ struct VisionLook : Theme
     VisionLook()
     {
         setColour(juce::Slider::textBoxTextColourId, text);
-        setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::white.withAlpha(0.035f));
-        setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::white.withAlpha(0.05f));
+        setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::white.withAlpha(0.12f));
         setColour(juce::Slider::textBoxHighlightColourId, magenta.withAlpha(0.35f));
         setColour(juce::TextEditor::textColourId, text);
         setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
-        setColour(juce::CaretComponent::caretColourId, accent);
+        setColour(juce::CaretComponent::caretColourId, cyan);
         setColour(juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha(0.16f));
     }
 
     void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
                           juce::Slider::SliderStyle, juce::Slider& s) override
     {
-        const juce::Rectangle<float> track((float) x, (float) y + (float) h * 0.5f - 1.5f, (float) w, 3.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.07f));
-        g.fillRoundedRectangle(track, 1.5f);
+        const juce::Rectangle<float> track((float) x, (float) y + (float) h * 0.5f - 2.0f, (float) w, 4.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.08f));
+        g.fillRoundedRectangle(track, 2.0f);
         const float zero = (float) x + (float) s.valueToProportionOfLength(s.getDoubleClickReturnValue()) * (float) w;
-        const bool on = s.isEnabled();
-        g.setColour(on ? accent : muted.withAlpha(0.4f));
-        g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 1.5f);
-        g.setColour(juce::Colours::white.withAlpha(0.18f));
-        g.fillRect(zero - 0.5f, track.getY() - 3.0f, 1.0f, 9.0f);
-        const auto thumb = juce::Rectangle<float>(12.0f, 12.0f).withCentre({ pos, track.getCentreY() });
-        g.setColour(juce::Colours::black.withAlpha(0.5f));
-        g.fillEllipse(thumb.translated(0.0f, 1.0f).expanded(1.0f));
-        g.setColour(on ? text : muted);
-        g.fillEllipse(thumb);
+        g.setGradientFill(gradientH(track));
+        g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.3f));
+        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
+        juce::Path thumb;
+        thumb.addEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
+        glow(g, thumb, magenta.withAlpha(0.55f), 8);
+        g.setColour(text);
+        g.fillPath(thumb);
     }
 
     juce::Label* createSliderTextBox(juce::Slider& s) override
@@ -62,11 +61,11 @@ struct Switch : juce::Button
         auto r = getLocalBounds().toFloat();
         const auto track = r.removeFromRight(44.0f).withSizeKeepingCentre(44.0f, 24.0f);
         const bool on = getToggleState();
-        g.setColour(on ? accent : juce::Colours::white.withAlpha(over ? 0.13f : 0.08f));
+        if (on) g.setGradientFill(gradientH(track));
+        else g.setColour(juce::Colours::white.withAlpha(over ? 0.15f : 0.09f));
         g.fillRoundedRectangle(track, 12.0f);
-        g.setColour(on ? dark : ui::text);  // qualified: juce::Button has its own private 'text' member
+        g.setColour(ui::text);  // qualified: juce::Button has its own private 'text' member
         g.fillEllipse(on ? track.getRight() - 21.0f : track.getX() + 3.0f, track.getY() + 3.0f, 18.0f, 18.0f);
-        g.setColour(ui::text);
         g.setFont(font(13.0f, true));
         g.drawText(getButtonText(), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
     }
@@ -151,9 +150,9 @@ struct Row : juce::Component
     void paint(juce::Graphics& g) override
     {
         if (current != this) return;
-        g.setColour(accent.withAlpha(0.07f));
+        g.setColour(cyan.withAlpha(0.08f));
         g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 2.0f), 8.0f);
-        g.setColour(accent);
+        g.setGradientFill(juce::ColourGradient(magenta, 0.0f, 10.0f, cyan, 0.0f, (float) getHeight() - 10.0f, false));
         g.fillRoundedRectangle(0.0f, 10.0f, 2.0f, (float) getHeight() - 20.0f, 1.0f);
     }
 
@@ -204,7 +203,7 @@ struct Section : Card
         const float cx = 30.0f, cy = (float) kHead * 0.5f;
         if (folded) { chevron.startNewSubPath(cx - 2.0f, cy - 5.0f); chevron.lineTo(cx + 3.0f, cy); chevron.lineTo(cx - 2.0f, cy + 5.0f); }
         else { chevron.startNewSubPath(cx - 5.0f, cy - 2.0f); chevron.lineTo(cx, cy + 3.0f); chevron.lineTo(cx + 5.0f, cy - 2.0f); }
-        g.setColour(locked ? muted : accent);
+        g.setColour(locked ? muted : cyan);
         g.strokePath(chevron, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
@@ -442,7 +441,7 @@ struct Shots : juce::Component
                 g.setOpacity(1.0f);  // drawImage uses the current colour's alpha, left at 0.14 by the previous tile's rim
                 g.drawImage(tiles[(size_t) i].shown, b, juce::RectanglePlacement::fillDestination);
             }
-            g.setColour(i == hover ? accent.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.14f));
+            g.setColour(i == hover ? cyan.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.14f));
             g.drawRoundedRectangle(b, 14.0f, 1.0f);
             if (i == hover)
             {
@@ -580,7 +579,6 @@ MainComponent::MainComponent()
     : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
 {
     setOpaque(true);
-    ui::flat = true;
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
 
     juce::PropertiesFile::Options opts;
@@ -1172,9 +1170,11 @@ void MainComponent::paint(juce::Graphics& g)
         juce::Graphics a(aura);
         a.fillAll(ui::bg);
         const float w = (float) getWidth(), h = (float) getHeight();
-        a.fillAll(juce::Colour(0xff07080b));
-        a.setGradientFill(juce::ColourGradient(ui::accent.withAlpha(0.035f), w * 0.5f, 0.0f,
-                                               juce::Colours::transparentBlack, w * 0.5f, h * 0.6f, true));
+        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.08f), w * 0.5f, h * 0.1f,
+                                               juce::Colours::transparentBlack, w * 0.95f, h * 0.1f, true));
+        a.fillAll();
+        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.09f), w * 0.12f, h * 0.9f,
+                                               juce::Colours::transparentBlack, w * 0.55f, h * 0.9f, true));
         a.fillAll();
         a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);

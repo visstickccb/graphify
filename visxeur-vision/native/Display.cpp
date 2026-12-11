@@ -18,8 +18,8 @@ namespace
 {
 bool gammaRamp(const juce::String& device, Display::Words& w, bool write)
 {
-    // The device name as the driver: a DC for that one monitor ("DISPLAY" as the driver gives the whole desktop)
-    HDC dc = CreateDCW(device.toWideCharPointer(), nullptr, nullptr, nullptr);
+    // "DISPLAY" plus the device name: a DC for that one monitor (the device name alone with no second name fails on real PCs)
+    HDC dc = CreateDCW(L"DISPLAY", device.toWideCharPointer(), nullptr, nullptr);
     if (dc == nullptr) return false;
     const BOOL ok = write ? SetDeviceGammaRamp(dc, w.data()) : GetDeviceGammaRamp(dc, w.data());
     DeleteDC(dc);
