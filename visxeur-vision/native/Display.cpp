@@ -16,13 +16,15 @@ namespace vv
 #if JUCE_WINDOWS
 namespace
 {
+juce::String journal;  // what Windows answered for each screen at the last apply (ecrans.txt, for support)
+
 bool gammaRamp(const juce::String& device, Display::Words& w, bool write)
 {
-    // "DISPLAY" plus the device name: a DC for that one monitor (the device name alone with no second name fails on real PCs)
-    HDC dc = CreateDCW(L"DISPLAY", device.toWideCharPointer(), nullptr, nullptr);
-    if (dc == nullptr) return false;
-    const BOOL ok = write ? SetDeviceGammaRamp(dc, w.data()) : GetDeviceGammaRamp(dc, w.data());
-    DeleteDC(dc);
+    // The monitor's device name as the driver: a DC for that one monitor ("DISPLAY" as the driver reaches every monitor)
+    HDC dc = CreateDCW(device.toWideCharPointer(), nullptr, nullptr, nullptr);
+    const BOOL ok = dc != nullptr && (write ? SetDeviceGammaRamp(dc, w.data()) : GetDeviceGammaRamp(dc, w.data()));
+    if (write) journal << device << (dc == nullptr ? " : ecran introuvable" : ok ? " : filtre pose" : " : refuse par Windows") << "\n";
+    if (dc != nullptr) DeleteDC(dc);
     return ok != FALSE;
 }
 
@@ -83,6 +85,7 @@ Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
 
 bool Display::apply(const Values& v, const juce::StringArray& devices)
 {
+    journal = "Ecrans filtres : " + devices.joinIntoString(", ") + "\n";
     for (auto it = base.begin(); it != base.end();)
     {
         if (devices.contains(it->first)) { ++it; continue; }
@@ -114,6 +117,7 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         else { ok = false; mine.erase(d); }
     }
     save();
+    saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
 
     // Windows' colour effect covers every monitor at once: with a screen left out, saturation and hue stay off
     const bool everyScreen = devices.size() >= (int) monitors().size();
