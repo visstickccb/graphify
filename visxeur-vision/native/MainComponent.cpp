@@ -117,7 +117,33 @@ struct Row : juce::Component
         if (id == vv::hue) slider.setTextValueSuffix(tx("°"));
         slider.setTooltip(tx("Double-clic : valeur neutre"));
         slider.onValueChange = [this, onChange] { onChange(id, (float) slider.getValue()); };
+        // Scrolling the page or passing over a slider must not move it: the wheel only works on the row picked
+        // with a click, and a click on the track does not jump to the mouse (only a drag moves the value)
+        slider.setScrollWheelEnabled(false);
+        slider.setSliderSnapsToMousePosition(false);
+        slider.onDragStart = [this] { pick(); };
+        name.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(slider);
+    }
+
+    ~Row() override { if (current == this) current = nullptr; }
+
+    void pick()
+    {
+        if (current == this) return;
+        if (auto* old = current) { old->slider.setScrollWheelEnabled(false); old->repaint(); }
+        current = this;
+        slider.setScrollWheelEnabled(true);
+        repaint();
+    }
+
+    void mouseDown(const juce::MouseEvent&) override { pick(); }
+
+    void paint(juce::Graphics& g) override
+    {
+        if (current != this) return;
+        g.setColour(cyan.withAlpha(0.08f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 2.0f), 8.0f);
     }
 
     void resized() override
@@ -127,6 +153,7 @@ struct Row : juce::Component
         slider.setBounds(r);
     }
 
+    static inline Row* current = nullptr;  // the one row the mouse wheel may change
     const int id;
     juce::Label name;
     juce::Slider slider;
