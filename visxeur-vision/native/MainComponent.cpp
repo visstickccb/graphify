@@ -857,7 +857,7 @@ void MainComponent::monitorMenu()
                                     + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
                   true, !monitorsOff.contains(list[i].device));
     m.addSeparator();
-    m.addItem(2, tx("Les couleurs (saturation, teinte) s'appliquent à tous les écrans"), false);
+    m.addItem(2, tx("Saturation, vibrance et teinte : seulement quand tous les écrans sont filtrés"), false);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&screensBtn), [this, list](int r)
     {
         if (r < 10) return;

@@ -18,7 +18,8 @@ namespace
 {
 bool gammaRamp(const juce::String& device, Display::Words& w, bool write)
 {
-    HDC dc = CreateDCW(L"DISPLAY", device.toWideCharPointer(), nullptr, nullptr);
+    // The device name as the driver: a DC for that one monitor ("DISPLAY" as the driver gives the whole desktop)
+    HDC dc = CreateDCW(device.toWideCharPointer(), nullptr, nullptr, nullptr);
     if (dc == nullptr) return false;
     const BOOL ok = write ? SetDeviceGammaRamp(dc, w.data()) : GetDeviceGammaRamp(dc, w.data());
     DeleteDC(dc);
@@ -104,7 +105,9 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
     }
     save();
 
-    const auto m = matrix(v);
+    // Windows' colour effect covers every monitor at once: with a screen left out, saturation and hue stay off
+    const bool everyScreen = devices.size() >= (int) monitors().size();
+    const auto m = everyScreen ? matrix(v) : matrix(defaults());
     if (!mag && !isIdentity(m)) mag = MagInitialize() != FALSE;
     if (mag) colourEffect(m);
     on = true;
