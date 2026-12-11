@@ -184,6 +184,15 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.deepEqual([cr[0].app, cr[0].version, cr[0].texte.length], ["optic", "0.6.0", 6000]);
   assert.equal((await call("POST", "/visxeur/api/crash", { body: { app: "x" }, header: false })).status, 403);
   console.log("crash ok");
+  // Public download page: no login, no panel data, both software, direct link, GitHub allowed for the version lookup only
+  const dl = await mod.visxeur(env, new Request("https://site/visxeur/telecharger"), new URL("https://site/visxeur/telecharger"));
+  const html = await dl.text();
+  assert.equal(dl.status, 200);
+  assert.ok(html.includes("Visxeur Audio") && html.includes("VX Optic") && html.includes("releases/latest/download/VisxeurAudio.exe"));
+  assert.ok(!html.includes("/visxeur/api") && !html.includes("Plantages") && !html.includes("vx_comptes"));
+  assert.ok(dl.headers.get("Content-Security-Policy").includes("connect-src https://api.github.com"));
+  assert.ok(html.includes(env.INVITATION));
+  console.log("download page ok");
   // Panel "Application": forum figures split per app
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);

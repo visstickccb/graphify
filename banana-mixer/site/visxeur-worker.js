@@ -160,6 +160,8 @@ async function vxAppareil(env) {
 }
 
 async function visxeur(env, request, url) {
+  if (request.method === "GET" && (url.pathname === "/visxeur/telecharger" || url.pathname === "/visxeur/telecharger/"))
+    return new Response(vxTelecharger(env), { headers: VX_ENTETES_DL });  // publique : avant tout accès à la base
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -372,6 +374,132 @@ function vxPage(env) {
   return "<!doctype html>\n<html lang=\"fr\">\n" + tete + "\n<body>\n" + icones + VX_CORPS
     .replace("__BOT_ID__", env.BOT_ID).replace("__ADRESSE__", env.URL_BOT + "/connexion") + "\n</body>\n</html>";
 }
+
+// ---------- Page publique de téléchargement : /visxeur/telecharger (aucun lien avec le panel ni les comptes) ----------
+const VX_DEPOT = "visstickccb/graphify";
+const VX_LOGOS = { audio: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUPCBAAAABgJVbw8PVEGDtS1vxZT3L7Vd6pp/z+Wvz0cfWiNIzWiftz1/+aYp2ql6metv5ZrPyIxv+pmu3jpdw4Z4Ne8/86X3z6p/5/f/9sZZuCK26rpfi2fvb///8xMUZm3/6FUXz9Yu8/v/9+PYCe5Pr/P7//D/9Op8y4cbj/PNTOmP8M///rUa1Hl7s+hqMFT+fUAAAAMHRSTlP+AP7//v3+/QcGrP+sq///qgSv8/v/DP4FAv//YgYB/WT/ZAT//wQB/wP/ZwEJ//8PPifRAAAEH0lEQVR42uXa63KiMBQA4JOUq9ogC0WhitrWaldt3//tNgkhhIsRMczuzJ4fdaYD5yM5SUQCoJED/goAvv/p62IpwxOxXK+9tB/gfx6GXm2+Tm8Cvs/+vL1NNDHrjNNpSU9tNaMOHHyW3XVdMn3Ft8JRI8sIRPHJo0R+HbjQ9BOXYBgYmEQzSnxdAz7RZeJO4aHIohnUBFDz+y6Bh4NEHlp3AQf05mIwEE60UgSort9QfoCNKoCSH4wFFdI6cKH5LXMAawOowMG/mOqfsg5emiuAjyZgNsgceRXwdfBdwwBEHoAELmgyNQ1kognAO8h8A1gT+EiCYogS80C2ksABmR1C5UBCeQHAKD1U9hGwEryNA6xYmYGvcmQMgBYh5MDnCINUDNRU1GDyOhIAogYTPAbgzEUN/h/AoqF+mgVYVnovtHGcDf3oZdwDiPQOCaIoIE4/4g6gzB8/8Yj7Cf2BMv+TjF5Cb6BIj52gAgIm4BtCX0Dkx4Sn3u/5B8G3hX6AVebHvAE22DZvAi4F63EAq4BdA7AJAOsA8TsBYwMAr8HetvdVDfi/g6LoHcCvXoDMtHtSYldefTm0AjwQULpCHabN/F3C3cBOZgt2areVk+9hAO9EPiI7iK8dcRx3NuF+AL+SPQ0if4DyxSP+7f6Ou5owCGDDtAJ43V0WhgCMGYDrgNEWfDDgo+qiogZu8YHNA+rIfSLWnYDV7qEWUH4FDZkHbI3JHEcPVELgtFa9hRYoJ2ngtItceyIiD4O7AOX7cacF6GymE410LacKMGv3X1z/AtYB7OlP1/iQwLINWOrwCLQATCkwvRfAsZijzSbcCYTXgMYiMxB4vgHIRWY3EhDTM021oLlOiTUgfqzIGgAcdZHRAPSu5SrwogNw0DlKm4A1GAD5dRtolgrrAQCKdYzdqVc3dw2Ape8DeJ0AQLEG8MuUhAKU96XDgerMUrAKwBLpLTAFgGiFBCzlttoIIIkCUPNrgaQ/IO7kS0Bz2HCADS0O3DxsOLBhwMYUYNEzm6vgt21/NycMPczSAl9oll35bdA+cbHodZgAQA88GBR458AanUZ5pPa9lfPgNEZ+OG5FDVK0jMYA7EQ8s0M5ikd4IrWwywezIxWB9tC7AFLkRWP1UPF43xthoP7wtVQA/sF8E+zknFRbLB6aG67Cka8TEsj9deSYHUJhcla3uXxa543BbS5a4aS+UfeFVgbLYBdDtLbVuKbCxtT1V/mVzVImOGb6f4vOXdu9TDAwHY7q9dc3rFO0nj9K/NjPoZq/vuXOduQpMbijFkf7mQ6e8PpLAzkjVlEUZVnmXItFGS+1+D7a9pamT87a1x5Stj/orVbzevxqxnMrtiw7CpObL26kaT70xY3ze9rv1ZPcC1NPF6EaCY/3MMn/nZdnTMYfPl9czK9Jc4YAAAAASUVORK5CYII=", optic: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUWChkAAADw8fRKHkiem+2SV6DTceJCFD2pp/tSX4tgVG2jmqb9d/vdjP91su+9fvyfs/75dPparP121P/Ent6Hxf87Y4Nszf1i7vmndtBs2/4zUm2wXa9/f///AP////90dHtQlLzEULoAAP+rq/v/ZvLGmv8xMk0A//9rFWu/P79qtLT/f3//arTGlvokJEh27MPAAAAAMHRSTlP+AP/+/P/8/wj///8GfP8EqnwErf2v/vYL/1X+BQIBAQP//wFUmY3/AQYEAwIDGwfU3u7fAAAEcUlEQVR42u2aWXujIBSGoaAI2qzORJs9bafLbP//3w07uJsGn+lFz0XyNNXv5XwHEFQAJw7wHwDH3+9Zd8x7IjkNA07vx5savNv3Ak4Z/8iyZXvcD8Yffnqy7wZw+WwZx/El+liUOP+RcEQH4JDB7Dm+IHBDoAgLxKkN8AvCZRyBm4PihZ8EcPa8PccIhAiM53BXB/yCu/gCAgXFiSUA4/9bCHt8QlYBZPD5AkBIwik5eICM1xcEDV7pxAH2hyxQfT1CoghAGxQF1gd0oaogAG8wi0Hw0CkIwG+4vIQH0IUFZDB4BXi88BQeJeAwiUPSIyAB2UQA+iQ84oB3uIwmASw0IJsIwL4AX4D2izoPMg0AsTTFdzJwmjJGggJYeteIlKFAANSibhgBAH7j81RGPg4xCuBaz23X9SW80MzU4y5Ft8xFzPebyC5E5JcoeqQziT4OUM3PhboSR8h9E9Gx+pIYBCDVQGbajhidyaAUKRRPMTfHXA9ApnXKFUJnmw1XxzKotguAqJMwAEC2+SqBs5TX+jxkEvx/7sDrAPK0HOlOg9BMyjt9SzA9jV0HGNbnBDsxtRN6AbnRlwBS1RfTEY+yRkBXAOQJwOrTur4iRMTOreKEdDyA2Qb5Bsnes91SC/BMAi0meYD7GsAdLdvIjD61+Fzo514KrGkS/dYFYC5f55DVF4ZIfZyXajTI36KGSd0A1xg1KRh/3BGl+JNvqD2PQCOFToCfgAFgPwHei3kKuQA4j/zTBgBeU3SNVf/ZVnaqcVwDoNz0vDpgPghQ3fPFHydlAyC76ihA6uZ4bZGe4HyL4gag26J5W5FbAF6RIwPwipzWR0I3IK13U1xLwSQQe92UdXfT+dBAMwBDsPreQEPNodwDqE8VdgItxcXT+FNxqGUy6gF4h1dTwDnOc6tfm+zuwHiANCltSYEnEcfNBKK2C0IvgHURYk+f9Or3A2oEYgi50wekcrlpSvQDFIFf1IgmlHV/7EW/Q38IoFd1YlkhhhtBEXbljSOlT8xhbQJ0DVd9AH2qWN6qaqKorMjLBWTas/AaAqj5USGUH0gHIBX5dn3wfRBgFqf+2lfPTwTYlWnn+noMwO0OxOpdqgMiWW7b0LlDGAVwK3gBSVNxA5l/ud96zhwJaN+g6d1g7xZqNEDMby2MvH+HdhVA72J9s9jwPbLrAHobzpjYqo07+gOA6+IL8CkAhQb8mBawmygDO10n8L6cAnB+0IA9/IOnAMwetEXwCPEEN8fBpoCvCjBNlVWN9e39BE/i0E/ziCWBCxpaf7spgH2GszuET2Ej+5B5zMVTCEw4r5W+BjwmENOwBq2Ohf8kcA/nIQm8ALLC3sPSHe9JNJy+HGPVx72CEKgOZ97+ovnAOoF/FyGS2G7WK0/We+S+h/CJI15uG78zbo/uQI2XBnhfEghMKXNBe+J7Neh5tllz+eK187UHcORWJU+L9vhWi3U9Hh6E9UXvixtJctubJkXxOPTqyTHZr5JRsapEIT5eP8XLM2HjH8JCWkOSs49LAAAAAElFTkSuQmCC" };
+const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
+  "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src https://api.github.com"),
+});
+const VX_LOGICIELS = {
+  audio: {
+    nom: "Visxeur Audio", slogan: "Le mixeur audio pour Discord et tes jeux.",
+    texte: "Visxeur Audio nettoie ta voix, la transforme et lance tes sons en direct, partout sur Windows : Discord, jeux, streams.",
+    points: ["Antibruit IA : clavier, ventilo, souffle effacés", "Voice changer : Grave, Monstre, Aigu, UHQ", "Soundboard sur la touche de ton choix, même en jeu",
+      "Égaliseur, compresseur, gate, limiteur et Intellipan", "S'écouter : ta voix traitée dans ton casque", "Forum : partage et installe des configs et des soundboards",
+      "Reste actif près de l'horloge, fenêtre fermée", "Mises à jour en un clic"],
+    gratuit: "3 sons, voix Grave, tous les réglages de base",
+    premium: "Sons illimités, toutes les voix et UHQ, forum (publier et installer)",
+    etapes: ["Lance VisxeurAudio.exe", "Clique sur « Installer VB-CABLE automatiquement », puis redémarre ton PC", "Dans l'onglet Sortie, choisis ton micro et ton casque (point vert = connecté)", "Sur Discord, laisse ton micro sur « Par défaut »"],
+    lien: "https://github.com/" + VX_DEPOT + "/releases/latest/download/VisxeurAudio.exe",
+  },
+  optic: {
+    nom: "VX Optic", slogan: "Le filtre d'écran pour tes jeux.",
+    texte: "VX Optic éclaircit les zones sombres, règle les couleurs et le contraste de tout ton écran en un clic, dans tous tes jeux. Les réglages de lumière ne coûtent aucun FPS.",
+    points: ["20 réglages : luminosité, contraste, ombres, couleurs, tonalité, RVB", "Profils prêts : Jeu, Vif, Cinéma, Chaud, Froid, Mode nuit, Rust nuit",
+      "Avant / après sur tes propres captures", "Choix des écrans", "Raccourcis clavier à ta façon, même en jeu", "Profil automatique par jeu",
+      "Reste actif près de l'horloge, fenêtre fermée", "Forum de profils et mises à jour en un clic"],
+    gratuit: "Luminosité, contraste, couleurs (jusqu'à 50), canaux RVB et les profils intégrés",
+    premium: "Visibilité, Tonalité, Balance des blancs, couleurs au-delà de 50, profils Mode nuit et Rust nuit, profil par jeu, forum",
+    etapes: ["Lance VXOptic.exe", "Choisis un profil (par exemple « Jeu »)", "Clique sur « Activer » : c'est tout"],
+    note: "Mets ton jeu en « fenêtré sans bordure » pour que les couleurs marchent partout. Avec le HDR de Windows activé, la luminosité ne s'applique pas.",
+    lien: "https://github.com/" + VX_DEPOT + "/releases",  // remplacé par le vrai fichier de la dernière version par le script de la page
+  },
+};
+const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function vxTelecharger(env) {
+  const discord = /^https:\/\/[^\s"<>]+$/.test(env.INVITATION || "") ? env.INVITATION : "";
+  const carte = (k, l) => '<section class="carte" data-panel="' + k + '" role="tabpanel"' + (k === "audio" ? "" : " hidden") + '>' +
+    '<div class="tete"><img src="' + VX_LOGOS[k] + '" width="64" height="64" alt=""><div><h2>' + l.nom + '</h2><p class="slogan">' + l.slogan + "</p></div></div>" +
+    "<p class=\"texte\">" + l.texte + "</p>" +
+    '<ul class="points">' + l.points.map(p => "<li>" + p + "</li>").join("") + "</ul>" +
+    '<div class="offres"><div><b>Gratuit</b><span>' + l.gratuit + '</span></div><div class="prem"><b>★ Premium</b><span>' + l.premium + "</span></div></div>" +
+    '<a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener"><span>Télécharger pour Windows</span><small id="v-' + k + '">Windows 10 et 11 · gratuit</small></a>' +
+    '<details><summary>Comment l\'installer ?</summary><ol>' + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
+    "<p class=\"note\">Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
+  return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title><meta name=\"description\" content=\"Visxeur Audio : mixeur audio pour Discord et tes jeux. VX Optic : filtre d'écran pour tes jeux. Téléchargement gratuit pour Windows.\">" +
+    '<meta name="theme-color" content="#07070b"><link rel="icon" href="' + VX_LOGOS.audio + '">' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
+    "<style>" + VX_CSS_DL + "</style></head><body>" +
+    '<main><div class="marque"><img src="' + VX_LOGOS.audio + '" width="28" height="28" alt=""><img src="' + VX_LOGOS.optic + '" width="28" height="28" alt=""><b>VISXEUR</b></div>' +
+    "<h1>Télécharge ton logiciel</h1><p class=\"intro\">Deux logiciels Windows, un seul compte. Choisis le tien.</p>" +
+    '<div class="onglets" role="tablist"><button type="button" role="tab" data-tab="audio" aria-selected="true">Visxeur Audio</button><button type="button" role="tab" data-tab="optic" aria-selected="false">VX Optic</button></div>' +
+    carte("audio", VX_LOGICIELS.audio) + carte("optic", VX_LOGICIELS.optic) +
+    '<p class="pied">12 h de Premium offertes à la création du compte. Premium : rôle Premium sur le Discord Visstick.' +
+    (discord ? ' <a href="' + vxEsc(discord) + '" rel="noopener">Rejoindre le Discord</a>' : "") + "</p></main>" +
+    "<script>" + VX_JS_DL + "</script></body></html>";
+}
+
+const VX_CSS_DL = `
+:root{--m:#ff4fd8;--c:#4cd2ff;--bg:#07070b;--carte:#0e0e15;--bord:rgba(255,255,255,.09);--t:#f4f4f8;--d:#9a9aae}
+*{box-sizing:border-box}html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--t);font:15px/1.55 Inter,system-ui,Segoe UI,sans-serif;
+  background:radial-gradient(900px 420px at 50% -80px,rgba(255,79,216,.16),transparent 70%),radial-gradient(700px 380px at 85% 0,rgba(76,210,255,.10),transparent 70%),var(--bg)}
+main{max-width:760px;margin:0 auto;padding:44px 20px 60px;text-align:center}
+.marque{display:inline-flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.22em;color:var(--d)}
+.marque img{border-radius:8px}.marque b{margin-left:4px;font-weight:700;color:var(--t)}
+h1{margin:22px 0 6px;font-size:clamp(30px,6vw,44px);font-weight:800;letter-spacing:-.02em;background:linear-gradient(90deg,var(--m),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro{margin:0 0 26px;color:var(--d)}
+.onglets{display:inline-flex;gap:6px;padding:5px;border:1px solid var(--bord);border-radius:999px;background:rgba(255,255,255,.03);margin-bottom:22px}
+.onglets button{font:inherit;font-weight:600;color:var(--d);background:none;border:0;border-radius:999px;padding:10px 22px;cursor:pointer;transition:.15s}
+.onglets button:hover{color:var(--t)}
+.onglets button[aria-selected=true]{color:#fff;background:linear-gradient(90deg,rgba(255,79,216,.28),rgba(76,210,255,.28));box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.carte{text-align:left;background:var(--carte);border:1px solid var(--bord);border-radius:22px;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.carte[hidden]{display:none}
+.tete{display:flex;align-items:center;gap:16px}.tete img{border-radius:16px}
+h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}.slogan{margin:2px 0 0;color:var(--d)}
+.texte{margin:18px 0 6px;font-size:16px}
+.points{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:9px 22px}
+.points li{position:relative;padding-left:24px;font-size:14px;color:#d9d9e6}
+.points li:before{content:"✓";position:absolute;left:0;top:0;font-weight:800;background:linear-gradient(90deg,var(--m),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.offres{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}
+.offres>div{border:1px solid var(--bord);border-radius:14px;padding:13px 15px;background:rgba(255,255,255,.02)}
+.offres b{display:block;font-size:13px;margin-bottom:3px}.offres span{font-size:13px;color:var(--d)}
+.offres .prem{border-color:rgba(255,196,77,.35)}.offres .prem b{color:#ffc44d}
+.telecharger{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 22px;border-radius:16px;text-decoration:none;color:#0a0a10;
+  background:linear-gradient(90deg,var(--m),var(--c));box-shadow:0 10px 34px rgba(255,79,216,.28);transition:transform .15s,box-shadow .15s}
+.telecharger:hover{transform:translateY(-2px);box-shadow:0 14px 42px rgba(76,210,255,.35)}
+.telecharger span{font-size:17px;font-weight:800}.telecharger small{font-size:12.5px;font-weight:600;opacity:.75}
+details{margin-top:16px;color:var(--d)}summary{cursor:pointer;font-weight:600;color:var(--t);font-size:14px}
+details ol{margin:10px 0 0;padding-left:20px;font-size:14px}details li{margin:4px 0}
+.note{margin:10px 0 0;font-size:12.5px}
+.pied{margin:26px 0 0;font-size:13px;color:var(--d)}.pied a{color:var(--c)}
+@media(max-width:620px){.points,.offres{grid-template-columns:1fr}.carte{padding:22px}}
+`;
+
+const VX_JS_DL = `
+"use strict";
+var DEPOT = "${VX_DEPOT}";
+var onglets = document.querySelectorAll("[data-tab]"), cartes = document.querySelectorAll("[data-panel]");
+function voir(n) {
+  if (n !== "optic") n = "audio";
+  onglets.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === n ? "true" : "false"); });
+  cartes.forEach(function (c) { c.hidden = c.dataset.panel !== n; });
+  history.replaceState(null, "", "#" + n);
+}
+onglets.forEach(function (b) { b.addEventListener("click", function () { voir(b.dataset.tab); }); });
+voir(location.hash.replace("#", ""));
+// Dernière version : lue chez GitHub par le navigateur du visiteur (sans clé). Sans réponse, les liens de repli restent valables.
+fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=30").then(function (r) { return r.json(); }).then(function (l) {
+  if (!Array.isArray(l)) return;
+  function dernier(prefixe, fichier) {
+    for (var i = 0; i < l.length; i++) {
+      var r = l[i];
+      if (r.draft || r.prerelease || r.tag_name.indexOf(prefixe) !== 0 || !/^\\d/.test(r.tag_name.slice(prefixe.length))) continue;
+      for (var j = 0; j < r.assets.length; j++) if (r.assets[j].name === fichier) return { version: r.tag_name.slice(prefixe.length), url: r.assets[j].browser_download_url };
+    }
+    return null;
+  }
+  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"]].forEach(function (x) {
+    var d = dernier(x[1], x[2]);
+    if (!d) return;
+    document.getElementById("dl-" + x[0]).href = d.url;
+    document.getElementById("v-" + x[0]).textContent = "Version " + d.version + " · Windows 10 et 11 · gratuit";
+  });
+}).catch(function () {});
+`;
 
 const VX_CORPS = `
 <section id="connexion">
