@@ -12,8 +12,8 @@ public:
     void initialise(const juce::String& commandLine) override
     {
         window = std::make_unique<MainWindow>(getApplicationName());
-        // Started by Windows at login ("Au démarrage"): stay in the taskbar
-        if (commandLine.contains("--minimized")) window->setMinimised(true);
+        // Started by Windows at login ("Au démarrage"): straight to the tray icon
+        if (commandLine.contains("--minimized")) window->setVisible(false);
     }
 
     void shutdown() override { window = nullptr; }
@@ -24,6 +24,7 @@ public:
     {
         if (window != nullptr)
         {
+            window->setVisible(true);
             window->setMinimised(false);
             window->toFront(true);
         }

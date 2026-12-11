@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurAudio VERSION 0.9.4)
+project(VisxeurAudio VERSION 0.9.5)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -46,5 +46,5 @@ target_compile_definitions(VisxeurAudio PRIVATE
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurAudio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_link_libraries(VisxeurAudio PRIVATE VisxeurData rnnoise
-    juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_gui_basics juce::juce_core
+    juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_gui_basics juce::juce_gui_extra juce::juce_core
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

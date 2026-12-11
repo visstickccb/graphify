@@ -1490,7 +1490,47 @@ MainComponent::MainComponent()
 
     minBtn.onClick = [this] { if (auto* w = getTopLevelComponent()->getPeer()) w->setMinimised(true); };
     maxBtn.onClick = [this] { toggleMaximise(); };
-    closeBtn.onClick = [] { juce::JUCEApplication::getInstance()->systemRequestedQuit(); };
+    // Close = hide in the tray: Discord keeps hearing the mic through the CABLE
+    struct Tray : juce::SystemTrayIconComponent
+    {
+        std::function<void()> show;
+        void mouseDown(const juce::MouseEvent& e) override
+        {
+            if (!e.mods.isPopupMenu()) { show(); return; }
+            juce::PopupMenu m;
+            m.addItem(1, "Ouvrir Visxeur Audio");
+            m.addItem(2, "Quitter");
+            juce::Process::makeForegroundProcess();
+            m.showMenuAsync(juce::PopupMenu::Options(), [this](int r)
+            {
+                if (r == 1) show();
+                if (r == 2) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+            });
+        }
+    };
+    auto t = std::make_unique<Tray>();
+    t->show = [this]
+    {
+        auto* w = getTopLevelComponent();
+        w->setVisible(true);
+        if (auto* peer = w->getPeer()) peer->setMinimised(false);
+        w->toFront(true);
+    };
+    tray = std::move(t);
+    {
+        const auto icon = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+        tray->setIconImage(icon, icon);
+    }
+    tray->setIconTooltip("Visxeur Audio");
+    closeBtn.onClick = [this]
+    {
+        getTopLevelComponent()->setVisible(false);
+        if (!toldTray && tray != nullptr)
+        {
+            toldTray = true;
+            tray->showInfoBubble("Visxeur Audio", tx("Visxeur tourne toujours ici : ta voix passe encore sur Discord. Clic droit sur l'icône pour quitter."));
+        }
+    };
     minBtn.setTooltip(tx("Réduire"));
     maxBtn.setTooltip("Agrandir");
     closeBtn.setTooltip("Fermer");

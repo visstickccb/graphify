@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_gui_extra/juce_gui_extra.h>
 #include "Dsp.h"
 #include "Soundboard.h"
 #include "Account.h"
@@ -92,6 +93,8 @@ private:
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer release
     bool updateBusy = false;
     juce::Image logo;
+    std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
+    bool toldTray = false;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     std::unique_ptr<ui::TabBar> tabs;
