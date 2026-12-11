@@ -344,7 +344,7 @@ const VX_CORPS = `
   <div class="carte-connexion">
     <svg class="logo"><use href="#logo"/></svg>
     <h1 class="nacre">Visxeur</h1>
-    <p id="vx-sous">Ton compte pour Visxeur Audio et Visxeur Vision</p>
+    <p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic</p>
     <div id="vx-contenu" style="display:grid;gap:10px;width:100%"><p class="chargement">Chargement…</p></div>
     <div class="message-connexion" id="vx-msg" role="status"></div>
     <small>Premium : rôle Premium sur le Discord Visstick, compte Discord lié.</small>

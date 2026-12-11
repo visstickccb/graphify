@@ -1,4 +1,4 @@
-name: Visxeur Vision - native build (C++ / JUCE)
+name: VX Optic - native build (C++ / JUCE)
 
 on:
   workflow_dispatch:
@@ -37,14 +37,14 @@ jobs:
       - name: Keep the exe
         shell: pwsh
         run: |
-          $exe = Get-ChildItem build -Recurse -Filter "Visxeur*Vision*.exe" | Select-Object -First 1
-          if (-not $exe) { throw "Visxeur Vision exe not found" }
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "VX Optic exe not found" }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $exe.FullName out\VisxeurVision.exe
+          Copy-Item $exe.FullName out\VXOptic.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: VisxeurVision-exe
-          path: out/VisxeurVision.exe
+          name: VXOptic-exe
+          path: out/VXOptic.exe
           retention-days: 30
       # Never "latest": Visxeur Audio's update button reads releases/latest and must keep finding its own exe
       - name: Publish release
@@ -53,9 +53,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = (Select-String -Path visxeur-vision\native\CMakeLists.txt -Pattern 'project\(VisxeurVision VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
-          gh release view "vision-v$v" 2>$null
+          gh release view "optic-v$v" 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload "vision-v$v" out\VisxeurVision.exe --clobber
+            gh release upload "optic-v$v" out\VXOptic.exe --clobber
           } else {
-            gh release create "vision-v$v" out\VisxeurVision.exe --target $env:GITHUB_SHA --title "Visxeur Vision $v" --notes "Telecharge VisxeurVision.exe (Windows 10/11, 64 bits)." --latest=false
+            gh release create "optic-v$v" out\VXOptic.exe --target $env:GITHUB_SHA --title "VX Optic $v" --notes "Telecharge VXOptic.exe (Windows 10/11, 64 bits)." --latest=false
           }

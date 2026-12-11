@@ -4,7 +4,7 @@
 class VisionApplication : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override { return "Visxeur Vision"; }
+    const juce::String getApplicationName() override { return "VX Optic"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override { return false; }  // two copies would fight over the screen's ramp
 

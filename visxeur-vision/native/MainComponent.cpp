@@ -252,7 +252,7 @@ struct ProfilesPanel : Card
         list.setScrollBarsShown(true, false);
         list.setScrollBarThickness(6);
         addAndMakeVisible(list);
-        autoApply.setTooltip(tx("Lance Visxeur Vision avec Windows et active le filtre tout de suite"));
+        autoApply.setTooltip(tx("Lance VX Optic avec Windows et active le filtre tout de suite"));
         addAndMakeVisible(autoApply);
     }
 
@@ -535,7 +535,7 @@ MainComponent::MainComponent()
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
     ui::styleLabel(brand, 16.0f, ui::text, true);
-    brand.setText("VISXEUR VISION", juce::dontSendNotification);
+    brand.setText("VX OPTIC", juce::dontSendNotification);
     brand.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(brand);
     ui::styleLabel(heading, 24.0f, ui::text, true);
@@ -711,7 +711,7 @@ void MainComponent::askUnlock()
     if (askedUnlock) return;
     askedUnlock = true;
     dialog(tx("Windows limite ce réglage"),
-           tx("Par défaut, Windows refuse les réglages de luminosité ou de contraste trop forts. Visxeur Vision peut lever "
+           tx("Par défaut, Windows refuse les réglages de luminosité ou de contraste trop forts. VX Optic peut lever "
               "cette limite : Windows te demandera l'accord administrateur, puis il faudra redémarrer le PC."),
            { "Lever la limite", "Plus tard" },
            [this](int r, const juce::StringArray&)
@@ -812,7 +812,7 @@ void MainComponent::exportProfile(const juce::String& name)
         const auto file = fc.getResult();
         if (file == juce::File()) return;
         auto* o = new juce::DynamicObject();
-        o->setProperty("app", "Visxeur Vision");
+        o->setProperty("app", "VX Optic");
         o->setProperty("nom", name);
         o->setProperty("reglages", toVar(valuesOf(name)));
         if (!file.replaceWithText(juce::JSON::toString(juce::var(o))))
@@ -831,7 +831,7 @@ void MainComponent::importProfile()
         const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
         if (!json.hasProperty("reglages"))
         {
-            dialog("Profil illisible", tx("Ce fichier n'est pas un profil Visxeur Vision."), { "OK" });
+            dialog("Profil illisible", tx("Ce fichier n'est pas un profil VX Optic."), { "OK" });
             return;
         }
         auto base = json["nom"].toString().trim().substring(0, 40);
@@ -1021,7 +1021,7 @@ void MainComponent::forumInstall(int id, const juce::String& title)
         if (self == nullptr) return;
         if (st != 200 || res["type"].toString() != "vision" || !res["reglages"].isObject())
         {
-            self->dialog("Forum", st != 200 ? apiError(st, res) : tx("Ce n'est pas un profil Visxeur Vision."), { "OK" });
+            self->dialog("Forum", st != 200 ? apiError(st, res) : tx("Ce n'est pas un profil VX Optic."), { "OK" });
             return;
         }
         const auto base = title.trim().substring(0, 40).isNotEmpty() ? title.trim().substring(0, 40) : juce::String("Forum");
