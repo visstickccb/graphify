@@ -50,6 +50,9 @@ private:
     void forumShare();
     void forumInstall(int id, const juce::String& title);
     void forumDelete(int id, const juce::String& title);
+    void checkUpdate(bool manual);
+    void downloadUpdate(const juce::String& url, const juce::String& version);
+    vv::Values effective() const;
     juce::StringArray names() const;
     vv::Values valuesOf(const juce::String& name) const;
     std::pair<juce::String, vv::Values>* findUser(const juce::String& name);
@@ -66,7 +69,9 @@ private:
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
     juce::StringArray monitorsOff;                            // device names of the screens left out
-    bool askedUnlock = false, previewDirty = true;
+    bool askedUnlock = false, previewDirty = true, askedCap = false;
+    juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
+    bool updateBusy = false;
     int ticks = 0;
 
     juce::Image logo, aura;
@@ -74,7 +79,8 @@ private:
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
-        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan };
+        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan },
+        updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     int tab = 0;
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::Status> status;

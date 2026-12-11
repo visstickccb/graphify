@@ -6,7 +6,8 @@ class VisionApplication : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "VX Optic"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return false; }  // two copies would fight over the screen's ramp
+    // two copies would fight over the screen's ramp; an update starts the new one while the old one (filter already off) quits
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }
 
     void initialise(const juce::String& commandLine) override
     {
@@ -39,7 +40,7 @@ private:
             setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
             setContentOwned(new MainComponent(), false);
             setResizable(true, false);
-            setResizeLimits(1200, 700, 4000, 3000);
+            setResizeLimits(1260, 700, 4000, 3000);
             centreWithSize(1320, 840);
             setVisible(true);
         }

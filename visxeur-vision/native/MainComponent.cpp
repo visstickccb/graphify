@@ -137,10 +137,10 @@ struct Section : Card
 {
     static constexpr int kHead = 54, kRow = 40;
 
-    Section(const vv::Section& s, std::function<void(int, float)> onChange)
+    Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first))
     {
         styleLabel(title, 12.5f, text, true);
-        title.setText(tx(s.title), juce::dontSendNotification);
+        title.setText(name, juce::dontSendNotification);
         title.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(title);
         momentary(reset);
@@ -180,8 +180,19 @@ struct Section : Card
         for (auto& row : rows) row->setBounds(r.removeFromTop(kRow));
     }
 
+    // Basic account: rows greyed out, and a click anywhere in the card asks for Premium
+    void setLocked(bool l)
+    {
+        locked = premiumOnly && l;
+        title.setText(locked ? name + tx("   ·   PREMIUM") : name, juce::dontSendNotification);
+        title.setColour(juce::Label::textColourId, locked ? juce::Colour(0xffffc94d) : text);
+        reset.setEnabled(!locked);
+        for (auto& r : rows) { r->setEnabled(!locked); r->setInterceptsMouseClicks(!locked, !locked); }
+    }
+
     void mouseUp(const juce::MouseEvent& e) override
     {
+        if (locked && !e.mouseWasDraggedSinceMouseDown()) { if (onLocked) onLocked(); return; }
         if (e.y >= kHead || e.mouseWasDraggedSinceMouseDown()) return;
         folded = !folded;
         for (auto& row : rows) row->setVisible(!folded);
@@ -191,8 +202,10 @@ struct Section : Card
     juce::Label title;
     Pill reset { tx("↺") };
     std::vector<std::unique_ptr<Row>> rows;
-    bool folded = false;
-    std::function<void()> onFold;
+    const juce::String name;
+    const bool premiumOnly;
+    bool folded = false, locked = false;
+    std::function<void()> onFold, onLocked;
 };
 
 // All the sections stacked, inside a scrolling view
@@ -561,7 +574,16 @@ MainComponent::MainComponent()
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
 
     profiles = std::make_unique<ui::ProfilesPanel>();
-    profiles->onSelect = [this](const juce::String& n) { select(n); };
+    profiles->onSelect = [this](const juce::String& n)
+    {
+        if (n == tx(vv::premiumPreset) && !account->premium())
+        {
+            askPremium(tx("Le profil Mode nuit est réservé au Premium."));
+            profiles->setNames(names(), selected);
+            return;
+        }
+        select(n);
+    };
     profiles->onMenu = [this](const juce::String& n) { profileMenu(n); };
     profiles->add.onClick = [this] { addMenu(); };
     profiles->autoApply.setToggleState(props->getBoolValue("auto", false), juce::dontSendNotification);
@@ -609,12 +631,24 @@ MainComponent::MainComponent()
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
+    for (auto& c : editor->cards) c->onLocked = [this] { askPremium(tx("Les sections Visibilité, Tonalité et Balance des blancs sont réservées au Premium.")); };
     applyAccount();
     selectTab(0);
 
+    // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
+    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+    me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe").deleteFile();
+    ui::momentary(updateBtn);
+    updateBtn.setTooltip(tx("Rechercher une mise à jour"));
+    updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
+    addAndMakeVisible(updateBtn);
+    checkUpdate(false);
+
     select(selected);
     showScreens();
-    setActive(props->getBoolValue("auto", false));
+    const bool resume = props->getBoolValue("resumeOn", false);  // filter was on when the update restarted the app
+    props->removeValue("resumeOn");
+    setActive(props->getBoolValue("auto", false) || resume);
     startTimer(100);
 }
 
@@ -660,6 +694,8 @@ void MainComponent::select(const juce::String& name)
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
                                                 : tx("Tes réglages · enregistre-les comme profil avec +"),
                 juce::dontSendNotification);
+    if (effective() != values)
+        sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec un compte Basic"), juce::dontSendNotification);
     apply();
     save();
 }
@@ -667,6 +703,17 @@ void MainComponent::select(const juce::String& name)
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
 void MainComponent::changed(int id, float value)
 {
+    if ((id == vv::saturation || id == vv::vibrance) && value > 50.0f && !account->premium())
+    {
+        value = 50.0f;
+        values[(size_t) id] = value;
+        editor->show(values);
+        if (!askedCap)
+        {
+            askedCap = true;
+            askPremium(tx("La saturation et la vibrance au-dessus de 50 sont réservées au Premium."));
+        }
+    }
     values[(size_t) id] = value;
     if (auto* u = findUser(selected)) u->second = values;
     else
@@ -682,17 +729,24 @@ void MainComponent::changed(int id, float value)
     save();
 }
 
+// What reaches the screen: Basic accounts get the free part only; the built-in profiles (except Mode nuit) stay whole
+vv::Values MainComponent::effective() const
+{
+    const bool freePreset = findPreset(selected) != nullptr && selected != tx(vv::premiumPreset);
+    return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values);
+}
+
 void MainComponent::apply()
 {
     previewDirty = true;
-    if (display.isOn() && !display.apply(values, devices())) askUnlock();
+    if (display.isOn() && !display.apply(effective(), devices())) askUnlock();
 }
 
 void MainComponent::setActive(bool on)
 {
     if (on)
     {
-        if (!display.apply(values, devices())) askUnlock();
+        if (!display.apply(effective(), devices())) askUnlock();
     }
     else
         display.off();
@@ -881,7 +935,8 @@ void MainComponent::timerCallback()
     if (previewDirty)
     {
         previewDirty = false;
-        shots->shots.preview(display.isOn() ? nullptr : &values);
+        const auto v = effective();
+        shots->shots.preview(display.isOn() ? nullptr : &v);
     }
     if (++ticks % 20 == 0 && display.isOn()) display.keep();
 }
@@ -925,6 +980,8 @@ void MainComponent::applyAccount()
                              : !account->connected() ? juce::String("Se connecter")
                              : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : tx(" · Basic")));
     accountBtn.setToggleState(premium, juce::dontSendNotification);
+    for (auto& c : editor->cards) c->setLocked(!premium);
+    if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
                                                : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
@@ -963,7 +1020,7 @@ void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
     dialog("Visxeur Premium",
-           why + tx("\n\nPremium : publier et installer des profils sur le forum. Il s'obtient sur le Discord Visstick "
+           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, le profil Mode nuit, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visstick "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
@@ -1088,6 +1145,7 @@ void MainComponent::resized()
     power.setBounds(w - 138 - 16 - 150, 11, 150, 38);
     screensBtn.setBounds(power.getX() - 10 - 120, 11, 120, 38);
     status->setBounds(screensBtn.getX() - 10 - 116, 11, 116, 38);
+    updateBtn.setBounds(status->getX() - 8 - 42, 11, 42, 38);
 
     auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
     profiles->setBounds(body.removeFromLeft(250));
@@ -1136,4 +1194,127 @@ void MainComponent::mouseDrag(const juce::MouseEvent& e)
 void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
 {
     if (e.y < kHeader) toggleMaximise();
+}
+
+// ---------------------------------------------------------------- In-app update (GitHub releases tagged optic-v…, published by the CI)
+
+static int versionKey(const juce::String& v)
+{
+    const auto p = juce::StringArray::fromTokens(v.fromLastOccurrenceOf("v", false, true), ".", "");  // "optic-v0.4.0" or "0.4.0"
+    return p[0].getIntValue() * 1000000 + p[1].getIntValue() * 1000 + p[2].getIntValue();
+}
+
+void MainComponent::checkUpdate(bool manual)
+{
+    if (updateBusy) return;
+    updateBusy = true;
+    updateBtn.setButtonText(tx("…"));
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::Thread::launch([self, manual]
+    {
+        // VX Optic releases are never "latest" (that one is Visxeur Audio's), so take the newest optic-v… in the list
+        int st = 0;
+        auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases?per_page=40")
+                      .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                             .withExtraHeaders("User-Agent: VXOptic\r\nAccept: application/vnd.github+json")
+                                             .withConnectionTimeoutMs(10000)
+                                             .withStatusCode(&st));
+        const auto list = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
+        juce::String tag, url;
+        bool reached = list.isArray();
+        if (auto* rels = list.getArray())
+            for (auto& r : *rels)
+            {
+                const auto t = r["tag_name"].toString();
+                if (!t.startsWith("optic-v") || (bool) r["draft"] || (bool) r["prerelease"] || versionKey(t) <= versionKey(tag)) continue;
+                if (auto* assets = r["assets"].getArray())
+                    for (auto& a : *assets)
+                        if (a["name"].toString().endsWithIgnoreCase(".exe")) { tag = t; url = a["browser_download_url"].toString(); }
+            }
+        juce::MessageManager::callAsync([self, manual, tag, url, reached]
+        {
+            if (self == nullptr) return;
+            auto& m = *self;
+            m.updateBusy = false;
+            m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+            const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
+            const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);
+            m.updateUrl = newer ? url : juce::String();
+            m.updateVersion = newer ? tag.fromLastOccurrenceOf("v", false, true) : juce::String();
+            m.updateBtn.setToggleState(newer, juce::dontSendNotification);
+            m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer")
+                                         : tx("Rechercher une mise à jour"));
+            if (newer && manual) m.downloadUpdate(url, m.updateVersion);
+            else if (manual)
+                m.dialog(tx("Mise à jour"), !reached ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
+                                                     : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });
+        });
+    });
+}
+
+void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
+{
+    // Trust boundary: only this repository's release files
+    if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/optic-v")) return;
+    dialog(tx("Mise à jour ") + version,
+           tx("VX Optic ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes profils, tes réglages et ton compte sont gardés."),
+           { tx("Mettre à jour"), "Plus tard" },
+           [this, url](int r, const juce::StringArray&)
+           {
+               if (r != 1 || updateBusy) return;
+               updateBusy = true;
+               updateBtn.setButtonText(tx("…"));
+               updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
+               juce::Component::SafePointer<MainComponent> self(this);
+               juce::Thread::launch([self, url]
+               {
+                   const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+                   const auto fresh = me.getSiblingFile(me.getFileNameWithoutExtension() + ".new.exe");
+                   fresh.deleteFile();
+                   int st = 0;
+                   bool ok = false;
+                   if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                                                     .withExtraHeaders("User-Agent: VXOptic")
+                                                                     .withConnectionTimeoutMs(15000)
+                                                                     .withStatusCode(&st)))
+                   {
+                       if (auto out = fresh.createOutputStream())
+                       {
+                           ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;
+                           out->flush();
+                           ok = ok && out->getStatus().wasOk();
+                       }
+                   }
+                   juce::MemoryBlock head;
+                   ok = ok && fresh.loadFileAsData(head) && head.getSize() > 1000000 && head[0] == 'M' && head[1] == 'Z';  // a real Windows exe
+                   juce::MessageManager::callAsync([self, ok, me, fresh]
+                   {
+                       if (self == nullptr) return;
+                       auto& m = *self;
+                       m.updateBusy = false;
+                       m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+                       const auto old = me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe");
+                       old.deleteFile();
+                       if (ok && me.moveFileTo(old))
+                       {
+                           if (fresh.moveFileTo(me))
+                           {
+                               // Filter off before the new copy starts, so it reads the screen's own ramp as its base
+                               const bool wasOn = m.display.isOn();
+                               m.props->setValue("resumeOn", wasOn);
+                               m.save();
+                               m.props->saveIfNeeded();
+                               m.display.off();
+                               if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
+                               m.props->removeValue("resumeOn");
+                               if (wasOn) m.setActive(true);
+                           }
+                           else old.moveFileTo(me);  // put the running version back
+                       }
+                       fresh.deleteFile();
+                       m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
+                                                      "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
+                   });
+               });
+           });
 }
