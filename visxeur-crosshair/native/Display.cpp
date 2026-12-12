@@ -1,0 +1,232 @@
+#include "Display.h"
+
+#if JUCE_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <tlhelp32.h>
+#endif
+
+namespace vv
+{
+#if JUCE_WINDOWS
+namespace
+{
+BOOL CALLBACK addMonitor(HMONITOR h, HDC, LPRECT, LPARAM list)
+{
+    MONITORINFOEXW info {};
+    info.cbSize = sizeof(info);
+    if (GetMonitorInfoW(h, &info))
+        reinterpret_cast<std::vector<Monitor>*>(list)->push_back({ juce::String(info.szDevice), (int) (info.rcMonitor.right - info.rcMonitor.left),
+                                                                   (int) (info.rcMonitor.bottom - info.rcMonitor.top), (info.dwFlags & MONITORINFOF_PRIMARY) != 0,
+                                                                   (int) info.rcMonitor.left, (int) info.rcMonitor.top });
+    return TRUE;
+}
+}
+
+void lowFootprint()
+{
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    // EcoQoS (Windows 10 1709+): Windows runs this process on efficient cores and low clocks, away from the game
+    struct { ULONG version, controlMask, stateMask; } eco { 1, 1, 1 };  // PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+    using SetInfo = BOOL (WINAPI*)(HANDLE, int, LPVOID, DWORD);
+    if (auto f = (SetInfo) (void*) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))
+        f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
+}
+
+juce::StringArray runningPrograms()
+{
+    juce::StringArray out;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return out;
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof(e);
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
+        out.addIfNotAlreadyThere(juce::String(e.szExeFile).toLowerCase());
+    CloseHandle(snap);
+    return out;
+}
+
+void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
+bool keyPressed(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
+bool keyHeld(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+std::vector<Monitor> monitors()
+{
+    std::vector<Monitor> list;
+    EnumDisplayMonitors(nullptr, nullptr, addMonitor, (LPARAM) &list);
+    return list;
+}
+
+#else
+std::vector<Monitor> monitors()
+{
+    // shortcut: test screens for the picker on Linux builds (VXCROSS_FAKE_SCREENS=1), none otherwise
+    if (juce::SystemStats::getEnvironmentVariable("VXCROSS_FAKE_SCREENS", {}).isEmpty()) return {};
+    return { { "\\\\.\\DISPLAY1", 2560, 1440, true, 0, 0 }, { "\\\\.\\DISPLAY2", 1920, 1080, false, 2560, 200 } };
+}
+void lowFootprint() {}
+void trimMemory() {}
+bool keyPressed(int) { return false; }
+bool keyHeld(int) { return false; }
+// shortcut: on Linux builds the "running" programs come from VXCROSS_FAKE_RUNNING (comma list), for testing only
+juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXCROSS_FAKE_RUNNING", {}), ",", ""); }
+#endif
+
+// ---------------------------------------------------------------- Drawing
+
+namespace
+{
+// White silhouette of the crosshair, every line `grow` pixels wider on each side (grow > 0 gives the outline).
+// Arms are whole-pixel rectangles so the usual cross stays sharp; the round and diagonal shapes are antialiased.
+void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
+{
+    g.setColour(juce::Colours::white);
+    const int t = std::max(1, (int) std::lround(v[thickness] * zoom));
+    const float len = v[size] * zoom, gp = v[gap] * zoom, gw = (float) grow;
+    const float c = t % 2 == 0 ? (float) R : (float) R + 0.5f;  // even lines centre on a pixel edge, odd ones on a pixel
+    const int a = R - t / 2;                                     // first row (or column) of the line
+    int lo = (int) std::floor(c - gp), hi = (int) std::ceil(c + gp);
+    if (gp <= 0.0f) hi = lo;  // no gap: the arms meet in the middle
+    const int L = (int) std::floor(c - gp - len), H = (int) std::ceil(c + gp + len);
+    auto across = [&](int x0, int x1) { g.fillRect(x0 - grow, a - grow, x1 - x0 + 2 * grow, t + 2 * grow); };
+    auto down = [&](int y0, int y1) { g.fillRect(a - grow, y0 - grow, t + 2 * grow, y1 - y0 + 2 * grow); };
+    auto disc = [&](float diameter) { const float r = diameter * 0.5f + gw; g.fillEllipse(c - r, c - r, 2 * r, 2 * r); };
+    switch ((int) std::lround(v[shape]))
+    {
+        case 1: disc(std::max(2.0f, len * 0.5f)); break;  // point
+        case 2: g.drawEllipse(c - len, c - len, 2 * len, 2 * len, (float) t + 2 * gw); break;  // ring
+        case 3: across(L, lo); across(hi, H); down(hi, H); break;  // T: no top arm
+        case 4:  // X
+            for (int sx : { -1, 1 })
+                for (int sy : { -1, 1 })
+                {
+                    const float k = 0.70710678f;
+                    g.drawLine(c + sx * gp * k, c + sy * gp * k, c + sx * (gp + len) * k, c + sy * (gp + len) * k, (float) t + 2 * gw);
+                }
+            break;
+        case 5:  // chevron, pointing up
+        {
+            juce::Path p;
+            p.startNewSubPath(c - len * 0.8f, c + len * 0.3f);
+            p.lineTo(c, c - len * 0.5f);
+            p.lineTo(c + len * 0.8f, c + len * 0.3f);
+            g.strokePath(p, juce::PathStrokeType((float) t + 2 * gw, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+            break;
+        }
+        default: across(L, lo); across(hi, H); down(L, lo); down(hi, H); break;  // cross
+    }
+    if (v[dot] > 0.0f && (int) std::lround(v[shape]) != 1) disc(std::max(1.0f, v[dot] * zoom));
+}
+}
+
+juce::Image render(const Values& v, float zoom)
+{
+    const int R = (int) std::ceil((float) radius(v) * zoom), side = 2 * R + 1;
+    const int grow = (int) std::lround(v[outline] * zoom);
+    juce::Image body(juce::Image::SingleChannel, side, side, true), edge(juce::Image::SingleChannel, side, side, true);
+    { juce::Graphics g(body); silhouette(g, v, zoom, 0, R); }
+    { juce::Graphics g(edge); silhouette(g, v, zoom, grow, R); }
+
+    // Blend: the colour where the crosshair is, the black outline only around it (never under it, so a
+    // see-through crosshair does not show its outline through)
+    const auto colour = juce::Colour::fromHSV(v[hue] / 360.0f, v[saturation] / 100.0f, v[brightness] / 100.0f, 1.0f);
+    const float mainAlpha = v[opacity] / 100.0f, edgeAlpha = grow > 0 ? v[outlineOpacity] / 100.0f : 0.0f;
+    juce::Image out(juce::Image::ARGB, side, side, true);
+    juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly),
+        o(out, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x)
+        {
+            const float am = m.getPixelColour(x, y).getFloatAlpha(), ae = e.getPixelColour(x, y).getFloatAlpha();
+            const float a = am * mainAlpha + std::max(0.0f, ae - am) * edgeAlpha;
+            if (a <= 0.0f) { o.setPixelColour(x, y, juce::Colours::transparentBlack); continue; }
+            const float k = am * mainAlpha / a;  // share of the colour, the rest is the black outline
+            o.setPixelColour(x, y, juce::Colour::fromFloatRGBA(colour.getFloatRed() * k, colour.getFloatGreen() * k,
+                                                               colour.getFloatBlue() * k, std::min(1.0f, a)));
+        }
+    return out;
+}
+
+// ---------------------------------------------------------------- Overlay windows
+
+struct Display::Overlay : juce::Component
+{
+    Overlay()
+    {
+        setOpaque(false);
+        setInterceptsMouseClicks(false, false);
+        setWantsKeyboardFocus(false);
+        setAlwaysOnTop(true);
+    }
+
+    void place(const Monitor& m, const Values& v)
+    {
+        image = render(v);
+        const int side = image.getWidth();
+        const juce::Rectangle<int> physical(m.x + m.width / 2 + (int) v[offsetX] - side / 2,
+                                            m.y + m.height / 2 + (int) v[offsetY] - side / 2, side, side);
+        if (!isOnDesktop())
+            addToDesktop(juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresMouseClicks
+                         | juce::ComponentPeer::windowIgnoresKeyPresses);
+        setBounds(juce::Desktop::getInstance().getDisplays().physicalToLogical(physical));
+        setVisible(true);
+        raise();
+        repaint();
+    }
+
+    void raise()
+    {
+       #if JUCE_WINDOWS
+        if (auto* p = getPeer())
+        {
+            // Never takes the focus or a taskbar button, and lets the mouse through to the game
+            auto h = (HWND) p->getNativeHandle();
+            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT);
+            SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+       #endif
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);  // 1:1 at 100 % scaling; nearest pixel otherwise
+        g.drawImage(image, getLocalBounds().toFloat());
+    }
+
+    juce::Image image;
+};
+
+Display::Display() = default;
+Display::~Display() { off(); }
+
+bool Display::apply(const Values& v, const juce::StringArray& devices)
+{
+    on = true;
+    const auto all = monitors();
+    for (auto it = windows.begin(); it != windows.end();)
+        it = devices.contains(it->first) ? std::next(it) : windows.erase(it);
+    bool shown = false;
+    for (auto& m : all)
+    {
+        if (!devices.contains(m.device)) continue;
+        auto& w = windows[m.device];
+        if (w == nullptr) w = std::make_unique<Overlay>();
+        w->place(m, v);
+        shown = true;
+    }
+    return shown;
+}
+
+void Display::off()
+{
+    windows.clear();
+    on = false;
+}
+
+void Display::keep()
+{
+    for (auto& [d, w] : windows) w->raise();
+}
+}

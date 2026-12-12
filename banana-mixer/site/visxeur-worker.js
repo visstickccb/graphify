@@ -177,7 +177,7 @@ async function visxeur(env, request, url) {
   if (request.method === "POST" && url.pathname === "/visxeur/telecharger/clic") {
     if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
     const d = await request.json().catch(() => ({}));
-    await vxCompter(env, d.app === "optic" ? "optic" : "audio");
+    await vxCompter(env, d.app === "optic" || d.app === "cross" ? d.app : "audio");
     return json({ ok: true });
   }
   await vxTables(env);
@@ -225,7 +225,7 @@ async function visxeur(env, request, url) {
   // Rapport de plantage envoyé par l'appli au lancement suivant (sans compte, taille bornée, 300 derniers gardés)
   if (p === "/visxeur/api/crash" && m === "POST") {
     const d = await request.json().catch(() => ({}));
-    const app = d.app === "optic" ? "optic" : "audio";
+    const app = d.app === "optic" || d.app === "cross" ? d.app : "audio";
     await env.DB.prepare("INSERT INTO vx_crashs (app, version, texte, cree) VALUES (?, ?, ?, ?)")
       .bind(app, String(d.version || "").slice(0, 20), String(d.texte || "").slice(0, 6000), Date.now()).run();
     await env.DB.prepare("DELETE FROM vx_crashs WHERE id <= (SELECT MAX(id) - 300 FROM vx_crashs)").run();
@@ -275,15 +275,16 @@ async function vxEnregistrerSons(env, id, sons) {
 async function vxForum(env, request, m, p) {
   const c = await vxCompteDe(env, request);
   if (p === "/visxeur/api/forum" && m === "GET") {
-    const q = new URL(request.url).searchParams, vision = q.get("app") === "vision";
+    const q = new URL(request.url).searchParams, app = q.get("app");
+    const types = app === "vision" ? ["vision", "vision"] : app === "cross" ? ["cross", "cross"] : ["config", "soundboard"];  // one forum per app
     const ordre = q.get("tri") === "populaires" ? "likes DESC, f.installs DESC, f.id DESC" : "f.id DESC";  // never user text in the SQL
     const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
       "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +
       "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
-      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id WHERE (COALESCE(f.type, 'config') = 'vision') = ? ORDER BY " + ordre + " LIMIT 100")
-      .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, vision ? 1 : 0).all();
+      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id WHERE COALESCE(f.type, 'config') IN (?, ?) ORDER BY " + ordre + " LIMIT 100")
+      .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, types[0], types[1]).all();
     const ceo = vxEstCeo(env, c);
     return json({
       premium: c ? await vxPremium(env, c) : false,
@@ -330,7 +331,7 @@ async function vxForum(env, request, m, p) {
   }
   if (p === "/visxeur/api/forum" && m === "POST") {
     const d = await request.json().catch(() => ({}));
-    const titre = texte(d.titre, 60), soundboard = d.type === "soundboard", type = soundboard ? "soundboard" : d.type === "vision" ? "vision" : "config";
+    const titre = texte(d.titre, 60), soundboard = d.type === "soundboard", type = soundboard ? "soundboard" : d.type === "vision" || d.type === "cross" ? d.type : "config";
     const reglages = soundboard ? {} : vxReglages(d.reglages), sons = soundboard ? vxSons(d.sons) : null;
     if (!titre) return json({ erreur: "Donne un titre." }, 400);
     if (soundboard ? !sons : !reglages) return json({ erreur: soundboard ? "Soundboard illisible (1 à 10 sons, 8 Mo max)." : "Config illisible." }, 400);
@@ -363,16 +364,16 @@ async function vxPanel(env) {
       "WHEN rang_manuel = 'booster' OR (rang_manuel IS NULL AND booster = 1) THEN 'booster' ELSE 'basic' END AS rang " +
       "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
     env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(booster), 0) AS boosters, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
-    env.DB.prepare("SELECT COALESCE(type, 'config') = 'vision' AS optic, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
+    env.DB.prepare("SELECT CASE COALESCE(type, 'config') WHEN 'vision' THEN 'optic' WHEN 'cross' THEN 'cross' ELSE 'audio' END AS app, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
     env.DB.prepare("SELECT app, version, texte, cree FROM vx_crashs ORDER BY id DESC LIMIT 60"),
     env.DB.prepare("SELECT jour, type, n FROM vx_visites WHERE jour >= ?").bind(depuis),
   ]);
-  // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic = clics sur « Télécharger »
+  // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
-  const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 } };
-  for (const r of forum.results) parApp[r.optic ? "optic" : "audio"] = { publications: r.publications, installs: r.installs };
+  const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 } };
+  for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
     google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
@@ -411,7 +412,7 @@ async function vxCompter(env, type) {
     await env.DB.prepare("INSERT INTO vx_visites (jour, type, n) VALUES (?, ?, 1) ON CONFLICT(jour, type) DO UPDATE SET n = n + 1").bind(vxJour(Date.now()), type).run();
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
-const VX_LOGOS = { audio: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUPCBAAAABgJVbw8PVEGDtS1vxZT3L7Vd6pp/z+Wvz0cfWiNIzWiftz1/+aYp2ql6metv5ZrPyIxv+pmu3jpdw4Z4Ne8/86X3z6p/5/f/9sZZuCK26rpfi2fvb///8xMUZm3/6FUXz9Yu8/v/9+PYCe5Pr/P7//D/9Op8y4cbj/PNTOmP8M///rUa1Hl7s+hqMFT+fUAAAAMHRSTlP+AP7//v3+/QcGrP+sq///qgSv8/v/DP4FAv//YgYB/WT/ZAT//wQB/wP/ZwEJ//8PPifRAAAEH0lEQVR42uXa63KiMBQA4JOUq9ogC0WhitrWaldt3//tNgkhhIsRMczuzJ4fdaYD5yM5SUQCoJED/goAvv/p62IpwxOxXK+9tB/gfx6GXm2+Tm8Cvs/+vL1NNDHrjNNpSU9tNaMOHHyW3XVdMn3Ft8JRI8sIRPHJo0R+HbjQ9BOXYBgYmEQzSnxdAz7RZeJO4aHIohnUBFDz+y6Bh4NEHlp3AQf05mIwEE60UgSort9QfoCNKoCSH4wFFdI6cKH5LXMAawOowMG/mOqfsg5emiuAjyZgNsgceRXwdfBdwwBEHoAELmgyNQ1kognAO8h8A1gT+EiCYogS80C2ksABmR1C5UBCeQHAKD1U9hGwEryNA6xYmYGvcmQMgBYh5MDnCINUDNRU1GDyOhIAogYTPAbgzEUN/h/AoqF+mgVYVnovtHGcDf3oZdwDiPQOCaIoIE4/4g6gzB8/8Yj7Cf2BMv+TjF5Cb6BIj52gAgIm4BtCX0Dkx4Sn3u/5B8G3hX6AVebHvAE22DZvAi4F63EAq4BdA7AJAOsA8TsBYwMAr8HetvdVDfi/g6LoHcCvXoDMtHtSYldefTm0AjwQULpCHabN/F3C3cBOZgt2areVk+9hAO9EPiI7iK8dcRx3NuF+AL+SPQ0if4DyxSP+7f6Ou5owCGDDtAJ43V0WhgCMGYDrgNEWfDDgo+qiogZu8YHNA+rIfSLWnYDV7qEWUH4FDZkHbI3JHEcPVELgtFa9hRYoJ2ngtItceyIiD4O7AOX7cacF6GymE410LacKMGv3X1z/AtYB7OlP1/iQwLINWOrwCLQATCkwvRfAsZijzSbcCYTXgMYiMxB4vgHIRWY3EhDTM021oLlOiTUgfqzIGgAcdZHRAPSu5SrwogNw0DlKm4A1GAD5dRtolgrrAQCKdYzdqVc3dw2Ape8DeJ0AQLEG8MuUhAKU96XDgerMUrAKwBLpLTAFgGiFBCzlttoIIIkCUPNrgaQ/IO7kS0Bz2HCADS0O3DxsOLBhwMYUYNEzm6vgt21/NycMPczSAl9oll35bdA+cbHodZgAQA88GBR458AanUZ5pPa9lfPgNEZ+OG5FDVK0jMYA7EQ8s0M5ikd4IrWwywezIxWB9tC7AFLkRWP1UPF43xthoP7wtVQA/sF8E+zknFRbLB6aG67Cka8TEsj9deSYHUJhcla3uXxa543BbS5a4aS+UfeFVgbLYBdDtLbVuKbCxtT1V/mVzVImOGb6f4vOXdu9TDAwHY7q9dc3rFO0nj9K/NjPoZq/vuXOduQpMbijFkf7mQ6e8PpLAzkjVlEUZVnmXItFGS+1+D7a9pamT87a1x5Stj/orVbzevxqxnMrtiw7CpObL26kaT70xY3ze9rv1ZPcC1NPF6EaCY/3MMn/nZdnTMYfPl9czK9Jc4YAAAAASUVORK5CYII=", optic: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUWChkAAADw8fRKHkiem+2SV6DTceJCFD2pp/tSX4tgVG2jmqb9d/vdjP91su+9fvyfs/75dPparP121P/Ent6Hxf87Y4Nszf1i7vmndtBs2/4zUm2wXa9/f///AP////90dHtQlLzEULoAAP+rq/v/ZvLGmv8xMk0A//9rFWu/P79qtLT/f3//arTGlvokJEh27MPAAAAAMHRSTlP+AP/+/P/8/wj///8GfP8EqnwErf2v/vYL/1X+BQIBAQP//wFUmY3/AQYEAwIDGwfU3u7fAAAEcUlEQVR42u2aWXujIBSGoaAI2qzORJs9bafLbP//3w07uJsGn+lFz0XyNNXv5XwHEFQAJw7wHwDH3+9Zd8x7IjkNA07vx5savNv3Ak4Z/8iyZXvcD8Yffnqy7wZw+WwZx/El+liUOP+RcEQH4JDB7Dm+IHBDoAgLxKkN8AvCZRyBm4PihZ8EcPa8PccIhAiM53BXB/yCu/gCAgXFiSUA4/9bCHt8QlYBZPD5AkBIwik5eICM1xcEDV7pxAH2hyxQfT1CoghAGxQF1gd0oaogAG8wi0Hw0CkIwG+4vIQH0IUFZDB4BXi88BQeJeAwiUPSIyAB2UQA+iQ84oB3uIwmASw0IJsIwL4AX4D2izoPMg0AsTTFdzJwmjJGggJYeteIlKFAANSibhgBAH7j81RGPg4xCuBaz23X9SW80MzU4y5Ft8xFzPebyC5E5JcoeqQziT4OUM3PhboSR8h9E9Gx+pIYBCDVQGbajhidyaAUKRRPMTfHXA9ApnXKFUJnmw1XxzKotguAqJMwAEC2+SqBs5TX+jxkEvx/7sDrAPK0HOlOg9BMyjt9SzA9jV0HGNbnBDsxtRN6AbnRlwBS1RfTEY+yRkBXAOQJwOrTur4iRMTOreKEdDyA2Qb5Bsnes91SC/BMAi0meYD7GsAdLdvIjD61+Fzo514KrGkS/dYFYC5f55DVF4ZIfZyXajTI36KGSd0A1xg1KRh/3BGl+JNvqD2PQCOFToCfgAFgPwHei3kKuQA4j/zTBgBeU3SNVf/ZVnaqcVwDoNz0vDpgPghQ3fPFHydlAyC76ihA6uZ4bZGe4HyL4gag26J5W5FbAF6RIwPwipzWR0I3IK13U1xLwSQQe92UdXfT+dBAMwBDsPreQEPNodwDqE8VdgItxcXT+FNxqGUy6gF4h1dTwDnOc6tfm+zuwHiANCltSYEnEcfNBKK2C0IvgHURYk+f9Or3A2oEYgi50wekcrlpSvQDFIFf1IgmlHV/7EW/Q38IoFd1YlkhhhtBEXbljSOlT8xhbQJ0DVd9AH2qWN6qaqKorMjLBWTas/AaAqj5USGUH0gHIBX5dn3wfRBgFqf+2lfPTwTYlWnn+noMwO0OxOpdqgMiWW7b0LlDGAVwK3gBSVNxA5l/ud96zhwJaN+g6d1g7xZqNEDMby2MvH+HdhVA72J9s9jwPbLrAHobzpjYqo07+gOA6+IL8CkAhQb8mBawmygDO10n8L6cAnB+0IA9/IOnAMwetEXwCPEEN8fBpoCvCjBNlVWN9e39BE/i0E/ziCWBCxpaf7spgH2GszuET2Ej+5B5zMVTCEw4r5W+BjwmENOwBq2Ohf8kcA/nIQm8ALLC3sPSHe9JNJy+HGPVx72CEKgOZ97+ovnAOoF/FyGS2G7WK0/We+S+h/CJI15uG78zbo/uQI2XBnhfEghMKXNBe+J7Neh5tllz+eK187UHcORWJU+L9vhWi3U9Hh6E9UXvixtJctubJkXxOPTqyTHZr5JRsapEIT5eP8XLM2HjH8JCWkOSs49LAAAAAElFTkSuQmCC" };
+const VX_LOGOS = { audio: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUPCBAAAABgJVbw8PVEGDtS1vxZT3L7Vd6pp/z+Wvz0cfWiNIzWiftz1/+aYp2ql6metv5ZrPyIxv+pmu3jpdw4Z4Ne8/86X3z6p/5/f/9sZZuCK26rpfi2fvb///8xMUZm3/6FUXz9Yu8/v/9+PYCe5Pr/P7//D/9Op8y4cbj/PNTOmP8M///rUa1Hl7s+hqMFT+fUAAAAMHRSTlP+AP7//v3+/QcGrP+sq///qgSv8/v/DP4FAv//YgYB/WT/ZAT//wQB/wP/ZwEJ//8PPifRAAAEH0lEQVR42uXa63KiMBQA4JOUq9ogC0WhitrWaldt3//tNgkhhIsRMczuzJ4fdaYD5yM5SUQCoJED/goAvv/p62IpwxOxXK+9tB/gfx6GXm2+Tm8Cvs/+vL1NNDHrjNNpSU9tNaMOHHyW3XVdMn3Ft8JRI8sIRPHJo0R+HbjQ9BOXYBgYmEQzSnxdAz7RZeJO4aHIohnUBFDz+y6Bh4NEHlp3AQf05mIwEE60UgSort9QfoCNKoCSH4wFFdI6cKH5LXMAawOowMG/mOqfsg5emiuAjyZgNsgceRXwdfBdwwBEHoAELmgyNQ1kognAO8h8A1gT+EiCYogS80C2ksABmR1C5UBCeQHAKD1U9hGwEryNA6xYmYGvcmQMgBYh5MDnCINUDNRU1GDyOhIAogYTPAbgzEUN/h/AoqF+mgVYVnovtHGcDf3oZdwDiPQOCaIoIE4/4g6gzB8/8Yj7Cf2BMv+TjF5Cb6BIj52gAgIm4BtCX0Dkx4Sn3u/5B8G3hX6AVebHvAE22DZvAi4F63EAq4BdA7AJAOsA8TsBYwMAr8HetvdVDfi/g6LoHcCvXoDMtHtSYldefTm0AjwQULpCHabN/F3C3cBOZgt2areVk+9hAO9EPiI7iK8dcRx3NuF+AL+SPQ0if4DyxSP+7f6Ou5owCGDDtAJ43V0WhgCMGYDrgNEWfDDgo+qiogZu8YHNA+rIfSLWnYDV7qEWUH4FDZkHbI3JHEcPVELgtFa9hRYoJ2ngtItceyIiD4O7AOX7cacF6GymE410LacKMGv3X1z/AtYB7OlP1/iQwLINWOrwCLQATCkwvRfAsZijzSbcCYTXgMYiMxB4vgHIRWY3EhDTM021oLlOiTUgfqzIGgAcdZHRAPSu5SrwogNw0DlKm4A1GAD5dRtolgrrAQCKdYzdqVc3dw2Ape8DeJ0AQLEG8MuUhAKU96XDgerMUrAKwBLpLTAFgGiFBCzlttoIIIkCUPNrgaQ/IO7kS0Bz2HCADS0O3DxsOLBhwMYUYNEzm6vgt21/NycMPczSAl9oll35bdA+cbHodZgAQA88GBR458AanUZ5pPa9lfPgNEZ+OG5FDVK0jMYA7EQ8s0M5ikd4IrWwywezIxWB9tC7AFLkRWP1UPF43xthoP7wtVQA/sF8E+zknFRbLB6aG67Cka8TEsj9deSYHUJhcla3uXxa543BbS5a4aS+UfeFVgbLYBdDtLbVuKbCxtT1V/mVzVImOGb6f4vOXdu9TDAwHY7q9dc3rFO0nj9K/NjPoZq/vuXOduQpMbijFkf7mQ6e8PpLAzkjVlEUZVnmXItFGS+1+D7a9pamT87a1x5Stj/orVbzevxqxnMrtiw7CpObL26kaT70xY3ze9rv1ZPcC1NPF6EaCY/3MMn/nZdnTMYfPl9czK9Jc4YAAAAASUVORK5CYII=", optic: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUWChkAAADw8fRKHkiem+2SV6DTceJCFD2pp/tSX4tgVG2jmqb9d/vdjP91su+9fvyfs/75dPparP121P/Ent6Hxf87Y4Nszf1i7vmndtBs2/4zUm2wXa9/f///AP////90dHtQlLzEULoAAP+rq/v/ZvLGmv8xMk0A//9rFWu/P79qtLT/f3//arTGlvokJEh27MPAAAAAMHRSTlP+AP/+/P/8/wj///8GfP8EqnwErf2v/vYL/1X+BQIBAQP//wFUmY3/AQYEAwIDGwfU3u7fAAAEcUlEQVR42u2aWXujIBSGoaAI2qzORJs9bafLbP//3w07uJsGn+lFz0XyNNXv5XwHEFQAJw7wHwDH3+9Zd8x7IjkNA07vx5savNv3Ak4Z/8iyZXvcD8Yffnqy7wZw+WwZx/El+liUOP+RcEQH4JDB7Dm+IHBDoAgLxKkN8AvCZRyBm4PihZ8EcPa8PccIhAiM53BXB/yCu/gCAgXFiSUA4/9bCHt8QlYBZPD5AkBIwik5eICM1xcEDV7pxAH2hyxQfT1CoghAGxQF1gd0oaogAG8wi0Hw0CkIwG+4vIQH0IUFZDB4BXi88BQeJeAwiUPSIyAB2UQA+iQ84oB3uIwmASw0IJsIwL4AX4D2izoPMg0AsTTFdzJwmjJGggJYeteIlKFAANSibhgBAH7j81RGPg4xCuBaz23X9SW80MzU4y5Ft8xFzPebyC5E5JcoeqQziT4OUM3PhboSR8h9E9Gx+pIYBCDVQGbajhidyaAUKRRPMTfHXA9ApnXKFUJnmw1XxzKotguAqJMwAEC2+SqBs5TX+jxkEvx/7sDrAPK0HOlOg9BMyjt9SzA9jV0HGNbnBDsxtRN6AbnRlwBS1RfTEY+yRkBXAOQJwOrTur4iRMTOreKEdDyA2Qb5Bsnes91SC/BMAi0meYD7GsAdLdvIjD61+Fzo514KrGkS/dYFYC5f55DVF4ZIfZyXajTI36KGSd0A1xg1KRh/3BGl+JNvqD2PQCOFToCfgAFgPwHei3kKuQA4j/zTBgBeU3SNVf/ZVnaqcVwDoNz0vDpgPghQ3fPFHydlAyC76ihA6uZ4bZGe4HyL4gag26J5W5FbAF6RIwPwipzWR0I3IK13U1xLwSQQe92UdXfT+dBAMwBDsPreQEPNodwDqE8VdgItxcXT+FNxqGUy6gF4h1dTwDnOc6tfm+zuwHiANCltSYEnEcfNBKK2C0IvgHURYk+f9Or3A2oEYgi50wekcrlpSvQDFIFf1IgmlHV/7EW/Q38IoFd1YlkhhhtBEXbljSOlT8xhbQJ0DVd9AH2qWN6qaqKorMjLBWTas/AaAqj5USGUH0gHIBX5dn3wfRBgFqf+2lfPTwTYlWnn+noMwO0OxOpdqgMiWW7b0LlDGAVwK3gBSVNxA5l/ud96zhwJaN+g6d1g7xZqNEDMby2MvH+HdhVA72J9s9jwPbLrAHobzpjYqo07+gOA6+IL8CkAhQb8mBawmygDO10n8L6cAnB+0IA9/IOnAMwetEXwCPEEN8fBpoCvCjBNlVWN9e39BE/i0E/ziCWBCxpaf7spgH2GszuET2Ej+5B5zMVTCEw4r5W+BjwmENOwBq2Ohf8kcA/nIQm8ALLC3sPSHe9JNJy+HGPVx72CEKgOZ97+ovnAOoF/FyGS2G7WK0/We+S+h/CJI15uG78zbo/uQI2XBnhfEghMKXNBe+J7Neh5tllz+eK187UHcORWJU+L9vhWi3U9Hh6E9UXvixtJctubJkXxOPTqyTHZr5JRsapEIT5eP8XLM2HjH8JCWkOSs49LAAAAAElFTkSuQmCC" , cross: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23ff3fd8'/><stop offset='1' stop-color='%2333e6ff'/></linearGradient></defs><rect width='64' height='64' rx='14' fill='%2310101a'/><g stroke='url(%23g)' stroke-width='4' stroke-linecap='round' fill='none'><circle cx='32' cy='32' r='17'/><path d='M32 9v12M32 43v12M9 32h12M43 32h12'/></g><circle cx='32' cy='32' r='3' fill='%2333e6ff'/></svg>" };
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com"),
 });
@@ -439,6 +440,18 @@ const VX_LOGICIELS = {
     note: "Mets ton jeu en « fenêtré sans bordure » pour que les couleurs marchent partout. Avec le HDR de Windows activé, la luminosité ne s'applique pas.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",  // remplacé par le vrai fichier de la dernière version par le script de la page
   },
+  cross: {
+    nom: "VX Cross", slogan: "Le réticule personnalisable pour tes jeux.",
+    texte: "VX Cross affiche ton propre réticule au centre de l'écran, par-dessus tous tes jeux : forme, taille, couleur, contour et position. Il ne touche pas au jeu et ne coûte aucun FPS.",
+    points: ["6 formes : croix, point, cercle, T, X, chevron", "Taille, épaisseur, écart, point central et contour", "Toutes les couleurs et l'opacité",
+      "8 réticules prêts, crée et exporte les tiens", "Aperçu en direct avant de l'afficher", "Choix de l'écran et décalage au pixel près",
+      "Raccourcis clavier à ta façon, même en jeu", "Forum de réticules et mises à jour en un clic"],
+    gratuit: "Tous les réglages, toutes les formes et les réticules prêts",
+    premium: "Forum (publier et installer des réticules) et réticule automatique par jeu",
+    etapes: ["Lance VXCross.exe", "Choisis un réticule ou règle le tien", "Clique sur « Activer » : il s'affiche au centre de l'écran"],
+    note: "Mets ton jeu en « fenêtré sans bordure » : en plein écran exclusif, Windows peut cacher le réticule. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise-le à tes risques.",
+    lien: "https://github.com/" + VX_DEPOT + "/releases",  // remplacé par le vrai fichier de la dernière version par le script de la page
+  },
 };
 const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -453,14 +466,14 @@ function vxTelecharger(env) {
     '<details><summary>Comment l\'installer ?</summary><ol>' + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
     "<p class=\"note\">Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
   return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title><meta name=\"description\" content=\"Visxeur Audio : mixeur audio pour Discord et tes jeux. VX Optic : filtre d'écran pour tes jeux. Téléchargement gratuit pour Windows.\">" +
+    "<title>Visxeur · Télécharger Visxeur Audio, VX Optic et VX Cross</title><meta name=\"description\" content=\"Visxeur Audio : mixeur audio pour Discord et tes jeux. VX Optic : filtre d'écran pour tes jeux. VX Cross : réticule personnalisable. Téléchargement gratuit pour Windows.\">" +
     '<meta name="theme-color" content="#07070b"><link rel="icon" href="' + VX_LOGOS.audio + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<main><div class="marque"><img src="' + VX_LOGOS.audio + '" width="28" height="28" alt=""><img src="' + VX_LOGOS.optic + '" width="28" height="28" alt=""><b>VISXEUR</b></div>' +
-    "<h1>Télécharge ton logiciel</h1><p class=\"intro\">Deux logiciels Windows, un seul compte. Choisis le tien.</p>" +
-    '<div class="onglets" role="tablist"><button type="button" role="tab" data-tab="audio" aria-selected="true">Visxeur Audio</button><button type="button" role="tab" data-tab="optic" aria-selected="false">VX Optic</button></div>' +
-    carte("audio", VX_LOGICIELS.audio) + carte("optic", VX_LOGICIELS.optic) +
+    '<main><div class="marque"><img src="' + VX_LOGOS.audio + '" width="28" height="28" alt=""><img src="' + VX_LOGOS.optic + '" width="28" height="28" alt=""><img src="' + VX_LOGOS.cross + '" width="28" height="28" alt=""><b>VISXEUR</b></div>' +
+    "<h1>Télécharge ton logiciel</h1><p class=\"intro\">Trois logiciels Windows, un seul compte. Choisis le tien.</p>" +
+    '<div class="onglets" role="tablist"><button type="button" role="tab" data-tab="audio" aria-selected="true">Visxeur Audio</button><button type="button" role="tab" data-tab="optic" aria-selected="false">VX Optic</button><button type="button" role="tab" data-tab="cross" aria-selected="false">VX Cross</button></div>' +
+    carte("audio", VX_LOGICIELS.audio) + carte("optic", VX_LOGICIELS.optic) + carte("cross", VX_LOGICIELS.cross) +
     '<p class="pied">2 h de Premium offertes à la création du compte. Premium : rôle Premium sur le Discord Visstick.' +
     (discord ? ' <a href="' + vxEsc(discord) + '" rel="noopener">Rejoindre le Discord</a>' : "") + "</p></main>" +
     "<script>" + VX_JS_DL + "</script></body></html>";
@@ -508,7 +521,7 @@ const VX_JS_DL = `
 var DEPOT = "${VX_DEPOT}";
 var onglets = document.querySelectorAll("[data-tab]"), cartes = document.querySelectorAll("[data-panel]");
 function voir(n) {
-  if (n !== "optic") n = "audio";
+  if (n !== "optic" && n !== "cross") n = "audio";
   onglets.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.tab === n ? "true" : "false"); });
   cartes.forEach(function (c) { c.hidden = c.dataset.panel !== n; });
   history.replaceState(null, "", "#" + n);
@@ -531,7 +544,7 @@ fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=30").then(fu
     }
     return null;
   }
-  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"]].forEach(function (x) {
+  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"], ["cross", "cross-v", "VXCross.exe"]].forEach(function (x) {
     var d = dernier(x[1], x[2]);
     if (!d) return;
     document.getElementById("dl-" + x[0]).href = d.url;
@@ -545,7 +558,7 @@ const VX_CORPS = `
   <div class="carte-connexion">
     <svg class="logo"><use href="#logo"/></svg>
     <h1 class="nacre">Visxeur</h1>
-    <p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic</p>
+    <p id="vx-sous">Ton compte pour Visxeur Audio, VX Optic et VX Cross</p>
     <div id="vx-contenu" style="display:grid;gap:10px;width:100%"><p class="chargement">Chargement…</p></div>
     <div class="message-connexion" id="vx-msg" role="status"></div>
     <small>Premium : rôle Premium sur le Discord Visstick, compte Discord lié.</small>

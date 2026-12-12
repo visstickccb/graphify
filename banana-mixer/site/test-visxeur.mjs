@@ -224,9 +224,15 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.ok(today.vue >= 2 && today.optic === 1 && today.audio === 1);  // 2 views: the one above and the Chrome one; the bot did not count
   console.log("visits ok");
   // Panel "Application": forum figures split per app
+  const cro = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "cross", titre: "Point rouge", reglages: { shape: 1, hue: 0 } } });
+  assert.equal(cro.status, 200);
+  assert.deepEqual((await call("GET", "/visxeur/api/forum?app=cross")).data.configs.map((x) => [x.id, x.type]), [[cro.data.id, "cross"]]);
+  assert.ok(!(await call("GET", "/visxeur/api/forum?app=vision")).data.configs.some((x) => x.type === "cross"));
+  assert.ok(!(await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.type === "cross"));
   const pan3 = await mod.vxPanel(env);
-  assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);
-  for (const id of [vis.data.id, audio.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
+  assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications, pan3.forum.cross.publications], [1, 1, 1]);
+  assert.ok(html.includes("VXCross.exe"));
+  for (const id of [vis.data.id, audio.data.id, cro.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
   console.log("vision ok");
 }
 // Owner sets a status from the panel: basic/premium/ceo override the Discord role

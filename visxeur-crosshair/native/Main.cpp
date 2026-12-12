@@ -1,0 +1,55 @@
+#include "MainComponent.h"
+#include "BinaryData.h"
+
+class CrossApplication : public juce::JUCEApplication
+{
+public:
+    const juce::String getApplicationName() override { return "VX Cross"; }
+    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
+    // one crosshair at a time; an update starts the new one while the old one quits
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }
+
+    void initialise(const juce::String& commandLine) override
+    {
+        window = std::make_unique<MainWindow>(getApplicationName());
+        // Started by Windows at login ("Application automatique"): crosshair on, window hidden in the tray
+        if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon
+    }
+
+    void shutdown() override { window = nullptr; }  // MainComponent's destructor closes the crosshair windows
+    void systemRequestedQuit() override { quit(); }
+
+    void anotherInstanceStarted(const juce::String&) override
+    {
+        if (window != nullptr)
+        {
+            window->setVisible(true);
+            window->setMinimised(false);
+            window->toFront(true);
+        }
+    }
+
+private:
+    // Borderless window: MainComponent draws its own title bar
+    class MainWindow : public juce::DocumentWindow
+    {
+    public:
+        explicit MainWindow(juce::String name) : DocumentWindow(name, juce::Colours::black, 0)
+        {
+            setUsingNativeTitleBar(false);
+            setTitleBarHeight(0);
+            setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
+            setContentOwned(new MainComponent(), false);
+            setResizable(true, false);
+            setResizeLimits(1260, 700, 4000, 3000);
+            centreWithSize(1320, 840);
+            setVisible(true);
+        }
+
+        void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+    };
+
+    std::unique_ptr<MainWindow> window;
+};
+
+START_JUCE_APPLICATION(CrossApplication)

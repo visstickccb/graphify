@@ -1,4 +1,4 @@
-var vxApp = "audio"; // sous-onglet ouvert : "audio" (Visxeur Audio) ou "optic" (VX Optic)
+var vxApp = "audio"; // sous-onglet ouvert : "audio" (Visxeur Audio), "optic" (VX Optic) ou "cross" (VX Cross)
 // Graphique des 30 derniers jours : visites de la page de téléchargement et clics sur « Télécharger » du logiciel ouvert (une seule échelle)
 function vxGraphe(jours, app) {
   var W = 720, H = 210, G = 36, B = 26, T = 10, D = 6, pw = W - G - D, ph = H - T - B, n = jours.length, cw = pw / n, bw = Math.max(3, Math.round(cw * 0.34));
@@ -20,13 +20,13 @@ function vxGraphe(jours, app) {
   return s + "</svg>";
 }
 function vueVisxeur() {
-  var NOMS = { audio: "Visxeur Audio", optic: "VX Optic" };
+  var NOMS = { audio: "Visxeur Audio", optic: "VX Optic", cross: "VX Cross" };
   $("#vue").innerHTML = '<h2>Application</h2><div style="display:flex;gap:8px;margin-top:14px">' +
-    ["audio", "optic"].map(function (a) { return '<button type="button" class="btn' + (a === vxApp ? " btn-nacre" : "") + '" data-vx-app="' + a + '">' + NOMS[a] + "</button>"; }).join("") + "</div>" +
+    ["audio", "optic", "cross"].map(function (a) { return '<button type="button" class="btn' + (a === vxApp ? " btn-nacre" : "") + '" data-vx-app="' + a + '">' + NOMS[a] + "</button>"; }).join("") + "</div>" +
     '<div id="vx-chiffres" class="chiffres" style="margin-top:18px"><p class="chargement">Chargement…</p></div>' +
     '<style>#vx-graphe{--vx-s1:#257de0;--vx-s2:#f47230}@media (prefers-color-scheme:dark){#vx-graphe{--vx-s1:#338ced;--vx-s2:#e76624}}</style>' +
     '<section class="bloc" style="margin-top:16px" id="vx-graphe"><div class="bloc-tete"><h3>Page de téléchargement <span style="color:var(--doux);font-weight:500;font-size:13.5px">30 derniers jours</span></h3><span id="vx-legende" style="font-size:13.5px"></span></div><div id="vx-courbe" style="padding:6px 4px 2px"></div><details style="margin:6px 4px 10px"><summary style="cursor:pointer;color:var(--doux);font-size:13px">Voir le détail par jour</summary><div id="vx-table" style="font-size:13px;max-height:220px;overflow:auto;margin-top:6px"></div></details></section>' +
-    '<section class="bloc" style="margin-top:16px"><div class="bloc-tete"><h3>Comptes <span style="color:var(--doux);font-weight:500;font-size:13.5px">communs à Visxeur Audio et VX Optic</span></h3><span id="vx-lien" style="color:var(--doux);font-size:13.5px"></span></div><ul class="liste membres" id="vx-comptes"></ul></section>' +
+    '<section class="bloc" style="margin-top:16px"><div class="bloc-tete"><h3>Comptes <span style="color:var(--doux);font-weight:500;font-size:13.5px">communs à Visxeur Audio, VX Optic et VX Cross</span></h3><span id="vx-lien" style="color:var(--doux);font-size:13.5px"></span></div><ul class="liste membres" id="vx-comptes"></ul></section>' +
     '<section class="bloc" style="margin-top:16px"><div class="bloc-tete"><h3>Plantages <span style="color:var(--doux);font-weight:500;font-size:13.5px">envoyés par l\'appli au lancement suivant</span></h3></div><ul class="liste" id="vx-crashs"></ul></section>';
   Array.prototype.forEach.call(document.querySelectorAll("[data-vx-app]"), function (b) {
     b.addEventListener("click", function () { vxApp = b.dataset.vxApp; vueVisxeur(); });
@@ -37,7 +37,7 @@ function vueVisxeur() {
       function tuile(lib, val, sous) { return '<div class="chiffre"><div class="lib">' + lib + '</div><div class="val">' + val + '</div><div class="sous">' + sous + "</div></div>"; }
       var f = d.forum[vxApp];
       $("#vx-chiffres").innerHTML = tuile("Comptes", d.total, d.nouveaux + " cette semaine") + tuile("Premium", d.premium, d.total ? Math.round(d.premium / d.total * 100) + " % des comptes" : "—") + tuile("Boosters", d.boosters, "rôle Discord Booster") +
-        tuile(vxApp === "optic" ? "Profils sur le forum" : "Configs et soundboards", f.publications, f.installs + " installation" + (f.installs > 1 ? "s" : "")) +
+        tuile(vxApp === "optic" ? "Profils sur le forum" : vxApp === "cross" ? "Réticules sur le forum" : "Configs et soundboards", f.publications, f.installs + " installation" + (f.installs > 1 ? "s" : "")) +
         tuile("Actifs sur 7 jours", d.actifs, d.google ? "Google + Discord" : "Discord (Google à configurer)");
       $("#vx-lien").textContent = d.lien;
       var tot = function (k) { return d.visites.reduce(function (a, j) { return a + j[k]; }, 0); }, pt = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + c + ';margin-right:5px"></span>'; };
