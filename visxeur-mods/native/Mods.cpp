@@ -1,0 +1,382 @@
+#include "Mods.h"
+#include <cstdio>
+#include <cstdlib>
+
+namespace vm
+{
+const char* const categories[4] = { u8"Barre des tâches", u8"Explorateur", u8"Performance jeu", u8"Confidentialité" };
+
+namespace
+{
+const char* ADV = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+const char* CDM = "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager";
+}
+
+const std::vector<Mod>& catalog()
+{
+    static const std::vector<Mod> list = {
+        { "center", 0, u8"Icônes centrées", u8"Les icônes des applis se placent au milieu de la barre des tâches. VX Mods doit rester ouvert près de l'horloge.", {}, Special::center },
+        { "nosearch", 0, u8"Cacher la recherche", u8"Retire la zone de recherche de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", 0 } } },
+        { "nocortana", 0, u8"Cacher Cortana", u8"Retire le bouton Cortana.", { { ADV, "ShowCortanaButton", 0 } }, Special::none, true },
+        { "notaskview", 0, u8"Cacher Vue des tâches", u8"Retire le bouton Vue des tâches.", { { ADV, "ShowTaskViewButton", 0 } } },
+        { "nonews", 0, u8"Cacher Actualités", u8"Retire Actualités et centres d'intérêt (météo) de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Feeds", "ShellFeedsTaskbarViewMode", 2 } }, Special::none, true },
+        { "smallicons", 0, u8"Petites icônes", u8"Une barre des tâches plus fine, avec des icônes plus petites.", { { ADV, "TaskbarSmallIcons", 1 } }, Special::none, true },
+        { "seconds", 0, u8"Secondes sur l'horloge", u8"L'horloge affiche aussi les secondes.", { { ADV, "ShowSecondsInSystemClock", 1 } }, Special::none, true },
+        { "extensions", 1, u8"Extensions visibles", u8"Affiche .exe, .png, .txt… à la fin des noms de fichiers.", { { ADV, "HideFileExt", 0 } } },
+        { "hidden", 1, u8"Fichiers cachés visibles", u8"Montre les fichiers et dossiers cachés.", { { ADV, "Hidden", 1 } } },
+        { "thispc", 1, u8"Ouvrir sur Ce PC", u8"L'Explorateur s'ouvre sur Ce PC au lieu de l'Accès rapide.", { { ADV, "LaunchTo", 1 } } },
+        { "norecent", 1, u8"Accès rapide sans historique", u8"N'affiche plus les fichiers récents ni les dossiers fréquents.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowFrequent", 0 } }, Special::none, true },
+        { "gamemode", 2, u8"Mode Jeu", u8"Windows donne la priorité au jeu en cours.", { { "Software\\Microsoft\\GameBar", "AutoGameModeEnabled", 1 }, { "Software\\Microsoft\\GameBar", "AllowAutoGameMode", 1 } } },
+        { "nodvr", 2, u8"Couper l'enregistrement en fond", u8"Désactive Game DVR et la capture de la Xbox Game Bar, qui consomment en jeu.", { { "System\\GameConfigStore", "GameDVR_Enabled", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", 0 } } },
+        { "power", 2, u8"Hautes performances", u8"Passe sur le mode d'alimentation Hautes performances. Le mode d'avant revient quand tu coupes le mod.", {}, Special::power },
+        { "mouse", 2, u8"Souris sans accélération", u8"Désactive « Améliorer la précision du pointeur » : la visée suit exactement ta main.", {}, Special::mouse },
+        { "anim", 2, u8"Moins d'animations", u8"Coupe les animations des fenêtres de Windows : tout s'ouvre plus vite.", {}, Special::anim },
+        { "noadid", 3, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
+        { "nostartads", 3, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
+        { "notips", 3, u8"Pas d'astuces Windows", u8"Coupe les astuces et suggestions affichées par Windows.", { { CDM, "SubscribedContent-338389Enabled", 0 }, { CDM, "SoftLandingEnabled", 0 } } },
+        { "notailored", 3, u8"Pas d'expériences personnalisées", u8"Windows n'utilise plus tes données de diagnostic pour cibler des conseils et des pubs.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0 } } },
+        { "nofeedback", 3, u8"Pas de demandes d'avis", u8"Windows ne te demande plus ton avis.", { { "Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", 0 } } },
+    };
+    return list;
+}
+
+const Mod* find(const std::string& id)
+{
+    for (auto& m : catalog())
+        if (id == m.id) return &m;
+    return nullptr;
+}
+
+static std::string slot(const Reg& r) { return std::string(r.key) + "|" + r.value; }
+
+// Specials: read the current state, apply, and undo from what was saved
+static bool specialOn(Special s, const Store& store);
+static bool specialApply(Special s, bool on, Store& store);
+
+bool isOn(const Mod& m, const Store& store)
+{
+    if (m.special != Special::none) return specialOn(m.special, store);
+    for (auto& r : m.regs)
+    {
+        uint32_t v = 0;
+        if (!readDword(r.key, r.value, v) || v != r.on) return false;
+    }
+    return !m.regs.empty();
+}
+
+bool apply(const Mod& m, bool on, Store& store)
+{
+    if (m.special != Special::none) return specialApply(m.special, on, store);
+    bool ok = true;
+    for (auto& r : m.regs)
+    {
+        const auto k = slot(r);
+        if (on)
+        {
+            uint32_t v = 0;
+            if (!store.count(k)) store[k] = readDword(r.key, r.value, v) ? std::to_string(v) : std::string();
+            ok = writeDword(r.key, r.value, r.on) && ok;
+        }
+        else
+        {
+            const auto it = store.find(k);
+            if (it == store.end()) continue;  // never applied by VX Mods: leave the user's own value
+            ok = (it->second.empty() ? eraseValue(r.key, r.value) : writeDword(r.key, r.value, (uint32_t) std::strtoul(it->second.c_str(), nullptr, 10))) && ok;
+            store.erase(it);
+        }
+    }
+    return ok;
+}
+}
+
+#if defined(_WIN32) && !defined(VM_FAKE)  // VM_FAKE: the tests use the in-memory backend even on Windows
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <powrprof.h>
+#include <tlhelp32.h>
+#include <uiautomation.h>
+#pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "powrprof.lib")
+#pragma comment(lib, "user32.lib")
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "shell32.lib")
+#include <shellapi.h>
+
+namespace vm
+{
+static std::wstring wide(const std::string& s)
+{
+    std::wstring w(MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], (int) w.size());
+    w.resize(w.size() - 1);
+    return w;
+}
+
+bool readDword(const std::string& key, const std::string& value, uint32_t& out)
+{
+    DWORD v = 0, size = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, wide(key).c_str(), wide(value).c_str(), RRF_RT_REG_DWORD, nullptr, &v, &size) != ERROR_SUCCESS) return false;
+    out = v;
+    return true;
+}
+
+bool writeDword(const std::string& key, const std::string& value, uint32_t v)
+{
+    HKEY h;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, wide(key).c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &h, nullptr) != ERROR_SUCCESS) return false;
+    const DWORD d = v;
+    const bool ok = RegSetValueExW(h, wide(value).c_str(), 0, REG_DWORD, (const BYTE*) &d, sizeof d) == ERROR_SUCCESS;
+    RegCloseKey(h);
+    return ok;
+}
+
+bool eraseValue(const std::string& key, const std::string& value)
+{
+    const auto r = RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).c_str(), wide(value).c_str());
+    return r == ERROR_SUCCESS || r == ERROR_FILE_NOT_FOUND;
+}
+
+// "High performance" plan, built into Windows
+static const GUID kHigh = { 0x8c5e7fda, 0xe8bf, 0x4a96, { 0x9a, 0x85, 0xa6, 0xe2, 0x3a, 0x8c, 0x63, 0x5c } };
+
+static std::string guidText(const GUID& g)
+{
+    char b[64];
+    std::snprintf(b, sizeof b, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x", g.Data1, g.Data2, g.Data3,
+                  g.Data4[0], g.Data4[1], g.Data4[2], g.Data4[3], g.Data4[4], g.Data4[5], g.Data4[6], g.Data4[7]);
+    return b;
+}
+
+static bool activePlan(GUID& g)
+{
+    GUID* p = nullptr;
+    if (PowerGetActiveScheme(nullptr, &p) != ERROR_SUCCESS || p == nullptr) return false;
+    g = *p;
+    LocalFree(p);
+    return true;
+}
+
+static bool specialOn(Special s, const Store& store)
+{
+    switch (s)
+    {
+        case Special::center: return store.count("center") > 0;
+        case Special::power: { GUID g; return activePlan(g) && IsEqualGUID(g, kHigh); }
+        case Special::mouse: { int m[3] = {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
+        case Special::anim:
+        {
+            ANIMATIONINFO ai { sizeof ai, 0 };
+            BOOL client = TRUE;
+            return SystemParametersInfoW(SPI_GETANIMATION, sizeof ai, &ai, 0) && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &client, 0)
+                && ai.iMinAnimate == 0 && !client;
+        }
+        default: return false;
+    }
+}
+
+static bool specialApply(Special s, bool on, Store& store)
+{
+    const UINT save = SPIF_UPDATEINIFILE | SPIF_SENDCHANGE;
+    switch (s)
+    {
+        case Special::center:
+            if (on) store["center"] = "1"; else { store.erase("center"); centerTick(false); }
+            return true;
+        case Special::power:
+            if (on)
+            {
+                GUID g;
+                if (!store.count("power") && activePlan(g)) store["power"] = guidText(g);
+                return PowerSetActiveScheme(nullptr, &kHigh) == ERROR_SUCCESS;
+            }
+            else
+            {
+                const auto it = store.find("power");
+                if (it == store.end()) return true;
+                GUID g {};
+                unsigned long d1; unsigned d2, d3, d4[8];
+                if (std::sscanf(it->second.c_str(), "%8lx-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x", &d1, &d2, &d3, &d4[0], &d4[1], &d4[2], &d4[3], &d4[4], &d4[5], &d4[6], &d4[7]) != 11) return false;
+                g.Data1 = d1; g.Data2 = (unsigned short) d2; g.Data3 = (unsigned short) d3;
+                for (int i = 0; i < 8; ++i) g.Data4[i] = (unsigned char) d4[i];
+                store.erase(it);
+                return PowerSetActiveScheme(nullptr, &g) == ERROR_SUCCESS;
+            }
+        case Special::mouse:
+        {
+            int m[3] = {};
+            if (!SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0)) return false;
+            if (on)
+            {
+                if (!store.count("mouse")) store["mouse"] = std::to_string(m[0]) + "," + std::to_string(m[1]) + "," + std::to_string(m[2]);
+                m[0] = m[1] = m[2] = 0;
+            }
+            else
+            {
+                const auto it = store.find("mouse");
+                if (it == store.end()) return true;
+                if (std::sscanf(it->second.c_str(), "%d,%d,%d", &m[0], &m[1], &m[2]) != 3) { m[0] = 6; m[1] = 10; m[2] = 1; }  // Windows defaults
+                store.erase(it);
+            }
+            return SystemParametersInfoW(SPI_SETMOUSE, 0, m, save) != 0;
+        }
+        case Special::anim:
+        {
+            ANIMATIONINFO ai { sizeof ai, 0 };
+            BOOL client = TRUE;
+            SystemParametersInfoW(SPI_GETANIMATION, sizeof ai, &ai, 0);
+            SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &client, 0);
+            if (on)
+            {
+                if (!store.count("anim")) store["anim"] = std::to_string(ai.iMinAnimate) + "," + std::to_string(client ? 1 : 0);
+                ai.iMinAnimate = 0; client = FALSE;
+            }
+            else
+            {
+                const auto it = store.find("anim");
+                if (it == store.end()) return true;
+                int a = 1, c = 1;
+                std::sscanf(it->second.c_str(), "%d,%d", &a, &c);
+                ai.iMinAnimate = a; client = c != 0;
+                store.erase(it);
+            }
+            const bool ok1 = SystemParametersInfoW(SPI_SETANIMATION, sizeof ai, &ai, save) != 0;
+            const bool ok2 = SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, (PVOID) (INT_PTR) client, save) != 0;
+            return ok1 && ok2;
+        }
+        default: return false;
+    }
+}
+
+// Width of the app buttons in the task list, read through UI Automation (the buttons are not windows)
+static int buttonsWidth(HWND list, bool vertical)
+{
+    static IUIAutomation* uia = nullptr;
+    if (uia == nullptr)
+    {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, __uuidof(IUIAutomation), (void**) &uia))) { uia = nullptr; return -1; }
+    }
+    IUIAutomationElement* root = nullptr;
+    if (FAILED(uia->ElementFromHandle(list, &root)) || root == nullptr) return -1;
+    IUIAutomationCondition* all = nullptr;
+    uia->CreateTrueCondition(&all);
+    IUIAutomationElementArray* kids = nullptr;
+    int total = 0;
+    if (all != nullptr && SUCCEEDED(root->FindAll(TreeScope_Children, all, &kids)) && kids != nullptr)
+    {
+        int n = 0;
+        kids->get_Length(&n);
+        for (int i = 0; i < n; ++i)
+        {
+            IUIAutomationElement* e = nullptr;
+            RECT r {};
+            if (SUCCEEDED(kids->GetElement(i, &e)) && e != nullptr && SUCCEEDED(e->get_CurrentBoundingRectangle(&r)))
+                total += vertical ? r.bottom - r.top : r.right - r.left;
+            if (e != nullptr) e->Release();
+        }
+        kids->Release();
+    }
+    if (all != nullptr) all->Release();
+    root->Release();
+    return total;
+}
+
+void centerTick(bool on)
+{
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    HWND rebar = tray ? FindWindowExW(tray, nullptr, L"ReBarWindow32", nullptr) : nullptr;
+    HWND sw = rebar ? FindWindowExW(rebar, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
+    HWND list = sw ? FindWindowExW(sw, nullptr, L"MSTaskListWClass", nullptr) : nullptr;
+    if (list == nullptr) return;
+    RECT area {}, cur {}, bar {};
+    GetWindowRect(sw, &area);
+    GetWindowRect(list, &cur);
+    GetWindowRect(tray, &bar);
+    const bool vertical = bar.bottom - bar.top > bar.right - bar.left;
+    int offset = 0;
+    if (on)
+    {
+        const int width = buttonsWidth(list, vertical);
+        if (width <= 0) return;
+        // centre on the whole taskbar, kept inside the free area between Start and the tray
+        const int barLen = vertical ? bar.bottom - bar.top : bar.right - bar.left;
+        const int areaStart = vertical ? area.top - bar.top : area.left - bar.left;
+        const int areaLen = vertical ? area.bottom - area.top : area.right - area.left;
+        offset = (barLen - width) / 2 - areaStart;
+        offset = offset < 0 ? 0 : offset > areaLen - width ? (areaLen - width > 0 ? areaLen - width : 0) : offset;
+    }
+    POINT p { cur.left, cur.top };
+    ScreenToClient(sw, &p);
+    const int now = vertical ? p.y : p.x;
+    if (now == offset) return;
+    SetWindowPos(list, nullptr, vertical ? 0 : offset, vertical ? offset : 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+void refreshShell()
+{
+    DWORD_PTR r;
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) L"TraySettings", SMTO_ABORTIFHUNG, 500, &r);
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) L"Policy", SMTO_ABORTIFHUNG, 500, &r);
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, 0, SMTO_ABORTIFHUNG, 500, &r);
+}
+
+void restartExplorer()
+{
+    // The shell is the explorer.exe that owns the taskbar; File Explorer windows in other processes are left alone
+    DWORD pid = 0;
+    if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr)) GetWindowThreadProcessId(tray, &pid);
+    if (pid != 0)
+        if (HANDLE h = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid))
+        {
+            TerminateProcess(h, 1);
+            WaitForSingleObject(h, 5000);
+            CloseHandle(h);
+        }
+    // Windows usually restarts the shell itself; start it only when it did not, or a File Explorer window would open
+    for (int i = 0; i < 30 && FindWindowW(L"Shell_TrayWnd", nullptr) == nullptr; ++i) Sleep(100);
+    if (FindWindowW(L"Shell_TrayWnd", nullptr) == nullptr) ShellExecuteW(nullptr, L"open", L"explorer.exe", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+void lowFootprint()
+{
+    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    struct { ULONG version, controlMask, stateMask; } eco { 1, 1, 1 };  // PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+    using SetInfo = BOOL (WINAPI*)(HANDLE, int, LPVOID, DWORD);
+    if (auto f = (SetInfo) (void*) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))
+        f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
+}
+
+void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
+}
+#else
+// shortcut: in-memory registry and specials on Linux builds, for the tests and the UI check only
+namespace vm
+{
+static std::map<std::string, uint32_t>& fake() { static std::map<std::string, uint32_t> m; return m; }
+bool readDword(const std::string& k, const std::string& v, uint32_t& out)
+{
+    const auto it = fake().find(k + "|" + v);
+    if (it == fake().end()) return false;
+    out = it->second;
+    return true;
+}
+bool writeDword(const std::string& k, const std::string& v, uint32_t x) { fake()[k + "|" + v] = x; return true; }
+bool eraseValue(const std::string& k, const std::string& v) { fake().erase(k + "|" + v); return true; }
+static std::map<int, bool>& sp() { static std::map<int, bool> m; return m; }
+static bool specialOn(Special s, const Store&) { return sp()[(int) s]; }
+static bool specialApply(Special s, bool on, Store& store)
+{
+    const auto k = "sp" + std::to_string((int) s);
+    if (on) { if (!store.count(k)) store[k] = sp()[(int) s] ? "1" : "0"; sp()[(int) s] = true; }
+    else if (store.count(k)) { sp()[(int) s] = store[k] == "1"; store.erase(k); }
+    return true;
+}
+void centerTick(bool) {}
+void refreshShell() {}
+void restartExplorer() {}
+void lowFootprint() {}
+void trimMemory() {}
+}
+#endif

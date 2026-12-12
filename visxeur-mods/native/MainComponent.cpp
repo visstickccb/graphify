@@ -1,0 +1,494 @@
+#include "MainComponent.h"
+#include "BinaryData.h"
+
+using ui::tx;
+
+namespace
+{
+constexpr int kHeader = 58;
+const char* runKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\VisxeurMods";
+
+// Starts with Windows only while a mod needs the app running (centred icons)
+void setAutostart(bool on)
+{
+#if JUCE_WINDOWS
+    if (on)
+        juce::WindowsRegistry::setValue(runKey, "\"" + juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName() + "\" --minimized");
+    else
+        juce::WindowsRegistry::deleteValue(runKey);
+#else
+    juce::ignoreUnused(on, runKey);
+#endif
+}
+}
+
+namespace ui
+{
+// One mod: name, what it does, and an on/off switch on the right
+struct ModCard : juce::Component
+{
+    const vm::Mod& mod;
+    bool on = false, over = false;
+    std::function<void()> onToggle;
+
+    explicit ModCard(const vm::Mod& m) : mod(m) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+    void paint(juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
+        g.setColour(juce::Colours::white.withAlpha(over ? 0.07f : 0.04f));
+        g.fillRoundedRectangle(r, 18.0f);
+        if (on)
+        {
+            g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.6f), r.getTopLeft(), cyan.withAlpha(0.45f), r.getBottomRight(), false));
+            g.drawRoundedRectangle(r, 18.0f, 1.2f);
+        }
+        else
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.1f));
+            g.drawRoundedRectangle(r, 18.0f, 1.0f);
+        }
+        auto t = r.reduced(22.0f, 14.0f);
+        auto sw = t.removeFromRight(56.0f).withSizeKeepingCentre(56.0f, 30.0f);
+        t.removeFromRight(16.0f);
+        g.setColour(ui::text);
+        g.setFont(font(16.0f, true));
+        g.drawText(tx(mod.name), t.removeFromTop(24.0f), juce::Justification::centredLeft, true);
+        g.setColour(muted);
+        g.setFont(font(13.0f));
+        juce::String d = tx(mod.desc);
+        if (mod.restart) d << tx("  (Explorateur à redémarrer)");
+        g.drawFittedText(d, t.toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
+
+        juce::Path track;
+        track.addRoundedRectangle(sw, 15.0f);
+        if (on) { glow(g, track, magenta.withAlpha(0.35f), 10); g.setGradientFill(gradientH(sw)); }
+        else g.setColour(juce::Colours::white.withAlpha(0.12f));
+        g.fillPath(track);
+        g.setColour(on ? dark : ui::text.withAlpha(0.8f));
+        g.fillEllipse(on ? sw.getRight() - 27.0f : sw.getX() + 3.0f, sw.getY() + 3.0f, 24.0f, 24.0f);
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override { if (getLocalBounds().contains(e.getPosition()) && onToggle) onToggle(); }
+    void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { over = false; repaint(); }
+};
+
+// The cards of the selected category, laid out in two columns
+struct ModList : juce::Component
+{
+    std::vector<std::unique_ptr<ModCard>> cards;
+
+    void show(int category, int width)
+    {
+        cards.clear();
+        for (auto& m : vm::catalog())
+            if (m.category == category) addAndMakeVisible(*cards.emplace_back(std::make_unique<ModCard>(m)));
+        const int cols = width > 900 ? 2 : 1, rows = ((int) cards.size() + cols - 1) / cols;
+        setSize(width, rows * 112);
+    }
+
+    void resized() override
+    {
+        const int cols = getWidth() > 900 ? 2 : 1, w = (getWidth() - 16 * (cols - 1)) / cols;
+        for (size_t i = 0; i < cards.size(); ++i)
+            cards[i]->setBounds((int) (i % cols) * (w + 16), (int) (i / cols) * 112, w, 96);
+    }
+};
+}
+
+MainComponent::MainComponent()
+{
+    setOpaque(true);
+    vm::lowFootprint();
+    juce::LookAndFeel::setDefaultLookAndFeel(&ui::theme());
+
+    juce::PropertiesFile::Options opts;
+    opts.applicationName = "VisxeurMods";
+    opts.folderName = "VisxeurMods";
+    opts.filenameSuffix = ".settings";
+    opts.osxLibrarySubFolder = "Application Support";
+    props = std::make_unique<juce::PropertiesFile>(opts);
+    // Originals saved before each mod: kept on disk, so "off" still restores them after a reboot or an update
+    if (auto* o = juce::JSON::parse(props->getValue("store")).getDynamicObject())
+        for (auto& p : o->getProperties()) store[p.name.toString().toStdString()] = p.value.toString().toStdString();
+    logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+
+    ui::styleLabel(brand, 16.0f, ui::text, true);
+    brand.setText("VX MODS", juce::dontSendNotification);
+    brand.setInterceptsMouseClicks(false, false);
+    addAndMakeVisible(brand);
+    ui::styleLabel(heading, 24.0f, ui::text, true);
+    ui::styleLabel(sub, 13.0f, ui::muted);
+    sub.setText(tx("Clique sur un mod pour l'activer. Le couper remet exactement le réglage d'avant."), juce::dontSendNotification);
+    addAndMakeVisible(heading);
+    addAndMakeVisible(sub);
+
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& t = *tabs.emplace_back(std::make_unique<ui::Pill>(tx(vm::categories[i]), ui::Pill::Look::chan));
+        ui::momentary(t);
+        t.onClick = [this, i] { selectTab(i); };
+        addAndMakeVisible(t);
+    }
+    ui::momentary(restartBtn);
+    restartBtn.setButtonText(tx("Redémarrer l'Explorateur"));
+    restartBtn.setTooltip(tx("Relance la barre des tâches pour afficher les mods marqués « Explorateur à redémarrer »"));
+    restartBtn.onClick = [this]
+    {
+        restartBtn.setButtonText(tx("…"));
+        juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this)]
+        {
+            vm::restartExplorer();
+            juce::MessageManager::callAsync([self] { if (self != nullptr) { self->needRestart = false; self->refresh(); } });
+        });
+    };
+    addAndMakeVisible(restartBtn);
+    ui::momentary(undoBtn);
+    undoBtn.setButtonText(tx("Tout annuler"));
+    undoBtn.setTooltip(tx("Coupe tous les mods et remet les réglages d'avant"));
+    undoBtn.onClick = [this]
+    {
+        dialog(tx("Tout annuler"), tx("Tous les mods activés par VX Mods vont être coupés, et tes réglages d'avant remis."),
+               { tx("Tout annuler"), "Garder" }, [this](int r) { if (r == 1) undoAll(); });
+    };
+    addAndMakeVisible(undoBtn);
+
+    minBtn.setTooltip(tx("Réduire"));
+    minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
+    maxBtn.setTooltip("Agrandir");
+    maxBtn.onClick = [this] { toggleMaximise(); };
+    closeBtn.setTooltip(tx("Fermer la fenêtre (VX Mods reste près de l'horloge)"));
+    closeBtn.onClick = [this] { hideToTray(); };
+    for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
+
+    list = std::make_unique<ui::ModList>();
+    listView.setViewedComponent(list.get(), false);
+    listView.setScrollBarsShown(true, false);
+    listView.setScrollBarThickness(6);
+    addAndMakeVisible(listView);
+
+    // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
+    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+    me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe").deleteFile();
+    ui::startMenuEntry("VX Mods (Visxeur)");
+    ui::momentary(updateBtn);
+    updateBtn.setTooltip(tx("Rechercher une mise à jour"));
+    updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
+    addAndMakeVisible(updateBtn);
+    checkUpdate(false);
+
+    struct Tray : juce::SystemTrayIconComponent
+    {
+        explicit Tray(MainComponent& m) : owner(m) {}
+        void mouseDown(const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) owner.trayMenu(); else owner.showWindow(); }
+        MainComponent& owner;
+    };
+    tray = std::make_unique<Tray>(*this);
+    tray->setIconImage(logo, logo);
+    tray->setIconTooltip("VX Mods");
+    selectTab(0);
+    startTimer(1000);  // only the centred icons need it: Windows moves them back when an app opens or closes
+}
+
+MainComponent::~MainComponent()
+{
+    vm::centerTick(false);  // icons go back to the left when the app quits
+    props->saveIfNeeded();
+}
+
+void MainComponent::timerCallback()
+{
+    if (store.count("center")) vm::centerTick(true);
+}
+
+void MainComponent::toggle(const vm::Mod& m)
+{
+    const bool want = !vm::isOn(m, store);
+    if (!vm::apply(m, want, store))
+        dialog(tx(m.name), tx("Windows a refusé une partie de ce réglage. Rien d'autre n'a été touché."), { "OK" });
+    saveStore();
+    vm::refreshShell();
+    if (m.special == vm::Special::center) { setAutostart(want); timerCallback(); }
+    needRestart = needRestart || m.restart;
+    refresh();
+}
+
+void MainComponent::undoAll()
+{
+    bool ok = true;
+    for (auto& m : vm::catalog()) ok = vm::apply(m, false, store) && ok;
+    saveStore();
+    vm::refreshShell();
+    setAutostart(false);
+    needRestart = true;
+    refresh();
+    if (!ok) dialog(tx("Tout annuler"), tx("Windows a refusé de remettre certains réglages. Réessaie après un redémarrage du PC."), { "OK" });
+}
+
+void MainComponent::saveStore()
+{
+    auto* o = new juce::DynamicObject();
+    for (auto& [k, v] : store) o->setProperty(juce::Identifier(juce::String(k)), juce::String(v));
+    props->setValue("store", juce::JSON::toString(juce::var(o), true));
+    props->saveIfNeeded();
+}
+
+void MainComponent::selectTab(int index)
+{
+    tab = index;
+    for (int i = 0; i < 4; ++i) tabs[(size_t) i]->setToggleState(i == index, juce::dontSendNotification);
+    heading.setText(tx(vm::categories[index]), juce::dontSendNotification);
+    list->show(index, juce::jmax(300, listView.getWidth() - 10));
+    for (auto& c : list->cards)
+        c->onToggle = [this, m = &c->mod] { toggle(*m); };
+    list->resized();
+    refresh();
+}
+
+void MainComponent::refresh()
+{
+    for (auto& c : list->cards) { c->on = vm::isOn(c->mod, store); c->repaint(); }
+    restartBtn.setToggleState(needRestart, juce::dontSendNotification);
+    restartBtn.setButtonText(tx("Redémarrer l'Explorateur"));
+}
+
+void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons, std::function<void(int)> done)
+{
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::MessageManager::callAsync([self, title, message, buttons, done]
+    {
+        if (self == nullptr) return;
+        auto* d = new ui::GlassDialog(*self, title, message, buttons, {});
+        self->addAndMakeVisible(d);
+        d->enterModalState(true, juce::ModalCallbackFunction::create([done](int r) { if (done) done(r); }), true);
+        d->grabKeyboardFocus();
+    });
+}
+
+void MainComponent::paint(juce::Graphics& g)
+{
+    if (aura.isNull() || aura.getWidth() != getWidth() || aura.getHeight() != getHeight())
+    {
+        aura = juce::Image(juce::Image::RGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
+        juce::Graphics a(aura);
+        a.fillAll(ui::bg);
+        const float w = (float) getWidth(), h = (float) getHeight();
+        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.08f), w * 0.5f, h * 0.1f, juce::Colours::transparentBlack, w * 0.95f, h * 0.1f, true));
+        a.fillAll();
+        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.09f), w * 0.12f, h * 0.9f, juce::Colours::transparentBlack, w * 0.55f, h * 0.9f, true));
+        a.fillAll();
+        a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
+        a.setColour(juce::Colours::white.withAlpha(0.06f));
+        a.drawHorizontalLine(kHeader, 0.0f, w);
+    }
+    g.drawImageAt(aura, 0, 0);
+}
+
+void MainComponent::resized()
+{
+    const int w = getWidth();
+    brand.setBounds(60, 0, 110, kHeader);
+    int x = 170;
+    for (auto& t : tabs)
+    {
+        const int tw = (int) ui::font(13.0f, true).getStringWidthFloat(t->getButtonText()) + 34;
+        t->setBounds(x, 11, tw, 38);
+        x += tw + 6;
+    }
+    closeBtn.setBounds(w - 46, 0, 46, 34);
+    maxBtn.setBounds(w - 92, 0, 46, 34);
+    minBtn.setBounds(w - 138, 0, 46, 34);
+    restartBtn.setBounds(w - 138 - 16 - 210, 11, 210, 38);
+    undoBtn.setBounds(restartBtn.getX() - 8 - 120, 11, 120, 38);
+    updateBtn.setBounds(undoBtn.getX() - 8 - 42, 11, 42, 38);
+
+    auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(28, 0).withTrimmedBottom(22);
+    auto head = body.removeFromTop(64).withTrimmedLeft(4);
+    heading.setBounds(head.removeFromTop(34));
+    sub.setBounds(head.removeFromTop(22));
+    body.removeFromTop(8);
+    listView.setBounds(body);
+    list->show(tab, juce::jmax(300, body.getWidth() - 10));
+    for (auto& c : list->cards)
+        c->onToggle = [this, m = &c->mod] { toggle(*m); };
+    list->resized();
+    refresh();
+}
+
+void MainComponent::toggleMaximise()
+{
+    auto* window = getTopLevelComponent();
+    if (maximised) window->setBounds(restoreBounds);
+    else
+    {
+        restoreBounds = window->getBounds();
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect(restoreBounds)) window->setBounds(d->userArea);
+    }
+    maximised = !maximised;
+    maxBtn.maximised = maximised;
+    maxBtn.setTooltip(maximised ? "Restaurer" : "Agrandir");
+    maxBtn.repaint();
+}
+
+void MainComponent::mouseDown(const juce::MouseEvent& e)
+{
+    dragging = e.y < kHeader && !maximised;
+    if (dragging) dragger.startDraggingComponent(getTopLevelComponent(), e.getEventRelativeTo(getTopLevelComponent()));
+}
+
+void MainComponent::mouseDrag(const juce::MouseEvent& e)
+{
+    if (dragging) dragger.dragComponent(getTopLevelComponent(), e.getEventRelativeTo(getTopLevelComponent()), nullptr);
+}
+
+void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
+{
+    if (e.y < kHeader) toggleMaximise();
+}
+
+// ---------------------------------------------------------------- Tray icon
+
+void MainComponent::hideToTray()
+{
+    getTopLevelComponent()->setVisible(false);
+    vm::trimMemory();
+    if (!toldTray && tray != nullptr)
+    {
+        toldTray = true;
+        tray->showInfoBubble("VX Mods", tx("VX Mods reste ici. Tes mods restent actifs même si tu quittes, sauf les icônes centrées."));
+    }
+}
+
+void MainComponent::showWindow()
+{
+    auto* w = getTopLevelComponent();
+    w->setVisible(true);
+    if (auto* p = w->getPeer()) p->setMinimised(false);
+    w->toFront(true);
+}
+
+void MainComponent::trayMenu()
+{
+    juce::PopupMenu m;
+    m.addItem(1, tx("Ouvrir VX Mods"));
+    m.addItem(2, tx("Redémarrer l'Explorateur"));
+    m.addSeparator();
+    m.addItem(3, "Quitter");
+    juce::Process::makeForegroundProcess();
+    m.showMenuAsync(juce::PopupMenu::Options(), [this](int r)
+    {
+        if (r == 1) showWindow();
+        if (r == 2) restartBtn.onClick();
+        if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    });
+}
+
+// ---------------------------------------------------------------- In-app update (GitHub releases tagged mods-v…, published by the CI)
+
+static int versionKey(const juce::String& v)
+{
+    const auto p = juce::StringArray::fromTokens(v.fromLastOccurrenceOf("v", false, true), ".", "");
+    return p[0].getIntValue() * 1000000 + p[1].getIntValue() * 1000 + p[2].getIntValue();
+}
+
+void MainComponent::checkUpdate(bool manual)
+{
+    if (updateBusy) return;
+    updateBusy = true;
+    updateBtn.setButtonText(tx("…"));
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::Thread::launch([self, manual]
+    {
+        int st = 0;
+        auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases?per_page=40")
+                      .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                             .withExtraHeaders("User-Agent: VXMods\r\nAccept: application/vnd.github+json")
+                                             .withConnectionTimeoutMs(10000)
+                                             .withStatusCode(&st));
+        const auto rels = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
+        juce::String tag, url;
+        const bool reached = rels.isArray();
+        if (auto* a = rels.getArray())
+            for (auto& r : *a)
+            {
+                const auto t = r["tag_name"].toString();
+                if (!t.startsWith("mods-v") || (bool) r["draft"] || (bool) r["prerelease"] || versionKey(t) <= versionKey(tag)) continue;
+                if (auto* assets = r["assets"].getArray())
+                    for (auto& f : *assets)
+                        if (f["name"].toString().endsWithIgnoreCase(".exe")) { tag = t; url = f["browser_download_url"].toString(); }
+            }
+        juce::MessageManager::callAsync([self, manual, tag, url, reached]
+        {
+            if (self == nullptr) return;
+            auto& m = *self;
+            m.updateBusy = false;
+            m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+            const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
+            const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);
+            m.updateUrl = newer ? url : juce::String();
+            m.updateVersion = newer ? tag.fromLastOccurrenceOf("v", false, true) : juce::String();
+            m.updateBtn.setToggleState(newer, juce::dontSendNotification);
+            m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer") : tx("Rechercher une mise à jour"));
+            if (newer && manual) m.downloadUpdate(url, m.updateVersion);
+            else if (manual)
+                m.dialog(tx("Mise à jour"), !reached ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
+                                                     : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });
+        });
+    });
+}
+
+void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
+{
+    // Trust boundary: only this repository's release files
+    if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/mods-v")) return;
+    dialog(tx("Mise à jour ") + version, tx("VX Mods ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes mods restent actifs."),
+           { tx("Mettre à jour"), "Plus tard" },
+           [this, url](int r)
+           {
+               if (r != 1 || updateBusy) return;
+               updateBusy = true;
+               updateBtn.setButtonText(tx("…"));
+               juce::Component::SafePointer<MainComponent> self(this);
+               juce::Thread::launch([self, url]
+               {
+                   const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+                   const auto fresh = me.getSiblingFile(me.getFileNameWithoutExtension() + ".new.exe");
+                   fresh.deleteFile();
+                   int st = 0;
+                   bool ok = false;
+                   if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                                                     .withExtraHeaders("User-Agent: VXMods").withConnectionTimeoutMs(15000).withStatusCode(&st)))
+                       if (auto out = fresh.createOutputStream())
+                       {
+                           ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;
+                           out->flush();
+                           ok = ok && out->getStatus().wasOk();
+                       }
+                   juce::MemoryBlock head;
+                   ok = ok && fresh.loadFileAsData(head) && head.getSize() > 1000000 && head[0] == 'M' && head[1] == 'Z';  // a real Windows exe
+                   juce::MessageManager::callAsync([self, ok, me, fresh]
+                   {
+                       if (self == nullptr) return;
+                       auto& m = *self;
+                       m.updateBusy = false;
+                       m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+                       const auto old = me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe");
+                       old.deleteFile();
+                       if (ok && me.moveFileTo(old))
+                       {
+                           if (fresh.moveFileTo(me))
+                           {
+                               m.saveStore();
+                               if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
+                           }
+                           else old.moveFileTo(me);
+                       }
+                       fresh.deleteFile();
+                       m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
+                                                      "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
+                   });
+               });
+           });
+}

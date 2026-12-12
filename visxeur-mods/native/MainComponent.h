@@ -1,0 +1,63 @@
+#pragma once
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "Mods.h"
+#include "Theme.h"
+#include "Glass.h"
+
+namespace ui { struct ModList; }
+
+// Root component: own title bar with the four category tabs, the mods of the chosen category below.
+class MainComponent : public juce::Component, private juce::Timer
+{
+public:
+    MainComponent();
+    ~MainComponent() override;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+
+private:
+    void timerCallback() override;
+    void toggle(const vm::Mod& m);
+    void selectTab(int index);
+    void refresh();
+    void saveStore();
+    void undoAll();
+    void hideToTray();
+    void showWindow();
+    void trayMenu();
+    void toggleMaximise();
+    void checkUpdate(bool manual);
+    void downloadUpdate(const juce::String& url, const juce::String& version);
+    void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+                std::function<void(int)> done = {});
+
+    std::unique_ptr<juce::PropertiesFile> props;
+    vm::Store store;
+    bool needRestart = false;
+    juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Mods release
+    bool updateBusy = false;
+    int tab = 0;
+
+    juce::Image logo, aura;
+    juce::Label brand, heading, sub;
+    ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
+        closeBtn { ui::CaptionButton::Kind::close };
+    ui::Pill restartBtn { juce::String(), ui::Pill::Look::grad }, undoBtn { juce::String() },
+        updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
+    std::vector<std::unique_ptr<ui::Pill>> tabs;
+    std::unique_ptr<ui::ModList> list;
+    juce::Viewport listView;
+    std::unique_ptr<juce::SystemTrayIconComponent> tray;
+    bool toldTray = false;
+
+    juce::ComponentDragger dragger;
+    bool dragging = false, maximised = false;
+    juce::Rectangle<int> restoreBounds;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
+};
