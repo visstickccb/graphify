@@ -19,6 +19,7 @@ public:
         name = props.getValue("vxName");
         prem = props.getBoolValue("vxPremium", false);
         ceoFlag = props.getBoolValue("vxCeo", false);  // last known state, so Premium still works offline
+        boosterFlag = props.getBoolValue("vxBooster", false);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
         if (token.isNotEmpty()) refresh();
@@ -37,6 +38,7 @@ public:
     // The 12 h trial ends on time even offline (prem is only the site's last answer)
     bool premium() const { return connected() && (ceoFlag || (prem && (trialEnd == 0 || juce::Time::currentTimeMillis() < trialEnd))); }
     bool ceo() const { return connected() && ceoFlag; }
+    bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
     bool busy() const { return loggingIn; }
     juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
     juce::String discordName() const { return discord; }
@@ -79,7 +81,7 @@ public:
         pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
         setToken({});
         name = discord = {};
-        prem = ceoFlag = false;
+        prem = ceoFlag = boosterFlag = false;
         trialEnd = 0;
         save();
         changed();
@@ -106,6 +108,7 @@ public:
                 a.discord = r["discord"].toString();
                 a.prem = (bool) r["premium"];
                 a.ceoFlag = (bool) r["ceo"];
+                a.boosterFlag = (bool) r["booster"];
                 a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
                 // Ask again right when the trial ends, so Premium goes away then and not up to 10 min later
                 const auto left = a.trialEnd - juce::Time::currentTimeMillis();
@@ -188,6 +191,7 @@ private:
         props.setValue("vxName", name);
         props.setValue("vxPremium", prem);
         props.setValue("vxCeo", ceoFlag);
+        props.setValue("vxBooster", boosterFlag);
         props.setValue("vxTrialEnd", trialEnd);
         props.setValue("vxInvite", invite);
         props.saveIfNeeded();
@@ -198,7 +202,7 @@ private:
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite;
-    bool prem = false, ceoFlag = false, loggingIn = false;
+    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false;
     juce::int64 trialEnd = 0;  // end of the 12 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false };
     juce::WaitableEvent wake;

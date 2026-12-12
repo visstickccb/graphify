@@ -5,7 +5,8 @@
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
-const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_ESSAI_MS = 12 * 3600000;
+const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 12 * 3600000;
+const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
 
@@ -16,6 +17,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sessions (jeton TEXT PRIMARY KEY, compte_id INTEGER, expire INTEGER, type TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_visites (jour TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (jour, type))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
@@ -23,6 +25,7 @@ async function vxTables(env) {
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN essai_fin INTEGER").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN booster INTEGER DEFAULT 0").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -50,7 +53,7 @@ async function vxNouvelleSession(env, compteId, type) {
 // Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
 async function vxPremium(env, c) {
   if (c.rang_manuel === "ceo" || c.rang_manuel === "premium") return true;   // statut fixé depuis le panel
-  if (c.rang_manuel === "basic") return false;
+  if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
   if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 12 h à la création du compte
   if (!c.discord_id) return false;
   if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
@@ -60,18 +63,25 @@ async function vxPremium(env, c) {
   if (Date.now() - (c.premium_verifie || 0) < 120000) return !!c.premium;
   const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
   if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
-  const p = r.ok && Array.isArray(r.data && r.data.roles) && r.data.roles.includes(VX_ROLE_PREMIUM);
-  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, Date.now(), c.id).run();
+  const roles = r.ok && Array.isArray(r.data && r.data.roles) ? r.data.roles : [];
+  const p = roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
+  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, Date.now(), c.id).run();
+  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0;
   return p;
 }
 
+// Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
+const vxBooster = c => !!c && (c.rang_manuel ? c.rang_manuel === "booster" : !!c.booster && !!c.discord_id);
+
 async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
+  const booster = !premium && vxBooster(c);
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
     essai_fin: (c.essai_fin || 0) > Date.now() && !c.rang_manuel ? c.essai_fin : null,
-    limites: { sons: premium ? null : VX_SONS_GRATUITS, voix: premium ? "toutes" : "grave" },
+    booster, rang: vxEstCeo(env, c) ? "ceo" : premium ? "premium" : booster ? "booster" : "basic",
+    limites: { sons: premium ? null : booster ? VX_SONS_BOOSTER : VX_SONS_GRATUITS, voix: premium ? "toutes" : booster ? "grave et UHQ" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
 }
@@ -160,8 +170,16 @@ async function vxAppareil(env) {
 }
 
 async function visxeur(env, request, url) {
-  if (request.method === "GET" && (url.pathname === "/visxeur/telecharger" || url.pathname === "/visxeur/telecharger/"))
-    return new Response(vxTelecharger(env), { headers: VX_ENTETES_DL });  // publique : avant tout accès à la base
+  if (request.method === "GET" && (url.pathname === "/visxeur/telecharger" || url.pathname === "/visxeur/telecharger/")) {
+    if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "vue");  // publique : ni compte ni cookie
+    return new Response(vxTelecharger(env), { headers: VX_ENTETES_DL });
+  }
+  if (request.method === "POST" && url.pathname === "/visxeur/telecharger/clic") {
+    if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
+    const d = await request.json().catch(() => ({}));
+    await vxCompter(env, d.app === "optic" ? "optic" : "audio");
+    return json({ ok: true });
+  }
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -338,25 +356,32 @@ async function vxPanel(env) {
   await vxTables(env);
   const semaine = Date.now() - 7 * 86400000;
   const ceo = env.PROPRIO || VX_CEO;
-  const [liste, chiffres, forum, crashs] = await env.DB.batch([
+  const depuis = vxJour(Date.now() - 29 * 86400000);
+  const [liste, chiffres, forum, crashs, visites] = await env.DB.batch([
     env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, COALESCE(essai_fin, 0) AS essai_fin, " +
-      "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' ELSE 'basic' END AS rang " +
+      "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' " +
+      "WHEN rang_manuel = 'booster' OR (rang_manuel IS NULL AND booster = 1) THEN 'booster' ELSE 'basic' END AS rang " +
       "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
-    env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
+    env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(booster), 0) AS boosters, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
     env.DB.prepare("SELECT COALESCE(type, 'config') = 'vision' AS optic, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
     env.DB.prepare("SELECT app, version, texte, cree FROM vx_crashs ORDER BY id DESC LIMIT 60"),
+    env.DB.prepare("SELECT jour, type, n FROM vx_visites WHERE jour >= ?").bind(depuis),
   ]);
+  // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic = clics sur « Télécharger »
+  const jours = [];
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0 });
+  for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.optic ? "optic" : "audio"] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
     google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
-  return Object.assign({ comptes, forum: parApp, crashs: crashs.results, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+  return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
 }
 
 // Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "premium", "ceo", ou "" pour revenir au rôle Discord
 async function vxDefinirRang(env, id, rang) {
   await vxTables(env);
-  if (!["", "basic", "premium", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
+  if (!["", "basic", "booster", "premium", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
   const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium_verifie = 0 WHERE id = ?").bind(rang || null, Number(id)).run();
   if (!r.meta || !r.meta.changes) return { erreur: "Compte introuvable." };
   return { ok: true };
@@ -377,9 +402,18 @@ function vxPage(env) {
 
 // ---------- Page publique de téléchargement : /visxeur/telecharger (aucun lien avec le panel ni les comptes) ----------
 const VX_DEPOT = "visstickccb/graphify";
+// Visites de la page et clics sur « Télécharger » : un compteur par jour, aucune adresse IP ni donnée perso gardée
+const vxJour = t => new Date(t + 3600000).toISOString().slice(0, 10);
+const VX_ROBOTS = /bot|crawl|spider|preview|slurp|headless|facebookexternalhit|whatsapp|telegram/i;
+async function vxCompter(env, type) {
+  try {
+    await vxTables(env);
+    await env.DB.prepare("INSERT INTO vx_visites (jour, type, n) VALUES (?, ?, 1) ON CONFLICT(jour, type) DO UPDATE SET n = n + 1").bind(vxJour(Date.now()), type).run();
+  } catch (e) { /* le compteur ne doit jamais casser la page */ }
+}
 const VX_LOGOS = { audio: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUPCBAAAABgJVbw8PVEGDtS1vxZT3L7Vd6pp/z+Wvz0cfWiNIzWiftz1/+aYp2ql6metv5ZrPyIxv+pmu3jpdw4Z4Ne8/86X3z6p/5/f/9sZZuCK26rpfi2fvb///8xMUZm3/6FUXz9Yu8/v/9+PYCe5Pr/P7//D/9Op8y4cbj/PNTOmP8M///rUa1Hl7s+hqMFT+fUAAAAMHRSTlP+AP7//v3+/QcGrP+sq///qgSv8/v/DP4FAv//YgYB/WT/ZAT//wQB/wP/ZwEJ//8PPifRAAAEH0lEQVR42uXa63KiMBQA4JOUq9ogC0WhitrWaldt3//tNgkhhIsRMczuzJ4fdaYD5yM5SUQCoJED/goAvv/p62IpwxOxXK+9tB/gfx6GXm2+Tm8Cvs/+vL1NNDHrjNNpSU9tNaMOHHyW3XVdMn3Ft8JRI8sIRPHJo0R+HbjQ9BOXYBgYmEQzSnxdAz7RZeJO4aHIohnUBFDz+y6Bh4NEHlp3AQf05mIwEE60UgSort9QfoCNKoCSH4wFFdI6cKH5LXMAawOowMG/mOqfsg5emiuAjyZgNsgceRXwdfBdwwBEHoAELmgyNQ1kognAO8h8A1gT+EiCYogS80C2ksABmR1C5UBCeQHAKD1U9hGwEryNA6xYmYGvcmQMgBYh5MDnCINUDNRU1GDyOhIAogYTPAbgzEUN/h/AoqF+mgVYVnovtHGcDf3oZdwDiPQOCaIoIE4/4g6gzB8/8Yj7Cf2BMv+TjF5Cb6BIj52gAgIm4BtCX0Dkx4Sn3u/5B8G3hX6AVebHvAE22DZvAi4F63EAq4BdA7AJAOsA8TsBYwMAr8HetvdVDfi/g6LoHcCvXoDMtHtSYldefTm0AjwQULpCHabN/F3C3cBOZgt2areVk+9hAO9EPiI7iK8dcRx3NuF+AL+SPQ0if4DyxSP+7f6Ou5owCGDDtAJ43V0WhgCMGYDrgNEWfDDgo+qiogZu8YHNA+rIfSLWnYDV7qEWUH4FDZkHbI3JHEcPVELgtFa9hRYoJ2ngtItceyIiD4O7AOX7cacF6GymE410LacKMGv3X1z/AtYB7OlP1/iQwLINWOrwCLQATCkwvRfAsZijzSbcCYTXgMYiMxB4vgHIRWY3EhDTM021oLlOiTUgfqzIGgAcdZHRAPSu5SrwogNw0DlKm4A1GAD5dRtolgrrAQCKdYzdqVc3dw2Ape8DeJ0AQLEG8MuUhAKU96XDgerMUrAKwBLpLTAFgGiFBCzlttoIIIkCUPNrgaQ/IO7kS0Bz2HCADS0O3DxsOLBhwMYUYNEzm6vgt21/NycMPczSAl9oll35bdA+cbHodZgAQA88GBR458AanUZ5pPa9lfPgNEZ+OG5FDVK0jMYA7EQ8s0M5ikd4IrWwywezIxWB9tC7AFLkRWP1UPF43xthoP7wtVQA/sF8E+zknFRbLB6aG67Cka8TEsj9deSYHUJhcla3uXxa543BbS5a4aS+UfeFVgbLYBdDtLbVuKbCxtT1V/mVzVImOGb6f4vOXdu9TDAwHY7q9dc3rFO0nj9K/NjPoZq/vuXOduQpMbijFkf7mQ6e8PpLAzkjVlEUZVnmXItFGS+1+D7a9pamT87a1x5Stj/orVbzevxqxnMrtiw7CpObL26kaT70xY3ze9rv1ZPcC1NPF6EaCY/3MMn/nZdnTMYfPl9czK9Jc4YAAAAASUVORK5CYII=", optic: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEUWChkAAADw8fRKHkiem+2SV6DTceJCFD2pp/tSX4tgVG2jmqb9d/vdjP91su+9fvyfs/75dPparP121P/Ent6Hxf87Y4Nszf1i7vmndtBs2/4zUm2wXa9/f///AP////90dHtQlLzEULoAAP+rq/v/ZvLGmv8xMk0A//9rFWu/P79qtLT/f3//arTGlvokJEh27MPAAAAAMHRSTlP+AP/+/P/8/wj///8GfP8EqnwErf2v/vYL/1X+BQIBAQP//wFUmY3/AQYEAwIDGwfU3u7fAAAEcUlEQVR42u2aWXujIBSGoaAI2qzORJs9bafLbP//3w07uJsGn+lFz0XyNNXv5XwHEFQAJw7wHwDH3+9Zd8x7IjkNA07vx5savNv3Ak4Z/8iyZXvcD8Yffnqy7wZw+WwZx/El+liUOP+RcEQH4JDB7Dm+IHBDoAgLxKkN8AvCZRyBm4PihZ8EcPa8PccIhAiM53BXB/yCu/gCAgXFiSUA4/9bCHt8QlYBZPD5AkBIwik5eICM1xcEDV7pxAH2hyxQfT1CoghAGxQF1gd0oaogAG8wi0Hw0CkIwG+4vIQH0IUFZDB4BXi88BQeJeAwiUPSIyAB2UQA+iQ84oB3uIwmASw0IJsIwL4AX4D2izoPMg0AsTTFdzJwmjJGggJYeteIlKFAANSibhgBAH7j81RGPg4xCuBaz23X9SW80MzU4y5Ft8xFzPebyC5E5JcoeqQziT4OUM3PhboSR8h9E9Gx+pIYBCDVQGbajhidyaAUKRRPMTfHXA9ApnXKFUJnmw1XxzKotguAqJMwAEC2+SqBs5TX+jxkEvx/7sDrAPK0HOlOg9BMyjt9SzA9jV0HGNbnBDsxtRN6AbnRlwBS1RfTEY+yRkBXAOQJwOrTur4iRMTOreKEdDyA2Qb5Bsnes91SC/BMAi0meYD7GsAdLdvIjD61+Fzo514KrGkS/dYFYC5f55DVF4ZIfZyXajTI36KGSd0A1xg1KRh/3BGl+JNvqD2PQCOFToCfgAFgPwHei3kKuQA4j/zTBgBeU3SNVf/ZVnaqcVwDoNz0vDpgPghQ3fPFHydlAyC76ihA6uZ4bZGe4HyL4gag26J5W5FbAF6RIwPwipzWR0I3IK13U1xLwSQQe92UdXfT+dBAMwBDsPreQEPNodwDqE8VdgItxcXT+FNxqGUy6gF4h1dTwDnOc6tfm+zuwHiANCltSYEnEcfNBKK2C0IvgHURYk+f9Or3A2oEYgi50wekcrlpSvQDFIFf1IgmlHV/7EW/Q38IoFd1YlkhhhtBEXbljSOlT8xhbQJ0DVd9AH2qWN6qaqKorMjLBWTas/AaAqj5USGUH0gHIBX5dn3wfRBgFqf+2lfPTwTYlWnn+noMwO0OxOpdqgMiWW7b0LlDGAVwK3gBSVNxA5l/ud96zhwJaN+g6d1g7xZqNEDMby2MvH+HdhVA72J9s9jwPbLrAHobzpjYqo07+gOA6+IL8CkAhQb8mBawmygDO10n8L6cAnB+0IA9/IOnAMwetEXwCPEEN8fBpoCvCjBNlVWN9e39BE/i0E/ziCWBCxpaf7spgH2GszuET2Ej+5B5zMVTCEw4r5W+BjwmENOwBq2Ohf8kcA/nIQm8ALLC3sPSHe9JNJy+HGPVx72CEKgOZ97+ovnAOoF/FyGS2G7WK0/We+S+h/CJI15uG78zbo/uQI2XBnhfEghMKXNBe+J7Neh5tllz+eK187UHcORWJU+L9vhWi3U9Hh6E9UXvixtJctubJkXxOPTqyTHZr5JRsapEIT5eP8XLM2HjH8JCWkOSs49LAAAAAElFTkSuQmCC" };
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
-  "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src https://api.github.com"),
+  "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com"),
 });
 const VX_LOGICIELS = {
   audio: {
@@ -481,6 +515,11 @@ function voir(n) {
 }
 onglets.forEach(function (b) { b.addEventListener("click", function () { voir(b.dataset.tab); }); });
 voir(location.hash.replace("#", ""));
+document.querySelectorAll(".telecharger").forEach(function (a) {
+  a.addEventListener("click", function () {
+    fetch("/visxeur/telecharger/clic", { method: "POST", keepalive: true, headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: JSON.stringify({ app: a.id.replace("dl-", "") }) }).catch(function () {});
+  });
+});
 // Dernière version : lue chez GitHub par le navigateur du visiteur (sans clé). Sans réponse, les liens de repli restent valables.
 fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=30").then(function (r) { return r.json(); }).then(function (l) {
   if (!Array.isArray(l)) return;

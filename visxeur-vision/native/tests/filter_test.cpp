@@ -44,6 +44,7 @@ int main()
     for (auto& p : presets) { const auto r = ramp(presetValues(p)); assert(r[0][255] > 0.5f); }
     // Basic account: free values pass untouched, Premium ones are dropped, colour capped at +50
     assert(basic(defaults()) == defaults());
+    { auto v = defaults(); v[saturation] = 90; v[vibrance] = 55; assert(basic(v, 62)[saturation] == 62 && basic(v, 62)[vibrance] == 55 && basic(v)[vibrance] == 50); }
     { auto v = defaults(); v[saturation] = 80; v[vibrance] = -100; v[red] = 40; v[brightness] = 30;
       const auto b = basic(v); assert(b[saturation] == 50 && b[vibrance] == -100 && b[red] == 40 && b[brightness] == 30); }
     for (auto& p : presets)

@@ -888,7 +888,19 @@ struct FxPage : juce::Component
         addAndMakeVisible(eq);
         addAndMakeVisible(gate);
         addAndMakeVisible(comp);
+        addChildComponent(compLock);
+        compLock.onClick = [this] { if (onLocked) onLocked(tx("Le compresseur est réservé aux rôles Booster et Premium.")); };
         picker.pick(0);
+    }
+
+    // Basic accounts: the compressor is off and covered by a click catcher that explains why
+    void setCompressorAllowed(bool ok)
+    {
+        if (!ok)
+            for (auto& s : mixer.strips) s.compOn.store(false);
+        comp.head.set(ok ? mixer.strips[(size_t) channel].compOn.load() : false);
+        comp.setAlpha(ok ? 1.0f : 0.45f);
+        compLock.setVisible(!ok);
     }
 
     void resized() override
@@ -905,12 +917,20 @@ struct FxPage : juce::Component
         gate.setBounds(r.removeFromTop(h));
         r.removeFromTop(12);
         comp.setBounds(r);
+        compLock.setBounds(r);
     }
 
     vx::Mixer& mixer;
     ChannelPicker picker;
     EqCard eq;
     ModCard gate, comp, denoise;
+    struct Catcher : juce::Component
+    {
+        std::function<void()> onClick;
+        Catcher() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+        void mouseDown(const juce::MouseEvent&) override { if (onClick) onClick(); }
+    } compLock;
+    std::function<void(const juce::String&)> onLocked;
     int channel = 0;
 };
 
@@ -1272,14 +1292,15 @@ struct VoicePage : juce::Component
         sync();
     }
 
-    bool allowed(const Preset& p) const { return premium || (!p.uhq && (p.semis == 0 || p.semis == kFreeSemis)); }
+    bool allowed(const Preset& p) const { return premium || (booster && p.uhq) || (!p.uhq && (p.semis == 0 || p.semis == kFreeSemis)); }
 
     void choose(const Preset& p)
     {
         if (!allowed(p))
         {
             sync();
-            if (onLocked) onLocked(tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
+            if (onLocked) onLocked(booster ? tx("Cette voix est réservée au Premium. En Booster : voix Grave et UHQ.")
+                                           : tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
             return;
         }
         knob.slider.setValue(p.semis, juce::sendNotificationSync);
@@ -1303,9 +1324,13 @@ struct VoicePage : juce::Component
     }
 
     // Free: knob locked, only Normal and Grave (the caller already clamped the stored values)
-    void setPremium(bool p)
+    void setPremium(bool p, bool b = false)
     {
         premium = p;
+        booster = b && !p;
+        free.setText(booster ? tx("Booster : voix Grave et UHQ · les autres voix et le réglage fin sont Premium")
+                             : tx("Version gratuite : voix Grave uniquement · les autres voix, UHQ et le réglage fin sont Premium"),
+                     juce::dontSendNotification);
         knob.setEnabled(p);
         knob.setAlpha(p ? 1.0f : 0.6f);
         knob.bind(&mixer.voiceSemis);
@@ -1343,7 +1368,7 @@ struct VoicePage : juce::Component
     Knob knob;
     std::vector<std::pair<std::unique_ptr<Pill>, Preset>> presets;
     juce::Label note, free;
-    bool premium = true;
+    bool premium = true, booster = false;
     std::function<void(const juce::String&)> onLocked;
 };
 
@@ -1638,6 +1663,7 @@ void MainComponent::createPages()
     const auto locked = [this](const juce::String& why) { askPremium(why); };
     boardPage->onLocked = locked;
     voicePage->onLocked = locked;
+    fxPage->onLocked = locked;
 
     if (getWidth() > 0) resized();
     if (deviceManager.getCurrentDeviceTypeObject() != nullptr) { refreshDeviceLists(); routePcSound(false); }
@@ -1680,20 +1706,22 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
 
 void MainComponent::applyAccount()
 {
-    const bool premium = account->premium();
+    const bool premium = account->premium(), booster = account->booster();
     if (!premium)  // free: clamp what Premium allowed before (saved settings, expired role)
     {
         const float v = mixer.voiceSemis.load();
         if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) mixer.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
-        mixer.uhq.store(false);
+        if (!booster) mixer.uhq.store(false);  // Booster keeps UHQ
     }
-    boardPage->setLimit(premium ? -1 : 3);
+    fxPage->setCompressorAllowed(premium || booster);
+    boardPage->setLimit(premium ? -1 : booster ? 5 : 3);
     forumPage->setPremium(premium);
-    voicePage->setPremium(premium);
+    voicePage->setPremium(premium, booster);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : juce::String()));
-    accountBtn.setToggleState(premium, juce::dontSendNotification);
+                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : juce::String()));
+    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
+    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
     accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
 
@@ -1708,7 +1736,7 @@ void MainComponent::accountMenu()
     }
     else
     {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : tx(" · Gratuit")));
+        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Gratuit")));
         m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
         if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
         m.addItem(3, tx("Actualiser le statut Premium"));
@@ -1732,8 +1760,8 @@ void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
     dialog("Visxeur Premium",
-           why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ et le forum des configs. Il s'obtient sur le Discord "
-                    "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur."),
+           why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ, le compresseur et le forum des configs. Il s'obtient sur le Discord "
+                    "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster (rôle Discord Booster) : 5 sons, la voix UHQ et le compresseur."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
            {

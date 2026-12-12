@@ -6,7 +6,7 @@
 namespace ui
 {
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
-    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a };
+    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff };  // violet = Booster rank
 
 // MSVC reads string literals as bytes and juce::String treats bytes as Latin-1: accents must go through this
 inline juce::String tx(const char* utf8) { return juce::String::fromUTF8(utf8); }
@@ -62,6 +62,9 @@ public:
 
     Pill(const juce::String& label, Look l = Look::plain) : juce::Button(label), look(l) { setClickingTogglesState(true); }
 
+    // Solid colour instead of the gradient when on (the Booster rank on the account button); transparent = off
+    void setTint(juce::Colour c) { tint = c; repaint(); }
+
     void paintButton(juce::Graphics& g, bool over, bool) override
     {
         auto r = getLocalBounds().toFloat().reduced(3.0f);  // room for the glow
@@ -72,8 +75,9 @@ public:
         {
             juce::Path shape;
             shape.addRoundedRectangle(r, rad);
-            glow(g, shape, (look == Look::hot ? hot : magenta).withAlpha(0.35f));
-            if (look == Look::grad) g.setGradientFill(gradientH(r));
+            glow(g, shape, (!tint.isTransparent() ? tint : look == Look::hot ? hot : magenta).withAlpha(0.35f));
+            if (!tint.isTransparent()) g.setColour(tint);
+            else if (look == Look::grad) g.setGradientFill(gradientH(r));
             else g.setColour(hot);
             g.fillRoundedRectangle(r, rad);
         }
@@ -94,6 +98,7 @@ public:
 
 private:
     Look look;
+    juce::Colour tint { juce::Colours::transparentBlack };
 };
 
 // Start menu entry, so typing the app's name (or "visxeur") in Windows search finds it; made again when the exe has moved

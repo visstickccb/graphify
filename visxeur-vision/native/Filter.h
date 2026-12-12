@@ -148,11 +148,12 @@ inline const std::array<Preset, 8> presets {{
 // Free (Basic) account: the Visibilité, Tonalité and Balance des blancs sections are Premium, colour stops at +50
 inline bool premiumParam(int id) { return id >= shadows && id < red; }
 inline bool premiumPreset(const std::string& name) { return name == "Mode nuit" || name == "Rust nuit"; }
-inline Values basic(Values v)
+// colourCap: how far saturation and vibrance go: 50 Basic, 62 Booster (Premium has no cap and never calls this)
+inline Values basic(Values v, float colourCap = 50.0f)
 {
     for (int i = shadows; i < red; ++i) v[i] = params[i].def;
-    v[saturation] = std::min(v[saturation], 50.0f);
-    v[vibrance] = std::min(v[vibrance], 50.0f);
+    v[saturation] = std::min(v[saturation], colourCap);
+    v[vibrance] = std::min(v[vibrance], colourCap);
     return v;
 }
 

@@ -79,6 +79,24 @@ assert.equal(moi.data.limites.sons, null);
 roles = [];
 db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
 assert.equal((await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton })).data.premium, false);
+// Booster role only: not Premium, but 5 sounds and a rank of its own; the Premium role wins over it
+roles = ["1580993369331470487"];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.deepEqual([moi.data.premium, moi.data.booster, moi.data.rang, moi.data.limites.sons], [false, true, "booster", 5]);
+roles = ["1579610610432217209", "1580993369331470487"];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.deepEqual([moi.data.premium, moi.data.booster, moi.data.rang], [true, false, "premium"]);
+// Set by hand from the panel: "booster" stays Booster even with the Premium role, "" goes back to the Discord roles
+assert.equal((await mod.vxDefinirRang(env, 1, "booster")).ok, true);
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.deepEqual([moi.data.premium, moi.data.booster, moi.data.rang], [false, true, "booster"]);
+assert.equal((await mod.vxPanel(env)).comptes[0].rang, "booster");
+assert.equal((await mod.vxDefinirRang(env, 1, "")).ok, true);
+assert.ok((await mod.vxDefinirRang(env, 1, "vip")).erreur);
+roles = [];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
 // Discord down: keeps the last known state
 globalThis.__discord = async () => ({ ok: false, code: 500 });
 db.prepare("UPDATE vx_comptes SET premium_verifie = 0, premium = 1").run();
@@ -190,9 +208,21 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal(dl.status, 200);
   assert.ok(html.includes("Visxeur Audio") && html.includes("VX Optic") && html.includes("releases/latest/download/VisxeurAudio.exe"));
   assert.ok(!html.includes("/visxeur/api") && !html.includes("Plantages") && !html.includes("vx_comptes"));
-  assert.ok(dl.headers.get("Content-Security-Policy").includes("connect-src https://api.github.com"));
+  assert.ok(dl.headers.get("Content-Security-Policy").includes("connect-src 'self' https://api.github.com"));
   assert.ok(html.includes(env.INVITATION));
   console.log("download page ok");
+  // Visits: a person counts once per page view, link-preview robots never, a click counts per software, a forged click is refused
+  const vue = (ua) => mod.visxeur(env, new Request("https://site/visxeur/telecharger", { headers: { "User-Agent": ua } }), new URL("https://site/visxeur/telecharger"));
+  await vue("Mozilla/5.0 (Windows NT 10.0) Chrome/120");
+  await vue("Mozilla/5.0 (compatible; Discordbot/2.0)");
+  assert.equal((await call("POST", "/visxeur/telecharger/clic", { body: { app: "optic" }, header: false })).status, 403);
+  await call("POST", "/visxeur/telecharger/clic", { body: { app: "optic" } });
+  await call("POST", "/visxeur/telecharger/clic", { body: { app: "x" } });
+  const jours30 = (await mod.vxPanel(env)).visites;
+  const today = jours30[jours30.length - 1];
+  assert.equal(jours30.length, 30);
+  assert.ok(today.vue >= 2 && today.optic === 1 && today.audio === 1);  // 2 views: the one above and the Chrome one; the bot did not count
+  console.log("visits ok");
   // Panel "Application": forum figures split per app
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications], [1, 1]);

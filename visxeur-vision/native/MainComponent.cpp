@@ -1022,15 +1022,16 @@ void MainComponent::select(const juce::String& name)
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
 void MainComponent::changed(int id, float value)
 {
-    if ((id == vv::saturation || id == vv::vibrance) && value > 50.0f && !account->premium())
+    const float cap = colourCap();
+    if ((id == vv::saturation || id == vv::vibrance) && value > cap && !account->premium())
     {
-        value = 50.0f;
+        value = cap;
         values[(size_t) id] = value;
         editor->show(values);
         if (!askedCap)
         {
             askedCap = true;
-            askPremium(tx("La saturation et la vibrance au-dessus de 50 sont réservées au Premium."));
+            askPremium(tx("La saturation et la vibrance au-dessus de ") + juce::String((int) cap) + tx(" sont réservées au Premium."));
         }
     }
     values[(size_t) id] = value;
@@ -1052,8 +1053,11 @@ void MainComponent::changed(int id, float value)
 vv::Values MainComponent::effective() const
 {
     const bool freePreset = findPreset(selected) != nullptr && !vv::premiumPreset(selected.toStdString());
-    return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values);
+    return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values, colourCap());
 }
+
+// Saturation and vibrance limit of this account: 50 Basic, 62 Booster
+float MainComponent::colourCap() const { return account != nullptr && account->booster() ? 62.0f : 50.0f; }
 
 void MainComponent::apply()
 {
@@ -1323,8 +1327,9 @@ void MainComponent::applyAccount()
     forumPage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : tx(" · Basic")));
-    accountBtn.setToggleState(premium, juce::dontSendNotification);
+                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
+    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
+    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
     for (auto& c : editor->cards) c->setLocked(!premium);
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
@@ -1341,7 +1346,7 @@ void MainComponent::accountMenu()
     }
     else
     {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : tx(" · Basic")));
+        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Basic")));
         m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
         if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
         m.addItem(3, tx("Actualiser le statut Premium"));
@@ -1366,7 +1371,7 @@ void MainComponent::askPremium(const juce::String& why)
     const bool connected = account->connected();
     dialog("Visxeur Premium",
            why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visstick "
-                    "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio."),
+                    "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio.\n\nBooster : la saturation et la vibrance montent jusqu'à 62 (Basic : 50)."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
            {
