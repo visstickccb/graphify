@@ -124,9 +124,15 @@ struct Row : juce::Component
         slider.setDoubleClickReturnValue(true, p.def);
         slider.setValue(p.def, juce::dontSendNotification);
         if (id == vv::hue) slider.setTextValueSuffix(tx("°"));
-        if (id == vv::shape) slider.textFromValueFunction = [](double x) { return tx(vv::shapes[(size_t) juce::jlimit(0, 5, (int) std::lround(x))]); };
+        if (id == vv::shape)
+            slider.textFromValueFunction = [](double x)
+            {
+                const int s = juce::jlimit(0, (int) vv::shapes.size() - 1, (int) std::lround(x));
+                return tx(vv::shapes[(size_t) s]) + (vv::shapeTier(s) == 1 ? tx(" ✦") : vv::shapeTier(s) == 2 ? tx(" ★") : juce::String());
+            };
+        if (p.lo == 0 && p.hi == 1) slider.textFromValueFunction = [](double x) { return x > 0.5 ? juce::String("Oui") : juce::String("Non"); };
         if (id == vv::opacity || id == vv::saturation || id == vv::brightness || id == vv::outlineOpacity) slider.setTextValueSuffix(" %");
-        if (id == vv::size || id == vv::thickness || id == vv::gap || id == vv::dot || id == vv::outline || id == vv::offsetX || id == vv::offsetY)
+        if (id == vv::size || id == vv::thickness || id == vv::gap || id == vv::dot || id == vv::outline || id == vv::offsetX || id == vv::offsetY || id == vv::spread)
             slider.setTextValueSuffix(" px");
         slider.updateText();  // the text box was filled before the shape names and units were set
         slider.setTooltip(tx("Double-clic : valeur de départ"));
@@ -786,6 +792,7 @@ MainComponent::MainComponent()
     opts.filenameSuffix = ".settings";
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
+    loadImage(props->getValue("image"));  // the "Image" shape picture, if one was chosen
     custom = fromVar(juce::JSON::parse(props->getValue("custom")));
     const auto saved = juce::JSON::parse(props->getValue("profiles"));  // kept alive: the object below belongs to it
     if (auto* list = saved.getArray())
@@ -967,7 +974,15 @@ void MainComponent::select(const juce::String& name)
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
 void MainComponent::changed(int id, float value)
 {
+    if (id == vv::shape && !shapeAllowed((int) std::lround(value)))
+    {
+        editor->show(values);  // the slider goes back
+        askPremium(vv::shapeTier((int) std::lround(value)) == 1 ? tx("Les formes Carré et Losange sont réservées aux Boosters et au Premium.")
+                                                                 : tx("Ton image comme réticule est réservée au Premium."));
+        return;
+    }
     values[(size_t) id] = value;
+    if (id == vv::shape && (int) std::lround(value) == vv::imageShape && !vv::customImage().isValid()) pickImage();
     if (auto* u = findUser(selected)) u->second = values;
     else
     {
@@ -982,10 +997,70 @@ void MainComponent::changed(int id, float value)
     save();
 }
 
+bool MainComponent::shapeAllowed(int s) const
+{
+    const int tier = vv::shapeTier(s);
+    return tier == 0 || account->premium() || (tier == 1 && account->booster());
+}
+
+// What is drawn: a shape the account cannot use (from a preset code, the forum or a file) shows as the cross
+vv::Values MainComponent::shown() const
+{
+    auto v = values;
+    if (!shapeAllowed((int) std::lround(v[vv::shape]))) v[vv::shape] = 0;
+    return v;
+}
+
 void MainComponent::apply()
 {
-    preview->show(values);
-    if (display.isOn()) display.apply(values, devices());
+    const auto v = shown();
+    preview->show(v);
+    if (display.isOn()) display.apply(v, devices());
+    // The 60 Hz watch on the mouse and ZQSD runs only while it has something to do
+    if (display.isOn() && (v[vv::spread] > 0 || v[vv::adsHide] > 0.5f)) { if (!fast.isTimerRunning()) fast.startTimerHz(60); }
+    else { fast.stopTimer(); spreadK = 0; display.dynamic(0, false); }
+}
+
+// 60 Hz while dynamic: hide while aiming (right button), open the arms on fire or movement, close them at the chosen speed
+void MainComponent::dynamicTick()
+{
+    const auto& v = values;
+    const bool fire = v[vv::spreadFire] > 0.5f && vv::keyHeld(0x01);
+    bool move = false;
+    if (v[vv::spreadMove] > 0.5f)
+        for (int k : { 'Z', 'Q', 'S', 'D', 'W', 'A' }) move = move || vv::keyHeld(k);  // AZERTY and QWERTY
+    spreadK = fire || move ? std::min(1.0f, spreadK + 0.25f) : std::max(0.0f, spreadK - v[vv::recover] * 0.012f);
+    display.dynamic((int) std::lround(v[vv::spread] * spreadK), v[vv::adsHide] > 0.5f && vv::keyHeld(0x02));
+}
+
+// Shape "Image" (Premium): a PNG or JPG from the computer, kept small; one picture for every profile
+void MainComponent::pickImage()
+{
+    chooser = std::make_unique<juce::FileChooser>(tx("Choisis l'image du réticule"), juce::File::getSpecialLocation(juce::File::userPicturesDirectory), "*.png;*.jpg;*.jpeg");
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc)
+    {
+        const auto file = fc.getResult();
+        if (file == juce::File()) return;
+        if (!loadImage(file))
+        {
+            dialog(tx("Image illisible"), tx("Choisis une image PNG ou JPG de moins de 4 Mo."), { "OK" });
+            return;
+        }
+        props->setValue("image", file.getFullPathName());
+        apply();
+    });
+}
+
+bool MainComponent::loadImage(const juce::File& file)
+{
+    if (!file.existsAsFile() || file.getSize() > 4 * 1024 * 1024) return false;
+    auto img = juce::ImageFileFormat::loadFrom(file);
+    if (!img.isValid()) return false;
+    if (img.getWidth() > 256 || img.getHeight() > 256)  // a crosshair never needs more; keeps the RAM tiny
+        img = img.rescaled(juce::jmin(256, img.getWidth() * 256 / juce::jmax(img.getWidth(), img.getHeight())),
+                           juce::jmin(256, img.getHeight() * 256 / juce::jmax(img.getWidth(), img.getHeight())), juce::Graphics::highResamplingQuality);
+    vv::customImage() = img.convertedToFormat(juce::Image::ARGB);
+    return true;
 }
 
 void MainComponent::setActive(bool on)
@@ -1052,9 +1127,27 @@ void MainComponent::addMenu()
     juce::PopupMenu m;
     m.addItem(1, tx("Nouveau réticule avec les réglages actuels"));
     m.addItem(2, tx("Importer un réticule…"));
+    m.addItem(3, tx("Coller un code de réticule…"));
+    m.addItem(4, tx("Choisir l'image du réticule…  (Premium)"));
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add), [this](int r)
     {
         if (r == 2) { importProfile(); return; }
+        if (r == 4) { if (account->premium()) pickImage(); else askPremium(tx("Ton image comme réticule est réservée au Premium.")); return; }
+        if (r == 3)
+        {
+            const auto clip = juce::SystemClipboard::getTextFromClipboard().trim();
+            dialog(tx("Coller un code"), tx("Colle le code reçu (il commence par VXC1-)."), { tx("Ajouter"), "Annuler" }, [this](int b, const juce::StringArray& v)
+            {
+                vv::Values got {};
+                if (b != 1 || v.isEmpty()) return;
+                if (!vv::fromCode(v[0].toStdString(), got)) { dialog(tx("Code invalide"), tx("Ce n'est pas un code de réticule VX Cross."), { "OK" }); return; }
+                juce::String name = tx("Code collé");
+                for (int k = 2; names().contains(name); ++k) name = tx("Code collé ") + juce::String(k);
+                user.push_back({ name, got });
+                select(name);
+            }, { { "Code", clip.startsWith("VXC1-") ? clip : juce::String() } });
+            return;
+        }
         if (r != 1) return;
         dialog(tx("Nouveau réticule"), {}, { tx("Créer"), "Annuler" }, [this](int b, const juce::StringArray& v)
         {
@@ -1071,6 +1164,7 @@ void MainComponent::profileMenu(const juce::String& name)
 {
     juce::PopupMenu m;
     m.addItem(1, tx("Exporter…"));
+    m.addItem(5, tx("Copier le code"));
     m.addItem(2, "Supprimer", findUser(name) != nullptr);
     m.addSeparator();
     juce::String linked;
@@ -1081,6 +1175,11 @@ void MainComponent::profileMenu(const juce::String& name)
     m.showMenuAsync(juce::PopupMenu::Options(), [this, name, linked](int r)
     {
         if (r == 1) exportProfile(name);
+        if (r == 5)
+        {
+            juce::SystemClipboard::copyTextToClipboard(vv::toCode(valuesOf(name)));
+            dialog(tx("Code copié"), tx("Colle-le sur Discord : tes amis l'ajoutent avec + puis « Coller un code de réticule ». L'image perso n'est pas dans le code."), { "OK" });
+        }
         if (r == 3) linkGame(name);
         if (r == 4) { games.erase(linked); save(); }
         if (r != 2) return;

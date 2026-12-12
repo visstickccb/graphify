@@ -449,6 +449,7 @@ const VX_LOGICIELS = {
     gratuit: "Tous les réglages, toutes les formes et les réticules prêts",
     premium: "Forum (publier et installer des réticules) et réticule automatique par jeu",
     etapes: ["Lance VXCross.exe", "Choisis un réticule ou règle le tien", "Clique sur « Activer » : il s'affiche au centre de l'écran"],
+    dev: true,  // pas encore public : la carte affiche « En développement » à la place du lien
     note: "Mets ton jeu en « fenêtré sans bordure » : en plein écran exclusif, Windows peut cacher le réticule. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise-le à tes risques.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",  // remplacé par le vrai fichier de la dernière version par le script de la page
   },
@@ -462,7 +463,8 @@ function vxTelecharger(env) {
     "<p class=\"texte\">" + l.texte + "</p>" +
     '<ul class="points">' + l.points.map(p => "<li>" + p + "</li>").join("") + "</ul>" +
     '<div class="offres"><div><b>Gratuit</b><span>' + l.gratuit + '</span></div><div class="prem"><b>★ Premium</b><span>' + l.premium + "</span></div></div>" +
-    '<a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener"><span>Télécharger pour Windows</span><small id="v-' + k + '">Windows 10 et 11 · gratuit</small></a>' +
+    (l.dev ? '<div class="telecharger dev" aria-disabled="true"><span>En développement</span><small>Bientôt disponible</small></div>'  // no link until it goes public
+           : '<a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener"><span>Télécharger pour Windows</span><small id="v-' + k + '">Windows 10 et 11 · gratuit</small></a>') +
     '<details><summary>Comment l\'installer ?</summary><ol>' + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
     "<p class=\"note\">Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
   return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
@@ -509,6 +511,7 @@ h2{margin:0;font-size:26px;font-weight:800;letter-spacing:-.01em}.slogan{margin:
   background:linear-gradient(90deg,var(--m),var(--c));box-shadow:0 10px 34px rgba(255,79,216,.28);transition:transform .15s,box-shadow .15s}
 .telecharger:hover{transform:translateY(-2px);box-shadow:0 14px 42px rgba(76,210,255,.35)}
 .telecharger span{font-size:17px;font-weight:800}.telecharger small{font-size:12.5px;font-weight:600;opacity:.75}
+.telecharger.dev{background:rgba(255,255,255,.06);color:#c9c9d6;border:1px dashed rgba(255,255,255,.22);box-shadow:none;cursor:default}.telecharger.dev:hover{transform:none;box-shadow:none}
 details{margin-top:16px;color:var(--d)}summary{cursor:pointer;font-weight:600;color:var(--t);font-size:14px}
 details ol{margin:10px 0 0;padding-left:20px;font-size:14px}details li{margin:4px 0}
 .note{margin:10px 0 0;font-size:12.5px}
@@ -544,7 +547,7 @@ fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=30").then(fu
     }
     return null;
   }
-  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"], ["cross", "cross-v", "VXCross.exe"]].forEach(function (x) {
+  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"]].forEach(function (x) {
     var d = dernier(x[1], x[2]);
     if (!d) return;
     document.getElementById("dl-" + x[0]).href = d.url;

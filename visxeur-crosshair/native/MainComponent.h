@@ -35,6 +35,11 @@ private:
     void select(const juce::String& name);
     void setActive(bool on);
     void apply();
+    void dynamicTick();
+    void pickImage();
+    bool loadImage(const juce::File& file);
+    bool shapeAllowed(int shape) const;
+    vv::Values shown() const;
     void hideToTray();
     void showWindow();
     void trayMenu();
@@ -76,6 +81,8 @@ private:
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Cross release
     bool updateBusy = false;
     int ticks = 0;
+    juce::TimedCallback fast { [this] { dynamicTick(); } };  // only while the crosshair is dynamic
+    float spreadK = 0;  // 0: closed, 1: fully open
 
     juce::Image logo, aura;
     juce::Label brand, heading, sub;

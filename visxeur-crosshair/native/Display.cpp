@@ -82,6 +82,7 @@ namespace
 // Arms are whole-pixel rectangles so the usual cross stays sharp; the round and diagonal shapes are antialiased.
 void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
 {
+    const int s = (int) std::lround(v[shape]);
     g.setColour(juce::Colours::white);
     const int t = std::max(1, (int) std::lround(v[thickness] * zoom));
     const float len = v[size] * zoom, gp = v[gap] * zoom, gw = (float) grow;
@@ -93,8 +94,22 @@ void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
     auto across = [&](int x0, int x1) { g.fillRect(x0 - grow, a - grow, x1 - x0 + 2 * grow, t + 2 * grow); };
     auto down = [&](int y0, int y1) { g.fillRect(a - grow, y0 - grow, t + 2 * grow, y1 - y0 + 2 * grow); };
     auto disc = [&](float diameter) { const float r = diameter * 0.5f + gw; g.fillEllipse(c - r, c - r, 2 * r, 2 * r); };
-    switch ((int) std::lround(v[shape]))
+    switch (s)
     {
+        case 6:  // square, the line centred on its edge like the ring
+        {
+            juce::Path p;
+            p.addRectangle(c - len, c - len, 2 * len, 2 * len);
+            g.strokePath(p, juce::PathStrokeType((float) t + 2 * gw, juce::PathStrokeType::mitered));
+            break;
+        }
+        case 7:  // diamond
+        {
+            juce::Path p;
+            p.addQuadrilateral(c, c - len, c + len, c, c, c + len, c - len, c);
+            g.strokePath(p, juce::PathStrokeType((float) t + 2 * gw, juce::PathStrokeType::mitered));
+            break;
+        }
         case 1: disc(std::max(2.0f, len * 0.5f)); break;  // point
         case 2: g.drawEllipse(c - len, c - len, 2 * len, 2 * len, (float) t + 2 * gw); break;  // ring
         case 3: across(L, lo); across(hi, H); down(hi, H); break;  // T: no top arm
@@ -117,13 +132,33 @@ void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
         }
         default: across(L, lo); across(hi, H); down(L, lo); down(hi, H); break;  // cross
     }
-    if (v[dot] > 0.0f && (int) std::lround(v[shape]) != 1) disc(std::max(1.0f, v[dot] * zoom));
+    if (v[dot] > 0.0f && s != 1) disc(std::max(1.0f, v[dot] * zoom));
 }
 }
 
-juce::Image render(const Values& v, float zoom)
+juce::Image& customImage()
 {
+    static juce::Image img;
+    return img;
+}
+
+juce::Image render(const Values& v0, float zoom, float extra)
+{
+    auto v = v0;
+    if ((int) std::lround(v[shape]) == imageShape && !customImage().isValid()) v[shape] = 0;
     const int R = (int) std::ceil((float) radius(v) * zoom), side = 2 * R + 1;
+    if ((int) std::lround(v[shape]) == imageShape)  // own picture: fitted in the square, with the opacity
+    {
+        juce::Image out(juce::Image::ARGB, side, side, true);
+        juce::Graphics g(out);
+        g.setOpacity(v[opacity] / 100.0f);
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        const float box = 2.0f * v[size] * zoom;
+        g.drawImageWithin(customImage(), (int) std::lround(R - box / 2), (int) std::lround(R - box / 2), (int) std::lround(box), (int) std::lround(box),
+                          juce::RectanglePlacement::centred);
+        return out;
+    }
+    v[gap] += extra;  // the spread opens the arms; R above was sized for the widest spread
     const int grow = (int) std::lround(v[outline] * zoom);
     juce::Image body(juce::Image::SingleChannel, side, side, true), edge(juce::Image::SingleChannel, side, side, true);
     { juce::Graphics g(body); silhouette(g, v, zoom, 0, R); }
@@ -161,9 +196,9 @@ struct Display::Overlay : juce::Component
         setAlwaysOnTop(true);
     }
 
-    void place(const Monitor& m, const Values& v)
+    void place(const Monitor& m, const Values& v, int extra)
     {
-        image = render(v);
+        image = render(v, 1.0f, (float) extra);
         const int side = image.getWidth();
         const juce::Rectangle<int> physical(m.x + m.width / 2 + (int) v[offsetX] - side / 2,
                                             m.y + m.height / 2 + (int) v[offsetY] - side / 2, side, side);
@@ -204,6 +239,7 @@ Display::~Display() { off(); }
 bool Display::apply(const Values& v, const juce::StringArray& devices)
 {
     on = true;
+    current = v;
     const auto all = monitors();
     for (auto it = windows.begin(); it != windows.end();)
         it = devices.contains(it->first) ? std::next(it) : windows.erase(it);
@@ -213,7 +249,8 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         if (!devices.contains(m.device)) continue;
         auto& w = windows[m.device];
         if (w == nullptr) w = std::make_unique<Overlay>();
-        w->place(m, v);
+        w->place(m, v, extraNow);
+        w->setVisible(!hiddenNow);
         shown = true;
     }
     return shown;
@@ -223,10 +260,27 @@ void Display::off()
 {
     windows.clear();
     on = false;
+    extraNow = 0;
+    hiddenNow = false;
 }
 
 void Display::keep()
 {
     for (auto& [d, w] : windows) w->raise();
+}
+
+void Display::dynamic(int extra, bool hidden)
+{
+    if (extra != extraNow)
+    {
+        extraNow = extra;
+        const auto img = render(current, 1.0f, (float) extra);  // one small image for every screen
+        for (auto& [d, w] : windows) { w->image = img; w->repaint(); }
+    }
+    if (hidden != hiddenNow)
+    {
+        hiddenNow = hidden;
+        for (auto& [d, w] : windows) w->setVisible(!hidden);
+    }
 }
 }
