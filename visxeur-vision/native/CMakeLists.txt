@@ -23,3 +23,5 @@ target_compile_definitions(VisxeurVision PRIVATE
 target_compile_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+
+# Built by GitHub Actions on every push touching this folder (release optic-v<version>)
