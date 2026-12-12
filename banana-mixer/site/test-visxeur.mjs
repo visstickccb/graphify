@@ -231,7 +231,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.ok(!(await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.type === "cross"));
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications, pan3.forum.cross.publications], [1, 1, 1]);
-  assert.ok(html.includes("En développement") && !html.includes("cross-v") && !html.includes('id="dl-cross"'));  // VX Cross: no link until public
+  assert.ok(html.includes('id="dl-cross"') && html.includes('"cross-v", "VXCross.exe"') && !html.includes("En développement"));  // VX Cross is public
   for (const id of [vis.data.id, audio.data.id, cro.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
   console.log("vision ok");
 }
