@@ -105,6 +105,7 @@ Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
 bool Display::apply(const Values& v, const juce::StringArray& devices)
 {
     journal = "Ecrans filtres : " + devices.joinIntoString(", ") + "\n";
+    for (auto& m : monitors()) journal << "  " << m.device << (devices.contains(m.device) ? " : choisi" : " : non choisi") << "\n";
     for (auto it = base.begin(); it != base.end();)
     {
         if (devices.contains(it->first)) { ++it; continue; }

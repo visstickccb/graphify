@@ -304,10 +304,14 @@ struct Editor : juce::Component
 // Screen picker: the screens drawn where Windows places them; a click turns one on or off
 struct ScreensPanel : juce::Component
 {
-    ScreensPanel(std::vector<vv::Monitor> m, std::function<bool(const juce::String&)> isOn, std::function<void(const juce::String&)> toggle,
-                 std::function<bool()> linked)
-        : list(std::move(m)), on(std::move(isOn)), flip(std::move(toggle)), isLinked(std::move(linked))
+    // The number on a tile is Windows' own (\\.\DISPLAY2 = 2, the one "Identify" shows), not the order the API lists them in
+    static int number(const vv::Monitor& m) { return m.device.getTrailingIntValue(); }
+
+    ScreensPanel(std::vector<vv::Monitor> m, std::function<bool(const juce::String&)> isOn,
+                 std::function<void(const juce::String&, bool)> toggle, std::function<void()> all, std::function<bool()> linked)
+        : list(std::move(m)), on(std::move(isOn)), flip(std::move(toggle)), every(std::move(all)), isLinked(std::move(linked))
     {
+        std::sort(list.begin(), list.end(), [](const vv::Monitor& a, const vv::Monitor& b) { return number(a) < number(b); });
         setSize(460, 330);
     }
 
@@ -335,7 +339,12 @@ struct ScreensPanel : juce::Component
         g.drawText(tx("Écrans filtrés"), 24, 18, getWidth() - 48, 22, juce::Justification::centredLeft);
         g.setColour(muted);
         g.setFont(font(12.5f));
-        g.drawText(tx("Clique sur un écran pour l'allumer ou le couper"), 24, 40, getWidth() - 48, 18, juce::Justification::centredLeft);
+        g.drawText(tx("Clique sur un écran pour ne filtrer que lui · Ctrl + clic pour en ajouter ou en retirer"), 24, 40, getWidth() - 48, 18,
+                   juce::Justification::centredLeft);
+        const bool allLit = std::all_of(list.begin(), list.end(), [this](const vv::Monitor& m) { return on(m.device); });
+        g.setColour(allLit ? cyan : juce::Colours::white.withAlpha(allHover ? 0.9f : 0.6f));
+        g.setFont(font(12.5f, true));
+        g.drawText(allLit ? tx("Tous les écrans ✓") : tx("Tous les écrans"), allRect(), juce::Justification::centredRight);
         const auto rects = layout();
         if (rects.empty())
         {
@@ -365,7 +374,7 @@ struct ScreensPanel : juce::Component
             }
             g.setColour(lit ? text : muted);
             g.setFont(font(juce::jlimit(18.0f, 34.0f, r.getHeight() * 0.32f), true));
-            g.drawText(juce::String((int) i + 1), r.withTrimmedBottom(r.getHeight() * 0.25f), juce::Justification::centred);
+            g.drawText(juce::String(number(list[i]) > 0 ? number(list[i]) : (int) i + 1), r.withTrimmedBottom(r.getHeight() * 0.25f), juce::Justification::centred);
             g.setFont(font(11.5f, true));
             g.setColour(lit ? text.withAlpha(0.8f) : muted.withAlpha(0.8f));
             g.drawText(juce::String(list[i].width) + tx(" × ") + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
@@ -405,6 +414,8 @@ struct ScreensPanel : juce::Component
         }
     }
 
+    juce::Rectangle<int> allRect() const { return { getWidth() - 24 - 150, 16, 150, 22 }; }
+
     int at(juce::Point<float> p) const
     {
         const auto rects = layout();
@@ -416,22 +427,32 @@ struct ScreensPanel : juce::Component
     void mouseMove(const juce::MouseEvent& e) override
     {
         const int h = at(e.position);
-        if (h != hover) { hover = h; setMouseCursor(h >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor); repaint(); }
+        const bool a = allRect().contains(e.getPosition());
+        if (h != hover || a != allHover)
+        {
+            hover = h;
+            allHover = a;
+            setMouseCursor(h >= 0 || a ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+            repaint();
+        }
     }
-    void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { hover = -1; allHover = false; repaint(); }
     void mouseUp(const juce::MouseEvent& e) override
     {
+        if (allRect().contains(e.getPosition())) { every(); repaint(); return; }
         const int i = at(e.position);
         if (i < 0) return;
-        flip(list[(size_t) i].device);
+        flip(list[(size_t) i].device, e.mods.isCtrlDown() || e.mods.isShiftDown() || e.mods.isCommandDown());
         repaint();
     }
 
     std::vector<vv::Monitor> list;
     std::function<bool(const juce::String&)> on;
-    std::function<void(const juce::String&)> flip;
+    std::function<void(const juce::String&, bool)> flip;
+    std::function<void()> every;
     std::function<bool()> isLinked;
     int hover = -1;
+    bool allHover = false;
 };
 
 // ---------------------------------------------------------------- Profiles
@@ -832,7 +853,8 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     custom = fromVar(juce::JSON::parse(props->getValue("custom")));
-    if (auto* list = juce::JSON::parse(props->getValue("profiles")).getArray())
+    const auto saved = juce::JSON::parse(props->getValue("profiles"));  // kept alive: the object below belongs to it
+    if (auto* list = saved.getArray())
         for (auto& p : *list)
             if (p["name"].toString().isNotEmpty()) user.push_back({ p["name"].toString(), fromVar(p["values"]) });
     monitorsOff.addLines(props->getValue("monitorsOff"));
@@ -916,7 +938,8 @@ MainComponent::MainComponent()
     forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*forumPage);
     keysPage = std::make_unique<ui::KeysPage>();
-    if (auto* o = juce::JSON::parse(props->getValue("hotkeys")).getDynamicObject())
+    const auto savedKeys = juce::JSON::parse(props->getValue("hotkeys"));  // kept alive: the object below belongs to it
+    if (auto* o = savedKeys.getDynamicObject())
         for (auto& p : o->getProperties()) keysPage->keys[p.name.toString()] = p.value.toString();
     keysPage->onChange = [this] { save(); };
     addChildComponent(*keysPage);
@@ -957,7 +980,8 @@ MainComponent::MainComponent()
     props->removeValue("resumeOn");
     setActive(props->getBoolValue("auto", false) || resume);
 
-    if (auto* o = juce::JSON::parse(props->getValue("games")).getDynamicObject())
+    const auto savedGames = juce::JSON::parse(props->getValue("games"));  // kept alive: the object below belongs to it
+    if (auto* o = savedGames.getDynamicObject())
         for (auto& p : o->getProperties()) games[p.name.toString()] = p.value.toString();
     struct Tray : juce::SystemTrayIconComponent
     {
@@ -1134,10 +1158,26 @@ void MainComponent::monitorMenu()
     auto panel = std::make_unique<ui::ScreensPanel>(
         vv::monitors(),
         [this](const juce::String& d) { return !monitorsOff.contains(d); },
-        [this](const juce::String& d)
+        [this](const juce::String& d, bool add)
         {
-            if (monitorsOff.contains(d)) monitorsOff.removeString(d);
-            else monitorsOff.add(d);
+            if (add)  // Ctrl + click: add or remove this one, but never leave no screen at all
+            {
+                if (monitorsOff.contains(d)) monitorsOff.removeString(d);
+                else if (devices().size() > 1) monitorsOff.add(d);
+            }
+            else  // plain click: this screen only
+            {
+                monitorsOff.clear();
+                for (auto& m : vv::monitors())
+                    if (m.device != d) monitorsOff.add(m.device);
+            }
+            showScreens();
+            apply();
+            save();
+        },
+        [this]
+        {
+            monitorsOff.clear();
             showScreens();
             apply();
             save();
