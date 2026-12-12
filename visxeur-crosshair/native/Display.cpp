@@ -1,4 +1,5 @@
 #include "Display.h"
+#include <cstring>
 
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
@@ -149,7 +150,7 @@ juce::Image render(const Values& v0, float zoom, float extra)
     const int R = (int) std::ceil((float) radius(v) * zoom), side = 2 * R + 1;
     if ((int) std::lround(v[shape]) == imageShape)  // own picture: fitted in the square, with the opacity
     {
-        juce::Image out(juce::Image::ARGB, side, side, true);
+        juce::Image out(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
         juce::Graphics g(out);
         g.setOpacity(v[opacity] / 100.0f);
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
@@ -160,7 +161,7 @@ juce::Image render(const Values& v0, float zoom, float extra)
     }
     v[gap] += extra;  // the spread opens the arms; R above was sized for the widest spread
     const int grow = (int) std::lround(v[outline] * zoom);
-    juce::Image body(juce::Image::SingleChannel, side, side, true), edge(juce::Image::SingleChannel, side, side, true);
+    juce::Image body(juce::Image::SingleChannel, side, side, true, juce::SoftwareImageType()), edge(juce::Image::SingleChannel, side, side, true, juce::SoftwareImageType());
     { juce::Graphics g(body); silhouette(g, v, zoom, 0, R); }
     { juce::Graphics g(edge); silhouette(g, v, zoom, grow, R); }
 
@@ -168,7 +169,7 @@ juce::Image render(const Values& v0, float zoom, float extra)
     // see-through crosshair does not show its outline through)
     const auto colour = juce::Colour::fromHSV(v[hue] / 360.0f, v[saturation] / 100.0f, v[brightness] / 100.0f, 1.0f);
     const float mainAlpha = v[opacity] / 100.0f, edgeAlpha = grow > 0 ? v[outlineOpacity] / 100.0f : 0.0f;
-    juce::Image out(juce::Image::ARGB, side, side, true);
+    juce::Image out(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
     juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly),
         o(out, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < side; ++y)
@@ -186,6 +187,76 @@ juce::Image render(const Values& v0, float zoom, float extra)
 
 // ---------------------------------------------------------------- Overlay windows
 
+#if JUCE_WINDOWS
+// A plain Win32 layered window fed with UpdateLayeredWindow: per-pixel alpha, always on top, click-through,
+// never focused, no taskbar button. Physical pixels (the app is per-monitor DPI aware), so the image is drawn 1:1.
+struct Display::Overlay
+{
+    Overlay()
+    {
+        static const wchar_t* cls = []
+        {
+            WNDCLASSW wc {};
+            wc.lpfnWndProc = DefWindowProcW;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.lpszClassName = L"VXCrossOverlay";
+            RegisterClassW(&wc);
+            return L"VXCrossOverlay";
+        }();
+        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, cls, L"VX Cross",
+                               WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    }
+    ~Overlay() { if (hwnd != nullptr) DestroyWindow(hwnd); }
+
+    void place(const Monitor& m, const Values& v, int extra)
+    {
+        image = render(v, 1.0f, (float) extra);
+        pos = { m.x + m.width / 2 + (int) v[offsetX] - image.getWidth() / 2, m.y + m.height / 2 + (int) v[offsetY] - image.getHeight() / 2 };
+        repaint();
+        setVisible(true);
+        raise();
+    }
+
+    // Copies the image (premultiplied BGRA, like Windows wants) into a DIB and hands it to the window
+    void repaint()
+    {
+        const int w = image.getWidth(), h = image.getHeight();
+        if (hwnd == nullptr || w <= 0) return;
+        BITMAPINFO bi {};
+        bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;  // top-down rows
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 32;
+        bi.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen);
+        HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (bmp != nullptr && bits != nullptr)
+        {
+            const juce::Image::BitmapData d(image, juce::Image::BitmapData::readOnly);
+            for (int y = 0; y < h; ++y) std::memcpy(static_cast<juce::uint8*>(bits) + (size_t) y * (size_t) w * 4, d.getLinePointer(y), (size_t) w * 4);
+            auto old = SelectObject(mem, bmp);
+            POINT src { 0, 0 }, dst { pos.x, pos.y };
+            SIZE size { w, h };
+            BLENDFUNCTION blend { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+            UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
+            SelectObject(mem, old);
+        }
+        if (bmp != nullptr) DeleteObject(bmp);
+        DeleteDC(mem);
+        ReleaseDC(nullptr, screen);
+    }
+
+    void setVisible(bool on) { ShowWindow(hwnd, on ? SW_SHOWNOACTIVATE : SW_HIDE); }
+    void raise() { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+
+    HWND hwnd = nullptr;
+    juce::Image image;
+    juce::Point<int> pos;
+};
+#else
+// Linux builds (tests only): a transparent JUCE window
 struct Display::Overlay : juce::Component
 {
     Overlay()
@@ -211,18 +282,7 @@ struct Display::Overlay : juce::Component
         repaint();
     }
 
-    void raise()
-    {
-       #if JUCE_WINDOWS
-        if (auto* p = getPeer())
-        {
-            // Never takes the focus or a taskbar button, and lets the mouse through to the game
-            auto h = (HWND) p->getNativeHandle();
-            SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT);
-            SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-       #endif
-    }
+    void raise() { toFront(false); }
 
     void paint(juce::Graphics& g) override
     {
@@ -232,6 +292,7 @@ struct Display::Overlay : juce::Component
 
     juce::Image image;
 };
+#endif
 
 Display::Display() = default;
 Display::~Display() { off(); }
