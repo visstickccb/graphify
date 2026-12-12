@@ -1,5 +1,5 @@
 #pragma once
-// VX Mods catalogue and engine, JUCE-free so the tests build anywhere.
+// VX Core catalogue and engine, JUCE-free so the tests build anywhere.
 // Every mod changes only documented per-user Windows 10 settings (HKCU, SystemParametersInfo, power plans,
 // the taskbar window position): no code is injected into other programs and every mod can be undone.
 #include <cstdint>
@@ -10,7 +10,7 @@
 namespace vm
 {
 struct Reg { const char* key; const char* value; uint32_t on; };  // REG_DWORD under HKEY_CURRENT_USER
-enum class Special { none, center, power, mouse, anim };
+enum class Special { none, center, power, mouse, anim, clear, floating, clock };
 
 struct Mod
 {
@@ -23,7 +23,7 @@ struct Mod
     bool restart = false;      // Explorer must restart to show it
 };
 
-extern const char* const categories[4];
+extern const char* const categories[5];
 const std::vector<Mod>& catalog();
 const Mod* find(const std::string& id);
 
@@ -33,6 +33,7 @@ using Store = std::map<std::string, std::string>;
 bool isOn(const Mod& m, const Store& store);
 bool apply(const Mod& m, bool on, Store& store);  // false: Windows refused a change (nothing kept half-applied is guaranteed only per value)
 void centerTick(bool on);                          // keeps the taskbar icons centred while the "center" mod is on
+void taskbarTick(int look);                        // 0: Windows' own taskbar, 1: transparent, 2: floating rounded islands (re-applied, Explorer resets it)
 void refreshShell();                               // tell Explorer that settings changed
 void restartExplorer();
 void lowFootprint();  // below-normal priority and EcoQoS, so a game always comes first

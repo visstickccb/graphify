@@ -4,6 +4,7 @@
 #include "Mods.h"
 #include "Theme.h"
 #include "Glass.h"
+#include "DeskClock.h"
 
 namespace ui { struct ModList; }
 
@@ -39,7 +40,8 @@ private:
     std::unique_ptr<juce::PropertiesFile> props;
     vm::Store store;
     bool needRestart = false;
-    juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Mods release
+    juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Core release
+    DeskClock clock;
     bool updateBusy = false;
     int tab = 0;
 

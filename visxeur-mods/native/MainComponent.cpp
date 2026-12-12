@@ -97,6 +97,10 @@ struct ModList : juce::Component
 };
 }
 
+// The Bureau mods and the centred icons are kept alive by this app, so it asks the engine whether each one is on
+static bool modOnIn(const vm::Store& store, const char* id) { return vm::isOn(*vm::find(id), store); }
+#define modOn(id) modOnIn(store, id)
+
 MainComponent::MainComponent()
 {
     setOpaque(true);
@@ -115,7 +119,7 @@ MainComponent::MainComponent()
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
     ui::styleLabel(brand, 16.0f, ui::text, true);
-    brand.setText("VX MODS", juce::dontSendNotification);
+    brand.setText("VX CORE", juce::dontSendNotification);
     brand.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(brand);
     ui::styleLabel(heading, 24.0f, ui::text, true);
@@ -124,7 +128,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
 
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
     {
         auto& t = *tabs.emplace_back(std::make_unique<ui::Pill>(tx(vm::categories[i]), ui::Pill::Look::chan));
         ui::momentary(t);
@@ -150,7 +154,7 @@ MainComponent::MainComponent()
     undoBtn.setTooltip(tx("Coupe tous les mods et remet les réglages d'avant"));
     undoBtn.onClick = [this]
     {
-        dialog(tx("Tout annuler"), tx("Tous les mods activés par VX Mods vont être coupés, et tes réglages d'avant remis."),
+        dialog(tx("Tout annuler"), tx("Tous les mods activés par VX Core vont être coupés, et tes réglages d'avant remis."),
                { tx("Tout annuler"), "Garder" }, [this](int r) { if (r == 1) undoAll(); });
     };
     addAndMakeVisible(undoBtn);
@@ -159,7 +163,7 @@ MainComponent::MainComponent()
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
     maxBtn.setTooltip("Agrandir");
     maxBtn.onClick = [this] { toggleMaximise(); };
-    closeBtn.setTooltip(tx("Fermer la fenêtre (VX Mods reste près de l'horloge)"));
+    closeBtn.setTooltip(tx("Fermer la fenêtre (VX Core reste près de l'horloge)"));
     closeBtn.onClick = [this] { hideToTray(); };
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
 
@@ -172,7 +176,11 @@ MainComponent::MainComponent()
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
     me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe").deleteFile();
-    ui::startMenuEntry("VX Mods (Visxeur)");
+    ui::startMenuEntry("VX Core (Visxeur)");
+   #if JUCE_WINDOWS
+    juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)  // the 0.1.0 entry, from before the rename
+        .getChildFile("Microsoft\\Windows\\Start Menu\\Programs\\VX Mods (Visxeur).lnk").deleteFile();
+   #endif
     ui::momentary(updateBtn);
     updateBtn.setTooltip(tx("Rechercher une mise à jour"));
     updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
@@ -187,20 +195,25 @@ MainComponent::MainComponent()
     };
     tray = std::make_unique<Tray>(*this);
     tray->setIconImage(logo, logo);
-    tray->setIconTooltip("VX Mods");
+    tray->setIconTooltip("VX Core");
     selectTab(0);
-    startTimer(1000);  // only the centred icons need it: Windows moves them back when an app opens or closes
+    clock.show(modOn("clock") > 0);
+    timerCallback();
+    startTimer(1000);  // the Bureau mods and the centred icons are re-applied: Explorer resets them when apps open or close
 }
 
 MainComponent::~MainComponent()
 {
-    vm::centerTick(false);  // icons go back to the left when the app quits
+    vm::centerTick(false);  // icons and the taskbar go back to Windows' own look when the app quits
+    vm::taskbarTick(0);
     props->saveIfNeeded();
 }
 
 void MainComponent::timerCallback()
 {
-    if (store.count("center")) vm::centerTick(true);
+    if (modOn("center")) vm::centerTick(true);
+    if (modOn("clear") || modOn("floating")) vm::taskbarTick(modOn("clear") ? 1 : 2);
+    clock.tick();
 }
 
 void MainComponent::toggle(const vm::Mod& m)
@@ -210,7 +223,10 @@ void MainComponent::toggle(const vm::Mod& m)
         dialog(tx(m.name), tx("Windows a refusé une partie de ce réglage. Rien d'autre n'a été touché."), { "OK" });
     saveStore();
     vm::refreshShell();
-    if (m.special == vm::Special::center) { setAutostart(want); timerCallback(); }
+    // these live only while the app runs, so it starts with Windows while one of them is on
+    setAutostart(modOn("center") || modOn("clear") || modOn("floating") || modOn("clock"));
+    if (m.special == vm::Special::clock) clock.show(want);
+    timerCallback();
     needRestart = needRestart || m.restart;
     refresh();
 }
@@ -219,6 +235,7 @@ void MainComponent::undoAll()
 {
     bool ok = true;
     for (auto& m : vm::catalog()) ok = vm::apply(m, false, store) && ok;
+    clock.show(false);
     saveStore();
     vm::refreshShell();
     setAutostart(false);
@@ -238,7 +255,7 @@ void MainComponent::saveStore()
 void MainComponent::selectTab(int index)
 {
     tab = index;
-    for (int i = 0; i < 4; ++i) tabs[(size_t) i]->setToggleState(i == index, juce::dontSendNotification);
+    for (int i = 0; i < 5; ++i) tabs[(size_t) i]->setToggleState(i == index, juce::dontSendNotification);
     heading.setText(tx(vm::categories[index]), juce::dontSendNotification);
     list->show(index, juce::jmax(300, listView.getWidth() - 10));
     for (auto& c : list->cards)
@@ -301,12 +318,14 @@ void MainComponent::resized()
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
-    restartBtn.setBounds(w - 138 - 16 - 210, 11, 210, 38);
-    undoBtn.setBounds(restartBtn.getX() - 8 - 120, 11, 120, 38);
-    updateBtn.setBounds(undoBtn.getX() - 8 - 42, 11, 42, 38);
+    updateBtn.setBounds(w - 138 - 16 - 42, 11, 42, 38);
 
     auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(28, 0).withTrimmedBottom(22);
     auto head = body.removeFromTop(64).withTrimmedLeft(4);
+    auto actions = head.removeFromRight(350).withSizeKeepingCentre(350, 38);  // next to the heading: the header is full with five tabs
+    restartBtn.setBounds(actions.removeFromRight(210));
+    actions.removeFromRight(10);
+    undoBtn.setBounds(actions.removeFromRight(130));
     heading.setBounds(head.removeFromTop(34));
     sub.setBounds(head.removeFromTop(22));
     body.removeFromTop(8);
@@ -358,7 +377,7 @@ void MainComponent::hideToTray()
     if (!toldTray && tray != nullptr)
     {
         toldTray = true;
-        tray->showInfoBubble("VX Mods", tx("VX Mods reste ici. Tes mods restent actifs même si tu quittes, sauf les icônes centrées."));
+        tray->showInfoBubble("VX Core", tx("VX Core reste ici. Tes mods restent actifs même si tu quittes, sauf ceux du Bureau et les icônes centrées."));
     }
 }
 
@@ -373,7 +392,7 @@ void MainComponent::showWindow()
 void MainComponent::trayMenu()
 {
     juce::PopupMenu m;
-    m.addItem(1, tx("Ouvrir VX Mods"));
+    m.addItem(1, tx("Ouvrir VX Core"));
     m.addItem(2, tx("Redémarrer l'Explorateur"));
     m.addSeparator();
     m.addItem(3, "Quitter");
@@ -405,7 +424,7 @@ void MainComponent::checkUpdate(bool manual)
         int st = 0;
         auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases?per_page=40")
                       .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                             .withExtraHeaders("User-Agent: VXMods\r\nAccept: application/vnd.github+json")
+                                             .withExtraHeaders("User-Agent: VXCore\r\nAccept: application/vnd.github+json")
                                              .withConnectionTimeoutMs(10000)
                                              .withStatusCode(&st));
         const auto rels = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
@@ -444,7 +463,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
 {
     // Trust boundary: only this repository's release files
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/mods-v")) return;
-    dialog(tx("Mise à jour ") + version, tx("VX Mods ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes mods restent actifs."),
+    dialog(tx("Mise à jour ") + version, tx("VX Core ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes mods restent actifs."),
            { tx("Mettre à jour"), "Plus tard" },
            [this, url](int r)
            {
@@ -460,7 +479,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                    int st = 0;
                    bool ok = false;
                    if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                                                     .withExtraHeaders("User-Agent: VXMods").withConnectionTimeoutMs(15000).withStatusCode(&st)))
+                                                                     .withExtraHeaders("User-Agent: VXCore").withConnectionTimeoutMs(15000).withStatusCode(&st)))
                        if (auto out = fresh.createOutputStream())
                        {
                            ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;

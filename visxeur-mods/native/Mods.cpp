@@ -4,7 +4,7 @@
 
 namespace vm
 {
-const char* const categories[4] = { u8"Barre des tâches", u8"Explorateur", u8"Performance jeu", u8"Confidentialité" };
+const char* const categories[5] = { u8"Barre des tâches", u8"Bureau", u8"Explorateur", u8"Jeu", u8"Confidentialité" };
 
 namespace
 {
@@ -15,27 +15,32 @@ const char* CDM = "Software\\Microsoft\\Windows\\CurrentVersion\\ContentDelivery
 const std::vector<Mod>& catalog()
 {
     static const std::vector<Mod> list = {
-        { "center", 0, u8"Icônes centrées", u8"Les icônes des applis se placent au milieu de la barre des tâches. VX Mods doit rester ouvert près de l'horloge.", {}, Special::center },
+        { "center", 0, u8"Icônes centrées", u8"Les icônes des applis se placent au milieu de la barre des tâches. VX Core doit rester ouvert près de l'horloge.", {}, Special::center },
         { "nosearch", 0, u8"Cacher la recherche", u8"Retire la zone de recherche de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "SearchboxTaskbarMode", 0 } } },
         { "nocortana", 0, u8"Cacher Cortana", u8"Retire le bouton Cortana.", { { ADV, "ShowCortanaButton", 0 } }, Special::none, true },
         { "notaskview", 0, u8"Cacher Vue des tâches", u8"Retire le bouton Vue des tâches.", { { ADV, "ShowTaskViewButton", 0 } } },
         { "nonews", 0, u8"Cacher Actualités", u8"Retire Actualités et centres d'intérêt (météo) de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Feeds", "ShellFeedsTaskbarViewMode", 2 } }, Special::none, true },
         { "smallicons", 0, u8"Petites icônes", u8"Une barre des tâches plus fine, avec des icônes plus petites.", { { ADV, "TaskbarSmallIcons", 1 } }, Special::none, true },
         { "seconds", 0, u8"Secondes sur l'horloge", u8"L'horloge affiche aussi les secondes.", { { ADV, "ShowSecondsInSystemClock", 1 } }, Special::none, true },
-        { "extensions", 1, u8"Extensions visibles", u8"Affiche .exe, .png, .txt… à la fin des noms de fichiers.", { { ADV, "HideFileExt", 0 } } },
-        { "hidden", 1, u8"Fichiers cachés visibles", u8"Montre les fichiers et dossiers cachés.", { { ADV, "Hidden", 1 } } },
-        { "thispc", 1, u8"Ouvrir sur Ce PC", u8"L'Explorateur s'ouvre sur Ce PC au lieu de l'Accès rapide.", { { ADV, "LaunchTo", 1 } } },
-        { "norecent", 1, u8"Accès rapide sans historique", u8"N'affiche plus les fichiers récents ni les dossiers fréquents.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowFrequent", 0 } }, Special::none, true },
-        { "gamemode", 2, u8"Mode Jeu", u8"Windows donne la priorité au jeu en cours.", { { "Software\\Microsoft\\GameBar", "AutoGameModeEnabled", 1 }, { "Software\\Microsoft\\GameBar", "AllowAutoGameMode", 1 } } },
-        { "nodvr", 2, u8"Couper l'enregistrement en fond", u8"Désactive Game DVR et la capture de la Xbox Game Bar, qui consomment en jeu.", { { "System\\GameConfigStore", "GameDVR_Enabled", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", 0 } } },
-        { "power", 2, u8"Hautes performances", u8"Passe sur le mode d'alimentation Hautes performances. Le mode d'avant revient quand tu coupes le mod.", {}, Special::power },
-        { "mouse", 2, u8"Souris sans accélération", u8"Désactive « Améliorer la précision du pointeur » : la visée suit exactement ta main.", {}, Special::mouse },
-        { "anim", 2, u8"Moins d'animations", u8"Coupe les animations des fenêtres de Windows : tout s'ouvre plus vite.", {}, Special::anim },
-        { "noadid", 3, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
-        { "nostartads", 3, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
-        { "notips", 3, u8"Pas d'astuces Windows", u8"Coupe les astuces et suggestions affichées par Windows.", { { CDM, "SubscribedContent-338389Enabled", 0 }, { CDM, "SoftLandingEnabled", 0 } } },
-        { "notailored", 3, u8"Pas d'expériences personnalisées", u8"Windows n'utilise plus tes données de diagnostic pour cibler des conseils et des pubs.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0 } } },
-        { "nofeedback", 3, u8"Pas de demandes d'avis", u8"Windows ne te demande plus ton avis.", { { "Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", 0 } } },
+        { "extensions", 2, u8"Extensions visibles", u8"Affiche .exe, .png, .txt… à la fin des noms de fichiers.", { { ADV, "HideFileExt", 0 } } },
+        { "hidden", 2, u8"Fichiers cachés visibles", u8"Montre les fichiers et dossiers cachés.", { { ADV, "Hidden", 1 } } },
+        { "thispc", 2, u8"Ouvrir sur Ce PC", u8"L'Explorateur s'ouvre sur Ce PC au lieu de l'Accès rapide.", { { ADV, "LaunchTo", 1 } } },
+        { "norecent", 2, u8"Accès rapide sans historique", u8"N'affiche plus les fichiers récents ni les dossiers fréquents.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowRecent", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "ShowFrequent", 0 } }, Special::none, true },
+        { "gamemode", 3, u8"Mode Jeu", u8"Windows donne la priorité au jeu en cours. Déjà actif par défaut sur Windows 10 : ce mod le rallume s'il a été coupé.", { { "Software\\Microsoft\\GameBar", "AutoGameModeEnabled", 1 }, { "Software\\Microsoft\\GameBar", "AllowAutoGameMode", 1 } } },
+        { "nodvr", 3, u8"Couper l'enregistrement en fond", u8"Coupe Game DVR et la capture de la Xbox Game Bar. Le gain le plus net de l'onglet, mais seulement si l'enregistrement tournait.", { { "System\\GameConfigStore", "GameDVR_Enabled", 0 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", "AppCaptureEnabled", 0 } } },
+        { "power", 3, u8"Hautes performances", u8"Le processeur reste à pleine vitesse. Surtout utile sur portable (plus de chaleur, batterie plus courte). Le mode d'avant revient quand tu coupes le mod.", {}, Special::power },
+        { "mouse", 3, u8"Souris sans accélération", u8"Coupe « Améliorer la précision du pointeur ». 0 FPS : la visée suit juste exactement ta main (sans effet dans les jeux qui lisent la souris en direct).", {}, Special::mouse },
+        { "anim", 3, u8"Moins d'animations", u8"Coupe les animations des fenêtres. 0 FPS en jeu : Windows paraît juste plus rapide.", {}, Special::anim },
+        { "noback", 3, u8"Applis en arrière-plan coupées", u8"Les applis du Store ne tournent plus en fond : un peu de processeur, de RAM et de réseau en plus pour le jeu.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", 1 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BackgroundAppGlobalToggle", 0 } } },
+        { "nofso", 3, u8"Optimisations plein écran coupées", u8"Les jeux en plein écran le sont vraiment : moins de latence dans certains jeux, sans effet dans d'autres.", { { "System\\GameConfigStore", "GameDVR_FSEBehaviorMode", 2 }, { "System\\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 1 }, { "System\\GameConfigStore", "GameDVR_FSEBehavior", 2 }, { "System\\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", 1 } } },
+        { "clear", 1, u8"Barre transparente", u8"La barre des tâches devient invisible : seules les icônes restent sur ton fond d'écran.", {}, Special::clear },
+        { "floating", 1, u8"Barre flottante", u8"La barre se découpe en îlots sombres arrondis qui flottent au-dessus du bas de l'écran. Va très bien avec les icônes centrées.", {}, Special::floating },
+        { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
+        { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
+        { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
+        { "notips", 4, u8"Pas d'astuces Windows", u8"Coupe les astuces et suggestions affichées par Windows.", { { CDM, "SubscribedContent-338389Enabled", 0 }, { CDM, "SoftLandingEnabled", 0 } } },
+        { "notailored", 4, u8"Pas d'expériences personnalisées", u8"Windows n'utilise plus tes données de diagnostic pour cibler des conseils et des pubs.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0 } } },
+        { "nofeedback", 4, u8"Pas de demandes d'avis", u8"Windows ne te demande plus ton avis.", { { "Software\\Microsoft\\Siuf\\Rules", "NumberOfSIUFInPeriod", 0 } } },
     };
     return list;
 }
@@ -80,7 +85,7 @@ bool apply(const Mod& m, bool on, Store& store)
         else
         {
             const auto it = store.find(k);
-            if (it == store.end()) continue;  // never applied by VX Mods: leave the user's own value
+            if (it == store.end()) continue;  // never applied by VX Core: leave the user's own value
             ok = (it->second.empty() ? eraseValue(r.key, r.value) : writeDword(r.key, r.value, (uint32_t) std::strtoul(it->second.c_str(), nullptr, 10))) && ok;
             store.erase(it);
         }
@@ -163,6 +168,9 @@ static bool specialOn(Special s, const Store& store)
     switch (s)
     {
         case Special::center: return store.count("center") > 0;
+        case Special::clear: return store.count("clear") > 0;
+        case Special::floating: return store.count("floating") > 0;
+        case Special::clock: return store.count("clock") > 0;
         case Special::power: { GUID g; return activePlan(g) && IsEqualGUID(g, kHigh); }
         case Special::mouse: { int m[3] = {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
         case Special::anim:
@@ -183,6 +191,18 @@ static bool specialApply(Special s, bool on, Store& store)
     {
         case Special::center:
             if (on) store["center"] = "1"; else { store.erase("center"); centerTick(false); }
+            return true;
+        case Special::clear:
+        case Special::floating:
+        {
+            const char* k = s == Special::clear ? "clear" : "floating";
+            if (on) { store.erase(s == Special::clear ? "floating" : "clear"); store[k] = "1"; }  // one taskbar look at a time
+            else store.erase(k);
+            taskbarTick(store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
+            return true;
+        }
+        case Special::clock:
+            if (on) store["clock"] = "1"; else store.erase("clock");
             return true;
         case Special::power:
             if (on)
@@ -314,6 +334,72 @@ void centerTick(bool on)
     SetWindowPos(list, nullptr, vertical ? 0 : offset, vertical ? offset : 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 
+// Taskbar look from outside Explorer: the accent policy (the same call Windows uses for its own blur) and a window region
+struct AccentPolicy { int state, flags; unsigned color; int anim; };
+struct CompositionData { int attribute; void* data; size_t size; };
+
+static HWND child(HWND parent, const wchar_t* cls) { return parent ? FindWindowExW(parent, nullptr, cls, nullptr) : nullptr; }
+
+void taskbarTick(int look)
+{
+    static int last = 0;
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (tray == nullptr) return;
+    using SetWCA = BOOL (WINAPI*)(HWND, CompositionData*);
+    static auto set = (SetWCA) (void*) GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
+    if (look == 0)
+    {
+        if (last != 0)
+        {
+            AccentPolicy a { 0, 0, 0, 0 };  // back to Windows' own look
+            CompositionData d { 19 /* WCA_ACCENT_POLICY */, &a, sizeof a };
+            if (set) set(tray, &d);
+            SetWindowRgn(tray, nullptr, TRUE);
+            SendMessageW(tray, WM_THEMECHANGED, 0, 0);
+        }
+        last = 0;
+        return;
+    }
+    last = look;
+    AccentPolicy a { 2, 2, look == 1 ? 0x00000000u : 0xc0141214u, 0 };  // transparent gradient, tinted AABBGGRR: clear, or dark glass for the islands
+    CompositionData d { 19, &a, sizeof a };
+    if (set) set(tray, &d);
+    if (look == 1) { SetWindowRgn(tray, nullptr, TRUE); return; }
+
+    // Floating: keep three rounded islands (Start, the app icons, the tray) and cut the rest of the bar away
+    RECT bar {};
+    GetWindowRect(tray, &bar);
+    const int bw = bar.right - bar.left, bh = bar.bottom - bar.top;
+    if (bh > bw) { SetWindowRgn(tray, nullptr, TRUE); return; }  // shortcut: horizontal taskbar only, a side bar keeps its normal look
+    const int m = bh / 7, rad = bh - 2 * m;
+    auto local = [&](HWND w, int extraRight)
+    {
+        RECT r {};
+        GetWindowRect(w, &r);
+        return RECT { r.left - bar.left, m, r.right - bar.left + extraRight, bh - m };
+    };
+    HRGN all = CreateRectRgn(0, 0, 0, 0);
+    auto addIsland = [&](RECT r)
+    {
+        if (r.right - r.left < 8) return;
+        HRGN h = CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1, rad, rad);
+        CombineRgn(all, all, h, RGN_OR);
+        DeleteObject(h);
+    };
+    if (HWND start = child(tray, L"Start")) { RECT r = local(start, 0); r.left += m; r.right -= m / 2; addIsland(r); }
+    HWND sw = child(child(tray, L"ReBarWindow32"), L"MSTaskSwWClass");
+    if (HWND list = child(sw, L"MSTaskListWClass"))
+    {
+        const int width = buttonsWidth(list, false);
+        RECT r = local(list, 0);
+        if (width > 0) r.right = r.left + width;
+        r.left -= m; r.right += m;
+        addIsland(r);
+    }
+    if (HWND notify = child(tray, L"TrayNotifyWnd")) { RECT r = local(notify, 0); r.left -= m / 2; r.right -= m; addIsland(r); }
+    if (SetWindowRgn(tray, all, TRUE) == 0) DeleteObject(all);  // on success the window owns the region
+}
+
 void refreshShell()
 {
     DWORD_PTR r;
@@ -369,11 +455,18 @@ static bool specialOn(Special s, const Store&) { return sp()[(int) s]; }
 static bool specialApply(Special s, bool on, Store& store)
 {
     const auto k = "sp" + std::to_string((int) s);
+    if (on && (s == Special::clear || s == Special::floating))
+    {
+        const auto other = s == Special::clear ? Special::floating : Special::clear;
+        const auto ok = "sp" + std::to_string((int) other);
+        if (store.count(ok)) { sp()[(int) other] = store[ok] == "1"; store.erase(ok); }
+    }
     if (on) { if (!store.count(k)) store[k] = sp()[(int) s] ? "1" : "0"; sp()[(int) s] = true; }
     else if (store.count(k)) { sp()[(int) s] = store[k] == "1"; store.erase(k); }
     return true;
 }
 void centerTick(bool) {}
+void taskbarTick(int) {}
 void refreshShell() {}
 void restartExplorer() {}
 void lowFootprint() {}

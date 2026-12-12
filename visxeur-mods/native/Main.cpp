@@ -4,7 +4,7 @@
 class ModsApplication : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override { return "VX Mods"; }
+    const juce::String getApplicationName() override { return "VX Core"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     // one copy at a time; an update starts the new one while the old one quits
     bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }

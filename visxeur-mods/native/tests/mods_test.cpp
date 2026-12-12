@@ -8,11 +8,11 @@
 int main()
 {
     std::set<std::string> ids;
-    int perCat[4] = {};
+    int perCat[5] = {};
     for (auto& m : vm::catalog())
     {
         assert(ids.insert(m.id).second);                         // unique ids
-        assert(m.category >= 0 && m.category < 4);
+        assert(m.category >= 0 && m.category < 5);
         assert((m.special != vm::Special::none) != !m.regs.empty());  // either registry values or a special, not both
         ++perCat[m.category];
     }
@@ -43,5 +43,12 @@ int main()
     const auto& pw = *vm::find("power");
     assert(vm::apply(pw, true, store) && vm::isOn(pw, store));
     assert(vm::apply(pw, false, store) && !vm::isOn(pw, store) && store.empty());
+    const auto& clr = *vm::find("clear");                        // one taskbar look at a time
+    const auto& flo = *vm::find("floating");
+    vm::apply(clr, true, store);
+    vm::apply(flo, true, store);
+    assert(vm::isOn(flo, store) && !vm::isOn(clr, store));
+    vm::apply(flo, false, store);
+    assert(!vm::isOn(flo, store) && !vm::isOn(clr, store));
     std::puts("mods ok");
 }
