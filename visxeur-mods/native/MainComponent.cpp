@@ -137,7 +137,8 @@ MainComponent::MainComponent()
     restartBtn.onClick = [this]
     {
         restartBtn.setButtonText(tx("…"));
-        juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this)]
+        juce::Component::SafePointer<MainComponent> self(this);
+        juce::Thread::launch([self]
         {
             vm::restartExplorer();
             juce::MessageManager::callAsync([self] { if (self != nullptr) { self->needRestart = false; self->refresh(); } });

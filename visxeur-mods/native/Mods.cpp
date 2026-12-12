@@ -90,7 +90,7 @@ bool apply(const Mod& m, bool on, Store& store)
 }
 
 #if defined(_WIN32) && !defined(VM_FAKE)  // VM_FAKE: the tests use the in-memory backend even on Windows
-#define WIN32_LEAN_AND_MEAN
+#include <objbase.h>  // COM types UI Automation needs (WIN32_LEAN_AND_MEAN would leave them out)
 #define NOMINMAX
 #include <windows.h>
 #include <powrprof.h>
