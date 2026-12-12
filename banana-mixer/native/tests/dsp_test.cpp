@@ -66,6 +66,18 @@ int main()
     m.process(ins, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n);
     for (float v : outL) assert(v == 0.0f);
 
+    // Push-to-mute key: silence while held, voice back on release, without touching the Muet button
+    m.strips[0].mute = false;
+    m.strips[0].holdMute = true;
+    m.process(ins, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n);
+    for (float v : outL) assert(v == 0.0f);
+    m.strips[0].holdMute = false;
+    for (int rep = 0; rep < 5; ++rep)
+        m.process(ins, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n);
+    pk = 0;
+    for (float v : outL) pk = std::max(pk, std::abs(v));
+    assert(pk > 0.0f);
+
     // Intellipan VOICE: Hi side boosts a 6 kHz tone, Lo side cuts it; top adds an echo tail after the input stops
     auto ipPeak = [&](float x, float y, double hz, bool silenceAfter) {
         vx::Strip s;

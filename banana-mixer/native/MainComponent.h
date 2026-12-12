@@ -95,6 +95,9 @@ private:
     juce::Image logo;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
     bool toldTray = false;
+    int muteKey = 0;           // JUCE key code held to mute the mic (0 = none)
+    bool muteCapture = false;  // the next key press becomes muteKey
+    void showMuteKey();
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     std::unique_ptr<ui::TabBar> tabs;

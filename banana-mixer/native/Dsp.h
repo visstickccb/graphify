@@ -207,7 +207,7 @@ struct Denoise {
 // One input channel: gate, compressor, EQ, voice, gain. Pan and mixing happen in Mixer.
 struct Strip {
     std::atomic<float> gainDb { 0.0f }, pan { 0.0f }, peak { 0.0f };
-    std::atomic<bool> mute { false }, gateOn { false }, compOn { false }, voiceOn { false };
+    std::atomic<bool> mute { false }, holdMute { false }, gateOn { false }, compOn { false }, voiceOn { false };
     std::atomic<float> gateThr { -45.0f }, gateRel { 120.0f };
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
     std::atomic<float> voiceSemis { 0.0f };
@@ -253,7 +253,7 @@ struct Strip {
             }
             if (db != 0.0) active[nActive++] = b;  // a 0 dB band is the identity: skip it
         }
-        muted = mute.load(std::memory_order_relaxed);
+        muted = mute.load(std::memory_order_relaxed) || holdMute.load(std::memory_order_relaxed);  // holdMute: the push-to-mute key, never saved
         useUhq = voiceOn.load(std::memory_order_relaxed) && uhq.load(std::memory_order_relaxed);
         useNr = nrOn.load(std::memory_order_relaxed) || useUhq;
         nrMix = useUhq ? 1.0 : std::clamp((double) nrAmount.load(std::memory_order_relaxed), 0.0, 1.0);

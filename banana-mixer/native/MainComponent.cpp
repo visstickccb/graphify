@@ -130,8 +130,16 @@ struct StripView : Card
         muteBtn.onClick = [this] { strip.mute.store(muteBtn.getToggleState()); };
         muteBtn.setTooltip("Raccourci : M (canal 1)");
 
+        // Mic only: a key held anywhere (even in a game) mutes it, released it speaks again
+        ui::momentary(keyBtn);
+        keyBtn.setWantsKeyboardFocus(false);
+        keyBtn.setTooltip(tx("Touche à maintenir pour couper le micro. Clique, puis appuie sur une touche (Échap pour l'enlever)."));
+        keyBtn.onClick = [this] { if (onKey) onKey(); };
+
         for (auto* c : std::initializer_list<juce::Component*> { &name, &fader, &db, &muteBtn })
             addAndMakeVisible(c);
+        addChildComponent(keyBtn);
+        keyBtn.setVisible(index == 0);
     }
 
     void refresh()
@@ -146,18 +154,21 @@ struct StripView : Card
         auto r = getLocalBounds().reduced(14, 18);
         name.setBounds(r.removeFromTop(20));
         r.removeFromTop(14);
-        const int fh = juce::jlimit(160, 420, r.getHeight() - 100);
+        const int fh = juce::jlimit(160, 420, r.getHeight() - 146);  // room for the key button of the mic strip
         fader.setBounds(r.removeFromTop(fh).withSizeKeepingCentre(50, fh));
         r.removeFromTop(12);
         db.setBounds(r.removeFromTop(18));
         r.removeFromTop(14);
         muteBtn.setBounds(r.removeFromTop(36));
+        r.removeFromTop(8);
+        keyBtn.setBounds(r.removeFromTop(32));
     }
 
     vx::Strip& strip;
     juce::Label name, db;
     Fader fader;
-    Pill muteBtn;
+    Pill muteBtn, keyBtn { "", Pill::Look::plain };
+    std::function<void()> onKey;
 };
 
 // Intellipan, as on VoiceMeeter: drag the orange dot. VOICE: left/right = Lo/Hi tone, up = brightness + echo.
@@ -1639,6 +1650,9 @@ void MainComponent::createPages()
     forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
     forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*mixPage);
+    muteKey = props->getIntValue("muteKey", 0);
+    mixPage->strips[0]->onKey = [this] { muteCapture = !muteCapture; showMuteKey(); grabKeyboardFocus(); };
+    showMuteKey();
     addChildComponent(*fxPage);
     addChildComponent(*outPage);
     addChildComponent(*boardPage);
@@ -2348,9 +2362,25 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
 }
 
 // Alt+1..6 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
+void MainComponent::showMuteKey()
+{
+    mixPage->strips[0]->keyBtn.setButtonText(muteCapture ? tx("Appuie sur une touche…")
+                                             : muteKey > 0 ? tx("Couper : ") + juce::KeyPress(muteKey).getTextDescription().toUpperCase()
+                                                           : tx("+ Touche pour couper"));
+}
+
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
-    if (boardPage->isBound(key.getKeyCode())) return true;  // the poll plays it: do not also run a shortcut
+    if (muteCapture)
+    {
+        if (key != juce::KeyPress::escapeKey && boardPage->isBound(key.getKeyCode())) return true;  // a pad has it: pick another
+        muteKey = key == juce::KeyPress::escapeKey ? 0 : key.getKeyCode();
+        muteCapture = false;
+        props->setValue("muteKey", muteKey);
+        showMuteKey();
+        return true;
+    }
+    if (boardPage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
@@ -2377,6 +2407,7 @@ void MainComponent::timerCallback()
 {
     watchCable();
     boardPage->pollKeys();
+    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && vx::keyDown(muteKey & 0xffff));
     ++ticks;
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
