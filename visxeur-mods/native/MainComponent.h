@@ -42,6 +42,10 @@ private:
     bool needRestart = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Core release
     DeskClock clock;
+    juce::TimedCallback relayout { [this] { relayout.stopTimer(); applyTaskbar(); } };  // waits for Explorer's burst of changes to end
+    juce::TimedCallback minute { [this] { clockTick(); } };
+    void applyTaskbar();
+    void clockTick();
     bool updateBusy = false;
     int tab = 0;
 

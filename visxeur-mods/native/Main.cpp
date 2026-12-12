@@ -13,7 +13,11 @@ public:
     {
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Application automatique"): window hidden in the tray
-        if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon
+        if (commandLine.contains("--minimized"))  // started with Windows: straight to the tray icon, memory handed back
+        {
+            window->setVisible(false);
+            juce::MessageManager::callAsync([] { vm::trimMemory(); });
+        }
     }
 
     void shutdown() override { window = nullptr; }  // MainComponent puts the taskbar icons back

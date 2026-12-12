@@ -197,23 +197,37 @@ MainComponent::MainComponent()
     tray->setIconImage(logo, logo);
     tray->setIconTooltip("VX Core");
     selectTab(0);
-    clock.show(modOn("clock") > 0);
+    clock.show(modOn("clock"));
+    clockTick();
     timerCallback();
-    startTimer(1000);  // the Bureau mods and the centred icons are re-applied: Explorer resets them when apps open or close
+    startTimer(5000);  // only checks that Explorer was not restarted; the taskbar itself is redone on Explorer's own events
 }
 
 MainComponent::~MainComponent()
 {
-    vm::centerTick(false);  // icons and the taskbar go back to Windows' own look when the app quits
-    vm::taskbarTick(0);
+    vm::watchTaskbar({});
+    vm::taskbarLayout(false, 0);  // icons and the taskbar go back to Windows' own look when the app quits
     props->saveIfNeeded();
 }
 
 void MainComponent::timerCallback()
 {
-    if (modOn("center")) vm::centerTick(true);
-    if (modOn("clear") || modOn("floating")) vm::taskbarTick(modOn("clear") ? 1 : 2);
+    const bool needed = modOn("center") || modOn("clear") || modOn("floating");
+    vm::watchTaskbar(needed ? std::function<void()>([this] { relayout.startTimer(40); }) : std::function<void()>());
+}
+
+void MainComponent::applyTaskbar()
+{
+    vm::taskbarLayout(modOn("center"), modOn("clear") ? 1 : modOn("floating") ? 2 : 0);
+}
+
+void MainComponent::clockTick()
+{
+    // Woken once a minute, right after the minute changes: nothing runs in between
     clock.tick();
+    if (!modOn("clock")) { minute.stopTimer(); return; }
+    const auto now = juce::Time::getCurrentTime();
+    minute.startTimer(60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
 }
 
 void MainComponent::toggle(const vm::Mod& m)
@@ -225,8 +239,9 @@ void MainComponent::toggle(const vm::Mod& m)
     vm::refreshShell();
     // these live only while the app runs, so it starts with Windows while one of them is on
     setAutostart(modOn("center") || modOn("clear") || modOn("floating") || modOn("clock"));
-    if (m.special == vm::Special::clock) clock.show(want);
+    if (m.special == vm::Special::clock) { clock.show(want); clockTick(); }
     timerCallback();
+    applyTaskbar();
     needRestart = needRestart || m.restart;
     refresh();
 }
@@ -236,6 +251,8 @@ void MainComponent::undoAll()
     bool ok = true;
     for (auto& m : vm::catalog()) ok = vm::apply(m, false, store) && ok;
     clock.show(false);
+    minute.stopTimer();
+    timerCallback();
     saveStore();
     vm::refreshShell();
     setAutostart(false);

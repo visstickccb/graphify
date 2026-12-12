@@ -1,6 +1,7 @@
 #include "Mods.h"
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 
 namespace vm
 {
@@ -34,7 +35,7 @@ const std::vector<Mod>& catalog()
         { "noback", 3, u8"Applis en arrière-plan coupées", u8"Les applis du Store ne tournent plus en fond : un peu de processeur, de RAM et de réseau en plus pour le jeu.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", 1 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BackgroundAppGlobalToggle", 0 } } },
         { "nofso", 3, u8"Optimisations plein écran coupées", u8"Les jeux en plein écran le sont vraiment : moins de latence dans certains jeux, sans effet dans d'autres.", { { "System\\GameConfigStore", "GameDVR_FSEBehaviorMode", 2 }, { "System\\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 1 }, { "System\\GameConfigStore", "GameDVR_FSEBehavior", 2 }, { "System\\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", 1 } } },
         { "clear", 1, u8"Barre transparente", u8"La barre des tâches devient invisible : seules les icônes restent sur ton fond d'écran.", {}, Special::clear },
-        { "floating", 1, u8"Barre flottante", u8"La barre se découpe en îlots sombres arrondis qui flottent au-dessus du bas de l'écran. Va très bien avec les icônes centrées.", {}, Special::floating },
+        { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un seul îlot sombre arrondi, au milieu en bas de l'écran. Le reste de la barre disparaît.", {}, Special::floating },
         { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
         { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
         { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
@@ -190,7 +191,8 @@ static bool specialApply(Special s, bool on, Store& store)
     switch (s)
     {
         case Special::center:
-            if (on) store["center"] = "1"; else { store.erase("center"); centerTick(false); }
+            if (on) store["center"] = "1"; else store.erase("center");
+            taskbarLayout(store.count("center") > 0, store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
             return true;
         case Special::clear:
         case Special::floating:
@@ -198,7 +200,7 @@ static bool specialApply(Special s, bool on, Store& store)
             const char* k = s == Special::clear ? "clear" : "floating";
             if (on) { store.erase(s == Special::clear ? "floating" : "clear"); store[k] = "1"; }  // one taskbar look at a time
             else store.erase(k);
-            taskbarTick(store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
+            taskbarLayout(store.count("center") > 0, store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
             return true;
         }
         case Special::clock:
@@ -303,101 +305,133 @@ static int buttonsWidth(HWND list, bool vertical)
     return total;
 }
 
-void centerTick(bool on)
-{
-    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
-    HWND rebar = tray ? FindWindowExW(tray, nullptr, L"ReBarWindow32", nullptr) : nullptr;
-    HWND sw = rebar ? FindWindowExW(rebar, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
-    HWND list = sw ? FindWindowExW(sw, nullptr, L"MSTaskListWClass", nullptr) : nullptr;
-    if (list == nullptr) return;
-    RECT area {}, cur {}, bar {};
-    GetWindowRect(sw, &area);
-    GetWindowRect(list, &cur);
-    GetWindowRect(tray, &bar);
-    const bool vertical = bar.bottom - bar.top > bar.right - bar.left;
-    int offset = 0;
-    if (on)
-    {
-        const int width = buttonsWidth(list, vertical);
-        if (width <= 0) return;
-        // centre on the whole taskbar, kept inside the free area between Start and the tray
-        const int barLen = vertical ? bar.bottom - bar.top : bar.right - bar.left;
-        const int areaStart = vertical ? area.top - bar.top : area.left - bar.left;
-        const int areaLen = vertical ? area.bottom - area.top : area.right - area.left;
-        offset = (barLen - width) / 2 - areaStart;
-        offset = offset < 0 ? 0 : offset > areaLen - width ? (areaLen - width > 0 ? areaLen - width : 0) : offset;
-    }
-    POINT p { cur.left, cur.top };
-    ScreenToClient(sw, &p);
-    const int now = vertical ? p.y : p.x;
-    if (now == offset) return;
-    SetWindowPos(list, nullptr, vertical ? 0 : offset, vertical ? offset : 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-}
-
-// Taskbar look from outside Explorer: the accent policy (the same call Windows uses for its own blur) and a window region
-struct AccentPolicy { int state, flags; unsigned color; int anim; };
-struct CompositionData { int attribute; void* data; size_t size; };
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? (hi < lo ? lo : hi) : v; }
 
 static HWND child(HWND parent, const wchar_t* cls) { return parent ? FindWindowExW(parent, nullptr, cls, nullptr) : nullptr; }
 
-void taskbarTick(int look)
+// Taskbar look from outside Explorer: the accent policy (the call Windows uses for its own blur), child window
+// positions and a window region. Nothing runs inside Explorer.
+struct AccentPolicy { int state, flags; unsigned color; int anim; };
+struct CompositionData { int attribute; void* data; size_t size; };
+
+static void accent(HWND tray, int state, unsigned color)
 {
-    static int last = 0;
-    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
-    if (tray == nullptr) return;
     using SetWCA = BOOL (WINAPI*)(HWND, CompositionData*);
     static auto set = (SetWCA) (void*) GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute");
-    if (look == 0)
-    {
-        if (last != 0)
-        {
-            AccentPolicy a { 0, 0, 0, 0 };  // back to Windows' own look
-            CompositionData d { 19 /* WCA_ACCENT_POLICY */, &a, sizeof a };
-            if (set) set(tray, &d);
-            SetWindowRgn(tray, nullptr, TRUE);
-            SendMessageW(tray, WM_THEMECHANGED, 0, 0);
-        }
-        last = 0;
-        return;
-    }
-    last = look;
-    AccentPolicy a { 2, 2, look == 1 ? 0x00000000u : 0xc0141214u, 0 };  // transparent gradient, tinted AABBGGRR: clear, or dark glass for the islands
-    CompositionData d { 19, &a, sizeof a };
+    AccentPolicy a { state, 2, color, 0 };
+    CompositionData d { 19 /* WCA_ACCENT_POLICY */, &a, sizeof a };
     if (set) set(tray, &d);
-    if (look == 1) { SetWindowRgn(tray, nullptr, TRUE); return; }
+}
 
-    // Floating: keep three rounded islands (Start, the app icons, the tray) and cut the rest of the bar away
+// Moves a child window only when it is not already there, so a re-apply that changes nothing costs nothing
+static void moveTo(HWND w, HWND parent, int x, int y)
+{
+    RECT r {};
+    GetWindowRect(w, &r);
+    POINT p { r.left, r.top };
+    ScreenToClient(parent, &p);
+    if (p.x != x || p.y != y) SetWindowPos(w, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+void taskbarLayout(bool center, int look)
+{
+    static int lastLook = 0;
+    static bool lastCenter = false;
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (tray == nullptr) return;
+    HWND start = child(tray, L"Start"), notify = child(tray, L"TrayNotifyWnd");
+    HWND sw = child(child(tray, L"ReBarWindow32"), L"MSTaskSwWClass");
+    HWND list = child(sw, L"MSTaskListWClass");
     RECT bar {};
     GetWindowRect(tray, &bar);
     const int bw = bar.right - bar.left, bh = bar.bottom - bar.top;
-    if (bh > bw) { SetWindowRgn(tray, nullptr, TRUE); return; }  // shortcut: horizontal taskbar only, a side bar keeps its normal look
-    const int m = bh / 7, rad = bh - 2 * m;
-    auto local = [&](HWND w, int extraRight)
+    const bool vertical = bh > bw;
+
+    if (look == 0 && !center)
     {
-        RECT r {};
-        GetWindowRect(w, &r);
-        return RECT { r.left - bar.left, m, r.right - bar.left + extraRight, bh - m };
-    };
-    HRGN all = CreateRectRgn(0, 0, 0, 0);
-    auto addIsland = [&](RECT r)
-    {
-        if (r.right - r.left < 8) return;
-        HRGN h = CreateRoundRectRgn(r.left, r.top, r.right + 1, r.bottom + 1, rad, rad);
-        CombineRgn(all, all, h, RGN_OR);
-        DeleteObject(h);
-    };
-    if (HWND start = child(tray, L"Start")) { RECT r = local(start, 0); r.left += m; r.right -= m / 2; addIsland(r); }
-    HWND sw = child(child(tray, L"ReBarWindow32"), L"MSTaskSwWClass");
-    if (HWND list = child(sw, L"MSTaskListWClass"))
-    {
-        const int width = buttonsWidth(list, false);
-        RECT r = local(list, 0);
-        if (width > 0) r.right = r.left + width;
-        r.left -= m; r.right += m;
-        addIsland(r);
+        if (lastLook != 0 || lastCenter)  // hand the bar back to Explorer: no region, own accent, its own layout
+        {
+            accent(tray, 0, 0);
+            SetWindowRgn(tray, nullptr, TRUE);
+            if (list) moveTo(list, sw, 0, 0);
+            DWORD_PTR r;
+            SendMessageTimeoutW(tray, WM_SETTINGCHANGE, 0, (LPARAM) L"TraySettings", SMTO_ABORTIFHUNG, 500, &r);
+            SendMessageW(tray, WM_THEMECHANGED, 0, 0);
+        }
+        lastLook = 0;
+        lastCenter = false;
+        return;
     }
-    if (HWND notify = child(tray, L"TrayNotifyWnd")) { RECT r = local(notify, 0); r.left -= m / 2; r.right -= m; addIsland(r); }
-    if (SetWindowRgn(tray, all, TRUE) == 0) DeleteObject(all);  // on success the window owns the region
+    lastLook = look;
+    lastCenter = center;
+    if (look != 0) accent(tray, 2, look == 1 ? 0x00000000u : 0xd9141214u);  // clear, or dark glass (AABBGGRR)
+    const int icons = list ? buttonsWidth(list, vertical) : -1;
+
+    // shortcut: the dock needs a horizontal bar; a side bar only gets the look and centred icons
+    if (look == 2 && !vertical && start && notify && list && icons > 0)
+    {
+        // Dock: Start, the app icons and the tray side by side in one rounded island in the middle of the bar
+        RECT rs {}, rn {}, rw {};
+        GetWindowRect(start, &rs);
+        GetWindowRect(notify, &rn);
+        GetWindowRect(sw, &rw);
+        const int sW = rs.right - rs.left, nW = rn.right - rn.left;
+        const int left = (bw - (sW + icons + nW)) / 2;
+        moveTo(start, tray, left, rs.top - bar.top);
+        moveTo(list, sw, clampi(left + sW - (rw.left - bar.left), 0, (int) (rw.right - rw.left) - icons), 0);
+        moveTo(notify, tray, left + sW + icons, rn.top - bar.top);
+        SetWindowPos(notify, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        const int m = bh / 8, pad = bh / 4;
+        RECT want { left - pad, m, left + sW + icons + nW + pad, bh - m };
+        RECT have {};
+        HRGN cur = CreateRectRgn(0, 0, 0, 0);
+        const bool same = GetWindowRgn(tray, cur) != ERROR && GetRgnBox(cur, &have) != 0 && EqualRect(&have, &want);
+        DeleteObject(cur);
+        if (!same)
+        {
+            HRGN island = CreateRoundRectRgn(want.left, want.top, want.right + 1, want.bottom + 1, bh - 2 * m, bh - 2 * m);
+            if (SetWindowRgn(tray, island, TRUE) == 0) DeleteObject(island);  // on success the window owns the region
+        }
+        return;
+    }
+    SetWindowRgn(tray, nullptr, TRUE);
+    if (center && list && icons > 0)
+    {
+        RECT area {};
+        GetWindowRect(sw, &area);
+        const int barLen = vertical ? bh : bw, areaStart = vertical ? area.top - bar.top : area.left - bar.left;
+        const int areaLen = vertical ? area.bottom - area.top : area.right - area.left;
+        const int offset = clampi((barLen - icons) / 2 - areaStart, 0, (areaLen - icons > 0 ? areaLen - icons : 0));
+        moveTo(list, sw, vertical ? 0 : offset, vertical ? offset : 0);
+    }
+    else if (list) moveTo(list, sw, 0, 0);
+}
+
+// Explorer tells us when its taskbar changes (out-of-context WinEvents: no code goes into Explorer), so the
+// layout is redone only then, instead of on a timer
+static std::function<void()> onTaskbarChange;
+static HWINEVENTHOOK hooks[2] {};
+static DWORD hookedPid = 0;
+
+static void CALLBACK taskbarEvent(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD)
+{
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (hwnd != nullptr && (hwnd == tray || IsChild(tray, hwnd)) && onTaskbarChange) onTaskbarChange();
+}
+
+void watchTaskbar(std::function<void()> changed)
+{
+    onTaskbarChange = std::move(changed);
+    DWORD pid = 0;
+    if (HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr)) GetWindowThreadProcessId(tray, &pid);
+    if (pid == hookedPid && (pid == 0 || hooks[0] != nullptr)) return;  // same Explorer, hooks in place
+    for (auto& h : hooks) if (h) { UnhookWinEvent(h); h = nullptr; }
+    hookedPid = pid;
+    if (pid == 0 || !onTaskbarChange) return;
+    // created, destroyed, shown, hidden, reordered (an app opens or closes), and moved (Explorer redoing its layout)
+    hooks[0] = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_REORDER, nullptr, taskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    hooks[1] = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, taskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    if (onTaskbarChange) onTaskbarChange();  // a new Explorer starts with its own layout
 }
 
 void refreshShell()
@@ -465,8 +499,8 @@ static bool specialApply(Special s, bool on, Store& store)
     else if (store.count(k)) { sp()[(int) s] = store[k] == "1"; store.erase(k); }
     return true;
 }
-void centerTick(bool) {}
-void taskbarTick(int) {}
+void taskbarLayout(bool, int) {}
+void watchTaskbar(std::function<void()>) {}
 void refreshShell() {}
 void restartExplorer() {}
 void lowFootprint() {}

@@ -142,6 +142,5 @@ void DeskClock::tick()
     if (window == nullptr) return;
     const auto now = juce::Time::getCurrentTime();
     const int minute = now.getHours() * 60 + now.getMinutes();
-    if (minute != lastMinute) { lastMinute = minute; window->draw(); }
-    window->lower();
+    if (minute != lastMinute) { lastMinute = minute; window->draw(); window->lower(); }
 }

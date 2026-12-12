@@ -3,6 +3,7 @@
 // Every mod changes only documented per-user Windows 10 settings (HKCU, SystemParametersInfo, power plans,
 // the taskbar window position): no code is injected into other programs and every mod can be undone.
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -32,8 +33,10 @@ using Store = std::map<std::string, std::string>;
 
 bool isOn(const Mod& m, const Store& store);
 bool apply(const Mod& m, bool on, Store& store);  // false: Windows refused a change (nothing kept half-applied is guaranteed only per value)
-void centerTick(bool on);                          // keeps the taskbar icons centred while the "center" mod is on
-void taskbarTick(int look);                        // 0: Windows' own taskbar, 1: transparent, 2: floating rounded islands (re-applied, Explorer resets it)
+// Taskbar: centred icons and a look (0: Windows' own, 1: transparent, 2: dock). Cheap when nothing changed.
+void taskbarLayout(bool center, int look);
+// Calls changed() when Explorer's taskbar changes; call again now and then to follow an Explorer restart
+void watchTaskbar(std::function<void()> changed);
 void refreshShell();                               // tell Explorer that settings changed
 void restartExplorer();
 void lowFootprint();  // below-normal priority and EcoQoS, so a game always comes first

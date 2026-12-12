@@ -8,7 +8,7 @@ public:
     DeskClock();
     ~DeskClock();
     void show(bool on);
-    void tick();  // once a second: redraws when the minute changes, stays at the bottom of the window stack
+    void tick();  // redraws when the minute changed, and puts the clock back at the bottom of the window stack
     static juce::Image render(juce::Time now, float scale);
 
 private:
