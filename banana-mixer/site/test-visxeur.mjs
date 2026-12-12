@@ -60,10 +60,10 @@ assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
 assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
 assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
-// New account: 12 h Premium trial, then free (3 sounds, grave voice)
+// New account: 2 h Premium trial, then free (3 sounds, grave voice)
 let moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, true);
-assert.ok(moi.data.essai_fin > Date.now() + 11.9 * 3600000 && moi.data.essai_fin <= Date.now() + 12 * 3600000);
+assert.ok(moi.data.essai_fin > Date.now() + 1.9 * 3600000 && moi.data.essai_fin <= Date.now() + 2 * 3600000);
 db.prepare("UPDATE vx_comptes SET essai_fin = ?").run(Date.now() - 1);
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, false);

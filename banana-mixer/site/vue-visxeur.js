@@ -45,7 +45,7 @@ function vueVisxeur() {
       $("#vx-courbe").innerHTML = vxGraphe(d.visites, vxApp);
       $("#vx-table").innerHTML = '<table style="border-collapse:collapse;width:100%"><tr style="text-align:left"><th>Jour</th><th>Visites</th><th>Téléchargements</th></tr>' + d.visites.slice().reverse().map(function (j) { return "<tr><td>" + j.jour.slice(8) + "/" + j.jour.slice(5, 7) + "</td><td>" + j.vue + "</td><td>" + j[vxApp] + "</td></tr>"; }).join("") + "</table>";
       $("#vx-comptes").innerHTML = d.comptes.length ? d.comptes.map(function (c) {
-        var badge = c.rang === "ceo" ? '<b style="color:#E0142F;font-weight:800">CEO</b>' : c.rang === "premium" ? '<b style="color:#A86A0C">★ Premium</b>' : c.rang === "booster" ? '<b style="color:#B44CFF;text-shadow:0 0 8px rgba(180,76,255,.7)">✦ Booster</b>' : c.essai ? '<b style="color:#A86A0C">★ Essai 12 h</b>' : '<span style="color:var(--doux)">Gratuit</span>';
+        var badge = c.rang === "ceo" ? '<b style="color:#E0142F;font-weight:800">CEO</b>' : c.rang === "premium" ? '<b style="color:#A86A0C">★ Premium</b>' : c.rang === "booster" ? '<b style="color:#B44CFF;text-shadow:0 0 8px rgba(180,76,255,.7)">✦ Booster</b>' : c.essai ? '<b style="color:#A86A0C">★ Essai 2 h</b>' : '<span style="color:var(--doux)">Gratuit</span>';
         var infos = [c.email, c.discord_lie ? "Discord : " + (c.discord || "lié") : "Discord non lié", c.google ? "Google" : null, c.vu ? "vu " + ilYa(c.vu) : "créé " + ilYa(c.cree)];
         var courant = c.manuel || c.rang;
         var opts = ["basic", "booster", "premium", "ceo"].map(function (r) { return '<option value="' + r + '"' + (courant === r ? " selected" : "") + ">" + LIB[r] + "</option>"; }).join("");

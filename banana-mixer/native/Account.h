@@ -35,7 +35,7 @@ public:
     }
 
     bool connected() const { return token.isNotEmpty(); }
-    // The 12 h trial ends on time even offline (prem is only the site's last answer)
+    // The 2 h trial ends on time even offline (prem is only the site's last answer)
     bool premium() const { return connected() && (ceoFlag || (prem && (trialEnd == 0 || juce::Time::currentTimeMillis() < trialEnd))); }
     bool ceo() const { return connected() && ceoFlag; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
@@ -203,7 +203,7 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite;
     bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false;
-    juce::int64 trialEnd = 0;  // end of the 12 h Premium trial (ms), 0 when none
+    juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false };
     juce::WaitableEvent wake;
     juce::WeakReference<Account> self { this };

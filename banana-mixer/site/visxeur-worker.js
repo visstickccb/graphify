@@ -5,7 +5,7 @@
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
-const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 12 * 3600000;
+const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 2 * 3600000;
 const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
@@ -54,7 +54,7 @@ async function vxNouvelleSession(env, compteId, type) {
 async function vxPremium(env, c) {
   if (c.rang_manuel === "ceo" || c.rang_manuel === "premium") return true;   // statut fixé depuis le panel
   if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
-  if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 12 h à la création du compte
+  if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 2 h à la création du compte
   if (!c.discord_id) return false;
   if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
     if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
@@ -461,7 +461,7 @@ function vxTelecharger(env) {
     "<h1>Télécharge ton logiciel</h1><p class=\"intro\">Deux logiciels Windows, un seul compte. Choisis le tien.</p>" +
     '<div class="onglets" role="tablist"><button type="button" role="tab" data-tab="audio" aria-selected="true">Visxeur Audio</button><button type="button" role="tab" data-tab="optic" aria-selected="false">VX Optic</button></div>' +
     carte("audio", VX_LOGICIELS.audio) + carte("optic", VX_LOGICIELS.optic) +
-    '<p class="pied">12 h de Premium offertes à la création du compte. Premium : rôle Premium sur le Discord Visstick.' +
+    '<p class="pied">2 h de Premium offertes à la création du compte. Premium : rôle Premium sur le Discord Visstick.' +
     (discord ? ' <a href="' + vxEsc(discord) + '" rel="noopener">Rejoindre le Discord</a>' : "") + "</p></main>" +
     "<script>" + VX_JS_DL + "</script></body></html>";
 }
