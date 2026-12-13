@@ -199,6 +199,7 @@ MainComponent::MainComponent()
     tray->setIconTooltip("VX Core");
     selectTab(0);
     clock.show(modOn("clock"));
+    topbar.show(modOn("topbar"));
     clockTick();
     timerCallback();
     startTimer(5000);  // only checks that Explorer was not restarted; the taskbar itself is redone on Explorer's own events
@@ -213,73 +214,145 @@ MainComponent::~MainComponent()
 
 void MainComponent::timerCallback()
 {
+    if (!getTopLevelComponent()->isVisible() && ++trimCount % 12 == 1) vm::trimMemory();  // hidden in the tray: memory goes back to Windows about once a minute
     const bool needed = modOn("center") || modOn("clear") || modOn("floating");
-    vm::watchTaskbar(needed ? std::function<void()>([this] { relayout.startTimer(40); }) : std::function<void()>());
+    vm::watchTaskbar(needed ? std::function<void()>([this] { relayout.startTimer(150); }) : std::function<void()>());
 }
 
 void MainComponent::applyTaskbar()
 {
     dock = vm::taskbarLayout(modOn("center"), modOn("clear"), modOn("floating"));
-    if (!dock.on) { glass.hide(); mouse.stopTimer(); hover = shown = -1; hoverK = 0; return; }
-    drawGlass();
-    grabIcons.startTimer(250);  // once Explorer has redrawn the moved icons
-    if (!mouse.isTimerRunning()) mouse.startTimer(250);
+    sprites.clear();
+    icons = {};
+    grow.assign(dock.buttons.size(), 0.0f);
+    goal = grow;
+    bounceAt.assign(dock.buttons.size(), -1e9);
+    if (liftShown) { lift.hide(); liftShown = false; }
+    if (!dock.on) glass.hide();
+    else { drawGlass(); grabIcons.startTimer(250); }  // the icons are copied once Explorer has redrawn them
+    updateMouse();
+}
+
+// The mouse is only looked at while the dock or the top bar needs it
+void MainComponent::updateMouse()
+{
+    if (dock.on || modOn("topbar")) { if (!mouse.isTimerRunning()) mouse.startTimer(80); }
+    else mouse.stopTimer();
+}
+
+// Feathered edge, so the copy of an icon melts into the glass instead of showing a square
+static void feather(juce::Image& sp)
+{
+    const int n = sp.getWidth();
+    juce::Image::BitmapData d(sp, juce::Image::BitmapData::readWrite);
+    const float c = juce::jmax(1.0f, (n - 1) * 0.5f);
+    for (int y = 0; y < n; ++y)
+    {
+        auto* row = reinterpret_cast<juce::PixelARGB*>(d.getLinePointer(y));
+        for (int x = 0; x < n; ++x)
+        {
+            const float dx = std::abs(x - c) / c, dy = std::abs(y - c) / c;
+            const float dd = 0.65f * juce::jmax(dx, dy) + 0.35f * std::sqrt(dx * dx + dy * dy);
+            row[x].multiplyAlpha(juce::jlimit(0.0f, 1.0f, (1.05f - dd) / 0.2f));
+        }
+    }
 }
 
 void MainComponent::takeIcons()
 {
+    if (!dock.on) return;
     int x = 0, y = 0;
-    if (!dock.on || (vm::cursor(x, y) && x >= dock.x && x < dock.x + dock.w && y >= dock.y - 20 && y < dock.y + dock.h))
+    if (vm::cursor(x, y) && x >= dock.x && x < dock.x + dock.w && y >= dock.y - 20 && y < dock.y + dock.h)
     {
-        if (dock.on) grabIcons.startTimer(500);  // the mouse is on an app: Windows' own highlight would be copied too
+        grabIcons.startTimer(500);  // the mouse is on the bar: Windows' own highlight would be copied too
         return;
     }
     iconsX = dock.x;
     iconsY = dock.iconY - dock.h / 2;
     icons = Layered::grab(iconsX, iconsY, dock.w, dock.h);
+    sprites.clear();
+    for (auto [a, b] : dock.buttons)
+    {
+        const int side = juce::jmax(8, juce::jmin(b - a, dock.h) * 22 / 25);  // just the icon
+        juce::Image sp(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
+        {
+            juce::Graphics p(sp);
+            p.drawImageAt(icons, -((a + b) / 2 - side / 2 - iconsX), -(dock.h / 2 - side / 2));
+        }
+        feather(sp);
+        sprites.push_back(std::move(sp));
+    }
 }
 
-// Polls the mouse only while the dock is on: 4 times a second away from it, 30 times while it is over the dock
 void MainComponent::mouseTick()
 {
-    if (++slowTicks % 4 == 0 || mouse.getTimerInterval() < 100)
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    // A game in full screen: everything out of the way, and only a slow check until it is gone
+    if (glassHidden || !dock.on || ++slowTicks % 12 == 0)
     {
-        const bool fs = slowTicks % 4 == 0 ? vm::fullscreenApp() : glassHidden;
-        if (fs != glassHidden) { glassHidden = fs; if (fs) glass.hide(); else drawGlass(); }
+        const bool fs = vm::fullscreenApp();
+        if (fs != glassHidden)
+        {
+            glassHidden = fs;
+            if (fs) { glass.hide(); lift.hide(); liftShown = false; }
+            else drawGlass();
+            topbar.setHidden(fs);
+        }
+        else if (!fs) { glass.raise(); lift.raise(); topbar.raise(); }  // back above the taskbar if it was clicked
     }
-    if (glassHidden) return;
-    int x = 0, y = 0, now = -1;
-    const bool got = vm::cursor(x, y);
-    const bool near = got && x >= dock.x - 10 && x < dock.x + dock.w + 10 && y >= dock.y - 10 && y < dock.y + dock.h + 10;
-    if (near && y >= dock.y && y < dock.y + dock.h)
-        for (size_t i = 0; i < dock.buttons.size(); ++i)
-            if (x >= dock.buttons[i].first && x < dock.buttons[i].second) now = (int) i;
-    if (now != hover) { hover = now; if (now >= 0) { shown = now; } }
-    const float target = hover >= 0 ? 1.0f : 0.0f;
-    if (hoverK != target || (hover >= 0 && shown != hover))
+    if (glassHidden || !dock.on) { setRate(1000); return; }
+
+    int cx = 0, cy = 0;
+    const bool got = vm::cursor(cx, cy);
+    const bool band = got && cx >= dock.x - 30 && cx < dock.x + dock.w + 30 && cy >= dock.y - 10 && cy < dock.y + dock.h + 4;
+    const bool down = vm::leftButton();
+    const size_t n = dock.buttons.size();
+    const bool ready = sprites.size() == n && icons.isValid();
+    int over = -1;
+    for (size_t i = 0; i < n; ++i)
     {
-        hoverK = target > hoverK ? juce::jmin(1.0f, hoverK + 0.34f) : juce::jmax(0.0f, hoverK - 0.34f);
-        if (hoverK == 0) { shown = hover; if (hover < 0) grabIcons.startTimer(300); }  // refresh the copy once the mouse has left
-        drawGlass();
+        const auto [a, b] = dock.buttons[i];
+        const float d = (cx - (a + b) * 0.5f) / (1.1f * juce::jmax(1, b - a));  // a smooth wave: the app under the mouse most, its neighbours less
+        goal[i] = band && ready ? std::exp(-d * d) : 0.0f;
+        if (band && cx >= a && cx < b) over = (int) i;
     }
-    const int want = near || hoverK != target ? 33 : 250;
-    if (mouse.getTimerInterval() != want) mouse.startTimer(want);
+    if (down && !wasDown && over >= 0 && ready) bounceAt[(size_t) over] = now;  // a click: the icon jumps
+    wasDown = down;
+
+    const double dt = lastFrame > 0 ? juce::jmin(60.0, now - lastFrame) : 16.0;
+    lastFrame = now;
+    const float k = 1.0f - std::exp((float) -dt / 65.0f);
+    bool moving = false, bouncing = false, any = false;
+    for (size_t i = 0; i < n; ++i)
+    {
+        const float d = goal[i] - grow[i];
+        if (std::abs(d) < 0.004f) grow[i] = goal[i]; else { grow[i] += d * k; moving = true; }
+        any = any || grow[i] > 0;
+        bouncing = bouncing || now - bounceAt[i] < 520;
+    }
+    if (moving || bouncing || (any && !liftShown)) drawLift(now);
+    else if (!any && liftShown)
+    {
+        lift.hide();
+        liftShown = false;
+        grabIcons.startTimer(400);  // the mouse left: take a fresh copy of the icons (badges, new apps)
+    }
+    setRate(moving || bouncing ? 16 : band ? 40 : 80);
 }
 
 void MainComponent::drawGlass()
 {
     if (!dock.on || glassHidden) return;
-    const bool clear = modOn("clear");
-    // One picture over both islands, with room above for the lifted icon
-    const int pad = 10, top = 22;
-    const int left = dock.x - pad, right = juce::jmax(dock.x + dock.w, dock.tw > 0 ? dock.tx + dock.tw : 0) + pad;
-    const int y0 = juce::jmin(dock.y, dock.tw > 0 ? dock.ty : dock.y) - top, y1 = juce::jmax(dock.y + dock.h, dock.ty + dock.th) + pad;
-    juce::Image img(juce::Image::ARGB, right - left, y1 - y0, true, juce::SoftwareImageType());
+    if (modOn("clear")) { glass.hide(); return; }
+    const int pad = 4;
+    const int left = juce::jmin(dock.x, dock.tw > 0 ? dock.tx : dock.x) - pad, top = juce::jmin(dock.y, dock.tw > 0 ? dock.ty : dock.y) - pad;
+    const int right = juce::jmax(dock.x + dock.w, dock.tw > 0 ? dock.tx + dock.tw : 0) + pad, bottom = juce::jmax(dock.y + dock.h, dock.ty + dock.th) + pad;
+    juce::Image img(juce::Image::ARGB, right - left, bottom - top, true, juce::SoftwareImageType());
     juce::Graphics g(img);
     auto island = [&](int x, int y, int w, int h)
     {
         // Liquid glass: bright rim fading downwards, a sheen on the upper half, a faint inner light at the bottom
-        const juce::Rectangle<float> pill((float) (x - left), (float) (y - y0), (float) w, (float) h);
+        const juce::Rectangle<float> pill((float) (x - left), (float) (y - top), (float) w, (float) h);
         juce::Path shape;
         shape.addRoundedRectangle(pill.reduced(0.5f), pill.getHeight() * 0.5f);
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.6f), 0, pill.getY(), juce::Colours::white.withAlpha(0.08f), 0, pill.getBottom(), false));
@@ -291,59 +364,52 @@ void MainComponent::drawGlass()
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.0f), 0, pill.getBottom() - 8, juce::Colours::white.withAlpha(0.07f), 0, pill.getBottom(), false));
         g.fillRect(pill.withTop(pill.getBottom() - 8));
     };
-    if (!clear)
+    island(dock.x, dock.y, dock.w, dock.h);
+    if (dock.tw > 0) island(dock.tx, dock.ty, dock.tw, dock.th);
+    glass.show(img, left, top);
+}
+
+// The icons under the mouse rise and grow; a click makes one jump. Only this small strip is redrawn, and only while something moves.
+void MainComponent::drawLift(double now)
+{
+    if (!dock.on || glassHidden || sprites.size() != dock.buttons.size() || !icons.isValid()) return;
+    const int pad = 14, room = 34;
+    const int x0 = dock.x - pad, y0 = dock.y - room;
+    juce::Image img(juce::Image::ARGB, dock.w + 2 * pad, dock.h + room + 10, true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    bool any = false;
+    for (size_t i = 0; i < dock.buttons.size(); ++i)
     {
-        island(dock.x, dock.y, dock.w, dock.h);
-        if (dock.tw > 0) island(dock.tx, dock.ty, dock.tw, dock.th);
-    }
-    if (shown >= 0 && shown < (int) dock.buttons.size() && hoverK > 0 && icons.isValid())
-    {
-        // Hover: the app's own icon rises and grows a little above the others, no frame.
-        // shortcut: it is a copy of the icon drawn over the real one (no injection), so a badge change shows after the mouse leaves
-        const auto [a, b] = dock.buttons[(size_t) shown];
-        const float k = hoverK * hoverK * (3 - 2 * hoverK);
-        const int side = juce::jmin(b - a, icons.getHeight()) * 22 / 25;  // just the icon: little of the bar behind it travels up
-        const int sx = (a + b) / 2 - side / 2 - iconsX, sy = icons.getHeight() / 2 - side / 2;
-        juce::Image patch(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
+        const float k = grow[i];
+        const double u = (now - bounceAt[i]) / 520.0;
+        const auto& sp = sprites[i];
+        const float side = (float) sp.getWidth();
+        const float jump = u >= 0 && u < 1 ? (float) (side * 0.34 * (1 - u) * std::abs(std::sin(u * 6.2832))) : 0.0f;
+        if (k <= 0 && jump <= 0) continue;
+        any = true;
+        const auto [a, b] = dock.buttons[i];
+        const float cx = (a + b) * 0.5f - x0, base = iconsY + icons.getHeight() * 0.5f - y0;
+        const float s = side * (1.0f + 0.45f * k), lift = side * 0.2f * k + jump;
+        if (jump > 1.5f)  // the real icon is uncovered below the jumping copy: fill its place with the bar colour next to it
         {
-            // soft rounded-square edge, so the background copied around the icon melts into the glass
-            juce::Graphics p(patch);
-            p.drawImage(icons, 0, 0, side, side, sx, sy, side, side);
-            juce::Image::BitmapData pd(patch, juce::Image::BitmapData::readWrite);
-            const float c = (side - 1) * 0.5f;
-            for (int yy = 0; yy < side; ++yy)
-                for (int xx = 0; xx < side; ++xx)
-                {
-                    const float dx = std::abs(xx - c) / c, dy = std::abs(yy - c) / c;
-                    const float d = 0.65f * juce::jmax(dx, dy) + 0.35f * std::sqrt(dx * dx + dy * dy);
-                    pd.setPixelColour(xx, yy, pd.getPixelColour(xx, yy).withMultipliedAlpha(juce::jlimit(0.0f, 1.0f, (1.05f - d) / 0.2f)));
-                }
+            g.setColour(icons.getPixelAt(juce::jlimit(0, icons.getWidth() - 1, a - iconsX + 2), icons.getHeight() / 2));
+            g.fillRoundedRectangle(cx - side * 0.5f, base - side * 0.5f, side, side, side * 0.25f);
         }
-        // the real icon stays under the copy: cover its spot with the glass colour copied next to it
-        const auto under = icons.getPixelAt(juce::jlimit(0, icons.getWidth() - 1, sx + 1), juce::jlimit(0, icons.getHeight() - 1, sy + 1));
-        const float ox = (float) ((a + b) / 2 - left), oy = (float) (iconsY + icons.getHeight() / 2 - y0);
-        juce::ColourGradient cover(under.withAlpha(k), ox, oy, under.withAlpha(0.0f), ox + side * 0.62f, oy, true);
-        cover.addColour(0.72, under.withAlpha(k));
-        g.setGradientFill(cover);
-        g.fillEllipse(ox - side * 0.62f, oy - side * 0.62f, side * 1.24f, side * 1.24f);
-        const float scale = 1.0f + 0.3f * k, lift = (float) dock.h * 0.16f * k;
-        const float cx = (float) ((a + b) / 2 - left), cy = (float) (iconsY + icons.getHeight() / 2 - y0) - lift;
-        const float s = side * scale;
-        // a soft shadow where the icon left the glass
-        g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.35f * k), cx, cy + lift + s * 0.18f,
-                                               juce::Colours::transparentBlack, cx + s * 0.42f, cy + lift + s * 0.18f, true));
-        g.fillEllipse(cx - s * 0.42f, cy + lift + s * 0.05f, s * 0.84f, s * 0.26f);
-        g.setOpacity(1.0f);
-        g.drawImage(patch, juce::Rectangle<float>(cx - s / 2, cy - s / 2, s, s));
+        g.setColour(juce::Colours::black.withAlpha(0.28f * juce::jmax(k, jump > 0 ? 0.6f : 0.0f)));
+        g.fillEllipse(cx - s * 0.4f, base + side * 0.42f, s * 0.8f, s * 0.2f);
+        g.setOpacity(1.0f);  // drawImage takes the opacity of the current colour: the shadow's would make the icon see-through
+        g.drawImage(sp, juce::Rectangle<float>(cx - s * 0.5f, base - lift - s * 0.5f, s, s));
     }
-    glass.show(img, left, y0);
+    if (any) { lift.show(img, x0, y0); liftShown = true; }
+    else if (liftShown) { lift.hide(); liftShown = false; }
 }
 
 void MainComponent::clockTick()
 {
     // Woken once a minute, right after the minute changes: nothing runs in between
     clock.tick();
-    if (!modOn("clock")) { minute.stopTimer(); return; }
+    topbar.tick();
+    if (!modOn("clock") && !modOn("topbar")) { minute.stopTimer(); return; }
     const auto now = juce::Time::getCurrentTime();
     minute.startTimer(60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
 }
@@ -356,8 +422,9 @@ void MainComponent::toggle(const vm::Mod& m)
     saveStore();
     vm::refreshShell();
     // these live only while the app runs, so it starts with Windows while one of them is on
-    setAutostart(modOn("center") || modOn("clear") || modOn("floating") || modOn("clock"));
+    setAutostart(modOn("center") || modOn("clear") || modOn("floating") || modOn("clock") || modOn("topbar"));
     if (m.special == vm::Special::clock) { clock.show(want); clockTick(); }
+    if (m.special == vm::Special::topbar) { topbar.show(want); clockTick(); }
     timerCallback();
     applyTaskbar();
     needRestart = needRestart || m.restart;
@@ -369,6 +436,7 @@ void MainComponent::undoAll()
     bool ok = true;
     for (auto& m : vm::catalog()) ok = vm::apply(m, false, store) && ok;
     clock.show(false);
+    topbar.show(false);
     minute.stopTimer();
     timerCallback();
     saveStore();

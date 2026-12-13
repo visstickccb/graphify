@@ -5,6 +5,8 @@
 #include "Theme.h"
 #include "Glass.h"
 #include "DeskClock.h"
+#include "Layered.h"
+#include "TopBar.h"
 
 namespace ui { struct ModList; }
 
@@ -46,19 +48,27 @@ private:
     juce::TimedCallback minute { [this] { clockTick(); } };
     void applyTaskbar();
     void clockTick();
-    // Dock glass: the rim and the hover glow drawn over the taskbar island (the island itself is Explorer's window)
+    // Dock: the glass islands are drawn once per layout; the app icons that rise and grow under the mouse are copies of the
+    // taskbar's own icons (taken while the mouse is away) shown in a second small window, redrawn only while they move.
     vm::Dock dock;
-    Layered glass { true };
-    int hover = -1, shown = -1, slowTicks = 0;
-    float hoverK = 0;  // 0..1, eases in when the mouse arrives on an app
-    juce::Image icons;  // a copy of the app icons, taken with the mouse away: the hovered one is drawn lifted from it
+    Layered glass { true }, lift { true };
+    juce::Image icons;                    // the strip of icons as Windows draws it
     int iconsX = 0, iconsY = 0;
+    std::vector<juce::Image> sprites;     // one per app button, feathered
+    std::vector<float> grow, goal;        // 0..1 magnification of each button, and where it is heading
+    std::vector<double> bounceAt;         // when each button was last clicked (ms), for the little jump
+    double lastFrame = 0;
+    bool liftShown = false, wasDown = false, glassHidden = false;
+    int slowTicks = 0, trimCount = 0;
     juce::TimedCallback grabIcons { [this] { grabIcons.stopTimer(); takeIcons(); } };
-    void takeIcons();
-    bool glassHidden = false;
     juce::TimedCallback mouse { [this] { mouseTick(); } };
+    void takeIcons();
     void mouseTick();
     void drawGlass();
+    void drawLift(double now);
+    void updateMouse();
+    void setRate(int ms) { if (mouse.getTimerInterval() != ms) mouse.startTimer(ms); }
+    TopBar topbar;
     bool updateBusy = false;
     int tab = 0;
 

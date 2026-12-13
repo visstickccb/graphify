@@ -1,6 +1,7 @@
 #include "Mods.h"
 #include <chrono>
 #include <cstdio>
+#include <cwchar>
 #include <cstdlib>
 #include <functional>
 
@@ -45,6 +46,7 @@ const std::vector<Mod>& catalog()
         { "clear", 1, u8"Barre transparente", u8"Plus de fond : seules les icônes restent sur ton fond d'écran. Avec la barre en dock, les icônes flottent seules au milieu.", {}, Special::clear },
         { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un îlot en verre liquide, au milieu et décollé du bas de l'écran, l'heure et les infos dans un 2e îlot à droite. L'appli survolée se soulève.", {}, Special::floating },
         { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
+        { "topbar", 1, u8"Barre du haut", u8"Date, heure et lecteur de musique en haut de l'écran, façon macOS : précédent, pause, suivant, et une carte de lecture au clic. Les fenêtres s'arrêtent sous la barre.", {}, Special::topbar },
         { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
         { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
         { "notips", 4, u8"Pas d'astuces Windows", u8"Coupe les astuces et suggestions affichées par Windows.", { { CDM, "SubscribedContent-338389Enabled", 0 }, { CDM, "SoftLandingEnabled", 0 } } },
@@ -181,6 +183,7 @@ static bool specialOn(Special s, const Store& store)
         case Special::clear: return store.count("clear") > 0;
         case Special::floating: return store.count("floating") > 0;
         case Special::clock: return store.count("clock") > 0;
+        case Special::topbar: return store.count("topbar") > 0;
         case Special::power: { GUID g; return activePlan(g) && IsEqualGUID(g, kHigh); }
         case Special::mouse: { int m[3] = {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
         case Special::anim:
@@ -211,6 +214,9 @@ static bool specialApply(Special s, bool on, Store& store)
         }
         case Special::clock:
             if (on) store["clock"] = "1"; else store.erase("clock");
+            return true;
+        case Special::topbar:
+            if (on) store["topbar"] = "1"; else store.erase("topbar");
             return true;
         case Special::power:
             if (on)
@@ -346,8 +352,11 @@ static void moveTo(HWND w, HWND parent, int x, int y)
     if (p.x != x || p.y != y) SetWindowPos(w, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 
+static ULONGLONG quietUntil = 0;  // our own moves make Explorer events too: they are ignored for a moment after each layout
+
 Dock taskbarLayout(bool center, bool clear, bool dock)
 {
+    struct Quiet { ~Quiet() { quietUntil = GetTickCount64() + 250; } } quiet;
     static bool styled = false;
     Dock out;
     HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
@@ -444,11 +453,23 @@ bool cursor(int& x, int& y)
     return true;
 }
 
-// A game or video in full screen: the dock's glass is hidden so it never sits over it
+bool leftButton() { return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0; }
+
+// A game or video in full screen: the glass is hidden so it never sits over it. Borderless games do not count as
+// "full screen" for Windows, so a foreground window covering its whole monitor counts too.
 bool fullscreenApp()
 {
     QUERY_USER_NOTIFICATION_STATE st {};
-    return SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_BUSY || st == QUNS_RUNNING_D3D_FULL_SCREEN || st == QUNS_PRESENTATION_MODE);
+    if (SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_BUSY || st == QUNS_RUNNING_D3D_FULL_SCREEN || st == QUNS_PRESENTATION_MODE)) return true;
+    HWND fg = GetForegroundWindow();
+    if (fg == nullptr || fg == GetDesktopWindow() || fg == GetShellWindow()) return false;
+    wchar_t cls[32] {};
+    GetClassNameW(fg, cls, 32);
+    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd")) return false;
+    RECT r {};
+    MONITORINFO mi { sizeof mi };
+    if (!GetWindowRect(fg, &r) || !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
 }
 
 // Explorer tells us when its taskbar changes (out-of-context WinEvents: no code goes into Explorer), so the
@@ -459,6 +480,7 @@ static DWORD hookedPid = 0;
 
 static void CALLBACK taskbarEvent(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD)
 {
+    if (GetTickCount64() < quietUntil) return;
     HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
     if (hwnd != nullptr && (hwnd == tray || IsChild(tray, hwnd)) && onTaskbarChange) onTaskbarChange();
 }
@@ -560,6 +582,7 @@ bool cursor(int& x, int& y)
     return true;
 }
 bool fullscreenApp() { return false; }
+bool leftButton() { return false; }
 void watchTaskbar(std::function<void()>) {}
 void refreshShell() {}
 void restartExplorer() {}

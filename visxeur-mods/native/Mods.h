@@ -11,7 +11,7 @@
 namespace vm
 {
 struct Reg { const char* key; const char* value; uint32_t on; };  // REG_DWORD under HKEY_CURRENT_USER
-enum class Special { none, center, power, mouse, anim, clear, floating, clock };
+enum class Special { none, center, power, mouse, anim, clear, floating, clock, topbar };
 
 struct Mod
 {
@@ -45,7 +45,8 @@ struct Dock
 // Taskbar: centred icons, no background, dock island; any mix. Cheap when nothing changed.
 Dock taskbarLayout(bool center, bool clear, bool dock);
 bool cursor(int& x, int& y);  // mouse position, physical pixels
-bool fullscreenApp();
+bool leftButton();   // the left mouse button is down
+bool fullscreenApp();  // a game or video covers the screen
 // Calls changed() when Explorer's taskbar changes; call again now and then to follow an Explorer restart
 void watchTaskbar(std::function<void()> changed);
 void refreshShell();                               // tell Explorer that settings changed

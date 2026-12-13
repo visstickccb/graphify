@@ -1,71 +1,120 @@
 #include "Layered.h"
 #include <cstring>
+#include <functional>
 
 #if JUCE_WINDOWS
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
 
 struct Layered::Impl
 {
-    explicit Impl(bool top) : topmost(top)
+    Impl(bool top, bool click) : topmost(top)
     {
         static const wchar_t* cls = []
         {
             WNDCLASSW wc {};
-            wc.lpfnWndProc = DefWindowProcW;
+            wc.lpfnWndProc = proc;
             wc.hInstance = GetModuleHandleW(nullptr);
             wc.lpszClassName = L"VXCoreLayer";
             RegisterClassW(&wc);
             return L"VXCoreLayer";
         }();
-        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (top ? WS_EX_TOPMOST : 0), cls, L"VX Core",
+        // transparent to the mouse unless it is meant to be clicked (then only its transparent pixels let clicks through)
+        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (click ? 0 : WS_EX_TRANSPARENT) | (top ? WS_EX_TOPMOST : 0), cls, L"VX Core",
                                WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (hwnd != nullptr) SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR) this);
+        mem = CreateCompatibleDC(nullptr);
     }
-    ~Impl() { if (hwnd != nullptr) DestroyWindow(hwnd); }
+    ~Impl()
+    {
+        release();
+        if (hwnd != nullptr) DestroyWindow(hwnd);
+        if (bmp != nullptr) DeleteObject(bmp);
+        if (mem != nullptr) DeleteDC(mem);
+    }
+
+    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        auto* self = (Impl*) GetWindowLongPtrW(h, GWLP_USERDATA);
+        if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+        if (m == WM_LBUTTONDOWN && self != nullptr && self->click) { self->click((int) (short) LOWORD(l), (int) (short) HIWORD(l)); return 0; }
+        return DefWindowProcW(h, m, w, l);
+    }
 
     void show(const juce::Image& img, int x, int y)
     {
         const int w = img.getWidth(), h = img.getHeight();
-        if (hwnd == nullptr || w <= 0 || h <= 0) return;
-        BITMAPINFO bi {};
-        bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB };  // top-down rows
-        void* bits = nullptr;
-        HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen);
-        HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        if (bmp != nullptr && bits != nullptr)
+        if (hwnd == nullptr || mem == nullptr || w <= 0 || h <= 0) return;
+        if (bmp == nullptr || w != bw || h != bh)  // the bitmap is kept between frames: only a new size makes a new one
         {
-            const juce::Image::BitmapData d(img, juce::Image::BitmapData::readOnly);  // premultiplied BGRA, as Windows wants
-            for (int row = 0; row < h; ++row) std::memcpy(static_cast<juce::uint8*>(bits) + (size_t) row * (size_t) w * 4, d.getLinePointer(row), (size_t) w * 4);
-            auto old = SelectObject(mem, bmp);
-            POINT src { 0, 0 }, dst { x, y };
-            SIZE size { w, h };
-            BLENDFUNCTION blend { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-            UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
-            SelectObject(mem, old);
+            if (bmp != nullptr) { SelectObject(mem, oldBmp); DeleteObject(bmp); }
+            BITMAPINFO bi {};
+            bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB };  // top-down rows
+            bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (bmp == nullptr || bits == nullptr) { bmp = nullptr; return; }
+            oldBmp = SelectObject(mem, bmp);
+            bw = w; bh = h;
         }
-        if (bmp != nullptr) DeleteObject(bmp);
-        DeleteDC(mem);
-        ReleaseDC(nullptr, screen);
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-        // the taskbar is topmost too: clicking it puts it above us, so the glass is lifted back each time it is drawn
-        SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        const juce::Image::BitmapData d(img, juce::Image::BitmapData::readOnly);  // premultiplied BGRA, as Windows wants
+        for (int row = 0; row < h; ++row) std::memcpy(static_cast<juce::uint8*>(bits) + (size_t) row * (size_t) w * 4, d.getLinePointer(row), (size_t) w * 4);
+        POINT src { 0, 0 }, dst { x, y };
+        SIZE size { w, h };
+        BLENDFUNCTION blend { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        UpdateLayeredWindow(hwnd, nullptr, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
+        if (!visible) { visible = true; ShowWindow(hwnd, SW_SHOWNOACTIVATE); raise(); }
     }
-    void hide() { ShowWindow(hwnd, SW_HIDE); }
+    void hide() { visible = false; if (hwnd != nullptr) ShowWindow(hwnd, SW_HIDE); }
+    // the taskbar is topmost too: clicking it puts it above us, so we are lifted back now and then
+    void raise() { if (hwnd != nullptr && visible) SetWindowPos(hwnd, topmost ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     void toBottom() { SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 
+    juce::Rectangle<int> reserveTop(int height)
+    {
+        APPBARDATA ab { sizeof ab };
+        ab.hWnd = hwnd;
+        if (!bar) { ab.uCallbackMessage = WM_APP + 1; SHAppBarMessage(ABM_NEW, &ab); bar = true; }
+        ab.uEdge = ABE_TOP;
+        ab.rc = { 0, 0, GetSystemMetrics(SM_CXSCREEN), height };
+        SHAppBarMessage(ABM_QUERYPOS, &ab);
+        ab.rc.bottom = ab.rc.top + height;
+        SHAppBarMessage(ABM_SETPOS, &ab);
+        return { (int) ab.rc.left, (int) ab.rc.top, (int) (ab.rc.right - ab.rc.left), (int) (ab.rc.bottom - ab.rc.top) };
+    }
+    void release()
+    {
+        if (!bar) return;
+        APPBARDATA ab { sizeof ab };
+        ab.hWnd = hwnd;
+        SHAppBarMessage(ABM_REMOVE, &ab);
+        bar = false;
+    }
+
     HWND hwnd = nullptr;
-    bool topmost;
+    HDC mem = nullptr;
+    HBITMAP bmp = nullptr;
+    HGDIOBJ oldBmp = nullptr;
+    void* bits = nullptr;
+    int bw = 0, bh = 0;
+    bool topmost, visible = false, bar = false;
+    std::function<void(int, int)> click;
 };
 #else
 // shortcut: on Linux builds a JUCE desktop component stands in for the layered window, for the UI check only
 struct Layered::Impl : juce::Component
 {
-    explicit Impl(bool) { setOpaque(false); addToDesktop(juce::ComponentPeer::windowIgnoresMouseClicks | juce::ComponentPeer::windowIsTemporary); }
+    Impl(bool, bool click)
+    {
+        static int count = 0;
+        index = count++;
+        setOpaque(false);
+        addToDesktop((click ? 0 : juce::ComponentPeer::windowIgnoresMouseClicks) | juce::ComponentPeer::windowIsTemporary);
+    }
     void show(const juce::Image& img, int x, int y)
     {
         image = img;
-        const auto dump = juce::SystemStats::getEnvironmentVariable("VXCORE_LAYER_PNG", {});  // UI check: the last picture as a file
-        if (dump.isNotEmpty()) if (auto out = juce::File(dump).createOutputStream()) { out->setPosition(0); out->truncate(); juce::PNGImageFormat().writeImageToStream(img, *out); }
+        const auto dump = juce::SystemStats::getEnvironmentVariable(dumpName, {});  // UI check: the last picture as a file
+        if (dump.isNotEmpty()) if (auto out = juce::File(dump + "-" + juce::String(index) + ".png").createOutputStream()) { out->setPosition(0); out->truncate(); juce::PNGImageFormat().writeImageToStream(img, *out); }
         setBounds(x, y, img.getWidth(), img.getHeight());
         setVisible(true);
         repaint();
@@ -73,7 +122,11 @@ struct Layered::Impl : juce::Component
     void hide() { setVisible(false); }
     void toBottom() { toBack(); }
     void paint(juce::Graphics& g) override { g.drawImageAt(image, 0, 0); }
+    void mouseDown(const juce::MouseEvent& e) override { if (click) click(e.x, e.y); }
     juce::Image image;
+    std::function<void(int, int)> click;
+    const char* dumpName = "VXCORE_LAYER_PNG";
+    int index = 0;  // one file per window: <name>-<creation order>.png
 };
 #endif
 
@@ -123,8 +176,18 @@ juce::Image Layered::grab(int x, int, int w, int h)
 }
 #endif
 
-Layered::Layered(bool topmost) : impl(std::make_unique<Impl>(topmost)) {}
+Layered::Layered(bool topmost, bool clickable) : impl(std::make_unique<Impl>(topmost, clickable)) {}
 Layered::~Layered() = default;
 void Layered::show(const juce::Image& image, int x, int y) { impl->show(image, x, y); }
 void Layered::hide() { impl->hide(); }
 void Layered::toBottom() { impl->toBottom(); }
+void Layered::onClick(std::function<void(int, int)> f) { impl->click = std::move(f); }
+#if JUCE_WINDOWS
+void Layered::raise() { impl->raise(); }
+juce::Rectangle<int> Layered::reserveTop(int height) { return impl->reserveTop(height); }
+void Layered::release() { impl->release(); }
+#else
+void Layered::raise() {}
+juce::Rectangle<int> Layered::reserveTop(int height) { return { 0, 0, 1600, height }; }  // the Linux stand-in has no work area to shrink
+void Layered::release() {}
+#endif
