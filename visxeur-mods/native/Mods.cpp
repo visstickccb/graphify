@@ -517,9 +517,9 @@ void watchTaskbar(std::function<void()> changed)
     for (auto& h : hooks) if (h) { UnhookWinEvent(h); h = nullptr; }
     hookedPid = pid;
     if (pid == 0 || !onTaskbarChange) return;
-    // created, destroyed, shown, hidden, reordered (an app opens or closes), and moved (Explorer redoing its layout)
+    // created, destroyed, shown, hidden, reordered (an app opens or closes). Not LOCATIONCHANGE: Explorer fires it on every
+    // small move and each one redid the layout (UI Automation on the UI thread): that was the lag. A restart is caught by the 5 s check.
     hooks[0] = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_REORDER, nullptr, taskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-    hooks[1] = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, taskbarEvent, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     if (onTaskbarChange) onTaskbarChange();  // a new Explorer starts with its own layout
 }
 
