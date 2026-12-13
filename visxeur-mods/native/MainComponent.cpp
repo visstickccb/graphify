@@ -159,6 +159,11 @@ MainComponent::MainComponent()
                { tx("Tout annuler"), "Garder" }, [this](int r) { if (r == 1) undoAll(); });
     };
     addAndMakeVisible(undoBtn);
+    ui::momentary(styleBtn);
+    styleBtn.setButtonText(tx("Style"));
+    styleBtn.setTooltip(tx("Couleur du dock et de la barre du haut, et effet loupe"));
+    styleBtn.onClick = [this] { styleMenu(); };
+    addAndMakeVisible(styleBtn);
 
     minBtn.setTooltip(tx("Réduire"));
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
@@ -199,6 +204,9 @@ MainComponent::MainComponent()
     tray->setIconTooltip("VX Core");
     selectTab(0);
     clock.show(modOn("clock"));
+    style = juce::jlimit(0, 4, props->getIntValue("style", 0));
+    loupe = juce::jlimit(0, 2, props->getIntValue("loupe", 2));
+    topbar.setAccent(styleA(), styleB());
     topbar.show(modOn("topbar"));
     clockTick();
     timerCallback();
@@ -313,7 +321,7 @@ void MainComponent::mouseTick()
     {
         const auto [a, b] = dock.buttons[i];
         const float d = (cx - (a + b) * 0.5f) / (1.1f * juce::jmax(1, b - a));  // a smooth wave: the app under the mouse most, its neighbours less
-        goal[i] = band && ready ? std::exp(-d * d) : 0.0f;
+        goal[i] = band && ready && loupe > 0 ? std::exp(-d * d) : 0.0f;
         if (band && cx >= a && cx < b) over = (int) i;
     }
     if (down && !wasDown && over >= 0 && ready) bounceAt[(size_t) over] = now;  // a click: the icon jumps
@@ -357,6 +365,9 @@ void MainComponent::drawGlass()
         shape.addRoundedRectangle(pill.reduced(0.5f), pill.getHeight() * 0.5f);
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.6f), 0, pill.getY(), juce::Colours::white.withAlpha(0.08f), 0, pill.getBottom(), false));
         g.strokePath(shape, juce::PathStrokeType(1.3f));
+        // the style's colours run along the rim, faint, from one end to the other
+        g.setGradientFill(juce::ColourGradient(styleA().withAlpha(0.45f), pill.getX(), 0, styleB().withAlpha(0.45f), pill.getRight(), 0, false));
+        g.strokePath(shape, juce::PathStrokeType(1.0f));
         juce::Graphics::ScopedSaveState s(g);
         g.reduceClipRegion(shape);
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.16f), 0, pill.getY(), juce::Colours::white.withAlpha(0.0f), 0, pill.getCentreY(), false));
@@ -366,6 +377,14 @@ void MainComponent::drawGlass()
     };
     island(dock.x, dock.y, dock.w, dock.h);
     if (dock.tw > 0) island(dock.tx, dock.ty, dock.tw, dock.th);
+    // a small dot under each open app, as on macOS, in the style's colours from left to right
+    const float dot = juce::jmax(3.0f, dock.h * 0.11f);
+    for (auto [a, b] : dock.buttons)
+    {
+        const float t = dock.w > 0 ? (float) ((a + b) / 2 - dock.x) / (float) dock.w : 0.5f;
+        g.setColour(styleA().interpolatedWith(styleB(), t));
+        g.fillEllipse((a + b) * 0.5f - left - dot / 2, (float) (dock.y + dock.h - top) - dot * 1.2f, dot, dot);
+    }
     glass.show(img, left, top);
 }
 
@@ -375,7 +394,10 @@ void MainComponent::drawLift(double now)
     if (!dock.on || glassHidden || sprites.size() != dock.buttons.size() || !icons.isValid()) return;
     const int pad = 14, room = 34;
     const int x0 = dock.x - pad, y0 = dock.y - room;
-    juce::Image img(juce::Image::ARGB, dock.w + 2 * pad, dock.h + room + 10, true, juce::SoftwareImageType());
+    if (liftImg.getWidth() != dock.w + 2 * pad || liftImg.getHeight() != dock.h + room + 10)
+        liftImg = juce::Image(juce::Image::ARGB, dock.w + 2 * pad, dock.h + room + 10, true, juce::SoftwareImageType());
+    else liftImg.clear(liftImg.getBounds());
+    auto& img = liftImg;
     juce::Graphics g(img);
     bool any = false;
     for (size_t i = 0; i < dock.buttons.size(); ++i)
@@ -389,7 +411,8 @@ void MainComponent::drawLift(double now)
         any = true;
         const auto [a, b] = dock.buttons[i];
         const float cx = (a + b) * 0.5f - x0, base = iconsY + icons.getHeight() * 0.5f - y0;
-        const float s = side * (1.0f + 0.45f * k), lift = side * 0.2f * k + jump;
+        const float amp = loupe == 1 ? 0.22f : 0.45f;
+        const float s = side * (1.0f + amp * k), lift = side * 0.44f * amp * k + jump;
         if (jump > 1.5f)  // the real icon is uncovered below the jumping copy: fill its place with the bar colour next to it
         {
             g.setColour(icons.getPixelAt(juce::jlimit(0, icons.getWidth() - 1, a - iconsX + 2), icons.getHeight() / 2));
@@ -402,6 +425,34 @@ void MainComponent::drawLift(double now)
     }
     if (any) { lift.show(img, x0, y0); liftShown = true; }
     else if (liftShown) { lift.hide(); liftShown = false; }
+}
+
+static const struct { const char* name; juce::uint32 a, b; } styles[] = {
+    { "Visxeur", 0xffff3d9a, 0xff2de2e6 }, { "Violet néon", 0xffb44cff, 0xff6a5cff }, { "Océan", 0xff2a7bff, 0xff2de2e6 },
+    { "Menthe", 0xff1db954, 0xff9be15d }, { "Blanc", 0xffffffff, 0xffc8c8d0 } };
+juce::Colour MainComponent::styleA() const { return juce::Colour(styles[style].a); }
+juce::Colour MainComponent::styleB() const { return juce::Colour(styles[style].b); }
+
+void MainComponent::styleMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader(tx("Couleur"));
+    for (int i = 0; i < 5; ++i) m.addItem(1 + i, tx(styles[i].name), true, i == style);
+    m.addSectionHeader(tx("Effet loupe du dock"));
+    m.addItem(10, tx("Aucun"), true, loupe == 0);
+    m.addItem(11, tx("Doux"), true, loupe == 1);
+    m.addItem(12, tx("Fort"), true, loupe == 2);
+    juce::Component::SafePointer<MainComponent> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&styleBtn), [self](int r)
+    {
+        if (self == nullptr || r == 0) return;
+        if (r <= 5) self->style = r - 1; else self->loupe = r - 10;
+        self->props->setValue("style", self->style);
+        self->props->setValue("loupe", self->loupe);
+        self->props->saveIfNeeded();
+        self->topbar.setAccent(self->styleA(), self->styleB());
+        self->drawGlass();
+    });
 }
 
 void MainComponent::clockTick()
@@ -525,10 +576,12 @@ void MainComponent::resized()
 
     auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(28, 0).withTrimmedBottom(22);
     auto head = body.removeFromTop(64).withTrimmedLeft(4);
-    auto actions = head.removeFromRight(350).withSizeKeepingCentre(350, 38);  // next to the heading: the header is full with five tabs
+    auto actions = head.removeFromRight(450).withSizeKeepingCentre(450, 38);  // next to the heading: the header is full with five tabs
     restartBtn.setBounds(actions.removeFromRight(210));
     actions.removeFromRight(10);
     undoBtn.setBounds(actions.removeFromRight(130));
+    actions.removeFromRight(10);
+    styleBtn.setBounds(actions.removeFromRight(90));
     heading.setBounds(head.removeFromTop(34));
     sub.setBounds(head.removeFromTop(22));
     body.removeFromTop(8);

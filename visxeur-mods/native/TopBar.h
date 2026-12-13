@@ -14,6 +14,7 @@ public:
     void setHidden(bool hidden);         // a game in full screen: out of the way, the space stays reserved
     void tick();                         // the minute changed: redraw the date and time
     void raise() { bar.raise(); card.raise(); }
+    void setAccent(juce::Colour a, juce::Colour b);  // the style's two colours: playing dot and play button
 
 private:
     void setTrack(const vmedia::Track& t);
@@ -31,6 +32,7 @@ private:
     std::vector<Hit> barHits, cardHits;
     juce::Rectangle<int> cardSpot;
     float scale = 1.0f;
+    juce::Colour accentA { 0xffff3d9a }, accentB { 0xff2de2e6 };
     bool on = false, hidden = false, cardOpen = false;
     int lastMinute = -1;
     int awayTicks = 0;

@@ -9,7 +9,6 @@
 
 namespace
 {
-const juce::Colour magenta(0xffff3d9a), cyan(0xff2de2e6);
 
 float screenScale()
 {
@@ -83,6 +82,15 @@ void TopBar::show(bool wanted)
     vmedia::start([this, alive = alive](const vmedia::Track& t) { juce::MessageManager::callAsync([this, alive, t] { if (*alive && on) setTrack(t); }); });
 }
 
+void TopBar::setAccent(juce::Colour a, juce::Colour b)
+{
+    accentA = a;
+    accentB = b;
+    if (!on || hidden) return;
+    drawBar();
+    if (cardOpen) drawCard();
+}
+
 void TopBar::setHidden(bool h)
 {
     hidden = h;
@@ -146,7 +154,7 @@ void TopBar::drawBar()
         ga.addLineOfText(g.getCurrentFont(), label, 0, 0);
         const int tw = juce::jmin(maxW, (int) std::ceil(ga.getBoundingBox(0, -1, true).getWidth()) + juce::roundToInt(30 * scale));
         const juce::Rectangle<int> r(x - tw - juce::roundToInt(6 * scale), 0, tw, h);
-        g.setColour(track.playing ? cyan : juce::Colours::white.withAlpha(0.55f));
+        g.setColour(track.playing ? accentB : juce::Colours::white.withAlpha(0.55f));
         g.fillEllipse((float) r.getX() + 4 * scale, h * 0.5f - 3 * scale, 6 * scale, 6 * scale);
         g.setColour(juce::Colours::white.withAlpha(track.playing ? 0.88f : 0.6f));
         g.drawText(label, r.withTrimmedLeft(juce::roundToInt(18 * scale)), juce::Justification::centredLeft, true);
@@ -184,7 +192,7 @@ void TopBar::drawCard()
     const float cx = r.getCentreX();
     const juce::Rectangle<float> play(cx - big / 2, cy - big / 2, big, big);
     const juce::Rectangle<float> prev(play.getX() - gap - little, cy - little / 2, little, little), next(play.getRight() + gap, cy - little / 2, little, little);
-    g.setGradientFill(juce::ColourGradient(magenta, play.getX(), play.getY(), cyan, play.getRight(), play.getBottom(), false));
+    g.setGradientFill(juce::ColourGradient(accentA, play.getX(), play.getY(), accentB, play.getRight(), play.getBottom(), false));
     g.fillEllipse(play);
     g.setColour(juce::Colour(0xff0e0c12));
     glyph(g, 1, track.playing, play);

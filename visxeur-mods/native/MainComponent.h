@@ -69,6 +69,12 @@ private:
     void updateMouse();
     void setRate(int ms) { if (mouse.getTimerInterval() != ms) mouse.startTimer(ms); }
     TopBar topbar;
+    // Style: the two colours of the dock and the top bar, and how much the icons grow under the mouse
+    int style = 0, loupe = 2;
+    juce::Colour styleA() const;
+    juce::Colour styleB() const;
+    void styleMenu();
+    juce::Image liftImg;  // kept between frames: only the pixels are cleared
     bool updateBusy = false;
     int tab = 0;
 
@@ -77,7 +83,7 @@ private:
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill restartBtn { juce::String(), ui::Pill::Look::grad }, undoBtn { juce::String() },
-        updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
+        updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad }, styleBtn { juce::String() };
     std::vector<std::unique_ptr<ui::Pill>> tabs;
     std::unique_ptr<ui::ModList> list;
     juce::Viewport listView;
