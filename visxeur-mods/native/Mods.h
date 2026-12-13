@@ -33,8 +33,12 @@ using Store = std::map<std::string, std::string>;
 
 bool isOn(const Mod& m, const Store& store);
 bool apply(const Mod& m, bool on, Store& store);  // false: Windows refused a change (nothing kept half-applied is guaranteed only per value)
-// Taskbar: centred icons and a look (0: Windows' own, 1: transparent, 2: dock). Cheap when nothing changed.
-void taskbarLayout(bool center, int look);
+// Where the dock island and its app buttons are on screen (physical pixels), for the glass drawn on top
+struct Dock { bool on = false; int x = 0, y = 0, w = 0, h = 0; std::vector<std::pair<int, int>> buttons; };
+// Taskbar: centred icons, no background, dock island; any mix. Cheap when nothing changed.
+Dock taskbarLayout(bool center, bool clear, bool dock);
+bool cursor(int& x, int& y);  // mouse position, physical pixels
+bool fullscreenApp();
 // Calls changed() when Explorer's taskbar changes; call again now and then to follow an Explorer restart
 void watchTaskbar(std::function<void()> changed);
 void refreshShell();                               // tell Explorer that settings changed

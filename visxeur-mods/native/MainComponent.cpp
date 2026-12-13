@@ -206,7 +206,7 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     vm::watchTaskbar({});
-    vm::taskbarLayout(false, 0);  // icons and the taskbar go back to Windows' own look when the app quits
+    vm::taskbarLayout(false, false, false);  // icons and the taskbar go back to Windows' own look when the app quits
     props->saveIfNeeded();
 }
 
@@ -218,7 +218,79 @@ void MainComponent::timerCallback()
 
 void MainComponent::applyTaskbar()
 {
-    vm::taskbarLayout(modOn("center"), modOn("clear") ? 1 : modOn("floating") ? 2 : 0);
+    dock = vm::taskbarLayout(modOn("center"), modOn("clear"), modOn("floating"));
+    if (!dock.on) { glass.hide(); mouse.stopTimer(); hover = shown = -1; hoverK = 0; return; }
+    drawGlass();
+    if (!mouse.isTimerRunning()) mouse.startTimer(250);
+}
+
+// Polls the mouse only while the dock is on: 4 times a second away from it, 30 times while it is over the dock
+void MainComponent::mouseTick()
+{
+    if (++slowTicks % 4 == 0 || mouse.getTimerInterval() < 100)
+    {
+        const bool fs = slowTicks % 4 == 0 ? vm::fullscreenApp() : glassHidden;
+        if (fs != glassHidden) { glassHidden = fs; if (fs) glass.hide(); else drawGlass(); }
+    }
+    if (glassHidden) return;
+    int x = 0, y = 0, now = -1;
+    const bool got = vm::cursor(x, y);
+    const bool near = got && x >= dock.x - 10 && x < dock.x + dock.w + 10 && y >= dock.y - 10 && y < dock.y + dock.h + 10;
+    if (near && y >= dock.y && y < dock.y + dock.h)
+        for (size_t i = 0; i < dock.buttons.size(); ++i)
+            if (x >= dock.buttons[i].first && x < dock.buttons[i].second) now = (int) i;
+    if (now != hover) { hover = now; if (now >= 0) { shown = now; } }
+    const float target = hover >= 0 ? 1.0f : 0.0f;
+    if (hoverK != target || (hover >= 0 && shown != hover))
+    {
+        hoverK = target > hoverK ? juce::jmin(1.0f, hoverK + 0.34f) : juce::jmax(0.0f, hoverK - 0.34f);
+        if (hoverK == 0) shown = hover;
+        drawGlass();
+    }
+    const int want = near || hoverK != target ? 33 : 250;
+    if (mouse.getTimerInterval() != want) mouse.startTimer(want);
+}
+
+void MainComponent::drawGlass()
+{
+    if (!dock.on || glassHidden) return;
+    const bool clear = modOn("clear");
+    const int pad = 10;
+    juce::Image img(juce::Image::ARGB, dock.w + 2 * pad, dock.h + 2 * pad, true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    const juce::Rectangle<float> pill((float) pad, (float) pad, (float) dock.w, (float) dock.h);
+    const float r = pill.getHeight() * 0.5f;
+    if (!clear)
+    {
+        // Liquid glass: bright rim fading downwards, a sheen on the upper half, a faint inner light at the bottom
+        juce::Path shape;
+        shape.addRoundedRectangle(pill.reduced(0.5f), r);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.6f), 0, pill.getY(), juce::Colours::white.withAlpha(0.08f), 0, pill.getBottom(), false));
+        g.strokePath(shape, juce::PathStrokeType(1.3f));
+        juce::Graphics::ScopedSaveState s(g);
+        g.reduceClipRegion(shape);
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.16f), 0, pill.getY(), juce::Colours::white.withAlpha(0.0f), 0, pill.getCentreY(), false));
+        g.fillRect(pill.withHeight(pill.getHeight() * 0.5f));
+        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.0f), 0, pill.getBottom() - 8, juce::Colours::white.withAlpha(0.07f), 0, pill.getBottom(), false));
+        g.fillRect(pill.withTop(pill.getBottom() - 8));
+    }
+    if (shown >= 0 && shown < (int) dock.buttons.size() && hoverK > 0)
+    {
+        // Hover: a lit tile behind the app and a short neon bar under it, rising in as the mouse arrives
+        const auto [a, b] = dock.buttons[(size_t) shown];
+        const float x0 = (float) (a - dock.x + pad), bw = (float) (b - a);
+        const float k = hoverK * hoverK * (3 - 2 * hoverK);
+        const auto tile = juce::Rectangle<float>(x0 + 3, pill.getY() + 3 - 2 * k, bw - 6, pill.getHeight() - 6);
+        g.setColour(juce::Colours::white.withAlpha(0.13f * k));
+        g.fillRoundedRectangle(tile, tile.getHeight() * 0.32f);
+        g.setColour(juce::Colours::white.withAlpha(0.28f * k));
+        g.drawRoundedRectangle(tile, tile.getHeight() * 0.32f, 1.0f);
+        const float lw = 18 * k;
+        const auto bar = juce::Rectangle<float>(x0 + bw / 2 - lw / 2, pill.getBottom() - 5, lw, 3);
+        g.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(k), bar.getX(), 0, ui::cyan.withAlpha(k), bar.getRight(), 0, false));
+        g.fillRoundedRectangle(bar, 1.5f);
+    }
+    glass.show(img, dock.x - pad, dock.y - pad);
 }
 
 void MainComponent::clockTick()

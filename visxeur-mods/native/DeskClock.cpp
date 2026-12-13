@@ -51,80 +51,30 @@ juce::Image DeskClock::render(juce::Time now, float scale)
     return img;
 }
 
+// Where the clock goes: top right of the main screen's work area, a little in from the edge
+static juce::Point<int> spot(const juce::Image& img, float scale)
+{
 #if JUCE_WINDOWS
-// Win32 layered window fed with UpdateLayeredWindow (per-pixel alpha), click-through, never focused, kept at the bottom
-struct DeskClock::Window
-{
-    Window()
-    {
-        static const wchar_t* cls = []
-        {
-            WNDCLASSW wc {};
-            wc.lpfnWndProc = DefWindowProcW;
-            wc.hInstance = GetModuleHandleW(nullptr);
-            wc.lpszClassName = L"VXCoreClock";
-            RegisterClassW(&wc);
-            return L"VXCoreClock";
-        }();
-        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, cls, L"VX Core",
-                               WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
-    }
-    ~Window() { if (hwnd != nullptr) DestroyWindow(hwnd); }
-
-    void draw()
-    {
-        RECT work {};
-        SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);  // main screen, physical pixels (the app is DPI aware)
-        const auto img = render(juce::Time::getCurrentTime(), (float) GetDpiForWindow(hwnd) / 96.0f);
-        const int w = img.getWidth(), h = img.getHeight();
-        BITMAPINFO bi {};
-        bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB };
-        void* bits = nullptr;
-        HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen);
-        HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        if (bmp != nullptr && bits != nullptr)
-        {
-            const juce::Image::BitmapData d(img, juce::Image::BitmapData::readOnly);  // premultiplied BGRA, as Windows wants
-            for (int y = 0; y < h; ++y) std::memcpy(static_cast<juce::uint8*>(bits) + (size_t) y * (size_t) w * 4, d.getLinePointer(y), (size_t) w * 4);
-            auto old = SelectObject(mem, bmp);
-            POINT src { 0, 0 }, dst { work.right - w, work.top + h / 6 };
-            SIZE size { w, h };
-            BLENDFUNCTION blend { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-            UpdateLayeredWindow(hwnd, screen, &dst, &size, mem, &src, 0, &blend, ULW_ALPHA);
-            SelectObject(mem, old);
-        }
-        if (bmp != nullptr) DeleteObject(bmp);
-        DeleteDC(mem);
-        ReleaseDC(nullptr, screen);
-    }
-
-    void setVisible(bool on) { ShowWindow(hwnd, on ? SW_SHOWNOACTIVATE : SW_HIDE); }
-    void lower() { SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
-    HWND hwnd = nullptr;
-};
+    RECT work {};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);  // physical pixels (the app is DPI aware)
+    return { (int) work.right - img.getWidth() - juce::roundToInt(70 * scale), (int) work.top + img.getHeight() / 6 };
 #else
-// shortcut: on Linux builds a JUCE desktop component stands in for the layered window, for the UI check only
-struct DeskClock::Window : juce::Component
-{
-    Window()
-    {
-        setOpaque(false);
-        addToDesktop(juce::ComponentPeer::windowIgnoresMouseClicks | juce::ComponentPeer::windowIsTemporary);
-    }
-    void draw()
-    {
-        image = render(juce::Time::getCurrentTime(), 1.0f);
-        const auto dump = juce::SystemStats::getEnvironmentVariable("VXCORE_CLOCK_PNG", {});  // UI check: the clock picture as a file
-        if (dump.isNotEmpty()) if (auto out = juce::File(dump).createOutputStream()) { out->setPosition(0); out->truncate(); juce::PNGImageFormat().writeImageToStream(image, *out); }
-        const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
-        setBounds(area.getRight() - image.getWidth(), area.getY() + image.getHeight() / 6, image.getWidth(), image.getHeight());
-        repaint();
-    }
-    void paint(juce::Graphics& g) override { g.drawImageAt(image, 0, 0); }
-    void lower() { toBack(); }
-    juce::Image image;
-};
+    const auto area = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
+    return { area.getRight() - img.getWidth() - juce::roundToInt(70 * scale), area.getY() + img.getHeight() / 6 };
 #endif
+}
+
+static float screenScale()
+{
+#if JUCE_WINDOWS
+    HDC dc = GetDC(nullptr);
+    const float s = (float) GetDeviceCaps(dc, LOGPIXELSX) / 96.0f;
+    ReleaseDC(nullptr, dc);
+    return s;
+#else
+    return 1.0f;
+#endif
+}
 
 DeskClock::DeskClock() = default;
 DeskClock::~DeskClock() = default;
@@ -132,9 +82,8 @@ DeskClock::~DeskClock() = default;
 void DeskClock::show(bool on)
 {
     if (!on) { window = nullptr; lastMinute = -1; return; }
-    if (window == nullptr) window = std::make_unique<Window>();
+    if (window == nullptr) window = std::make_unique<Layered>(false);
     tick();
-    window->setVisible(true);
 }
 
 void DeskClock::tick()
@@ -142,5 +91,10 @@ void DeskClock::tick()
     if (window == nullptr) return;
     const auto now = juce::Time::getCurrentTime();
     const int minute = now.getHours() * 60 + now.getMinutes();
-    if (minute != lastMinute) { lastMinute = minute; window->draw(); window->lower(); }
+    if (minute == lastMinute) return;
+    lastMinute = minute;
+    const float scale = screenScale();
+    const auto img = render(now, scale);
+    const auto at = spot(img, scale);
+    window->show(img, at.x, at.y);
 }

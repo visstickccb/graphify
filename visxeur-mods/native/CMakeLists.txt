@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurMods VERSION 0.3.0)
+project(VisxeurMods VERSION 0.4.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -14,7 +14,7 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 
 juce_add_gui_app(VisxeurMods PRODUCT_NAME "VX Core" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(ModsData SOURCES assets/logo.png)
-target_sources(VisxeurMods PRIVATE Main.cpp MainComponent.cpp Mods.cpp DeskClock.cpp)
+target_sources(VisxeurMods PRIVATE Main.cpp MainComponent.cpp Mods.cpp DeskClock.cpp Layered.cpp)
 target_include_directories(VisxeurMods PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurMods PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0

@@ -43,12 +43,13 @@ int main()
     const auto& pw = *vm::find("power");
     assert(vm::apply(pw, true, store) && vm::isOn(pw, store));
     assert(vm::apply(pw, false, store) && !vm::isOn(pw, store) && store.empty());
-    const auto& clr = *vm::find("clear");                        // one taskbar look at a time
+    const auto& clr = *vm::find("clear");                        // transparent and dock go together
     const auto& flo = *vm::find("floating");
     vm::apply(clr, true, store);
     vm::apply(flo, true, store);
-    assert(vm::isOn(flo, store) && !vm::isOn(clr, store));
+    assert(vm::isOn(flo, store) && vm::isOn(clr, store));
     vm::apply(flo, false, store);
+    vm::apply(clr, false, store);
     assert(!vm::isOn(flo, store) && !vm::isOn(clr, store));
     std::puts("mods ok");
 }

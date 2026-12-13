@@ -23,6 +23,13 @@ const std::vector<Mod>& catalog()
         { "nonews", 0, u8"Cacher Actualités", u8"Retire Actualités et centres d'intérêt (météo) de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Feeds", "ShellFeedsTaskbarViewMode", 2 } }, Special::none, true },
         { "smallicons", 0, u8"Petites icônes", u8"Une barre des tâches plus fine, avec des icônes plus petites.", { { ADV, "TaskbarSmallIcons", 1 } }, Special::none, true },
         { "seconds", 0, u8"Secondes sur l'horloge", u8"L'horloge affiche aussi les secondes.", { { ADV, "ShowSecondsInSystemClock", 1 } }, Special::none, true },
+        { "noclock", 0, u8"Cacher l'heure et la date", u8"Retire l'horloge de la barre des tâches.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "HideClock", 1 } }, Special::none, true },
+        { "novolume", 0, u8"Cacher le son", u8"Retire l'icône du volume.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "HideSCAVolume", 1 } }, Special::none, true },
+        { "nonetwork", 0, u8"Cacher le réseau", u8"Retire l'icône Wi-Fi / Ethernet.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "HideSCANetwork", 1 } }, Special::none, true },
+        { "nopower", 0, u8"Cacher la batterie", u8"Retire l'icône de batterie (PC portable).", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer", "HideSCAPower", 1 } }, Special::none, true },
+        { "noaction", 0, u8"Cacher les notifications", u8"Retire le bouton du centre de notifications (la bulle avec le chiffre).", { { "Software\\Policies\\Microsoft\\Windows\\Explorer", "DisableNotificationCenter", 1 } }, Special::none, true },
+        { "nochevron", 0, u8"Cacher la flèche ^", u8"Plus de flèche : les icônes cachées s'affichent toutes dans la barre.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer", "EnableAutoTray", 0 } }, Special::none, true },
+        { "nodesktop", 1, u8"Bureau vide", u8"Cache toutes les icônes du bureau. Tes fichiers restent dans le dossier Bureau.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideIcons", 1 } } },
         { "extensions", 2, u8"Extensions visibles", u8"Affiche .exe, .png, .txt… à la fin des noms de fichiers.", { { ADV, "HideFileExt", 0 } } },
         { "hidden", 2, u8"Fichiers cachés visibles", u8"Montre les fichiers et dossiers cachés.", { { ADV, "Hidden", 1 } } },
         { "thispc", 2, u8"Ouvrir sur Ce PC", u8"L'Explorateur s'ouvre sur Ce PC au lieu de l'Accès rapide.", { { ADV, "LaunchTo", 1 } } },
@@ -34,8 +41,8 @@ const std::vector<Mod>& catalog()
         { "anim", 3, u8"Moins d'animations", u8"Coupe les animations des fenêtres. 0 FPS en jeu : Windows paraît juste plus rapide.", {}, Special::anim },
         { "noback", 3, u8"Applis en arrière-plan coupées", u8"Les applis du Store ne tournent plus en fond : un peu de processeur, de RAM et de réseau en plus pour le jeu.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", 1 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BackgroundAppGlobalToggle", 0 } } },
         { "nofso", 3, u8"Optimisations plein écran coupées", u8"Les jeux en plein écran le sont vraiment : moins de latence dans certains jeux, sans effet dans d'autres.", { { "System\\GameConfigStore", "GameDVR_FSEBehaviorMode", 2 }, { "System\\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 1 }, { "System\\GameConfigStore", "GameDVR_FSEBehavior", 2 }, { "System\\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", 1 } } },
-        { "clear", 1, u8"Barre transparente", u8"La barre des tâches devient invisible : seules les icônes restent sur ton fond d'écran.", {}, Special::clear },
-        { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un seul îlot sombre arrondi, au milieu en bas de l'écran. Le reste de la barre disparaît.", {}, Special::floating },
+        { "clear", 1, u8"Barre transparente", u8"Plus de fond : seules les icônes restent sur ton fond d'écran. Avec la barre en dock, les icônes flottent seules au milieu.", {}, Special::clear },
+        { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un îlot en verre liquide, au milieu et décollé du bas de l'écran. Une lueur suit la souris sur les applis.", {}, Special::floating },
         { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
         { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
         { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
@@ -109,6 +116,7 @@ bool apply(const Mod& m, bool on, Store& store)
 #pragma comment(lib, "oleaut32.lib")
 #pragma comment(lib, "shell32.lib")
 #include <shellapi.h>
+#include <shlobj.h>
 
 namespace vm
 {
@@ -192,15 +200,12 @@ static bool specialApply(Special s, bool on, Store& store)
     {
         case Special::center:
             if (on) store["center"] = "1"; else store.erase("center");
-            taskbarLayout(store.count("center") > 0, store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
             return true;
         case Special::clear:
         case Special::floating:
         {
             const char* k = s == Special::clear ? "clear" : "floating";
-            if (on) { store.erase(s == Special::clear ? "floating" : "clear"); store[k] = "1"; }  // one taskbar look at a time
-            else store.erase(k);
-            taskbarLayout(store.count("center") > 0, store.count("clear") ? 1 : store.count("floating") ? 2 : 0);
+            if (on) store[k] = "1"; else store.erase(k);  // the app redoes the bar right after
             return true;
         }
         case Special::clock:
@@ -272,8 +277,11 @@ static bool specialApply(Special s, bool on, Store& store)
 }
 
 // Width of the app buttons in the task list, read through UI Automation (the buttons are not windows)
-static int buttonsWidth(HWND list, bool vertical)
+static int buttonsWidth(HWND list, bool vertical, std::vector<std::pair<int, int>>* spans = nullptr)
 {
+    if (spans) spans->clear();
+    RECT lr {};
+    GetWindowRect(list, &lr);
     static IUIAutomation* uia = nullptr;
     if (uia == nullptr)
     {
@@ -295,7 +303,11 @@ static int buttonsWidth(HWND list, bool vertical)
             IUIAutomationElement* e = nullptr;
             RECT r {};
             if (SUCCEEDED(kids->GetElement(i, &e)) && e != nullptr && SUCCEEDED(e->get_CurrentBoundingRectangle(&r)))
+            {
                 total += vertical ? r.bottom - r.top : r.right - r.left;
+                if (spans) spans->push_back(vertical ? std::make_pair((int) (r.top - lr.top), (int) (r.bottom - lr.top))
+                                                     : std::make_pair((int) (r.left - lr.left), (int) (r.right - lr.left)));
+            }
             if (e != nullptr) e->Release();
         }
         kids->Release();
@@ -333,12 +345,12 @@ static void moveTo(HWND w, HWND parent, int x, int y)
     if (p.x != x || p.y != y) SetWindowPos(w, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
 }
 
-void taskbarLayout(bool center, int look)
+Dock taskbarLayout(bool center, bool clear, bool dock)
 {
-    static int lastLook = 0;
-    static bool lastCenter = false;
+    static bool styled = false;
+    Dock out;
     HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
-    if (tray == nullptr) return;
+    if (tray == nullptr) return out;
     HWND start = child(tray, L"Start"), notify = child(tray, L"TrayNotifyWnd");
     HWND sw = child(child(tray, L"ReBarWindow32"), L"MSTaskSwWClass");
     HWND list = child(sw, L"MSTaskListWClass");
@@ -347,9 +359,9 @@ void taskbarLayout(bool center, int look)
     const int bw = bar.right - bar.left, bh = bar.bottom - bar.top;
     const bool vertical = bh > bw;
 
-    if (look == 0 && !center)
+    if (!center && !clear && !dock)
     {
-        if (lastLook != 0 || lastCenter)  // hand the bar back to Explorer: no region, own accent, its own layout
+        if (styled)  // hand the bar back to Explorer: no region, own accent, its own layout
         {
             accent(tray, 0, 0);
             SetWindowRgn(tray, nullptr, TRUE);
@@ -358,44 +370,53 @@ void taskbarLayout(bool center, int look)
             SendMessageTimeoutW(tray, WM_SETTINGCHANGE, 0, (LPARAM) L"TraySettings", SMTO_ABORTIFHUNG, 500, &r);
             SendMessageW(tray, WM_THEMECHANGED, 0, 0);
         }
-        lastLook = 0;
-        lastCenter = false;
-        return;
+        styled = false;
+        return out;
     }
-    lastLook = look;
-    lastCenter = center;
-    if (look != 0) accent(tray, 2, look == 1 ? 0x00000000u : 0xd9141214u);  // clear, or dark glass (AABBGGRR)
-    const int icons = list ? buttonsWidth(list, vertical) : -1;
+    styled = true;
+    // Background: fully clear, or liquid glass (acrylic blur with a light tint; the app draws the glass rim on top)
+    if (clear) accent(tray, 2, 0x00000000u);
+    else if (dock) accent(tray, 4 /* ACCENT_ENABLE_ACRYLICBLURBEHIND */, 0x3a2a2224u);
+    std::vector<std::pair<int, int>> spans;
+    const int icons = list ? buttonsWidth(list, vertical, &spans) : -1;
 
     // shortcut: the dock needs a horizontal bar; a side bar only gets the look and centred icons
-    if (look == 2 && !vertical && start && notify && list && icons > 0)
+    if (dock && !vertical && start && notify && list && icons > 0)
     {
-        // Dock: Start, the app icons and the tray side by side in one rounded island in the middle of the bar
+        // Dock: Start, the app icons and the tray side by side in one island, in the middle and lifted off the edge
         RECT rs {}, rn {}, rw {};
         GetWindowRect(start, &rs);
         GetWindowRect(notify, &rn);
         GetWindowRect(sw, &rw);
         const int sW = rs.right - rs.left, nW = rn.right - rn.left;
         const int left = (bw - (sW + icons + nW)) / 2;
-        moveTo(start, tray, left, rs.top - bar.top);
-        moveTo(list, sw, clampi(left + sW - (rw.left - bar.left), 0, (int) (rw.right - rw.left) - icons), 0);
-        moveTo(notify, tray, left + sW + icons, rn.top - bar.top);
+        const int lift = bh / 9, top = bh / 14, bottom = bh - bh / 5;  // the bar is only ~40 px tall: a few pixels of air below
+        moveTo(start, tray, left, -lift);
+        const int listX = clampi(left + sW - (rw.left - bar.left), 0, (int) (rw.right - rw.left) - icons);
+        moveTo(list, sw, listX, -lift);
+        moveTo(notify, tray, left + sW + icons, (rn.top - bar.top) - lift);
         SetWindowPos(notify, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-        const int m = bh / 8, pad = bh / 4;
-        RECT want { left - pad, m, left + sW + icons + nW + pad, bh - m };
+        const int pad = bh / 4;
+        RECT want { left - pad, top, left + sW + icons + nW + pad, bottom };
         RECT have {};
         HRGN cur = CreateRectRgn(0, 0, 0, 0);
         const bool same = GetWindowRgn(tray, cur) != ERROR && GetRgnBox(cur, &have) != 0 && EqualRect(&have, &want);
         DeleteObject(cur);
         if (!same)
         {
-            HRGN island = CreateRoundRectRgn(want.left, want.top, want.right + 1, want.bottom + 1, bh - 2 * m, bh - 2 * m);
+            const int r = bottom - top;
+            HRGN island = CreateRoundRectRgn(want.left, want.top, want.right + 1, want.bottom + 1, r, r);
             if (SetWindowRgn(tray, island, TRUE) == 0) DeleteObject(island);  // on success the window owns the region
         }
-        return;
+        out.on = true;
+        out.x = bar.left + want.left; out.y = bar.top + want.top;
+        out.w = want.right - want.left; out.h = want.bottom - want.top;
+        const int listLeft = rw.left + listX;
+        for (auto& [a, b] : spans) out.buttons.push_back({ listLeft + a, listLeft + b });
+        return out;
     }
     SetWindowRgn(tray, nullptr, TRUE);
-    if (center && list && icons > 0)
+    if ((center || dock) && list && icons > 0)
     {
         RECT area {};
         GetWindowRect(sw, &area);
@@ -405,6 +426,22 @@ void taskbarLayout(bool center, int look)
         moveTo(list, sw, vertical ? 0 : offset, vertical ? offset : 0);
     }
     else if (list) moveTo(list, sw, 0, 0);
+    return out;
+}
+
+bool cursor(int& x, int& y)
+{
+    POINT p;
+    if (!GetCursorPos(&p)) return false;
+    x = p.x; y = p.y;
+    return true;
+}
+
+// A game or video in full screen: the dock's glass is hidden so it never sits over it
+bool fullscreenApp()
+{
+    QUERY_USER_NOTIFICATION_STATE st {};
+    return SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_BUSY || st == QUNS_RUNNING_D3D_FULL_SCREEN || st == QUNS_PRESENTATION_MODE);
 }
 
 // Explorer tells us when its taskbar changes (out-of-context WinEvents: no code goes into Explorer), so the
@@ -436,6 +473,13 @@ void watchTaskbar(std::function<void()> changed)
 
 void refreshShell()
 {
+    // Desktop icons: show or hide the desktop's list view right away, as the HideIcons value says
+    uint32_t hide = 0;
+    readDword("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", "HideIcons", hide);
+    HWND view = child(child(FindWindowW(L"Progman", nullptr), L"SHELLDLL_DefView"), L"SysListView32");
+    for (HWND w = nullptr; view == nullptr && (w = FindWindowExW(nullptr, w, L"WorkerW", nullptr)) != nullptr;)
+        view = child(child(w, L"SHELLDLL_DefView"), L"SysListView32");  // after a wallpaper slideshow the icons live in a WorkerW
+    if (view) ShowWindow(view, hide ? SW_HIDE : SW_SHOW);
     DWORD_PTR r;
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) L"TraySettings", SMTO_ABORTIFHUNG, 500, &r);
     SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) L"Policy", SMTO_ABORTIFHUNG, 500, &r);
@@ -489,17 +533,25 @@ static bool specialOn(Special s, const Store&) { return sp()[(int) s]; }
 static bool specialApply(Special s, bool on, Store& store)
 {
     const auto k = "sp" + std::to_string((int) s);
-    if (on && (s == Special::clear || s == Special::floating))
-    {
-        const auto other = s == Special::clear ? Special::floating : Special::clear;
-        const auto ok = "sp" + std::to_string((int) other);
-        if (store.count(ok)) { sp()[(int) other] = store[ok] == "1"; store.erase(ok); }
-    }
     if (on) { if (!store.count(k)) store[k] = sp()[(int) s] ? "1" : "0"; sp()[(int) s] = true; }
     else if (store.count(k)) { sp()[(int) s] = store[k] == "1"; store.erase(k); }
     return true;
 }
-void taskbarLayout(bool, int) {}
+Dock taskbarLayout(bool, bool, bool dock)
+{
+    Dock d;  // VXCORE_FAKE_DOCK=1: a dock with five apps at the bottom of the screen, to look at the glass on Linux
+    if (!dock || std::getenv("VXCORE_FAKE_DOCK") == nullptr) return d;
+    d.on = true; d.x = 560; d.y = 950; d.w = 480; d.h = 34;
+    for (int i = 0; i < 5; ++i) d.buttons.push_back({ 660 + 48 * i, 708 + 48 * i });
+    return d;
+}
+bool cursor(int& x, int& y)
+{
+    if (std::getenv("VXCORE_FAKE_DOCK") == nullptr) return false;
+    x = 734; y = 965;  // over the second app
+    return true;
+}
+bool fullscreenApp() { return false; }
 void watchTaskbar(std::function<void()>) {}
 void refreshShell() {}
 void restartExplorer() {}

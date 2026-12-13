@@ -46,6 +46,15 @@ private:
     juce::TimedCallback minute { [this] { clockTick(); } };
     void applyTaskbar();
     void clockTick();
+    // Dock glass: the rim and the hover glow drawn over the taskbar island (the island itself is Explorer's window)
+    vm::Dock dock;
+    Layered glass { true };
+    int hover = -1, shown = -1, slowTicks = 0;
+    float hoverK = 0;  // 0..1, eases in when the mouse arrives on an app
+    bool glassHidden = false;
+    juce::TimedCallback mouse { [this] { mouseTick(); } };
+    void mouseTick();
+    void drawGlass();
     bool updateBusy = false;
     int tab = 0;
 

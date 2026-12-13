@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Layered.h"
 
 // Big desktop clock: day name in wide spaced capitals, the date, the time. Sits behind every window, ignores the mouse.
 class DeskClock
@@ -12,7 +13,6 @@ public:
     static juce::Image render(juce::Time now, float scale);
 
 private:
-    struct Window;
-    std::unique_ptr<Window> window;
+    std::unique_ptr<Layered> window;
     int lastMinute = -1;
 };
