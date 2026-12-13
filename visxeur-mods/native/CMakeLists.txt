@@ -23,6 +23,7 @@ target_compile_definitions(VisxeurMods PRIVATE
 target_compile_options(VisxeurMods PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 if(WIN32)
     target_link_libraries(VisxeurMods PRIVATE windowsapp)  # C++/WinRT: the media controls
+    set_source_files_properties(Media.cpp PROPERTIES COMPILE_OPTIONS "/std:c++20")  # C++/WinRT wants real coroutines
 endif()
 target_link_libraries(VisxeurMods PRIVATE ModsData juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

@@ -180,10 +180,10 @@ void TopBar::drawCard()
     g.setColour(juce::Colours::white.withAlpha(0.6f));
     g.drawText(juce::String::fromUTF8(track.artist.c_str()), juce::Rectangle<float>(r.getX() + pad, r.getY() + 50 * scale, r.getWidth() - 2 * pad, 18 * scale).toNearestInt(), juce::Justification::centredLeft, true);
     // buttons in the middle: the play button is the round one
-    const float cy = r.getBottom() - 30 * scale, big = 40 * scale, small = 32 * scale, gap = 18 * scale;
+    const float cy = r.getBottom() - 30 * scale, big = 40 * scale, little = 32 * scale, gap = 18 * scale;
     const float cx = r.getCentreX();
     const juce::Rectangle<float> play(cx - big / 2, cy - big / 2, big, big);
-    const juce::Rectangle<float> prev(play.getX() - gap - small, cy - small / 2, small, small), next(play.getRight() + gap, cy - small / 2, small, small);
+    const juce::Rectangle<float> prev(play.getX() - gap - little, cy - little / 2, little, little), next(play.getRight() + gap, cy - little / 2, little, little);
     g.setGradientFill(juce::ColourGradient(magenta, play.getX(), play.getY(), cyan, play.getRight(), play.getBottom(), false));
     g.fillEllipse(play);
     g.setColour(juce::Colour(0xff0e0c12));
