@@ -114,7 +114,8 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     // Originals saved before each mod: kept on disk, so "off" still restores them after a reboot or an update
-    if (auto* o = juce::JSON::parse(props->getValue("store")).getDynamicObject())
+    const auto saved = juce::JSON::parse(props->getValue("store"));  // kept alive: the object below points into it
+    if (auto* o = saved.getDynamicObject())
         for (auto& p : o->getProperties()) store[p.name.toString().toStdString()] = p.value.toString().toStdString();
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
@@ -221,7 +222,21 @@ void MainComponent::applyTaskbar()
     dock = vm::taskbarLayout(modOn("center"), modOn("clear"), modOn("floating"));
     if (!dock.on) { glass.hide(); mouse.stopTimer(); hover = shown = -1; hoverK = 0; return; }
     drawGlass();
+    grabIcons.startTimer(250);  // once Explorer has redrawn the moved icons
     if (!mouse.isTimerRunning()) mouse.startTimer(250);
+}
+
+void MainComponent::takeIcons()
+{
+    int x = 0, y = 0;
+    if (!dock.on || (vm::cursor(x, y) && x >= dock.x && x < dock.x + dock.w && y >= dock.y - 20 && y < dock.y + dock.h))
+    {
+        if (dock.on) grabIcons.startTimer(500);  // the mouse is on an app: Windows' own highlight would be copied too
+        return;
+    }
+    iconsX = dock.x;
+    iconsY = dock.iconY - dock.h / 2;
+    icons = Layered::grab(iconsX, iconsY, dock.w, dock.h);
 }
 
 // Polls the mouse only while the dock is on: 4 times a second away from it, 30 times while it is over the dock
@@ -244,7 +259,7 @@ void MainComponent::mouseTick()
     if (hoverK != target || (hover >= 0 && shown != hover))
     {
         hoverK = target > hoverK ? juce::jmin(1.0f, hoverK + 0.34f) : juce::jmax(0.0f, hoverK - 0.34f);
-        if (hoverK == 0) shown = hover;
+        if (hoverK == 0) { shown = hover; if (hover < 0) grabIcons.startTimer(300); }  // refresh the copy once the mouse has left
         drawGlass();
     }
     const int want = near || hoverK != target ? 33 : 250;
@@ -255,16 +270,18 @@ void MainComponent::drawGlass()
 {
     if (!dock.on || glassHidden) return;
     const bool clear = modOn("clear");
-    const int pad = 10;
-    juce::Image img(juce::Image::ARGB, dock.w + 2 * pad, dock.h + 2 * pad, true, juce::SoftwareImageType());
+    // One picture over both islands, with room above for the lifted icon
+    const int pad = 10, top = 22;
+    const int left = dock.x - pad, right = juce::jmax(dock.x + dock.w, dock.tw > 0 ? dock.tx + dock.tw : 0) + pad;
+    const int y0 = juce::jmin(dock.y, dock.tw > 0 ? dock.ty : dock.y) - top, y1 = juce::jmax(dock.y + dock.h, dock.ty + dock.th) + pad;
+    juce::Image img(juce::Image::ARGB, right - left, y1 - y0, true, juce::SoftwareImageType());
     juce::Graphics g(img);
-    const juce::Rectangle<float> pill((float) pad, (float) pad, (float) dock.w, (float) dock.h);
-    const float r = pill.getHeight() * 0.5f;
-    if (!clear)
+    auto island = [&](int x, int y, int w, int h)
     {
         // Liquid glass: bright rim fading downwards, a sheen on the upper half, a faint inner light at the bottom
+        const juce::Rectangle<float> pill((float) (x - left), (float) (y - y0), (float) w, (float) h);
         juce::Path shape;
-        shape.addRoundedRectangle(pill.reduced(0.5f), r);
+        shape.addRoundedRectangle(pill.reduced(0.5f), pill.getHeight() * 0.5f);
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.6f), 0, pill.getY(), juce::Colours::white.withAlpha(0.08f), 0, pill.getBottom(), false));
         g.strokePath(shape, juce::PathStrokeType(1.3f));
         juce::Graphics::ScopedSaveState s(g);
@@ -273,24 +290,53 @@ void MainComponent::drawGlass()
         g.fillRect(pill.withHeight(pill.getHeight() * 0.5f));
         g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.0f), 0, pill.getBottom() - 8, juce::Colours::white.withAlpha(0.07f), 0, pill.getBottom(), false));
         g.fillRect(pill.withTop(pill.getBottom() - 8));
-    }
-    if (shown >= 0 && shown < (int) dock.buttons.size() && hoverK > 0)
+    };
+    if (!clear)
     {
-        // Hover: a lit tile behind the app and a short neon bar under it, rising in as the mouse arrives
-        const auto [a, b] = dock.buttons[(size_t) shown];
-        const float x0 = (float) (a - dock.x + pad), bw = (float) (b - a);
-        const float k = hoverK * hoverK * (3 - 2 * hoverK);
-        const auto tile = juce::Rectangle<float>(x0 + 3, pill.getY() + 3 - 2 * k, bw - 6, pill.getHeight() - 6);
-        g.setColour(juce::Colours::white.withAlpha(0.13f * k));
-        g.fillRoundedRectangle(tile, tile.getHeight() * 0.32f);
-        g.setColour(juce::Colours::white.withAlpha(0.28f * k));
-        g.drawRoundedRectangle(tile, tile.getHeight() * 0.32f, 1.0f);
-        const float lw = 18 * k;
-        const auto bar = juce::Rectangle<float>(x0 + bw / 2 - lw / 2, pill.getBottom() - 5, lw, 3);
-        g.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(k), bar.getX(), 0, ui::cyan.withAlpha(k), bar.getRight(), 0, false));
-        g.fillRoundedRectangle(bar, 1.5f);
+        island(dock.x, dock.y, dock.w, dock.h);
+        if (dock.tw > 0) island(dock.tx, dock.ty, dock.tw, dock.th);
     }
-    glass.show(img, dock.x - pad, dock.y - pad);
+    if (shown >= 0 && shown < (int) dock.buttons.size() && hoverK > 0 && icons.isValid())
+    {
+        // Hover: the app's own icon rises and grows a little above the others, no frame.
+        // shortcut: it is a copy of the icon drawn over the real one (no injection), so a badge change shows after the mouse leaves
+        const auto [a, b] = dock.buttons[(size_t) shown];
+        const float k = hoverK * hoverK * (3 - 2 * hoverK);
+        const int side = juce::jmin(b - a, icons.getHeight()) * 22 / 25;  // just the icon: little of the bar behind it travels up
+        const int sx = (a + b) / 2 - side / 2 - iconsX, sy = icons.getHeight() / 2 - side / 2;
+        juce::Image patch(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
+        {
+            // soft rounded-square edge, so the background copied around the icon melts into the glass
+            juce::Graphics p(patch);
+            p.drawImage(icons, 0, 0, side, side, sx, sy, side, side);
+            juce::Image::BitmapData pd(patch, juce::Image::BitmapData::readWrite);
+            const float c = (side - 1) * 0.5f;
+            for (int yy = 0; yy < side; ++yy)
+                for (int xx = 0; xx < side; ++xx)
+                {
+                    const float dx = std::abs(xx - c) / c, dy = std::abs(yy - c) / c;
+                    const float d = 0.65f * juce::jmax(dx, dy) + 0.35f * std::sqrt(dx * dx + dy * dy);
+                    pd.setPixelColour(xx, yy, pd.getPixelColour(xx, yy).withMultipliedAlpha(juce::jlimit(0.0f, 1.0f, (1.05f - d) / 0.2f)));
+                }
+        }
+        // the real icon stays under the copy: cover its spot with the glass colour copied next to it
+        const auto under = icons.getPixelAt(juce::jlimit(0, icons.getWidth() - 1, sx + 1), juce::jlimit(0, icons.getHeight() - 1, sy + 1));
+        const float ox = (float) ((a + b) / 2 - left), oy = (float) (iconsY + icons.getHeight() / 2 - y0);
+        juce::ColourGradient cover(under.withAlpha(k), ox, oy, under.withAlpha(0.0f), ox + side * 0.62f, oy, true);
+        cover.addColour(0.72, under.withAlpha(k));
+        g.setGradientFill(cover);
+        g.fillEllipse(ox - side * 0.62f, oy - side * 0.62f, side * 1.24f, side * 1.24f);
+        const float scale = 1.0f + 0.3f * k, lift = (float) dock.h * 0.16f * k;
+        const float cx = (float) ((a + b) / 2 - left), cy = (float) (iconsY + icons.getHeight() / 2 - y0) - lift;
+        const float s = side * scale;
+        // a soft shadow where the icon left the glass
+        g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.35f * k), cx, cy + lift + s * 0.18f,
+                                               juce::Colours::transparentBlack, cx + s * 0.42f, cy + lift + s * 0.18f, true));
+        g.fillEllipse(cx - s * 0.42f, cy + lift + s * 0.05f, s * 0.84f, s * 0.26f);
+        g.setOpacity(1.0f);
+        g.drawImage(patch, juce::Rectangle<float>(cx - s / 2, cy - s / 2, s, s));
+    }
+    glass.show(img, left, y0);
 }
 
 void MainComponent::clockTick()

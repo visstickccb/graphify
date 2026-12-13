@@ -51,6 +51,10 @@ private:
     Layered glass { true };
     int hover = -1, shown = -1, slowTicks = 0;
     float hoverK = 0;  // 0..1, eases in when the mouse arrives on an app
+    juce::Image icons;  // a copy of the app icons, taken with the mouse away: the hovered one is drawn lifted from it
+    int iconsX = 0, iconsY = 0;
+    juce::TimedCallback grabIcons { [this] { grabIcons.stopTimer(); takeIcons(); } };
+    void takeIcons();
     bool glassHidden = false;
     juce::TimedCallback mouse { [this] { mouseTick(); } };
     void mouseTick();

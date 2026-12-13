@@ -1,4 +1,5 @@
 #include "Mods.h"
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
@@ -42,7 +43,7 @@ const std::vector<Mod>& catalog()
         { "noback", 3, u8"Applis en arrière-plan coupées", u8"Les applis du Store ne tournent plus en fond : un peu de processeur, de RAM et de réseau en plus pour le jeu.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications", "GlobalUserDisabled", 1 }, { "Software\\Microsoft\\Windows\\CurrentVersion\\Search", "BackgroundAppGlobalToggle", 0 } } },
         { "nofso", 3, u8"Optimisations plein écran coupées", u8"Les jeux en plein écran le sont vraiment : moins de latence dans certains jeux, sans effet dans d'autres.", { { "System\\GameConfigStore", "GameDVR_FSEBehaviorMode", 2 }, { "System\\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 1 }, { "System\\GameConfigStore", "GameDVR_FSEBehavior", 2 }, { "System\\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible", 1 } } },
         { "clear", 1, u8"Barre transparente", u8"Plus de fond : seules les icônes restent sur ton fond d'écran. Avec la barre en dock, les icônes flottent seules au milieu.", {}, Special::clear },
-        { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un îlot en verre liquide, au milieu et décollé du bas de l'écran. Une lueur suit la souris sur les applis.", {}, Special::floating },
+        { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un îlot en verre liquide, au milieu et décollé du bas de l'écran, l'heure et les infos dans un 2e îlot à droite. L'appli survolée se soulève.", {}, Special::floating },
         { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
         { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
         { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
@@ -383,34 +384,40 @@ Dock taskbarLayout(bool center, bool clear, bool dock)
     // shortcut: the dock needs a horizontal bar; a side bar only gets the look and centred icons
     if (dock && !vertical && start && notify && list && icons > 0)
     {
-        // Dock: Start, the app icons and the tray side by side in one island, in the middle and lifted off the edge
+        // Dock: Start and the app icons in one island in the middle, the tray in its own island on the right,
+        // both lifted off the screen edge. The tray keeps its place: moved into the middle, the bar draws over it.
+        static bool trayReset = false;
+        if (!trayReset)  // 0.3.0 moved the tray into the middle: let Explorer put it back once
+        {
+            trayReset = true;
+            DWORD_PTR r;
+            SendMessageTimeoutW(tray, WM_SETTINGCHANGE, 0, (LPARAM) L"TraySettings", SMTO_ABORTIFHUNG, 500, &r);
+        }
         RECT rs {}, rn {}, rw {};
         GetWindowRect(start, &rs);
         GetWindowRect(notify, &rn);
         GetWindowRect(sw, &rw);
-        const int sW = rs.right - rs.left, nW = rn.right - rn.left;
-        const int left = (bw - (sW + icons + nW)) / 2;
+        const int sW = rs.right - rs.left;
+        const int left = (bw - (sW + icons)) / 2;
         const int lift = bh / 9, top = bh / 14, bottom = bh - bh / 5;  // the bar is only ~40 px tall: a few pixels of air below
         moveTo(start, tray, left, -lift);
         const int listX = clampi(left + sW - (rw.left - bar.left), 0, (int) (rw.right - rw.left) - icons);
         moveTo(list, sw, listX, -lift);
-        moveTo(notify, tray, left + sW + icons, (rn.top - bar.top) - lift);
-        SetWindowPos(notify, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-        const int pad = bh / 4;
-        RECT want { left - pad, top, left + sW + icons + nW + pad, bottom };
-        RECT have {};
+        const int pad = bh / 4, r = bottom - top;
+        RECT mid { left - pad, top, left + sW + icons + pad, bottom };
+        RECT side { rn.left - bar.left - pad / 2, top, rn.right - bar.left - pad / 3, bottom };
+        HRGN want = CreateRoundRectRgn(mid.left, mid.top, mid.right + 1, mid.bottom + 1, r, r);
+        HRGN two = CreateRoundRectRgn(side.left, side.top, side.right + 1, side.bottom + 1, r, r);
+        CombineRgn(want, want, two, RGN_OR);
+        DeleteObject(two);
         HRGN cur = CreateRectRgn(0, 0, 0, 0);
-        const bool same = GetWindowRgn(tray, cur) != ERROR && GetRgnBox(cur, &have) != 0 && EqualRect(&have, &want);
+        const bool same = GetWindowRgn(tray, cur) != ERROR && EqualRgn(cur, want);
         DeleteObject(cur);
-        if (!same)
-        {
-            const int r = bottom - top;
-            HRGN island = CreateRoundRectRgn(want.left, want.top, want.right + 1, want.bottom + 1, r, r);
-            if (SetWindowRgn(tray, island, TRUE) == 0) DeleteObject(island);  // on success the window owns the region
-        }
+        if (same || SetWindowRgn(tray, want, TRUE) == 0) DeleteObject(want);  // on success the window owns the region
         out.on = true;
-        out.x = bar.left + want.left; out.y = bar.top + want.top;
-        out.w = want.right - want.left; out.h = want.bottom - want.top;
+        out.x = bar.left + mid.left; out.y = bar.top + mid.top; out.w = mid.right - mid.left; out.h = mid.bottom - mid.top;
+        out.tx = bar.left + side.left; out.ty = bar.top + side.top; out.tw = side.right - side.left; out.th = side.bottom - side.top;
+        out.iconY = bar.top + bh / 2 - lift;
         const int listLeft = rw.left + listX;
         for (auto& [a, b] : spans) out.buttons.push_back({ listLeft + a, listLeft + b });
         return out;
@@ -541,14 +548,15 @@ Dock taskbarLayout(bool, bool, bool dock)
 {
     Dock d;  // VXCORE_FAKE_DOCK=1: a dock with five apps at the bottom of the screen, to look at the glass on Linux
     if (!dock || std::getenv("VXCORE_FAKE_DOCK") == nullptr) return d;
-    d.on = true; d.x = 560; d.y = 950; d.w = 480; d.h = 34;
+    d.on = true; d.x = 560; d.y = 950; d.w = 340; d.h = 34; d.tx = 1380; d.ty = 950; d.tw = 200; d.th = 34; d.iconY = 967;
     for (int i = 0; i < 5; ++i) d.buttons.push_back({ 660 + 48 * i, 708 + 48 * i });
     return d;
 }
 bool cursor(int& x, int& y)
 {
     if (std::getenv("VXCORE_FAKE_DOCK") == nullptr) return false;
-    x = 734; y = 965;  // over the second app
+    static const auto t0 = std::chrono::steady_clock::now();  // away for 2 s (the icons get copied), then over the second app
+    x = std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2) ? 100 : 734; y = 965;
     return true;
 }
 bool fullscreenApp() { return false; }

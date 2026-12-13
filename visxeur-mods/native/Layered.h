@@ -11,6 +11,8 @@ public:
     void show(const juce::Image& image, int x, int y);  // premultiplied ARGB, drawn 1:1
     void hide();
     void toBottom();
+    // What is on screen there, without our own layered windows (opaque ARGB)
+    static juce::Image grab(int x, int y, int w, int h);
 
 private:
     struct Impl;

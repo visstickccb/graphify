@@ -77,6 +77,52 @@ struct Layered::Impl : juce::Component
 };
 #endif
 
+#if JUCE_WINDOWS
+juce::Image Layered::grab(int x, int y, int w, int h)
+{
+    juce::Image img(juce::Image::ARGB, juce::jmax(1, w), juce::jmax(1, h), true, juce::SoftwareImageType());
+    BITMAPINFO bi {};
+    bi.bmiHeader = { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB };
+    void* bits = nullptr;
+    HDC screen = GetDC(nullptr), mem = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bmp != nullptr && bits != nullptr && w > 0 && h > 0)
+    {
+        auto old = SelectObject(mem, bmp);
+        BitBlt(mem, 0, 0, w, h, screen, x, y, SRCCOPY);  // no CAPTUREBLT: layered windows (our glass) are left out
+        SelectObject(mem, old);
+        const juce::Image::BitmapData d(img, juce::Image::BitmapData::writeOnly);
+        for (int row = 0; row < h; ++row)
+        {
+            auto* src = static_cast<const juce::uint8*>(bits) + (size_t) row * (size_t) w * 4;
+            auto* dst = d.getLinePointer(row);
+            std::memcpy(dst, src, (size_t) w * 4);
+            for (int i = 0; i < w; ++i) dst[i * 4 + 3] = 255;  // screen pixels carry no alpha
+        }
+    }
+    if (bmp != nullptr) DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(nullptr, screen);
+    return img;
+}
+#else
+juce::Image Layered::grab(int x, int, int w, int h)
+{
+    // shortcut: Linux has no taskbar to copy; coloured squares stand in for the app icons in the UI check
+    juce::Image img(juce::Image::ARGB, juce::jmax(1, w), juce::jmax(1, h), true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    g.fillAll(juce::Colour(0xff1d1b22));
+    const juce::Colour c[] { juce::Colour(0xff5865f2), juce::Colour(0xffe8453c), juce::Colour(0xff1db954), juce::Colour(0xfff5b301), juce::Colour(0xff2aa7ff) };
+    for (int i = 0; i < 5; ++i)
+    {
+        const float cx = (float) (660 + 48 * i + 24 - x), s = (float) h * 0.62f;
+        g.setColour(c[i]);
+        g.fillRoundedRectangle(cx - s / 2, (float) h / 2 - s / 2, s, s, s * 0.22f);
+    }
+    return img;
+}
+#endif
+
 Layered::Layered(bool topmost) : impl(std::make_unique<Impl>(topmost)) {}
 Layered::~Layered() = default;
 void Layered::show(const juce::Image& image, int x, int y) { impl->show(image, x, y); }
