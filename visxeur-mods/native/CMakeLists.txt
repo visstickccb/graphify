@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurMods VERSION 0.7.0)
+project(VisxeurMods VERSION 0.8.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -9,7 +9,7 @@ FetchContent_Declare(juce
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(juce)
 
-# Theme.h and Glass.h come from Visxeur Audio, so the apps share one look
+# Theme.h, Glass.h, Forum.h and Account.h come from Visxeur Audio, so the apps share one look and one account
 set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 
 juce_add_gui_app(VisxeurMods PRODUCT_NAME "VX Core" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)

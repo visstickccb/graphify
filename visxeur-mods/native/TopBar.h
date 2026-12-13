@@ -25,9 +25,10 @@ private:
     void openCard(bool open);
     void watchCard();
 
-    struct Hit { juce::Rectangle<int> area; int what; };  // what: 0 previous, 1 play, 2 next, 3 card toggle
+    struct Hit { juce::Rectangle<int> area; int what; };  // what: 0 previous, 1 play, 2 next, 3 card toggle, 4 sound, 5 network, 6 battery
     Layered bar { true, true }, card { true, true };
     vmedia::Track track;
+    juce::Image cover;                   // the track's album art, decoded once per track
     juce::Rectangle<int> spot;           // where the bar is on screen, physical pixels
     std::vector<Hit> barHits, cardHits;
     juce::Rectangle<int> cardSpot;

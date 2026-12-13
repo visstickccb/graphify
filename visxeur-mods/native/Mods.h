@@ -11,7 +11,7 @@
 namespace vm
 {
 struct Reg { const char* key; const char* value; uint32_t on; };  // REG_DWORD under HKEY_CURRENT_USER
-enum class Special { none, center, power, mouse, anim, clear, floating, clock, topbar };
+enum class Special { none, center, power, mouse, anim, clear, floating, clock, topbar, autohide };
 
 struct Mod
 {
@@ -43,7 +43,8 @@ struct Dock
     std::vector<std::pair<int, int>> buttons;  // left and right edge of each app button
 };
 // Taskbar: centred icons, no background, dock island; any mix. Cheap when nothing changed.
-Dock taskbarLayout(bool center, bool clear, bool dock);
+Dock taskbarLayout(bool center, bool clear, bool dock, int size = 1);  // size: 0 small, 1 normal, 2 large island
+bool taskbarShown();  // false while an auto-hidden taskbar is tucked away or sliding
 bool cursor(int& x, int& y);  // mouse position, physical pixels
 bool leftButton();   // the left mouse button is down
 bool fullscreenApp();  // a game or video covers the screen

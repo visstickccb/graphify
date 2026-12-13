@@ -1,6 +1,7 @@
 #include "TopBar.h"
 #include "Mods.h"
 #include <cmath>
+#include <cstdlib>
 
 #if JUCE_WINDOWS
 #define NOMINMAX
@@ -46,6 +47,50 @@ void glyph(juce::Graphics& g, int what, bool playing, juce::Rectangle<float> r)
         p.addRectangle(c.x + d * u * 1.1f - (d < 0 ? 0 : u * 0.22f), c.y - u * 0.9f, u * 0.22f, u * 1.8f);
     }
     g.fillPath(p);
+}
+
+// sound (4), network (5), battery (6): outlines in the bar's colour, the battery filled to its level
+void sysGlyph(juce::Graphics& g, int what, int level, juce::Rectangle<float> r)
+{
+    const auto c = r.getCentre();
+    const float u = r.getHeight() * 0.26f, line = juce::jmax(1.2f, u * 0.22f);
+    juce::Path p;
+    if (what == 4)
+    {
+        p.addRectangle(c.x - u * 1.1f, c.y - u * 0.4f, u * 0.5f, u * 0.8f);
+        p.addTriangle(c.x - u * 0.6f, c.y - u * 0.4f, c.x - u * 0.6f, c.y + u * 0.4f, c.x + u * 0.1f, c.y);
+        p.addTriangle(c.x - u * 0.6f, c.y - u * 0.4f, c.x + u * 0.1f, c.y - u, c.x + u * 0.1f, c.y + u);
+        g.fillPath(p);
+        juce::Path w;
+        w.addCentredArc(c.x + u * 0.2f, c.y, u * 0.6f, u * 0.6f, 0, 0.6f, 2.55f, true);
+        w.addCentredArc(c.x + u * 0.2f, c.y, u * 1.05f, u * 1.05f, 0, 0.6f, 2.55f, true);
+        g.strokePath(w, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    else if (what == 5)
+    {
+        const float by = c.y + u * 0.85f;
+        for (float k : { 0.55f, 1.05f, 1.55f }) p.addCentredArc(c.x, by, u * k, u * k, 0, -0.75f, 0.75f, true);
+        g.strokePath(p, juce::PathStrokeType(line, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.fillEllipse(c.x - line, by - line, line * 2, line * 2);
+    }
+    else
+    {
+        const juce::Rectangle<float> body(c.x - u * 1.2f, c.y - u * 0.6f, u * 2.1f, u * 1.2f);
+        g.drawRoundedRectangle(body, u * 0.25f, line * 0.8f);
+        g.fillRect(body.getRight() + line * 0.4f, c.y - u * 0.25f, line, u * 0.5f);
+        g.fillRoundedRectangle(body.reduced(line * 1.3f).withWidth((body.getWidth() - line * 2.6f) * juce::jlimit(0, 100, level) / 100.0f), u * 0.1f);
+    }
+}
+
+int batteryLevel()  // -1: no battery (a desktop PC)
+{
+#if JUCE_WINDOWS
+    SYSTEM_POWER_STATUS s {};
+    if (!GetSystemPowerStatus(&s) || (s.BatteryFlag & 128) || s.BatteryLifePercent > 100) return -1;
+    return s.BatteryLifePercent;
+#else
+    return std::getenv("VXCORE_FAKE_DOCK") ? 76 : -1;
+#endif
 }
 }
 
@@ -111,7 +156,8 @@ void TopBar::tick()
 
 void TopBar::setTrack(const vmedia::Track& t)
 {
-    if (t.has == track.has && t.playing == track.playing && t.title == track.title && t.artist == track.artist && t.app == track.app) return;
+    if (t.has == track.has && t.playing == track.playing && t.title == track.title && t.artist == track.artist && t.app == track.app && t.art == track.art) return;
+    if (t.art != track.art) cover = t.art.empty() ? juce::Image() : juce::ImageFileFormat::loadFrom(t.art.data(), t.art.size());
     track = t;
     if (!track.has && cardOpen) openCard(false);
     if (hidden) return;
@@ -133,11 +179,31 @@ void TopBar::drawBar()
     g.setColour(juce::Colours::white.withAlpha(0.92f));
     g.drawText(dateText(juce::Time::getCurrentTime()), juce::Rectangle<int>(juce::roundToInt(16 * scale), 0, juce::roundToInt(300 * scale), h), juce::Justification::centredLeft, false);
 
+    // right to left: battery (laptops only, with its level), network, sound; a click opens Windows' own setting
+    const int b = juce::roundToInt(28 * scale);
+    int x = w - juce::roundToInt(12 * scale) - b;
+    g.setFont(juce::Font(juce::FontOptions("Segoe UI", fs, juce::Font::plain)));
+    const int level = batteryLevel();
+    for (int what : { 6, 5, 4 })
+    {
+        if (what == 6 && level < 0) continue;
+        juce::Rectangle<int> r(x, (h - b) / 2, b, b);
+        g.setColour(juce::Colours::white.withAlpha(0.85f));
+        sysGlyph(g, what, level, r.toFloat());
+        if (what == 6)
+        {
+            const int tw = juce::roundToInt(34 * scale);
+            g.drawText(juce::String(level) + "%", juce::Rectangle<int>(x - tw, 0, tw, h), juce::Justification::centredRight, false);
+            r = r.withLeft(x - tw);
+            x -= tw;
+        }
+        barHits.push_back({ r, what });
+        x -= b;
+    }
+    x -= juce::roundToInt(10 * scale);
     if (track.has)
     {
-        // right to left: next, play, previous, then the title
-        const int b = juce::roundToInt(28 * scale);
-        int x = w - juce::roundToInt(12 * scale) - b;
+        // then next, play, previous, then the title
         for (int what : { 2, 1, 0 })
         {
             const juce::Rectangle<int> r(x, (h - b) / 2, b, b);
@@ -169,14 +235,25 @@ void TopBar::drawCard()
     const int w = juce::roundToInt(330 * scale), h = juce::roundToInt(128 * scale), m = juce::roundToInt(10 * scale);
     juce::Image img(juce::Image::ARGB, w + 2 * m, h + 2 * m, true, juce::SoftwareImageType());
     juce::Graphics g(img);
-    const juce::Rectangle<float> r((float) m, (float) m, (float) w, (float) h);
+    juce::Rectangle<float> r((float) m, (float) m, (float) w, (float) h);
     g.setColour(juce::Colours::black.withAlpha(0.35f));
     g.fillRoundedRectangle(r.translated(0, 3 * scale), 18 * scale);
     g.setColour(juce::Colour(0xf015131b));
     g.fillRoundedRectangle(r, 18 * scale);
     g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.35f), 0, r.getY(), juce::Colours::white.withAlpha(0.06f), 0, r.getBottom(), false));
     g.drawRoundedRectangle(r.reduced(0.5f), 18 * scale, 1.2f);
-    const float pad = 18 * scale;
+    float pad = 18 * scale;
+    if (cover.isValid())
+    {
+        const float side = r.getHeight() - 2 * pad;
+        const juce::Rectangle<float> art(r.getX() + pad, r.getY() + pad, side, side);
+        juce::Graphics::ScopedSaveState s(g);
+        juce::Path clip;
+        clip.addRoundedRectangle(art, 10 * scale);
+        g.reduceClipRegion(clip);
+        g.drawImage(cover, art, juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+    }
+    if (cover.isValid()) r = r.withTrimmedLeft(r.getHeight() - 2 * pad + 4 * scale);
     auto app = juce::String::fromUTF8(track.app.c_str()).upToLastOccurrenceOf(".exe", false, true);
     g.setFont(juce::Font(juce::FontOptions("Segoe UI", 11.0f * scale, juce::Font::plain)));
     g.setColour(juce::Colours::white.withAlpha(0.5f));
@@ -209,7 +286,9 @@ void TopBar::clickBar(int x, int y)
     for (auto& hit : barHits)
         if (hit.area.contains(x, y))
         {
-            if (hit.what == 3) openCard(!cardOpen);
+            static const char* const pages[] = { "ms-settings:sound", "ms-availablenetworks:", "ms-settings:batterysaver" };
+            if (hit.what >= 4) juce::URL(pages[hit.what - 4]).launchInDefaultBrowser();
+            else if (hit.what == 3) openCard(!cardOpen);
             else vmedia::command(hit.what);
             return;
         }

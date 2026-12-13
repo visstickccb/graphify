@@ -7,6 +7,8 @@
 #include "DeskClock.h"
 #include "Layered.h"
 #include "TopBar.h"
+#include "Forum.h"
+#include "Account.h"
 
 namespace ui { struct ModList; }
 
@@ -26,6 +28,7 @@ public:
 private:
     void timerCallback() override;
     void toggle(const vm::Mod& m);
+    void setMods(const std::vector<std::pair<const vm::Mod*, bool>>& changes);  // several mods at once (profiles, forum), side effects once
     void selectTab(int index);
     void refresh();
     void saveStore();
@@ -37,7 +40,8 @@ private:
     void checkUpdate(bool manual);
     void downloadUpdate(const juce::String& url, const juce::String& version);
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
-                std::function<void(int)> done = {});
+                std::function<void(int, const juce::StringArray&)> done = {},
+                const std::vector<std::pair<juce::String, juce::String>>& fields = {});
 
     std::unique_ptr<juce::PropertiesFile> props;
     vm::Store store;
@@ -58,7 +62,7 @@ private:
     std::vector<float> grow, goal;        // 0..1 magnification of each button, and where it is heading
     std::vector<double> bounceAt;         // when each button was last clicked (ms), for the little jump
     double lastFrame = 0;
-    bool liftShown = false, wasDown = false, glassHidden = false;
+    bool liftShown = false, wasDown = false, glassHidden = false, tucked = false;  // tucked: the auto-hidden taskbar is away
     int slowTicks = 0, trimCount = 0;
     juce::TimedCallback grabIcons { [this] { grabIcons.stopTimer(); takeIcons(); } };
     juce::TimedCallback mouse { [this] { mouseTick(); } };
@@ -70,7 +74,21 @@ private:
     void setRate(int ms) { if (mouse.getTimerInterval() != ms) mouse.startTimer(ms); }
     TopBar topbar;
     // Style: the two colours of the dock and the top bar, and how much the icons grow under the mouse
-    int style = 0, loupe = 2;
+    int style = 0, loupe = 2, dockSize = 1;   // style 5: the free colour
+    juce::Colour custom { 0xffff3d9a };
+    void pickColour();
+    void applyStyle();
+    void profile(bool mac);
+    // Visxeur account (the same as the other apps) and the forum of styles, Premium like theirs
+    std::unique_ptr<vx::Account> account;
+    std::unique_ptr<ui::ForumPage> forumPage;
+    void applyAccount();
+    void accountMenu();
+    void askPremium(const juce::String& why);
+    void forumRefresh();
+    void forumShare();
+    void forumInstall(int id, const juce::String& title);
+    void forumDelete(int id, const juce::String& title);
     juce::Colour styleA() const;
     juce::Colour styleB() const;
     void styleMenu();
@@ -83,7 +101,8 @@ private:
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill restartBtn { juce::String(), ui::Pill::Look::grad }, undoBtn { juce::String() },
-        updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad }, styleBtn { juce::String() };
+        updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad }, styleBtn { juce::String() },
+        accountBtn { "Se connecter", ui::Pill::Look::grad };
     std::vector<std::unique_ptr<ui::Pill>> tabs;
     std::unique_ptr<ui::ModList> list;
     juce::Viewport listView;

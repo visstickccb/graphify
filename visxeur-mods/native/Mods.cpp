@@ -46,6 +46,7 @@ const std::vector<Mod>& catalog()
         { "clear", 1, u8"Barre transparente", u8"Plus de fond : seules les icônes restent sur ton fond d'écran. Avec la barre en dock, les icônes flottent seules au milieu.", {}, Special::clear },
         { "floating", 1, u8"Barre en dock", u8"Démarrer, les icônes et l'horloge réunis dans un îlot en verre liquide, au milieu et décollé du bas de l'écran, l'heure et les infos dans un 2e îlot à droite. L'appli survolée se soulève.", {}, Special::floating },
         { "clock", 1, u8"Horloge du bureau", u8"Le jour en grandes lettres espacées, la date et l'heure, en haut à droite du bureau, derrière tes fenêtres.", {}, Special::clock },
+        { "autohide", 1, u8"Dock qui se cache", u8"La barre descend hors de l'écran et remonte quand la souris touche le bas. Masquage automatique de Windows : la barre se cache tout le temps.", {}, Special::autohide },
         { "topbar", 1, u8"Barre du haut", u8"Date, heure et lecteur de musique en haut de l'écran, façon macOS : précédent, pause, suivant, et une carte de lecture au clic. Les fenêtres s'arrêtent sous la barre.", {}, Special::topbar },
         { "noadid", 4, u8"ID publicitaire coupé", u8"Les applis ne peuvent plus utiliser ton identifiant de publicité.", { { "Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo", "Enabled", 0 } } },
         { "nostartads", 4, u8"Pas de pubs dans Démarrer", u8"Retire les applis suggérées du menu Démarrer et leur installation automatique.", { { CDM, "SystemPaneSuggestionsEnabled", 0 }, { CDM, "SubscribedContent-338388Enabled", 0 }, { CDM, "SilentInstalledAppsEnabled", 0 } } },
@@ -184,6 +185,7 @@ static bool specialOn(Special s, const Store& store)
         case Special::floating: return store.count("floating") > 0;
         case Special::clock: return store.count("clock") > 0;
         case Special::topbar: return store.count("topbar") > 0;
+        case Special::autohide: { APPBARDATA a { sizeof a }; return (SHAppBarMessage(ABM_GETSTATE, &a) & ABS_AUTOHIDE) != 0; }
         case Special::power: { GUID g; return activePlan(g) && IsEqualGUID(g, kHigh); }
         case Special::mouse: { int m[3] = {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
         case Special::anim:
@@ -210,6 +212,18 @@ static bool specialApply(Special s, bool on, Store& store)
         {
             const char* k = s == Special::clear ? "clear" : "floating";
             if (on) store[k] = "1"; else store.erase(k);  // the app redoes the bar right after
+            return true;
+        }
+        case Special::autohide:
+        {
+            APPBARDATA a { sizeof a };
+            a.hWnd = FindWindowW(L"Shell_TrayWnd", nullptr);
+            const UINT state = (UINT) SHAppBarMessage(ABM_GETSTATE, &a);
+            if (on && !store.count("autohide")) store["autohide"] = std::to_string(state);
+            UINT want = on ? (state | ABS_AUTOHIDE) : (state & ~ABS_AUTOHIDE);
+            if (!on) { const auto it = store.find("autohide"); if (it != store.end()) { want = (UINT) std::stoul(it->second); store.erase(it); } }
+            a.lParam = want;
+            SHAppBarMessage(ABM_SETSTATE, &a);
             return true;
         }
         case Special::clock:
@@ -354,7 +368,7 @@ static void moveTo(HWND w, HWND parent, int x, int y)
 
 static ULONGLONG quietUntil = 0;  // our own moves make Explorer events too: they are ignored for a moment after each layout
 
-Dock taskbarLayout(bool center, bool clear, bool dock)
+Dock taskbarLayout(bool center, bool clear, bool dock, int size)
 {
     struct Quiet { ~Quiet() { quietUntil = GetTickCount64() + 250; } } quiet;
     static bool styled = false;
@@ -412,7 +426,7 @@ Dock taskbarLayout(bool center, bool clear, bool dock)
         moveTo(start, tray, left, -lift);
         const int listX = clampi(left + sW - (rw.left - bar.left), 0, (int) (rw.right - rw.left) - icons);
         moveTo(list, sw, listX, -lift);
-        const int pad = bh / 4, r = bottom - top;
+        const int pad = bh * (size <= 0 ? 12 : size == 1 ? 25 : 42) / 100, r = bottom - top;
         RECT mid { left - pad, top, left + sW + icons + pad, bottom };
         RECT side { rn.left - bar.left - pad / 2, top, rn.right - bar.left - pad / 3, bottom };
         HRGN want = CreateRoundRectRgn(mid.left, mid.top, mid.right + 1, mid.bottom + 1, r, r);
@@ -453,6 +467,15 @@ bool cursor(int& x, int& y)
     return true;
 }
 
+bool taskbarShown()
+{
+    HWND tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    RECT r {};
+    if (tray == nullptr || !GetWindowRect(tray, &r)) return true;
+    MONITORINFO mi { sizeof mi };
+    if (!GetMonitorInfoW(MonitorFromWindow(tray, MONITOR_DEFAULTTOPRIMARY), &mi)) return true;
+    return r.bottom <= mi.rcMonitor.bottom;  // auto-hidden or sliding, the bar hangs below the screen
+}
 bool leftButton() { return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0; }
 
 // A game or video in full screen: the glass is hidden so it never sits over it. Borderless games do not count as
@@ -566,11 +589,13 @@ static bool specialApply(Special s, bool on, Store& store)
     else if (store.count(k)) { sp()[(int) s] = store[k] == "1"; store.erase(k); }
     return true;
 }
-Dock taskbarLayout(bool, bool, bool dock)
+bool taskbarShown() { return true; }
+Dock taskbarLayout(bool, bool, bool dock, int size)
 {
     Dock d;  // VXCORE_FAKE_DOCK=1: a dock with five apps at the bottom of the screen, to look at the glass on Linux
     if (!dock || std::getenv("VXCORE_FAKE_DOCK") == nullptr) return d;
-    d.on = true; d.x = 560; d.y = 950; d.w = 340; d.h = 34; d.tx = 1380; d.ty = 950; d.tw = 200; d.th = 34; d.iconY = 967;
+    const int pad = (size <= 0 ? -8 : size == 1 ? 0 : 24);
+    d.on = true; d.x = 560 - pad; d.y = 950; d.w = 340 + 2 * pad; d.h = 34; d.tx = 1380; d.ty = 950; d.tw = 200; d.th = 34; d.iconY = 967;
     for (int i = 0; i < 5; ++i) d.buttons.push_back({ 660 + 48 * i, 708 + 48 * i });
     return d;
 }

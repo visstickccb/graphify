@@ -1,11 +1,14 @@
 // No JUCE here: C++/WinRT and JUCE do not share a translation unit well.
 #include "Media.h"
+#include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 #if defined(_WIN32) && !defined(VM_FAKE)
 #define NOMINMAX
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -39,6 +42,16 @@ static void refresh()
             t.artist = winrt::to_string(p.Artist());
             t.app = winrt::to_string(s.SourceAppUserModelId());
             t.has = !t.title.empty();
+            if (const auto th = p.Thumbnail())  // the cover, read once per change of track or state
+            {
+                using namespace winrt::Windows::Storage::Streams;
+                const auto st = th.OpenReadAsync().get();
+                const auto n = (uint32_t) std::min<uint64_t>(st.Size(), 4u << 20);
+                DataReader r(st);
+                r.LoadAsync(n).get();
+                t.art.resize(n);
+                r.ReadBytes(winrt::array_view<uint8_t>((uint8_t*) t.art.data(), (uint8_t*) t.art.data() + n));
+            }
         }
     }
     catch (...) {}
@@ -124,7 +137,11 @@ namespace vmedia
 {
 void start(std::function<void(const Track&)> changed)
 {
-    if (std::getenv("VXCORE_FAKE_DOCK") != nullptr && changed) changed(Track { true, true, "Night Drive", "Visxeur", "Spotify.exe" });
+    if (std::getenv("VXCORE_FAKE_DOCK") == nullptr || !changed) return;
+    Track t { true, true, "Night Drive", "Visxeur", "Spotify.exe", {} };
+    if (const char* f = std::getenv("VXCORE_FAKE_ART"))
+        if (FILE* in = std::fopen(f, "rb")) { char buf[65536]; size_t n; while ((n = std::fread(buf, 1, sizeof buf, in)) > 0) t.art.append(buf, n); std::fclose(in); }
+    changed(t);
 }
 void stop() {}
 void command(int) {}

@@ -136,6 +136,31 @@ MainComponent::MainComponent()
         t.onClick = [this, i] { selectTab(i); };
         addAndMakeVisible(t);
     }
+    {
+        auto& t = *tabs.emplace_back(std::make_unique<ui::Pill>("Forum", ui::Pill::Look::chan));
+        ui::momentary(t);
+        t.onClick = [this] { selectTab(5); };
+        addAndMakeVisible(t);
+    }
+    forumPage = std::make_unique<ui::ForumPage>(false);
+    forumPage->onShare = [this](bool) { forumShare(); };
+    forumPage->onReload = [this] { forumRefresh(); };
+    forumPage->onInstall = [this](int id, juce::String t, bool) { forumInstall(id, t); };
+    forumPage->onDelete = [this](int id, juce::String t) { forumDelete(id, t); };
+    forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
+    forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
+    forumPage->heading.setVisible(false);  // the window's own heading says what this forum holds
+    forumPage->sub.setVisible(false);
+    forumPage->shareBtn.setButtonText("Partager");
+    addChildComponent(*forumPage);
+    vx::Account::installCrashHandler();
+    account = std::make_unique<vx::Account>(*props);
+    account->sendCrash("core");
+    account->onChange = [this] { applyAccount(); };
+    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    ui::momentary(accountBtn);
+    accountBtn.onClick = [this] { accountMenu(); };
+    addAndMakeVisible(accountBtn);
     ui::momentary(restartBtn);
     restartBtn.setButtonText(tx("Redémarrer l'Explorateur"));
     restartBtn.setTooltip(tx("Relance la barre des tâches pour afficher les mods marqués « Explorateur à redémarrer »"));
@@ -156,7 +181,7 @@ MainComponent::MainComponent()
     undoBtn.onClick = [this]
     {
         dialog(tx("Tout annuler"), tx("Tous les mods activés par VX Core vont être coupés, et tes réglages d'avant remis."),
-               { tx("Tout annuler"), "Garder" }, [this](int r) { if (r == 1) undoAll(); });
+               { tx("Tout annuler"), "Garder" }, [this](int r, const juce::StringArray&) { if (r == 1) undoAll(); });
     };
     addAndMakeVisible(undoBtn);
     ui::momentary(styleBtn);
@@ -204,8 +229,11 @@ MainComponent::MainComponent()
     tray->setIconTooltip("VX Core");
     selectTab(0);
     clock.show(modOn("clock"));
-    style = juce::jlimit(0, 4, props->getIntValue("style", 0));
+    style = juce::jlimit(0, 5, props->getIntValue("style", 0));
     loupe = juce::jlimit(0, 2, props->getIntValue("loupe", 2));
+    dockSize = juce::jlimit(0, 2, props->getIntValue("size", 1));
+    custom = juce::Colour((juce::uint32) props->getValue("custom", "4294917530").getLargeIntValue()).withAlpha(1.0f);
+    applyAccount();
     topbar.setAccent(styleA(), styleB());
     topbar.show(modOn("topbar"));
     clockTick();
@@ -229,7 +257,7 @@ void MainComponent::timerCallback()
 
 void MainComponent::applyTaskbar()
 {
-    dock = vm::taskbarLayout(modOn("center"), modOn("clear"), modOn("floating"));
+    dock = vm::taskbarLayout(modOn("center"), modOn("clear"), modOn("floating"), dockSize);
     sprites.clear();
     icons = {};
     grow.assign(dock.buttons.size(), 0.0f);
@@ -309,6 +337,14 @@ void MainComponent::mouseTick()
         else if (!fs) { glass.raise(); lift.raise(); topbar.raise(); }  // back above the taskbar if it was clicked
     }
     if (glassHidden || !dock.on) { setRate(1000); return; }
+    // Auto-hidden taskbar: the glass goes with it, and the layout is redone once it is fully back up
+    if (modOn("autohide") && vm::taskbarShown() == tucked)
+    {
+        tucked = !tucked;
+        if (tucked) { glass.hide(); lift.hide(); liftShown = false; }
+        else applyTaskbar();
+    }
+    if (tucked) { setRate(80); return; }
 
     int cx = 0, cy = 0;
     const bool got = vm::cursor(cx, cy);
@@ -350,7 +386,7 @@ void MainComponent::mouseTick()
 
 void MainComponent::drawGlass()
 {
-    if (!dock.on || glassHidden) return;
+    if (!dock.on || glassHidden || tucked) return;
     if (modOn("clear")) { glass.hide(); return; }
     const int pad = 4;
     const int left = juce::jmin(dock.x, dock.tw > 0 ? dock.tx : dock.x) - pad, top = juce::jmin(dock.y, dock.tw > 0 ? dock.ty : dock.y) - pad;
@@ -430,28 +466,88 @@ void MainComponent::drawLift(double now)
 static const struct { const char* name; juce::uint32 a, b; } styles[] = {
     { "Visxeur", 0xffff3d9a, 0xff2de2e6 }, { "Violet néon", 0xffb44cff, 0xff6a5cff }, { "Océan", 0xff2a7bff, 0xff2de2e6 },
     { "Menthe", 0xff1db954, 0xff9be15d }, { "Blanc", 0xffffffff, 0xffc8c8d0 } };
-juce::Colour MainComponent::styleA() const { return juce::Colour(styles[style].a); }
-juce::Colour MainComponent::styleB() const { return juce::Colour(styles[style].b); }
+juce::Colour MainComponent::styleA() const { return style == 5 ? custom : juce::Colour(styles[style].a); }
+juce::Colour MainComponent::styleB() const { return style == 5 ? custom.withRotatedHue(0.12f) : juce::Colour(styles[style].b); }
+
+void MainComponent::applyStyle()
+{
+    props->setValue("style", style);
+    props->setValue("loupe", loupe);
+    props->setValue("size", dockSize);
+    props->setValue("custom", juce::String((juce::int64) custom.getARGB()));
+    props->saveIfNeeded();
+    topbar.setAccent(styleA(), styleB());
+    applyTaskbar();  // the dock's size and its colours
+}
+
+void MainComponent::pickColour()
+{
+    struct Picker : juce::ColourSelector, juce::ChangeListener
+    {
+        explicit Picker(juce::Colour c) : juce::ColourSelector(juce::ColourSelector::showColourspace | juce::ColourSelector::showColourAtTop)
+        {
+            setCurrentColour(c, juce::dontSendNotification);
+            setSize(300, 300);
+            addChangeListener(this);
+        }
+        void changeListenerCallback(juce::ChangeBroadcaster*) override { if (changed) changed(getCurrentColour()); }
+        std::function<void(juce::Colour)> changed;
+    };
+    auto p = std::make_unique<Picker>(custom);
+    juce::Component::SafePointer<MainComponent> self(this);
+    p->changed = [self](juce::Colour c)
+    {
+        if (self == nullptr) return;
+        self->style = 5;
+        self->custom = c.withAlpha(1.0f);
+        self->props->setValue("style", 5);
+        self->props->setValue("custom", juce::String((juce::int64) self->custom.getARGB()));
+        self->topbar.setAccent(self->styleA(), self->styleB());
+        self->drawGlass();  // only the colours: no new layout while the colour is dragged
+    };
+    juce::CallOutBox::launchAsynchronously(std::move(p), styleBtn.getBounds(), this);
+}
+
+// One click: the macOS look the user picked, or Windows' own bar back. Only the taskbar and desktop mods change.
+void MainComponent::profile(bool mac)
+{
+    std::vector<std::pair<const vm::Mod*, bool>> changes;
+    for (auto& m : vm::catalog())
+    {
+        const std::string id = m.id;
+        if (mac) { if (id == "center" || id == "floating" || id == "topbar" || id == "nodesktop" || id == "clock") changes.push_back({ &m, true }); }
+        else if (m.category <= 1) changes.push_back({ &m, false });
+    }
+    setMods(changes);
+}
 
 void MainComponent::styleMenu()
 {
     juce::PopupMenu m;
     m.addSectionHeader(tx("Couleur"));
     for (int i = 0; i < 5; ++i) m.addItem(1 + i, tx(styles[i].name), true, i == style);
+    m.addItem(6, tx("Couleur libre…"), true, style == 5);
     m.addSectionHeader(tx("Effet loupe du dock"));
     m.addItem(10, tx("Aucun"), true, loupe == 0);
     m.addItem(11, tx("Doux"), true, loupe == 1);
     m.addItem(12, tx("Fort"), true, loupe == 2);
+    m.addSectionHeader(tx("Taille du dock"));
+    m.addItem(20, tx("Petit"), true, dockSize == 0);
+    m.addItem(21, tx("Normal"), true, dockSize == 1);
+    m.addItem(22, tx("Grand"), true, dockSize == 2);
+    m.addSectionHeader(tx("Profils en un clic"));
+    m.addItem(30, tx("Style macOS (dock, barre du haut, bureau vide, horloge)"));
+    m.addItem(31, tx("Windows normal (barre et bureau d'origine)"));
     juce::Component::SafePointer<MainComponent> self(this);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&styleBtn), [self](int r)
     {
         if (self == nullptr || r == 0) return;
-        if (r <= 5) self->style = r - 1; else self->loupe = r - 10;
-        self->props->setValue("style", self->style);
-        self->props->setValue("loupe", self->loupe);
-        self->props->saveIfNeeded();
-        self->topbar.setAccent(self->styleA(), self->styleB());
-        self->drawGlass();
+        if (r == 6) { self->pickColour(); return; }
+        if (r >= 30) { self->profile(r == 30); return; }
+        if (r <= 5) self->style = r - 1;
+        else if (r < 20) self->loupe = r - 10;
+        else self->dockSize = r - 20;
+        self->applyStyle();
     });
 }
 
@@ -465,20 +561,29 @@ void MainComponent::clockTick()
     minute.startTimer(60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
 }
 
-void MainComponent::toggle(const vm::Mod& m)
+void MainComponent::toggle(const vm::Mod& m) { setMods({ { &m, !vm::isOn(m, store) } }); }
+
+void MainComponent::setMods(const std::vector<std::pair<const vm::Mod*, bool>>& changes)
 {
-    const bool want = !vm::isOn(m, store);
-    if (!vm::apply(m, want, store))
-        dialog(tx(m.name), tx("Windows a refusé une partie de ce réglage. Rien d'autre n'a été touché."), { "OK" });
+    bool ok = true;
+    for (auto [m, want] : changes)
+    {
+        if (vm::isOn(*m, store) == want) continue;
+        ok = vm::apply(*m, want, store) && ok;
+        needRestart = needRestart || m->restart;
+    }
+    if (!ok)
+        dialog(changes.size() == 1 ? tx(changes[0].first->name) : juce::String("VX Core"),
+               tx("Windows a refusé une partie de ce réglage. Rien d'autre n'a été touché."), { "OK" });
     saveStore();
     vm::refreshShell();
     // these live only while the app runs, so it starts with Windows while one of them is on
     setAutostart(modOn("center") || modOn("clear") || modOn("floating") || modOn("clock") || modOn("topbar"));
-    if (m.special == vm::Special::clock) { clock.show(want); clockTick(); }
-    if (m.special == vm::Special::topbar) { topbar.show(want); clockTick(); }
+    clock.show(modOn("clock"));
+    topbar.show(modOn("topbar"));
+    clockTick();
     timerCallback();
     applyTaskbar();
-    needRestart = needRestart || m.restart;
     refresh();
 }
 
@@ -509,8 +614,14 @@ void MainComponent::saveStore()
 void MainComponent::selectTab(int index)
 {
     tab = index;
-    for (int i = 0; i < 5; ++i) tabs[(size_t) i]->setToggleState(i == index, juce::dontSendNotification);
-    heading.setText(tx(vm::categories[index]), juce::dontSendNotification);
+    for (size_t i = 0; i < tabs.size(); ++i) tabs[i]->setToggleState((int) i == index, juce::dontSendNotification);
+    const bool forum = index == 5;
+    listView.setVisible(!forum);
+    forumPage->setVisible(forum);
+    heading.setText(forum ? juce::String("Forum") : tx(vm::categories[index]), juce::dontSendNotification);
+    sub.setText(forum ? tx("Les styles partagés par la communauté : couleur, taille et mods de la barre et du bureau.")
+                      : tx("Clique sur un mod pour l'activer. Le couper remet exactement le réglage d'avant."), juce::dontSendNotification);
+    if (forum) forumRefresh();
     list->show(index, juce::jmax(300, listView.getWidth() - 10));
     for (auto& c : list->cards)
         c->onToggle = [this, m = &c->mod] { toggle(*m); };
@@ -525,17 +636,180 @@ void MainComponent::refresh()
     restartBtn.setButtonText(tx("Redémarrer l'Explorateur"));
 }
 
-void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons, std::function<void(int)> done)
+void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
+                           std::function<void(int, const juce::StringArray&)> done,
+                           const std::vector<std::pair<juce::String, juce::String>>& fields)
 {
     juce::Component::SafePointer<MainComponent> self(this);
-    juce::MessageManager::callAsync([self, title, message, buttons, done]
+    juce::MessageManager::callAsync([self, title, message, buttons, done, fields]
     {
         if (self == nullptr) return;
-        auto* d = new ui::GlassDialog(*self, title, message, buttons, {});
+        auto* d = new ui::GlassDialog(*self, title, message, buttons, fields);
+        auto values = d->values;
         self->addAndMakeVisible(d);
-        d->enterModalState(true, juce::ModalCallbackFunction::create([done](int r) { if (done) done(r); }), true);
-        d->grabKeyboardFocus();
+        d->enterModalState(true, juce::ModalCallbackFunction::create([done, values](int r) { if (done) done(r, *values); }), true);
+        if (!d->editors.empty()) d->editors.front()->grabKeyboardFocus();
+        else d->grabKeyboardFocus();
     });
+}
+
+// ---------------------------------------------------------------- Account and forum (the same account as the other Visxeur apps)
+
+void MainComponent::applyAccount()
+{
+    const bool premium = account->premium();
+    forumPage->setPremium(premium);
+    accountBtn.setButtonText(account->busy() ? tx("Connexion…")
+                             : !account->connected() ? juce::String("Se connecter")
+                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
+    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
+    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
+    accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans les autres applis)")
+                                               : tx("Créer un compte ou se connecter (Google ou Discord)"));
+}
+
+void MainComponent::accountMenu()
+{
+    juce::PopupMenu m;
+    if (!account->connected())
+    {
+        m.addItem(1, tx("Se connecter / créer un compte (Google ou Discord)"), !account->busy());
+        m.addItem(4, tx("Passer Premium sur le Discord"));
+    }
+    else
+    {
+        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Basic")));
+        m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
+        if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
+        m.addItem(3, tx("Actualiser le statut Premium"));
+        m.addSeparator();
+        m.addItem(5, tx("Se déconnecter"));
+    }
+    juce::Component::SafePointer<MainComponent> self(this);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&accountBtn), [self](int r)
+    {
+        if (self == nullptr) return;
+        auto& a = *self->account;
+        if (r == 1) a.login();
+        if (r == 2) juce::URL(a.accountUrl()).launchInDefaultBrowser();
+        if (r == 3) a.refresh();
+        if (r == 4) juce::URL(a.inviteUrl()).launchInDefaultBrowser();
+        if (r == 5) a.logout();
+    });
+}
+
+void MainComponent::askPremium(const juce::String& why)
+{
+    const bool connected = account->connected();
+    dialog("Visxeur Premium",
+           why + tx("\n\nPremium : le forum de styles (publier et installer). Il s'obtient sur le Discord Visstick (rôle Premium), "
+                    "avec ton Discord lié à ton compte Visxeur. C'est le même compte que dans les autres applis Visxeur."),
+           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           [this, connected](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               if (connected) juce::URL(account->inviteUrl()).launchInDefaultBrowser();
+               else account->login();
+           });
+}
+
+void MainComponent::forumRefresh()
+{
+    juce::Component::SafePointer<MainComponent> self(this);
+    account->call("/visxeur/api/forum?app=core&" + forumPage->query(), {}, [self](int st, juce::var r)
+    {
+        if (self == nullptr) return;
+        if (st != 200) { self->forumPage->setStatus(ui::apiError(st, r)); return; }
+        self->forumPage->setItems(r["configs"]);
+        self->forumPage->setPremium(self->account->premium());
+    });
+}
+
+// A style: the colours, the loupe, the dock size, and which taskbar and desktop mods are on
+void MainComponent::forumShare()
+{
+    if (!account->premium()) { askPremium(tx("Partager un style sur le forum est réservé au Premium.")); return; }
+    dialog(tx("Partager mon style"), tx("Ta couleur, ta taille de dock et tes mods de barre et de bureau partent sur le forum, visibles par tout le monde."),
+           { "Publier", "Annuler" },
+           [this](int r, const juce::StringArray& v)
+           {
+               if (r != 1) return;
+               if (v[0].trim().isEmpty()) { dialog("Forum", tx("Donne un titre à ton style."), { "OK" }); return; }
+               auto* set = new juce::DynamicObject();
+               set->setProperty("style", style);
+               set->setProperty("loupe", loupe);
+               set->setProperty("size", dockSize);
+               set->setProperty("custom", (juce::int64) custom.getARGB());
+               for (auto& m : vm::catalog())
+                   if (m.category <= 1) set->setProperty(juce::Identifier(juce::String("m.") + m.id), vm::isOn(m, store));
+               auto* o = new juce::DynamicObject();
+               o->setProperty("type", "core");
+               o->setProperty("titre", v[0].trim());
+               o->setProperty("reglages", juce::var(set));
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
+               {
+                   if (self == nullptr) return;
+                   self->dialog("Forum", st == 200 ? tx("Ton style est en ligne dans le forum.") : ui::apiError(st, res), { "OK" });
+                   self->forumRefresh();
+               });
+           },
+           { { "Titre", juce::String() } });
+}
+
+// Installing turns mods on and off: only the taskbar and desktop ones, each undoable, and only after a yes
+void MainComponent::forumInstall(int id, const juce::String& title)
+{
+    if (!account->premium()) { askPremium(tx("Installer les styles des autres est réservé au Premium.")); return; }
+    juce::Component::SafePointer<MainComponent> self(this);
+    account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+    {
+        if (self == nullptr) return;
+        const auto set = res["reglages"];
+        if (st != 200 || res["type"].toString() != "core" || !set.isObject())
+        {
+            self->dialog("Forum", st != 200 ? ui::apiError(st, res) : tx("Ce n'est pas un style VX Core."), { "OK" });
+            return;
+        }
+        self->dialog(tx("Installer « ") + title + tx(" » ?"),
+                     tx("Sa couleur et sa taille de dock remplacent les tiennes, et ses mods de barre et de bureau s'activent ou se coupent. "
+                        "« Tout annuler » remet toujours tes réglages Windows d'avant."),
+                     { "Installer", "Annuler" },
+                     [self, set](int r, const juce::StringArray&)
+                     {
+                         if (self == nullptr || r != 1) return;
+                         auto num = [&](const char* k, int lo, int hi, int def) { return set.hasProperty(k) ? juce::jlimit(lo, hi, (int) set[k]) : def; };
+                         self->style = num("style", 0, 5, self->style);
+                         self->loupe = num("loupe", 0, 2, self->loupe);
+                         self->dockSize = num("size", 0, 2, self->dockSize);
+                         if (set.hasProperty("custom")) self->custom = juce::Colour((juce::uint32) (juce::int64) set["custom"]).withAlpha(1.0f);
+                         std::vector<std::pair<const vm::Mod*, bool>> changes;
+                         for (auto& m : vm::catalog())
+                         {
+                             const juce::Identifier k(juce::String("m.") + m.id);
+                             if (m.category <= 1 && set.hasProperty(k)) changes.push_back({ &m, (bool) set[k] });
+                         }
+                         self->setMods(changes);
+                         self->applyStyle();
+                     });
+    });
+}
+
+void MainComponent::forumDelete(int id, const juce::String& title)
+{
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+           [this, id](int r, const juce::StringArray&)
+           {
+               if (r != 1) return;
+               juce::Component::SafePointer<MainComponent> self(this);
+               account->call("/visxeur/api/forum/" + juce::String(id) + "/supprimer", juce::var(new juce::DynamicObject()),
+                             [self](int st, juce::var res)
+                             {
+                                 if (self == nullptr) return;
+                                 if (st != 200) self->dialog("Forum", ui::apiError(st, res), { "OK" });
+                                 self->forumRefresh();
+                             });
+           });
 }
 
 void MainComponent::paint(juce::Graphics& g)
@@ -576,16 +850,19 @@ void MainComponent::resized()
 
     auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(28, 0).withTrimmedBottom(22);
     auto head = body.removeFromTop(64).withTrimmedLeft(4);
-    auto actions = head.removeFromRight(450).withSizeKeepingCentre(450, 38);  // next to the heading: the header is full with five tabs
+    auto actions = head.removeFromRight(620).withSizeKeepingCentre(620, 38);  // next to the heading: the header is full with six tabs
     restartBtn.setBounds(actions.removeFromRight(210));
     actions.removeFromRight(10);
     undoBtn.setBounds(actions.removeFromRight(130));
     actions.removeFromRight(10);
     styleBtn.setBounds(actions.removeFromRight(90));
+    actions.removeFromRight(10);
+    accountBtn.setBounds(actions.removeFromRight(160));
     heading.setBounds(head.removeFromTop(34));
     sub.setBounds(head.removeFromTop(22));
     body.removeFromTop(8);
     listView.setBounds(body);
+    forumPage->setBounds(body);
     list->show(tab, juce::jmax(300, body.getWidth() - 10));
     for (auto& c : list->cards)
         c->onToggle = [this, m = &c->mod] { toggle(*m); };
@@ -721,7 +998,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/mods-v")) return;
     dialog(tx("Mise à jour ") + version, tx("VX Core ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes mods restent actifs."),
            { tx("Mettre à jour"), "Plus tard" },
-           [this, url](int r)
+           [this, url](int r, const juce::StringArray&)
            {
                if (r != 1 || updateBusy) return;
                updateBusy = true;

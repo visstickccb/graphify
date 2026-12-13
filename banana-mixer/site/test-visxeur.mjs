@@ -229,6 +229,13 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.deepEqual((await call("GET", "/visxeur/api/forum?app=cross")).data.configs.map((x) => [x.id, x.type]), [[cro.data.id, "cross"]]);
   assert.ok(!(await call("GET", "/visxeur/api/forum?app=vision")).data.configs.some((x) => x.type === "cross"));
   assert.ok(!(await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.type === "cross"));
+  // VX Core styles: a forum of their own, kept out of the three others
+  db.prepare("UPDATE vx_configs SET cree = 0").run();
+  const core = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "core", titre: "Style macOS", reglages: { style: 1, loupe: 2, "m.floating": true } } });
+  assert.equal(core.status, 200);
+  assert.deepEqual((await call("GET", "/visxeur/api/forum?app=core")).data.configs.map((x) => [x.id, x.type]), [[core.data.id, "core"]]);
+  assert.ok(!(await call("GET", "/visxeur/api/forum?app=cross")).data.configs.some((x) => x.type === "core"));
+  assert.equal((await call("GET", "/visxeur/api/forum/" + core.data.id, { bearer: ceoTok })).data.reglages["m.floating"], true);
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications, pan3.forum.cross.publications], [1, 1, 1]);
   assert.ok(html.includes('id="dl-cross"') && html.includes('"cross-v", "VXCross.exe"') && !html.includes("En développement"));  // VX Cross is public
