@@ -677,12 +677,12 @@ static juce::String shrinkOnce(const juce::File& from, const juce::File& to, juc
     if (FAILED(r->GetNativeMediaType(video, 0, &native)) || FAILED(MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &w, &h)) || h == 0) return "size";
     const int height = std::min((int) h, maxHeight > 0 ? maxHeight : shareHeight(seconds)) & ~1, width = (int) std::lround((double) w * height / h / 2) * 2;
     const auto nv12 = videoType(MFVideoFormat_NV12, width, height, fps, 0);
-    ComPtr<IMFMediaType> small;  // no frame rate here: the reader keeps the file's
-    MFCreateMediaType(&small);
-    small->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    small->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-    MFSetAttributeSize(small.Get(), MF_MT_FRAME_SIZE, (UINT32) width, (UINT32) height);
-    if (FAILED(r->SetCurrentMediaType(video, nullptr, small.Get()))) return "resize";
+    ComPtr<IMFMediaType> scaled;  // no frame rate here: the reader keeps the file's
+    MFCreateMediaType(&scaled);
+    scaled->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    scaled->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
+    MFSetAttributeSize(scaled.Get(), MF_MT_FRAME_SIZE, (UINT32) width, (UINT32) height);
+    if (FAILED(r->SetCurrentMediaType(video, nullptr, scaled.Get()))) return "resize";
     const auto pcm = audioType(MFAudioFormat_PCM, kRate * 4);
     const bool hasSound = SUCCEEDED(r->SetCurrentMediaType(sound, nullptr, pcm.Get()));
 

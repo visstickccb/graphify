@@ -1137,13 +1137,13 @@ void MainComponent::sendClip(const juce::File& f, const juce::String& title)
         const bool ok = vv::shrinkClip(f, light.getFile(), 8500000, seconds) && light.getFile().loadFileAsData(video);
         // A black picture when Windows has no preview of the clip
         auto pic = vv::videoThumbnail(f);
-        juce::Image small(juce::Image::RGB, 400, 225, true, juce::SoftwareImageType());
-        if (pic.isValid()) { juce::Graphics g(small); g.drawImage(pic, small.getBounds().toFloat(), juce::RectanglePlacement::fillDestination); }
+        juce::Image preview(juce::Image::RGB, 400, 225, true, juce::SoftwareImageType());
+        if (pic.isValid()) { juce::Graphics g(preview); g.drawImage(pic, preview.getBounds().toFloat(), juce::RectanglePlacement::fillDestination); }
         {
             juce::MemoryOutputStream out(body, false);
             juce::JPEGImageFormat jpeg;
             jpeg.setQuality(0.75f);
-            jpeg.writeImageToStream(small, out);
+            jpeg.writeImageToStream(preview, out);
         }
         const auto n = body.getSize();
         body.append(video.getData(), video.getSize());
