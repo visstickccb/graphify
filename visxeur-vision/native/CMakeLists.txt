@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 0.8.0)
+project(VisxeurVision VERSION 0.8.1)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -13,7 +13,7 @@ FetchContent_MakeAvailable(juce)
 set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 
 juce_add_gui_app(VisxeurVision PRODUCT_NAME "VX Optic" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
-juce_add_binary_data(VisionData SOURCES assets/logo.png)
+juce_add_binary_data(VisionData SOURCES assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
 target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE
