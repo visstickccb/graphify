@@ -297,7 +297,8 @@ struct ResolutionPage : juce::Component
         auto b = std::make_unique<RatioButton>(name, value, under);
         b->setToggleState(ratio == name, juce::dontSendNotification);
         // Deferred: refresh() deletes the button being clicked
-        b->onClick = [this, name] { juce::MessageManager::callAsync([p = juce::Component::SafePointer<ResolutionPage>(this), name] { if (p != nullptr) { p->ratio = name; p->refresh(); } }); };
+        juce::Component::SafePointer<ResolutionPage> p(this);
+        b->onClick = [p, name] { juce::MessageManager::callAsync([p, name] { if (p != nullptr) { p->ratio = name; p->refresh(); } }); };
         addAndMakeVisible(*b);
         shapes.push_back(std::move(b));
     }
