@@ -80,6 +80,7 @@ private:
     juce::StringArray monitorsOff;                            // device names of the screens left out
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Cross release
     bool updateBusy = false;
+    juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     int ticks = 0;
     juce::TimedCallback fast { [this] { dynamicTick(); } };  // only while the crosshair is dynamic
     float spreadK = 0;  // 0: closed, 1: fully open

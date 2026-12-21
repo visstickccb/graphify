@@ -83,6 +83,7 @@ private:
     bool askedUnlock = false, previewDirty = true, picturesStale = true, askedCap = false, askedLinked = false, askedHdr = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
+    juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::TimedCallback refresh { [this] { flush(); } };
     int ticks = 0;
     juce::String game;      // what fills the screen (vv::fullScreenGame)

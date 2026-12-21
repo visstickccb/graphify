@@ -1,9 +1,24 @@
 #pragma once
 #include "Theme.h"
+#include <juce_gui_extra/juce_gui_extra.h>
 
-// Shared by Visxeur Audio and Visxeur Vision
+// Shared by the Visxeur apps
 namespace ui
 {
+// A new version was found: ask in the window when it is the one in use, else a balloon near the clock (never over a game).
+// Each only once per version; after that the update button stays lit.
+inline void tellUpdate(juce::Component& window, juce::SystemTrayIconComponent* tray, juce::PropertiesFile& props,
+                       const juce::String& app, const juce::String& version, const std::function<void()>& ask)
+{
+    const bool inUse = window.isShowing() && juce::Process::isForegroundProcess();
+    if (!inUse && tray == nullptr) return;
+    const auto key = inUse ? "updateAsked" : "updateBalloon";
+    if (props.getValue(key) == version) return;
+    props.setValue(key, version);
+    if (inUse) ask();
+    else tray->showInfoBubble(app + " " + version, tx("Une mise à jour est disponible. Ouvre l'appli et clique sur ↻ pour l'installer."));
+}
+
 // Modal dialog drawn inside the window: frosted (blurred) copy of what is behind, glass tint, light sheen,
 // neon rim. Result: 1 for the first button, 2 for the second..., 0 for Escape.
 struct GlassDialog : juce::Component

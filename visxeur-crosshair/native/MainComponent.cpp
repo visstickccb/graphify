@@ -903,6 +903,7 @@ MainComponent::MainComponent()
     updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
     addAndMakeVisible(updateBtn);
     checkUpdate(false);
+    updateTimer.startTimer(3 * 60 * 60 * 1000);  // the apps stay open for days in the tray
 
     select(selected);
     showScreens();
@@ -1573,6 +1574,7 @@ void MainComponent::checkUpdate(bool manual)
             m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer")
                                          : tx("Rechercher une mise à jour"));
             if (newer && manual) m.downloadUpdate(url, m.updateVersion);
+            else if (newer) ui::tellUpdate(m, m.tray.get(), *m.props, "VX Cross", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
             else if (manual)
                 m.dialog(tx("Mise à jour"), !reached ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
                                                      : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });

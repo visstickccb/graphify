@@ -94,6 +94,7 @@ private:
     void styleMenu();
     juce::Image liftImg;  // kept between frames: only the pixels are cleared
     bool updateBusy = false;
+    juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     int tab = 0;
 
     juce::Image logo, aura;

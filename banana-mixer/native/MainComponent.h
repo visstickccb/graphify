@@ -92,6 +92,7 @@ private:
     ui::Pill updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer release
     bool updateBusy = false;
+    juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::Image logo;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
     bool toldTray = false;
