@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 0.9.0)
+project(VisxeurVision VERSION 0.10.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -14,7 +14,7 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 
 juce_add_gui_app(VisxeurVision PRODUCT_NAME "VX Optic" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(VisionData SOURCES assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
-target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp)
+target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp Clips.cpp CrossPage.cpp CrossDisplay.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE
     VX_OPTIC_PALETTE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
@@ -23,5 +23,11 @@ target_compile_definitions(VisxeurVision PRIVATE
 target_compile_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+
+if(WIN32)
+    # Media Foundation is missing on the "N" editions of Windows: loaded on first use, so the app still starts there
+    target_link_libraries(VisxeurVision PRIVATE d3d11 dxgi mfplat mfreadwrite mfuuid delayimp)
+    target_link_options(VisxeurVision PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+endif()
 
 # Built by GitHub Actions on every push touching this folder (release optic-v<version>)

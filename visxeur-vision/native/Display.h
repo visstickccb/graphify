@@ -16,6 +16,10 @@ Mode currentMode(const juce::String& device);
 Mode normalMode(const juce::String& device);                // the one saved in Windows' settings
 bool setMode(const juce::String& device, const Mode& m);    // stretched over the whole screen
 bool restoreMode(const juce::String& device);
+// What the graphics card does with a size smaller than the screen (the panel's "scaling"), Windows' own numbers
+enum Scaling { scaleCentred = 2, scaleStretched = 3, scaleRatio = 4 };
+// false: the card kept its own way. True at the screen's normal size, where there is nothing to scale
+bool setScaling(const juce::String& device, int s);
 
 // Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game
 void lowFootprint();
@@ -31,6 +35,20 @@ bool hdrOn(const juce::StringArray& devices);  // Windows may ignore the tone cu
 // The graphics driver's own saturation for one screen (1 = untouched, up to 2): the driver's name, or nullptr when there is no
 // NVIDIA/AMD setting there or it did not hold. note: what the driver answered
 const char* driverSaturation(const juce::String& device, float& s, bool write, juce::String* note = nullptr);
+
+// The NVIDIA / AMD panel's own settings
+juce::StringArray graphicsCards();
+struct PanelOption { const char* label; const char* detail; uint32_t id, value; };
+inline const std::array<PanelOption, 4> nvidiaOptions {{
+    { "Performances maximales", "La carte reste à pleine vitesse (elle consomme et chauffe un peu plus)", 0x1057EB71, 0x00000001 },
+    { "Latence faible", "Une seule image préparée d'avance : la souris répond plus vite", 0x007BA09E, 0x00000001 },
+    { "Textures rapides", "Filtrage des textures en hautes performances", 0x00CE2691, 0x00000014 },
+    { "Synchro verticale coupée", "Pas d'attente de l'écran : moins de latence, un peu de déchirure possible", 0x00A879CF, 0x08416747 },
+}};
+enum class Panel { missing, notSet, set };  // notSet: the driver's own default
+Panel nvidiaRead(uint32_t id, uint32_t& value);
+bool nvidiaWrite(uint32_t id, const uint32_t* value);  // for every game (global settings); nullptr: back to the driver's default
+Panel amdScaling(bool& on, bool write);                // "GPU scaling": the card scales instead of the screen
 bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)
 bool keyHeld(int vk);
 

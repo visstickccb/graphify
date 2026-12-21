@@ -192,6 +192,62 @@ bool restoreMode(const juce::String& device)
     return ChangeDisplaySettingsExW(device.toWideCharPointer(), nullptr, nullptr, 0, nullptr) == DISP_CHANGE_SUCCESSFUL;
 }
 
+// The active path (screen and card output) of a monitor; false when it is not in use
+static bool activePath(const juce::String& device, std::vector<DISPLAYCONFIG_PATH_INFO>& paths, std::vector<DISPLAYCONFIG_MODE_INFO>& infos, size_t& at)
+{
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return false;
+    paths.resize(np);
+    infos.resize(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, infos.data(), nullptr) != ERROR_SUCCESS) return false;
+    paths.resize(np);
+    infos.resize(nm);
+    for (at = 0; at < paths.size(); ++at)
+    {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME src {};
+        src.header = { DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[at].sourceInfo.adapterId, paths[at].sourceInfo.id };
+        if (DisplayConfigGetDeviceInfo(&src.header) == ERROR_SUCCESS && juce::String(src.viewGdiDeviceName) == device) return true;
+    }
+    return false;
+}
+
+bool setScaling(const juce::String& device, int want)
+{
+    if (currentMode(device) == normalMode(device)) return true;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> infos;
+    size_t i = 0;
+    auto now = [&] { return activePath(device, paths, infos, i) ? (int) paths[i].targetInfo.scaling : 0; };
+    // As asked, then letting Windows choose the signal sent to the screen again, then with the card (AMD) allowed to scale at all.
+    // Not saved in Windows, like the size itself
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        const int is = now();
+        if (is == want) return true;
+        if (is == 0) return false;
+        if (attempt == 2)
+        {
+            bool on = true;
+            if (amdScaling(on, true) != Panel::set) return false;
+        }
+        paths[i].targetInfo.scaling = (DISPLAYCONFIG_SCALING) want;
+        if (attempt > 0) paths[i].targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+        SetDisplayConfig((UINT32) paths.size(), paths.data(), (UINT32) infos.size(), infos.data(),
+                         SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | (attempt > 0 ? SDC_ALLOW_CHANGES : 0));
+    }
+    return now() == want;
+}
+
+juce::StringArray graphicsCards()
+{
+    juce::StringArray out;
+    DISPLAY_DEVICEW d {};
+    d.cb = sizeof(d);
+    for (DWORD i = 0; EnumDisplayDevicesW(nullptr, i, &d, 0); ++i)
+        if ((d.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) != 0) out.addIfNotAlreadyThere(juce::String(d.DeviceString));
+    return out;
+}
+
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
 {
     // Left by a crash: give each monitor its own ramp back
@@ -442,6 +498,12 @@ Mode normalMode(const juce::String& d)
 Mode currentMode(const juce::String& d) { return fakeModes.count(d) ? fakeModes[d] : normalMode(d); }
 bool setMode(const juce::String& d, const Mode& m) { fakeModes[d] = m; return true; }
 bool restoreMode(const juce::String& d) { fakeModes.erase(d); return true; }
+bool setScaling(const juce::String&, int) { return true; }
+juce::StringArray graphicsCards() { return { "NVIDIA GeForce RTX 4070" }; }
+static std::map<uint32_t, uint32_t> fakePanel;
+Panel nvidiaRead(uint32_t id, uint32_t& v) { if (fakePanel.count(id) == 0) return Panel::notSet; v = fakePanel[id]; return Panel::set; }
+bool nvidiaWrite(uint32_t id, const uint32_t* v) { if (v != nullptr) fakePanel[id] = *v; else fakePanel.erase(id); return true; }
+Panel amdScaling(bool&, bool) { return Panel::missing; }
 void lowFootprint() {}
 void trimMemory() {}
 bool keyPressed(int) { return false; }

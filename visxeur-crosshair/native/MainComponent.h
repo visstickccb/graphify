@@ -20,9 +20,13 @@ struct KeysPage;
 class MainComponent : public juce::Component, private juce::Timer
 {
 public:
-    MainComponent();
+    // shared: VX Optic's account, when this is its "Réticule" tab instead of an app of its own (../../visxeur-vision/native/CrossPage.cpp)
+    explicit MainComponent(vx::Account* shared = nullptr);
     ~MainComponent() override;
 
+    void applyAccount();
+    void setActive(bool on);
+    bool isOn() const { return display.isOn(); }
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -33,7 +37,6 @@ private:
     void timerCallback() override;
     void changed(int id, float value);
     void select(const juce::String& name);
-    void setActive(bool on);
     void apply();
     void dynamicTick();
     void pickImage();
@@ -53,7 +56,6 @@ private:
     void exportProfile(const juce::String& name);
     void importProfile();
     void selectTab(int index);
-    void applyAccount();
     void accountMenu();
     void askPremium(const juce::String& why);
     void forumRefresh();
@@ -71,9 +73,14 @@ private:
                 std::function<void(int, const juce::StringArray&)> done = {},
                 const std::vector<std::pair<juce::String, juce::String>>& fields = {});
 
+    void loadGames();
+    bool standaloneRunning() const;
+
     vv::Display display;
     std::unique_ptr<juce::PropertiesFile> props;
-    std::unique_ptr<vx::Account> account;  // the Visxeur account, shared with Visxeur Audio: same site, same Premium role
+    std::unique_ptr<vx::Account> ownAccount;
+    vx::Account* account;  // the Visxeur account, shared with Visxeur Audio: same site, same Premium role
+    const bool embedded;
     vv::Values values, custom;                                // custom: the "Personnalisé" profile
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;

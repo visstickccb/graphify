@@ -2,6 +2,7 @@
 // g++ -std=c++17 -I.. tests/filter_test.cpp -o filter_test && ./filter_test
 #include "Filter.h"
 #include "Modes.h"
+#include "ClipBuffer.h"
 #include <tuple>
 #include <cassert>
 #include <cstdio>
@@ -94,6 +95,36 @@ int main()
         assert(std::string(ratioOf(w, h)) == n);
     const auto kept = usable({ { 1280, 960, 60 }, { 1920, 1080, 60 }, { 1920, 1080, 144 }, { 1920, 1080, 120 }, { 640, 480, 60 } });
     assert(kept.size() == 2 && kept[0] == (Mode { 1920, 1080, 144 }) && kept[1] == (Mode { 1280, 960, 60 }));
+
+    // Clip buffer: starts on a full picture, keeps at least the asked time and at most one group (2 s) more
+    ClipBuffer b;
+    b.keep = 10 * kSecond;
+    auto bytes = std::make_shared<std::vector<uint8_t>>(1);
+    auto piece = std::make_shared<std::vector<int16_t>>((size_t) kRate / 60 * 2, (int16_t) 100);
+    b.push({ 0, false, bytes });
+    assert(b.video.empty());
+    for (int i = 0; i < 60 * 60; ++i)
+    {
+        b.game.push_back({ i * kSecond / 60, piece });
+        b.push({ i * kSecond / 60, i % 120 == 0, bytes });
+        assert(b.video.front().key);
+        const auto held = b.video.back().t - b.video.front().t;
+        if (i > 13 * 60) assert(held >= 10 * kSecond && held < 12 * kSecond + kSecond / 10);
+    }
+    assert(b.game.size() < 60 * 14);
+
+    // Sound: pieces that wobble by a few ms are joined without a hole, real silence stays, two sources add up without wrapping
+    std::deque<Sound> one { { 0, piece }, { kSecond / 60 + 20000, piece }, { kSecond / 2, piece } }, loud;
+    auto t = mixdown({ &one, &loud }, 0, kSecond);
+    assert(t.size() == (size_t) kRate * 2 && t[0] == 100 && t[1600] == 100 && t[3198] == 100 && t[3300] == 0 && t[kRate] == 100);
+    loud.push_back({ 0, std::make_shared<std::vector<int16_t>>(200, (int16_t) 32760) });
+    assert(mixdown({ &one, &loud }, 0, kSecond)[0] == 32767);
+    assert(mixdown({ &one }, kSecond / 120, kSecond)[0] == 100 && mixdown({ &one }, kSecond, 0).empty());
+
+    // H.264 header: SPS and PPS only, whatever the start code length, and nothing on a picture without them
+    const std::vector<uint8_t> frame { 0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3, 0, 0, 1, 0x65, 9, 9, 9 };
+    assert((sequenceHeader(frame) == std::vector<uint8_t> { 0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3 }));
+    assert(sequenceHeader({ 0, 0, 1, 0x65, 9 }).empty() && sequenceHeader({}).empty());
 
     std::puts("filter ok");
 }

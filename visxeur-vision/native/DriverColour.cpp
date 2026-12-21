@@ -10,6 +10,8 @@
 #include <windows.h>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
+#include <memory>
 
 namespace vv
 {
@@ -42,6 +44,81 @@ struct Nvidia
         set = (decltype(set)) query(0x4A82C2B1);        // NvAPI_SetDVCLevelEx
         getOld = (decltype(getOld)) query(0x4085DE45);  // NvAPI_GetDVCInfo
         setOld = (decltype(setOld)) query(0x172409B4);  // NvAPI_SetDVCLevel
+        // The panel's "3D settings" (NvAPI_DRS_...)
+        open = (decltype(open)) query(0x0694D52E);          // CreateSession
+        close = (decltype(close)) query(0xDAD9CFF8);        // DestroySession
+        fetch = (decltype(fetch)) query(0x375DBD6B);         // LoadSettings
+        store = (decltype(store)) query(0xFCBC7E14);        // SaveSettings
+        base = (decltype(base)) query(0xDA8466A0);          // GetBaseProfile: the settings of every game
+        read3d = (decltype(read3d)) query(0x73BF8338);      // GetSetting
+        write3d = (decltype(write3d)) query(0x577DD202);    // SetSetting
+        remove3d = (decltype(remove3d)) query(0xE4A26362);  // DeleteProfileSetting
+    }
+
+    struct Setting  // NVDRS_SETTING_V1, docs.nvidia.com/nvapi
+    {
+        uint32_t version;
+        uint16_t name[2048];
+        uint32_t id, type, location, isPredefined, hasPredefined;
+        union { uint32_t predefined; uint8_t room1[4100]; };
+        union { uint32_t current; uint8_t room2[4100]; };
+    };
+    static_assert(sizeof(Setting) == 12320, "the driver checks this size");
+    int (__cdecl* open)(void**) = nullptr;
+    int (__cdecl* close)(void*) = nullptr;
+    int (__cdecl* fetch)(void*) = nullptr;
+    int (__cdecl* store)(void*) = nullptr;
+    int (__cdecl* base)(void*, void**) = nullptr;
+    int (__cdecl* read3d)(void*, void*, uint32_t, Setting*) = nullptr;
+    int (__cdecl* write3d)(void*, void*, Setting*) = nullptr;
+    int (__cdecl* remove3d)(void*, void*, uint32_t) = nullptr;
+
+    // Runs fn with the global settings as the driver has them now
+    bool with3d(const std::function<bool(void* session, void* profile)>& fn)
+    {
+        void *session = nullptr, *profile = nullptr;
+        if (open == nullptr || close == nullptr || fetch == nullptr || store == nullptr || base == nullptr || read3d == nullptr || write3d == nullptr || remove3d == nullptr
+            || open(&session) != 0) return false;
+        const bool ok = fetch(session) == 0 && base(session, &profile) == 0 && fn(session, profile);
+        close(session);
+        return ok;
+    }
+
+    Panel get3d(uint32_t id, uint32_t& value)
+    {
+        auto out = Panel::missing;
+        with3d([&](void* session, void* profile)
+        {
+            auto s = std::make_unique<Setting>();
+            *s = {};
+            s->version = (uint32_t) sizeof(Setting) | (1u << 16);
+            const int e = read3d(session, profile, id, s.get());
+            if (e == 0 && s->id == id && s->type == 0)
+            {
+                value = s->current;
+                out = s->isPredefined != 0 ? Panel::notSet : Panel::set;
+            }
+            else if (e == -160) out = Panel::notSet;  // NVAPI_SETTING_NOT_FOUND
+            return true;
+        });
+        return out;
+    }
+
+    bool set3d(uint32_t id, const uint32_t* value)
+    {
+        const bool saved = with3d([&](void* session, void* profile)
+        {
+            if (value == nullptr) return remove3d(session, profile, id) == 0 && store(session) == 0;
+            auto s = std::make_unique<Setting>();
+            *s = {};
+            s->version = (uint32_t) sizeof(Setting) | (1u << 16);
+            s->id = id;
+            s->current = *value;
+            return write3d(session, profile, s.get()) == 0 && store(session) == 0;
+        });
+        uint32_t now = 0;  // from a new session, so really from the driver
+        const auto p = saved ? get3d(id, now) : Panel::missing;
+        return value == nullptr ? p == Panel::notSet : p != Panel::missing && now == *value;
     }
 
     bool saturation(const char* device, float& s, bool write)
@@ -104,6 +181,8 @@ struct Amd
     int (*screens)(int, int*, Screen**, int) = nullptr;
     int (*get)(int, int, int, int*, int*, int*, int*, int*) = nullptr;
     int (*set)(int, int, int, int) = nullptr;
+    int (*scaleGet)(int, int, int*, int*, int*) = nullptr;
+    int (*scaleSet)(int, int, int) = nullptr;
     bool ready = false;
 
     Amd()
@@ -115,10 +194,13 @@ struct Amd
         load(dll, "ADL_Display_DisplayInfo_Get", screens);
         load(dll, "ADL_Display_Color_Get", get);
         load(dll, "ADL_Display_Color_Set", set);
+        load(dll, "ADL_DFP_GPUScalingEnable_Get", scaleGet);
+        load(dll, "ADL_DFP_GPUScalingEnable_Set", scaleSet);
         ready = create != nullptr && count != nullptr && adapters != nullptr && screens != nullptr && get != nullptr && set != nullptr && create(alloc, 1) == 0;
     }
 
-    bool saturation(const char* device, float& s, bool write)
+    // Calls fn(adapter, screen) for the screens in use, only those of `device` unless nullptr, until it returns true
+    bool each(const char* device, const std::function<bool(int, int)>& fn)
     {
         int n = 0;
         if (!ready || count(&n) != 0 || n <= 0) return false;
@@ -126,18 +208,42 @@ struct Amd
         if (adapters(list.data(), (int) (sizeof(Adapter) * list.size())) != 0) return false;
         for (auto& a : list)
         {
-            if (strncmp(a.display, device, sizeof(a.display)) != 0) continue;
+            if (device != nullptr && strncmp(a.display, device, sizeof(a.display)) != 0) continue;
             int found = 0;
             Screen* all = nullptr;
             if (screens(a.index, &found, &all, 0) != 0 || all == nullptr) continue;
             bool ok = false;
             for (int k = 0; k < found && !ok; ++k)
                 if (all[k].adapter == a.index && (all[k].value & 3) == 3)  // connected and in use
-                    ok = one(a.index, all[k].index, s, write);
+                    ok = fn(a.index, all[k].index);
             std::free(all);
             if (ok) return true;
         }
         return false;
+    }
+
+    bool saturation(const char* device, float& s, bool write)
+    {
+        return each(device, [&](int adapter, int screen) { return one(adapter, screen, s, write); });
+    }
+
+    Panel gpuScaling(bool& on, bool write)
+    {
+        bool found = false, all = true, good = true;
+        if (scaleGet == nullptr || scaleSet == nullptr) return Panel::missing;
+        each(nullptr, [&](int adapter, int screen)
+        {
+            int can = 0, now = 0, def = 0;
+            if (scaleGet(adapter, screen, &can, &now, &def) != 0 || can == 0) return false;
+            found = true;
+            if (write && (now != 0) != on)
+                good = scaleSet(adapter, screen, on ? 1 : 0) == 0 && scaleGet(adapter, screen, &can, &now, &def) == 0 && (now != 0) == on && good;
+            all = all && now != 0;
+            return false;  // every screen
+        });
+        if (!found || !good) return Panel::missing;
+        on = all;
+        return Panel::set;
     }
 
     bool one(int adapter, int screen, float& s, bool write)
@@ -153,16 +259,21 @@ struct Amd
         return set(adapter, screen, kSaturation, want) == 0 && read() && std::abs(now - want) <= juce::jmax(1, step);
     }
 };
+
+Nvidia& nvidia() { static Nvidia n; return n; }
+Amd& amd() { static Amd a; return a; }
 }
 
 const char* driverSaturation(const juce::String& device, float& s, bool write, juce::String* note)
 {
     driverNote.clear();
     const juce::ScopeGuard tell { [&] { if (note != nullptr) *note = driverNote; } };
-    static Nvidia nvidia;
-    if (nvidia.saturation(device.toRawUTF8(), s, write)) return "NVIDIA";
-    static Amd amd;
-    return amd.saturation(device.toRawUTF8(), s, write) ? "AMD" : nullptr;
+    if (nvidia().saturation(device.toRawUTF8(), s, write)) return "NVIDIA";
+    return amd().saturation(device.toRawUTF8(), s, write) ? "AMD" : nullptr;
 }
+
+Panel nvidiaRead(uint32_t id, uint32_t& value) { return nvidia().get3d(id, value); }
+bool nvidiaWrite(uint32_t id, const uint32_t* value) { return nvidia().set3d(id, value); }
+Panel amdScaling(bool& on, bool write) { return amd().gpuScaling(on, write); }
 }
 #endif

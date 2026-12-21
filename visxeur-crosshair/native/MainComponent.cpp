@@ -780,11 +780,15 @@ const vv::Preset* findPreset(const juce::String& name)
 
 // ---------------------------------------------------------------- MainComponent
 
-MainComponent::MainComponent()
+MainComponent::MainComponent(vx::Account* shared) : account(shared), embedded(shared != nullptr)
 {
     setOpaque(true);
-    vv::lowFootprint();
-    juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
+    if (embedded) setLookAndFeel(&ui::look());
+    else
+    {
+        vv::lowFootprint();
+        juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
+    }
 
     juce::PropertiesFile::Options opts;
     opts.applicationName = "VisxeurCross";
@@ -883,16 +887,32 @@ MainComponent::MainComponent()
     tabSettings.onClick = [this] { selectTab(0); };
     tabForum.onClick = [this] { selectTab(1); };
 
-    vx::Account::installCrashHandler();
-    account = std::make_unique<vx::Account>(*props);
-    account->sendCrash("cross");
-    account->onChange = [this] { applyAccount(); };
-    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    if (!embedded)
+    {
+        vx::Account::installCrashHandler();
+        ownAccount = std::make_unique<vx::Account>(*props);
+        account = ownAccount.get();
+        account->sendCrash("cross");
+        account->onChange = [this] { applyAccount(); };
+        account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    }
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
     applyAccount();
     selectTab(0);
+
+    if (embedded)  // no title bar, tray or updates of its own; the crosshair comes back as it was left
+    {
+        for (juce::Component* c : { (juce::Component*) &brand, (juce::Component*) &accountBtn, (juce::Component*) &minBtn, (juce::Component*) &maxBtn,
+                                    (juce::Component*) &closeBtn, (juce::Component*) &profiles->autoApply }) c->setVisible(false);
+        loadGames();
+        select(selected);
+        showScreens();
+        setActive(props->getBoolValue("shown", false) && !standaloneRunning());
+        startTimer(100);
+        return;
+    }
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -911,9 +931,7 @@ MainComponent::MainComponent()
     props->removeValue("resumeOn");
     setActive(props->getBoolValue("auto", false) || resume);
 
-    const auto savedGames = juce::JSON::parse(props->getValue("games"));  // kept alive: the object below belongs to it
-    if (auto* o = savedGames.getDynamicObject())
-        for (auto& p : o->getProperties()) games[p.name.toString()] = p.value.toString();
+    loadGames();
     struct Tray : juce::SystemTrayIconComponent
     {
         explicit Tray(MainComponent& m) : owner(m) {}
@@ -926,8 +944,23 @@ MainComponent::MainComponent()
     startTimer(100);
 }
 
+void MainComponent::loadGames()
+{
+    const auto savedGames = juce::JSON::parse(props->getValue("games"));  // kept alive: the object below belongs to it
+    if (auto* o = savedGames.getDynamicObject())
+        for (auto& p : o->getProperties()) games[p.name.toString()] = p.value.toString();
+}
+
+// The separate VX Cross app: both at once would draw two crosshairs and write the same settings file
+bool MainComponent::standaloneRunning() const
+{
+    const auto all = vv::runningPrograms();
+    return std::any_of(all.begin(), all.end(), [](auto& p) { return p.startsWith("vxcross") || p.startsWith("vx cross"); });
+}
+
 MainComponent::~MainComponent()
 {
+    if (embedded) setLookAndFeel(nullptr);
     display.off();
     props->saveIfNeeded();
 }
@@ -1066,9 +1099,16 @@ bool MainComponent::loadImage(const juce::File& file)
 
 void MainComponent::setActive(bool on)
 {
+    if (on && embedded && standaloneRunning())
+    {
+        dialog(tx("VX Cross est déjà ouvert"), tx("Le réticule est maintenant dans VX Optic. Quitte l'appli VX Cross (clic droit sur son icône près de l'horloge), "
+                                                 "sinon tu verrais deux réticules."), { "OK" });
+        return;
+    }
     if (on) display.apply(values, devices());
     else display.off();
     const bool now = display.isOn();
+    if (embedded) props->setValue("shown", now);
     power.setButtonText(now ? tx("■  Arrêter") : tx("▶  Activer"));
     power.setToggleState(true, juce::dontSendNotification);
     status->on = now;
@@ -1439,6 +1479,7 @@ void MainComponent::forumDelete(int id, const juce::String& title)
 
 void MainComponent::paint(juce::Graphics& g)
 {
+    if (embedded) { g.fillAll(ui::bg); return; }
     if (aura.isNull() || aura.getWidth() != getWidth() || aura.getHeight() != getHeight())
     {
         aura = juce::Image(juce::Image::RGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
@@ -1462,6 +1503,33 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth();
+    if (embedded)
+    {
+        auto r = getLocalBounds();
+        auto top = r.removeFromTop(50);
+        tabSettings.setBounds(top.removeFromLeft(100).withSizeKeepingCentre(100, 40));
+        tabForum.setBounds(top.removeFromLeft(90).withSizeKeepingCentre(82, 40));
+        tabKeys.setBounds(top.removeFromLeft(112).withSizeKeepingCentre(108, 40));
+        power.setBounds(top.removeFromRight(160).withSizeKeepingCentre(160, 46));
+        screensBtn.setBounds(top.removeFromRight(130).withSizeKeepingCentre(122, 46));
+        status->setBounds(top.removeFromRight(120).withSizeKeepingCentre(112, 40));
+        r.removeFromTop(14);
+        forumPage->setBounds(r);
+        keysPage->setBounds(r);
+        auto left = r.removeFromLeft(juce::jmin(320, r.getWidth() * 3 / 8));
+        r.removeFromLeft(18);
+        preview->setBounds(left.removeFromTop(juce::jmin(left.getWidth() + 84, left.getHeight() * 11 / 20)));
+        left.removeFromTop(14);
+        profiles->setBounds(left);
+        auto head = r.removeFromTop(60).withTrimmedLeft(6);
+        heading.setBounds(head.removeFromTop(34));
+        sub.setBounds(head.removeFromTop(22));
+        r.removeFromTop(6);
+        editorView.setBounds(r);
+        editor->setSize(r.getWidth() - 10, editor->getHeight());
+        editor->resized();
+        return;
+    }
     brand.setBounds(60, 0, 140, kHeader);
     accountBtn.setBounds(200, 11, 140, 38);  // three tabs must fit left of the update button at the 1260 px minimum
     tabSettings.setBounds(348, 11, 90, 38);
@@ -1511,7 +1579,7 @@ void MainComponent::toggleMaximise()
 // The header works as the title bar: drag to move, double-click to maximise
 void MainComponent::mouseDown(const juce::MouseEvent& e)
 {
-    dragging = e.y < kHeader && !maximised;
+    dragging = e.y < kHeader && !maximised && !embedded;
     if (dragging) dragger.startDraggingComponent(getTopLevelComponent(), e.getEventRelativeTo(getTopLevelComponent()));
 }
 
@@ -1522,7 +1590,7 @@ void MainComponent::mouseDrag(const juce::MouseEvent& e)
 
 void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
 {
-    if (e.y < kHeader) toggleMaximise();
+    if (e.y < kHeader && !embedded) toggleMaximise();
 }
 
 // ---------------------------------------------------------------- In-app update (GitHub releases tagged cross-v…, published by the CI)

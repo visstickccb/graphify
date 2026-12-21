@@ -232,13 +232,22 @@ struct ResolutionPage : juce::Component
         styleLabel(heading, 26.0f, text, true);
         heading.setText(tx("Résolution"), juce::dontSendNotification);
         styleLabel(sub, 13.5f, muted);
-        sub.setText(tx("Change vraiment la résolution de l'écran choisi. L'image est étirée pour remplir l'écran."), juce::dontSendNotification);
+        sub.setText(tx("Change vraiment la résolution de l'écran choisi. VX Optic règle aussi l'étirement de ta carte graphique."), juce::dontSendNotification);
         styleLabel(now, 22.0f, text, true);
         styleLabel(normal, 13.0f, muted);
         styleLabel(help, 12.5f, muted, false, juce::Justification::topLeft);
         help.setMinimumHorizontalScale(1.0f);
-        help.setText(tx("Des bandes noires ? Dans le panneau NVIDIA ou AMD, mets la mise à l'échelle sur « Plein écran ».\n\n"
-                        "Dans le jeu, choisis la même résolution, ou le mode fenêtré sans bordure.\n\n"
+        styleLabel(scaleTitle, 13.0f, text, true);
+        scaleTitle.setText(tx("Mise à l'échelle (panneau NVIDIA / AMD)"), juce::dontSendNotification);
+        scaleTitle.setMinimumHorizontalScale(0.8f);
+        addAndMakeVisible(scaleTitle);
+        for (auto& [b, s] : scales())
+        {
+            momentary(*b);
+            b->onClick = [this, v = s] { if (onScaling) onScaling(v); };
+            addAndMakeVisible(*b);
+        }
+        help.setText(tx("Dans le jeu, choisis la même résolution, ou le mode fenêtré sans bordure.\n\n"
                         "Ta résolution normale revient quand tu quittes VX Optic ou que tu redémarres le PC."), juce::dontSendNotification);
         momentary(back);
         back.onClick = [this] { if (onRestore) onRestore(device); };
@@ -250,8 +259,11 @@ struct ResolutionPage : juce::Component
         for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &map, &now, &normal, &back, &help, &view }) addAndMakeVisible(c);
     }
 
+    std::array<std::pair<Pill*, int>, 3> scales() { return {{ { &stretched, vv::scaleStretched }, { &ratioKept, vv::scaleRatio }, { &centred, vv::scaleCentred } }}; }
+
     void refresh()
     {
+        for (auto& [b, s] : scales()) b->setToggleState(s == scaling, juce::dontSendNotification);
         const auto list = sortedMonitors();
         map.show(list);
         if (std::none_of(list.begin(), list.end(), [this](auto& m) { return m.device == device; }))
@@ -325,7 +337,13 @@ struct ResolutionPage : juce::Component
         normal.setBounds(l.removeFromTop(20));
         l.removeFromTop(12);
         back.setBounds(l.removeFromTop(46).expanded(3, 0));
-        l.removeFromTop(18);
+        l.removeFromTop(16);
+        scaleTitle.setBounds(l.removeFromTop(20));
+        l.removeFromTop(6);
+        auto pills = l.removeFromTop(38);
+        const int pw = pills.getWidth() / 3;
+        for (auto& [b, s] : scales()) b->setBounds(pills.removeFromLeft(pw).reduced(2, 0));
+        l.removeFromTop(14);
         help.setBounds(l);
         auto q = right.reduced(22, 20);
         auto row = q.removeFromTop(96);
@@ -339,12 +357,15 @@ struct ResolutionPage : juce::Component
     }
 
     juce::String device, ratio;
+    int scaling = vv::scaleStretched;
+    std::function<void(int)> onScaling;
     std::function<void(const juce::String&, vv::Mode)> onApply;
     std::function<void(const juce::String&)> onRestore;
 
 private:
     juce::Rectangle<int> left, right;
-    juce::Label heading, sub, now, normal, help;
+    juce::Label heading, sub, now, normal, help, scaleTitle;
+    Pill stretched { tx("Étiré"), Pill::Look::chan }, ratioKept { "Proportions", Pill::Look::chan }, centred { tx("Centré"), Pill::Look::chan };
     ScreenMap map;
     Pill back { tx("Revenir à la normale"), Pill::Look::grad };
     juce::Viewport view;

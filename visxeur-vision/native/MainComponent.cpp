@@ -2,6 +2,8 @@
 #include "BinaryData.h"
 #include "Preview.h"
 #include "Screens.h"
+#include "CardPage.h"
+#include "ClipsPage.h"
 
 namespace ui
 {
@@ -163,6 +165,7 @@ struct NavButton : juce::Button
         g.drawFittedText(getButtonText(), r.toNearestInt(), juce::Justification::centredTop, 2);
     }
     const juce::String icon;
+    int tab = -1;
     juce::Colour tint { juce::Colours::transparentBlack };
 };
 
@@ -725,14 +728,29 @@ MainComponent::MainComponent()
     resolutionPage->onApply = [this](const juce::String& d, vv::Mode m) { changeMode(d, m); };
     resolutionPage->onRestore = [this](const juce::String& d) { vv::restoreMode(d); resizedScreens.removeString(d); modeChanged(); };
     addChildComponent(*resolutionPage);
-    const std::tuple<const char*, juce::String, std::function<void()>> bar[] {
-        { "sliders", "Filtre", [this] { selectTab(0); } }, { "stretch", tx("Résolution"), [this] { selectTab(3); } },
-        { "keys", "Raccourcis", [this] { selectTab(2); } }, { "chat", "Forum", [this] { selectTab(1); } },
-        { "star", "Votre avis\ncompte", [this] { reviewPanel(); } } };
-    for (auto& [icon, label, action] : bar)
+    resolutionPage->scaling = props->getIntValue("scaling", vv::scaleStretched);
+    resolutionPage->onScaling = [this](int s)
+    {
+        resolutionPage->scaling = s;
+        props->setValue("scaling", s);
+        for (auto& d : resizedScreens) scale(d);
+        modeChanged();
+    };
+    cardPage = std::make_unique<ui::CardPage>(*props);
+    addChildComponent(*cardPage);
+    clipsPage = std::make_unique<ui::ClipsPage>(*props);
+    clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
+    clipsPage->onSave = [this] { saveClip(); };
+    clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
+    addChildComponent(*clipsPage);
+    const std::tuple<const char*, juce::String, int> bar[] {
+        { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "chip", "Carte", 4 },
+        { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
+    for (auto& [icon, label, index] : bar)
     {
         nav.push_back(std::make_unique<ui::NavButton>(icon, label));
-        nav.back()->onClick = action;
+        nav.back()->tab = index;
+        nav.back()->onClick = [this, i = index] { if (i < 0) reviewPanel(); else selectTab(i); };
         addAndMakeVisible(*nav.back());
     }
     nav.back()->tint = juce::Colour(0xffffc94d);
@@ -742,6 +760,8 @@ MainComponent::MainComponent()
     account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    cross = CrossPage::create(*account);
+    addChildComponent(cross->component());
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
@@ -995,6 +1015,7 @@ void MainComponent::changeMode(const juce::String& device, vv::Mode m)
         return;
     }
     resizedScreens.addIfNotAlreadyThere(device);
+    scale(device);
     modeChanged();
     dialog(tx("Garder cette résolution ?"),
            ui::sizeText(m.w, m.h) + tx(" à ") + juce::String(m.hz) + tx(" Hz. Sans réponse, l'ancienne revient toute seule dans 15 secondes."),
@@ -1003,13 +1024,86 @@ void MainComponent::changeMode(const juce::String& device, vv::Mode m)
            {
                if (r == 1) return;
                if (before == vv::normalMode(device)) { vv::restoreMode(device); resizedScreens.removeString(device); }
-               else vv::setMode(device, before);
+               else { vv::setMode(device, before); scale(device); }
                modeChanged();
            },
            {}, 15000);
 }
 
 // Windows needs a moment to settle: then the page, the filter (a new mode drops it) and a window now larger than its screen
+void MainComponent::scale(const juce::String& device)
+{
+    if (vv::setScaling(device, resolutionPage->scaling)) return;
+    dialog(tx("Mise à l'échelle refusée"), tx("Ta carte graphique garde sa propre façon d'afficher cette résolution. Si tu vois des bandes noires, "
+                                             "mets « Plein écran » dans la mise à l'échelle du panneau NVIDIA ou AMD."), { "OK" });
+}
+
+// ---------------------------------------------------------------- Clips
+
+void MainComponent::updateRecorder()
+{
+    auto& p = *clipsPage;
+    const auto key = [this] { return keysPage->keys.count("clip") ? keysPage->keys.at("clip").toUpperCase() : juce::String(); };
+    if (!p.on.getToggleState())
+    {
+        if (recorder.isRunning() || recording.seconds > 0) recorder.stop();
+        recording.seconds = 0;
+        p.save.setEnabled(false);
+        p.say(tx("Arrêté : rien n'est capturé."), false);
+        return;
+    }
+    if (!props->getBoolValue("clipKeyGiven", false))  // F8 to start with, unless it is taken
+    {
+        props->setValue("clipKeyGiven", true);
+        const bool taken = std::any_of(keysPage->keys.begin(), keysPage->keys.end(), [](auto& k) { return k.second == "F8"; });
+        if (!taken && keysPage->keys.count("clip") == 0) { keysPage->keys["clip"] = "F8"; save(); }
+    }
+    const auto screen = p.screen();
+    if (!recorder.isRunning() && recording.seconds > 0 && recorderFailed.isEmpty())
+    {
+        recorderFailed = recorder.error();
+        if (recorderFailed.isEmpty()) recorderFailed = tx("L'enregistrement s'est arrêté.");
+    }
+    if (recorderFailed.isEmpty() && (!recorder.isRunning() || !(recording == p.s) || recorder.device() != screen))
+    {
+        recorder.start(screen, p.s);
+        recording = p.s;
+    }
+    const bool wait = p.gameOnly.getToggleState() && vv::fullScreenGame().isEmpty();
+    recorder.setPaused(wait);
+    p.save.setEnabled(recorder.isRunning());
+    p.save.setButtonText(key().isEmpty() ? juce::String("Sauver le clip") : "Sauver le clip  (" + key() + ")");
+    if (recorderFailed.isNotEmpty()) p.say(recorderFailed, true);
+    else p.say((wait ? tx("Prêt : ça démarre quand un jeu passe en plein écran.") : tx("Enregistre les ") + juce::String(p.s.seconds) + tx(" dernières secondes."))
+               + "\n" + juce::String(vv::clipMemory(p.s.seconds, p.s.height, p.s.fps)) + tx(" Mo de mémoire au plus")
+               + (recorder.encoder().isNotEmpty() ? tx("  ·  puce vidéo de la carte") : juce::String()), false);
+}
+
+void MainComponent::saveClip()
+{
+    if (!recorder.isRunning()) return;
+    juce::Component::SafePointer<MainComponent> self(this);
+    recorder.save(ui::ClipsPage::newFile(), [self](bool ok)
+    {
+        if (self == nullptr) return;
+        if (ok) vv::savedSound();
+        else if (self->isShowing()) self->dialog("Clip", tx("Rien à enregistrer pour l'instant : joue quelques secondes d'abord. Si ça continue, vérifie la place sur ton disque."), { "OK" });
+        if (self->tab == 6) self->clipsPage->refresh();
+    });
+}
+
+void MainComponent::renameClip(const juce::File& f)
+{
+    dialog("Renommer le clip", {}, { "Renommer", "Annuler" }, [this, f](int r, const juce::StringArray& v)
+    {
+        const auto name = juce::File::createLegalFileName(v[0].trim());
+        if (r != 1 || name.isEmpty()) return;
+        const auto to = f.getSiblingFile(name + ".mp4");
+        if (to != f && (to.exists() || !f.moveFileTo(to))) dialog("Renommer le clip", tx("Ce nom est déjà pris, ou le clip est ouvert dans une autre appli."), { "OK" });
+        clipsPage->refresh();
+    }, { { "Nom", f.getFileNameWithoutExtension() } });
+}
+
 void MainComponent::modeChanged()
 {
     resolutionPage->refresh();
@@ -1202,6 +1296,7 @@ void MainComponent::timerCallback()
         if (gameTicks < 1000) gameTicks += step;
     }
     pollKeys();
+    if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (ticks % 30 == 0) watchGames();
 }
 
@@ -1230,8 +1325,12 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
 void MainComponent::selectTab(int index)
 {
     tab = index;
-    const int order[] { 0, 3, 2, 1 };  // the left bar, top to bottom
-    for (size_t i = 0; i < 4; ++i) nav[i]->setToggleState(order[i] == index, juce::dontSendNotification);
+    for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
+    cardPage->setVisible(index == 4);
+    if (index == 4) cardPage->refresh();
+    cross->component().setVisible(index == 5);
+    clipsPage->setVisible(index == 6);
+    if (index == 6) { clipsPage->refresh(); updateRecorder(); }
     resolutionPage->setVisible(index == 3);
     if (index == 3) resolutionPage->refresh();
     keysPage->setVisible(index == 2);
@@ -1247,6 +1346,7 @@ void MainComponent::applyAccount()
 {
     const bool premium = account->premium();
     forumPage->setPremium(premium);
+    if (cross != nullptr) cross->accountChanged();
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
                              : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
@@ -1395,8 +1495,9 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth(), h = getHeight();
-    for (int i = 0; i < 4; ++i) nav[(size_t) i]->setBounds(4, 76 + i * 74, kRail - 8, 66);
-    nav.back()->setBounds(4, h - 88, kRail - 8, 76);
+    const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
+    for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
+    nav.back()->setBounds(4, h - 80, kRail - 8, 72);
     brand.setBounds(kRail + 24, 0, 140, kHeader);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
@@ -1405,7 +1506,8 @@ void MainComponent::resized()
     updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
-    for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get() }) page->setBounds(body);
+    for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
+                                   (juce::Component*) cardPage.get(), (juce::Component*) clipsPage.get(), &cross->component() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
@@ -1613,6 +1715,8 @@ void MainComponent::trayMenu()
     m.addSeparator();
     m.addItem(2, display.isOn() ? tx("Arrêter le filtre") : tx("Activer le filtre"));
     m.addSubMenu("Profil", list);
+    m.addItem(4, cross->isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
+    if (recorder.isRunning()) m.addItem(5, "Sauver le clip");
     m.addSeparator();
     m.addItem(3, "Quitter");
     juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
@@ -1620,6 +1724,8 @@ void MainComponent::trayMenu()
     {
         if (r == 1) showWindow();
         if (r == 2) setActive(!display.isOn());
+        if (r == 4) cross->setActive(!cross->isOn());
+        if (r == 5) saveClip();
         if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
         if (r >= 100 && r - 100 < all.size()) profiles->onSelect(all[r - 100]);  // same Premium gate as a click in the list
     });
@@ -1670,6 +1776,8 @@ void MainComponent::watchGames()
 void MainComponent::refreshKeyActions()
 {
     juce::StringArray ids { "toggle" }, labels { tx("Activer / arrêter le filtre") };
+    ids.add("clip");
+    labels.add("Sauver le clip");
     for (auto& n : names()) { ids.add("p:" + n); labels.add(tx("Profil « ") + n + tx(" »")); }
     keysPage->setActions(ids, labels);
 }
@@ -1687,6 +1795,7 @@ void MainComponent::pollKeys()
         const bool was = std::exchange(keyHeld[id], down);
         if (!down || was) continue;
         if (id == "toggle") setActive(!display.isOn());
+        else if (id == "clip") saveClip();
         else if (const auto name = id.substring(2); names().contains(name))
         {
             profiles->onSelect(name);  // same Premium gate as a click

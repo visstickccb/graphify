@@ -24,6 +24,9 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "chat", "M4 5H20V16H11L7 20V16H4Z" },
         { "star", "M12 3.5L14.6 9L20.6 9.7L16.2 13.8L17.4 19.8L12 16.8L6.6 19.8L7.8 13.8L3.4 9.7L9.4 9Z" },
         { "lock", "M8 11V8A4 4 0 0 1 16 8V11M5.5 11H18.5V20H5.5Z" },
+        { "chip", "M7 7H17V17H7ZM10 10H14V14H10ZM9.5 3.5V7M14.5 3.5V7M9.5 17V20.5M14.5 17V20.5M3.5 9.5H7M3.5 14.5H7M17 9.5H20.5M17 14.5H20.5" },
+        { "cross", "M12 3V9M12 15V21M3 12H9M15 12H21M12 12V12.1" },
+        { "clip", "M3.5 6.5H15.5V17.5H3.5ZM15.5 11L20.5 8V16L15.5 13" },
         { "plus", "M12 5V19M5 12H19" },
     };
     auto it = cache.find(id);

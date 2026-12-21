@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "visxeur-vision/native/**"
+      - "visxeur-crosshair/native/**"
       - "banana-mixer/native/Theme.h"
       - "banana-mixer/native/Glass.h"
       - "banana-mixer/native/Forum.h"
@@ -34,6 +35,16 @@ jobs:
       - name: Build Release
         shell: cmd
         run: cmake --build build --target VisxeurVision
+      # Real Windows encoder, sound mixing and MP4 writer, read back with Windows' own decoder (no graphics card here)
+      - name: Clip test
+        shell: pwsh
+        run: |
+          if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne "Installed") { Install-WindowsFeature Server-Media-Foundation }
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--clip-test" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "clip test: no answer" }
+          Get-Content clip-test.txt
+          if ($p.ExitCode -ne 0) { throw "clip test failed" }
       - name: Keep the exe
         shell: pwsh
         run: |

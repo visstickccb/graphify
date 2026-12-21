@@ -6,6 +6,8 @@
 #include "Glass.h"
 #include "Forum.h"
 #include "Account.h"
+#include "Clips.h"
+#include "CrossPage.h"
 
 namespace ui
 {
@@ -16,6 +18,8 @@ struct FilterCard;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
+struct CardPage;
+struct ClipsPage;
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
@@ -51,7 +55,11 @@ private:
     void monitorMenu();
     void changeMode(const juce::String& device, vv::Mode m);
     void modeChanged();
+    void scale(const juce::String& device);
     void reviewPanel();
+    void updateRecorder();
+    void saveClip();
+    void renameClip(const juce::File& f);
     void addMenu();
     void profileMenu(const juce::String& name);
     void exportProfile(const juce::String& name);
@@ -105,6 +113,12 @@ private:
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
+    std::unique_ptr<ui::CardPage> cardPage;
+    std::unique_ptr<ui::ClipsPage> clipsPage;
+    std::unique_ptr<CrossPage> cross;
+    vv::Recorder recorder;
+    vv::ClipSettings recording;        // what the recorder was started with
+    juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
     std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last
     std::map<juce::String, bool> keyHeld;  // hotkeys already down at the last poll
     void pollKeys();

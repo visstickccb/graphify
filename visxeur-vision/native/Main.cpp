@@ -11,6 +11,15 @@ public:
 
     void initialise(const juce::String& commandLine) override
     {
+        if (commandLine.contains("--clip-test"))  // the build machine: writes a clip and reads it back, no window
+        {
+            const auto dir = juce::File::getCurrentWorkingDirectory();
+            const auto error = vv::clipSelfTest(dir.getChildFile("clip-test.mp4"));
+            dir.getChildFile("clip-test.txt").replaceWithText(error.isEmpty() ? "ok" : error);
+            setApplicationReturnValue(error.isEmpty() ? 0 : 1);
+            quit();
+            return;
+        }
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Application automatique"): filter on, window hidden in the tray
         if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon
