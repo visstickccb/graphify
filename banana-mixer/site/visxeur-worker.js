@@ -548,7 +548,6 @@ const VX_LOGICIELS = {
     note: "Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",
   },
-  cross: { nom: "VX Cross", texte: "Le réticule seul, sans le reste. Il est déjà inclus dans VX Optic.", lien: "https://github.com/" + VX_DEPOT + "/releases" },
 };
 const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -563,7 +562,6 @@ function vxTelecharger(env) {
     '<p class="offre"><b>Gratuit</b> ' + l.gratuit + '</p><p class="offre"><b class="prem">Premium</b> ' + l.premium + "</p>" +
     "<details><summary>Installation</summary><ol>" + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
     "<p>Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
-  const { audio, optic, cross } = VX_LOGICIELS;
   return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title><meta name=\"description\" content=\"Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.\">" +
     '<meta name="theme-color" content="#0e0f12"><link rel="icon" href="' + VX_IMAGES + 'logo-audio.webp">' +
@@ -571,15 +569,14 @@ function vxTelecharger(env) {
     "<style>" + VX_CSS_DL + "</style></head><body>" +
     '<header><b>Visxeur</b><nav><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
-    produit("audio", audio) + produit("optic", optic) +
-    '<section class="petit" id="cross">' + logo("cross", 44) + "<div><h3>" + cross.nom + "</h3><p>" + cross.texte + '</p></div><div class="fin">' + bouton("cross", cross) + "</div></section>" +
+    produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
     '<p class="pied">2 h de Premium offertes à la création du compte. Ensuite, Premium vient du rôle Premium sur le Discord Visstick.</p></main>' +
     "<script>" + VX_JS_DL + "</script></body></html>";
 }
 
 const VX_CSS_DL = `
 :root{--fond:#0e0f12;--carte:#17191e;--t:#f4f5f7;--d:#969ca8}
-#audio{--a:#ff7ac0}#optic{--a:#8ea6ff}#cross{--a:#f4f5f7}
+#audio{--a:#ff7ac0}#optic{--a:#8ea6ff}
 *{box-sizing:border-box}html{background:var(--fond);scroll-behavior:smooth}
 body{margin:0;color:var(--t);font:16px/1.55 Inter,system-ui,Segoe UI,sans-serif}
 header,main{max-width:1080px;margin:0 auto;padding:0 24px}
@@ -588,8 +585,8 @@ nav{display:flex;gap:24px}nav a{color:var(--d);text-decoration:none;font-weight:
 h1{margin:64px 0 12px;max-width:13em;font-size:clamp(34px,6vw,60px);line-height:1.08;font-weight:700;letter-spacing:-.03em}
 .intro{margin:0 0 56px;font-size:19px;color:var(--d)}
 .produit{background:var(--carte);border-radius:24px;padding:36px;margin-bottom:28px;scroll-margin-top:20px}
-.tete{display:flex;align-items:center;gap:16px;margin-bottom:28px}.tete p,.petit p{margin:0;color:var(--d)}
-h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}h3{margin:0;font-size:18px}
+.tete{display:flex;align-items:center;gap:16px;margin-bottom:28px}.tete p{margin:0;color:var(--d)}
+h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .capture{display:block;width:100%;height:auto;border-radius:14px;background:var(--fond)}
 .bas{display:grid;grid-template-columns:5fr 6fr;gap:48px;margin:32px 0 28px}
 .texte{margin:0 0 22px;font-size:18px}
@@ -599,10 +596,8 @@ small{display:block;margin-top:10px;font-size:13px;color:var(--d)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-weight:600}dd{margin:2px 0 0;color:var(--d);font-size:15px}
 .offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc44d}
 details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;color:var(--t);font-weight:600}details ol{margin:12px 0;padding-left:20px}
-.petit{display:flex;align-items:center;gap:18px;background:var(--carte);border-radius:24px;padding:24px 36px}.petit .fin{margin-left:auto;text-align:right;flex:none}
-.petit .telecharger{padding:10px 20px;background:#2a2d35;color:var(--t)}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
-@media(max-width:760px){.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}.petit{flex-wrap:wrap;padding:22px}.petit .fin{margin-left:0;text-align:left}h1{margin-top:32px}.intro{margin-bottom:36px}}
+@media(max-width:760px){.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
 @media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
@@ -616,17 +611,20 @@ document.querySelectorAll(".telecharger").forEach(function (a) {
   });
 });
 // Dernière version : lue chez GitHub par le navigateur du visiteur (sans clé). Sans réponse, les liens de repli restent valables.
-fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=30").then(function (r) { return r.json(); }).then(function (l) {
+fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=100").then(function (r) { return r.json(); }).then(function (l) {
   if (!Array.isArray(l)) return;
+  function cle(v) { return v.split(".").reduce(function (a, n) { return a * 1000 + Number(n); }, 0); }
+  // La plus haute version, pas la première de la liste : GitHub range 0.9.0 avant 0.11.0
   function dernier(prefixe, fichier) {
-    for (var i = 0; i < l.length; i++) {
-      var r = l[i];
-      if (r.draft || r.prerelease || r.tag_name.indexOf(prefixe) !== 0 || !/^\\d/.test(r.tag_name.slice(prefixe.length))) continue;
-      for (var j = 0; j < r.assets.length; j++) if (r.assets[j].name === fichier) return { version: r.tag_name.slice(prefixe.length), url: r.assets[j].browser_download_url };
-    }
-    return null;
+    var d = null;
+    l.forEach(function (r) {
+      if (r.draft || r.prerelease || r.tag_name.indexOf(prefixe) !== 0 || !/^\\d+\\.\\d+\\.\\d+$/.test(r.tag_name.slice(prefixe.length))) return;
+      var v = r.tag_name.slice(prefixe.length), f = r.assets.filter(function (a) { return a.name === fichier; })[0];
+      if (f && (!d || cle(v) > cle(d.version))) d = { version: v, url: f.browser_download_url };
+    });
+    return d;
   }
-  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"], ["cross", "cross-v", "VXCross.exe"]].forEach(function (x) {
+  [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"]].forEach(function (x) {
     var d = dernier(x[1], x[2]);
     if (!d) return;
     document.getElementById("dl-" + x[0]).href = d.url;
@@ -640,7 +638,7 @@ const VX_CORPS = `
   <div class="carte-connexion">
     <svg class="logo"><use href="#logo"/></svg>
     <h1 class="nacre">Visxeur</h1>
-    <p id="vx-sous">Ton compte pour Visxeur Audio, VX Optic et VX Cross</p>
+    <p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic</p>
     <div id="vx-contenu" style="display:grid;gap:10px;width:100%"><p class="chargement">Chargement…</p></div>
     <div class="message-connexion" id="vx-msg" role="status"></div>
     <small>Premium : rôle Premium sur le Discord Visstick, compte Discord lié.</small>

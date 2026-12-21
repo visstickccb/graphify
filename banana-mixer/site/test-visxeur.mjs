@@ -307,7 +307,13 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal((await call("GET", "/visxeur/api/forum/" + core.data.id, { bearer: ceoTok })).data.reglages["m.floating"], true);
   const pan3 = await mod.vxPanel(env);
   assert.deepEqual([pan3.forum.optic.publications, pan3.forum.audio.publications, pan3.forum.cross.publications], [1, 1, 1]);
-  assert.ok(html.includes('id="dl-cross"') && html.includes('"cross-v", "VXCross.exe"') && !html.includes("En développement"));  // VX Cross is public
+  assert.ok(!/cross/i.test(html));  // VX Cross is discontinued
+  // Highest version wins, whatever GitHub's order (it lists 0.9.0 before 0.11.0)
+  const el = {}, rel = (tag, nom) => ({ tag_name: tag, assets: [{ name: nom, browser_download_url: "u/" + tag }] });
+  new Function("document", "fetch", html.match(/<script>([\s\S]*)<\/script>/)[1])({ querySelectorAll: () => [], getElementById: (i) => (el[i] ||= {}) },
+    async () => ({ json: async () => [rel("v1.0.0", "VisxeurAudio.exe"), rel("optic-v0.9.0", "VXOptic.exe"), rel("optic-v0.11.0", "VXOptic.exe"), rel("optic-v0.10.0", "VXOptic.exe"), rel("optic-vtest", "VXOptic.exe")] }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual([el["dl-audio"].href, el["dl-optic"].href], ["u/v1.0.0", "u/optic-v0.11.0"]);
   for (const id of [vis.data.id, audio.data.id, cro.data.id]) await call("POST", "/visxeur/api/forum/" + id + "/supprimer", { bearer: ceoTok });
   console.log("vision ok");
 }
