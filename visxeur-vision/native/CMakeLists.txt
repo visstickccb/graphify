@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 0.7.2)
+project(VisxeurVision VERSION 0.8.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -17,7 +17,7 @@ juce_add_binary_data(VisionData SOURCES assets/logo.png)
 target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE
-    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
+    VX_OPTIC_PALETTE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_APPLICATION_NAME_STRING="VX Optic" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)

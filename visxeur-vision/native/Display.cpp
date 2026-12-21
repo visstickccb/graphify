@@ -75,7 +75,7 @@ juce::StringArray runningPrograms()
 
 void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
 
-static bool exclusive()  // a game owns the screen: what Windows composes (its colour effect included) is not shown
+static bool exclusive()  // a game owns the screen (for ecrans.txt)
 {
     QUERY_USER_NOTIFICATION_STATE st {};
     return SUCCEEDED(SHQueryUserNotificationState(&st)) && st == QUNS_RUNNING_D3D_FULL_SCREEN;
@@ -154,12 +154,14 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
 {
     journal = "Ecrans filtres : " + devices.joinIntoString(", ") + "\n";
     for (auto& m : monitors()) journal << "  " << m.device << (devices.contains(m.device) ? " : choisi" : " : non choisi") << "\n";
+    bool newBase = false;
     for (auto it = base.begin(); it != base.end();)
     {
         if (devices.contains(it->first)) { ++it; continue; }
         gammaRamp(it->first, it->second, true);  // monitor taken off the list
         mine.erase(it->first);
         it = base.erase(it);
+        newBase = true;
     }
     // The screens left out, as they are before we write: if one of them changes, the driver links the screens
     std::map<juce::String, Words> others;
@@ -174,6 +176,7 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
             Words w;
             if (!gammaRamp(d, w, false)) continue;  // unplugged since the list was made
             base[d] = w;
+            newBase = true;
         }
         const Words& b = base[d];
         Words out;
@@ -198,7 +201,7 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         }
         if (!put) { ok = false; mine.erase(d); }
     }
-    save();
+    if (newBase) save();
     linkedScreens = false;
     for (auto& [d, before] : others)
     {
@@ -211,44 +214,57 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
     values = v;
     screens = devices;
     colours();
-    saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
+    // A slider being dragged comes here many times a second: only write what changed
+    if (journal != std::exchange(written, journal)) saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
     on = true;
     return ok;
 }
 
 void Display::colours()
 {
-    // Windows' colour effect covers every monitor at once and is not shown over an exclusive full screen game. In both cases
-    // the driver's saturation takes over (hue has no such setting); without one, it is Windows' effect or nothing, as before.
+    // The driver's saturation first: it shows in every full screen game and costs nothing, while Windows' colour effect may not
+    // reach a game and recolours every frame. Windows does what the driver can't: hue, more than twice the colour, or all of it
+    // without an NVIDIA/AMD setting. It covers every monitor at once, so never with a screen left out.
     const bool everyScreen = screens.size() >= (int) monitors().size();
     const float s = saturationFactor(values);
-    bool driver = (!everyScreen || exclusive()) && std::abs(s - 1.0f) > 0.001f;
+    const bool coloured = std::abs(s - 1.0f) > 0.001f;
+    bool driver = coloured && !screens.isEmpty();
+    float rest = 1.0f;  // what the driver could not reach
+    by = {};
     if (driver)
     {
         for (auto& d : screens)
         {
             float was = 1.0f;
-            if (driverBase.count(d) != 0 || !driverSaturation(d, was, false)) continue;
+            if (driverBase.count(d) != 0 || driverSaturation(d, was, false) == nullptr) continue;
             driverBase[d] = was;
             save();  // before the change, so a crash can be undone
         }
         for (auto& d : screens)
         {
-            float want = driverBase.count(d) ? juce::jlimit(0.0f, 2.0f, driverBase[d] * s) : 0.0f;
-            const bool ok = driverBase.count(d) != 0 && driverSaturation(d, want, true);
-            journal << d << (ok ? " : saturation par le pilote" : " : pas de saturation par le pilote") << "\n";
-            driver = driver && ok;
+            const float full = driverBase.count(d) ? driverBase[d] * s : s;
+            float want = juce::jlimit(0.0f, 2.0f, full);
+            juce::String note;
+            const bool known = driverBase.count(d) != 0;  // never write without knowing what to put back
+            const auto* name = driverSaturation(d, want, known, &note);
+            if (!known) name = nullptr;
+            journal << d << (name != nullptr ? " : saturation par le pilote" : " : pas de saturation par le pilote") << note << "\n";
+            driver = driver && name != nullptr;
+            if (name != nullptr) by = name;
+            rest = juce::jmax(rest, full / 2.0f);
         }
     }
-    const bool windows = everyScreen && !driver;
     for (auto it = driverBase.begin(); it != driverBase.end();)
     {
-        if (!windows && std::abs(s - 1.0f) > 0.001f && screens.contains(it->first)) { ++it; continue; }
+        if (coloured && (driver || !everyScreen) && screens.contains(it->first)) { ++it; continue; }
         driverSaturation(it->first, it->second, true);
         it = driverBase.erase(it);
         save();
     }
-    const auto m = windows ? matrix(values) : matrix(defaults());
+    if (!driver) by = coloured && everyScreen ? "Windows" : "";
+    auto left = values;
+    if (driver) { left[saturation] = (rest - 1.0f) * 100.0f; left[vibrance] = 0.0f; }
+    const auto m = matrix(everyScreen ? left : defaults());
     if (isIdentity(m))
     {
         // Neutral colours: drop the effect entirely, so Windows stops running a colour pass over every frame
@@ -344,14 +360,14 @@ bool keyHeld(int) { return false; }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
 juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
-bool Display::apply(const Values&, const juce::StringArray&) { on = true; return true; }
+bool Display::apply(const Values& v, const juce::StringArray&) { on = true; by = saturationFactor(v) != 1.0f ? "NVIDIA" : ""; return true; }
 void Display::off() { on = false; }
 void Display::keep(bool) {}
 void Display::save() {}
 void Display::colours() {}
 juce::String fullScreenGame() { return {}; }
 bool hdrOn(const juce::StringArray&) { return false; }
-bool driverSaturation(const juce::String&, float&, bool) { return false; }
+const char* driverSaturation(const juce::String&, float&, bool, juce::String*) { return nullptr; }
 bool unlockGammaRange() { return false; }
 #endif
 }

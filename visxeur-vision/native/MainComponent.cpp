@@ -1,9 +1,10 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
+#include "Preview.h"
 
 namespace ui
 {
-// This app's look: sliders fill from their neutral value to the thumb with the brand gradient, value box on the right
+// This app's look: full-width sliders under their name, their track showing what they do to the picture
 struct VisionLook : Theme
 {
     VisionLook()
@@ -16,30 +17,69 @@ struct VisionLook : Theme
         setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
         setColour(juce::CaretComponent::caretColourId, cyan);
         setColour(juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha(0.16f));
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xf81c1540));
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, magenta.withAlpha(0.35f));
+        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xf81c1540));
+    }
+
+    juce::Slider::SliderLayout getSliderLayout(juce::Slider& s) override
+    {
+        auto r = s.getLocalBounds();
+        const auto box = r.removeFromTop(26).removeFromRight(58);
+        return { r.reduced(8, 0), box };
+    }
+
+    static juce::ColourGradient trackColours(int id, juce::Rectangle<float> t)
+    {
+        using C = juce::Colour;
+        auto two = [&](C a, C b) { return juce::ColourGradient(a, t.getX(), 0, b, t.getRight(), 0, false); };
+        const C low(0xff3a3358);
+        switch (id)
+        {
+            case vv::hue: { auto g = two(C(0xffff4d4d), C(0xffff4d4d)); for (int i = 1; i < 6; ++i) g.addColour(i / 6.0, C::fromHSV((float) i / 6.0f, 0.7f, 1.0f, 1.0f)); return g; }
+            case vv::saturation:
+            case vv::vibrance: { auto g = two(C(0xff77758a), C(0xffff3d7f)); g.addColour(0.5, C(0xff7d86b8)); g.addColour(0.7, C(0xff36c5e8)); g.addColour(0.85, C(0xffffc247)); return g; }
+            case vv::temperature: { auto g = two(C(0xff3f8cff), C(0xffff9a3d)); g.addColour(0.5, C(0xffded7e6)); return g; }
+            case vv::tint: { auto g = two(C(0xff3ccf7a), C(0xffe04fd0)); g.addColour(0.5, C(0xffded7e6)); return g; }
+            case vv::red: return two(low, C(0xffff4d5e));
+            case vv::green: return two(low, C(0xff3fd97f));
+            case vv::blue: return two(low, C(0xff4a8dff));
+            default: return two(low, C(0xffcfc8ea));
+        }
     }
 
     void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
                           juce::Slider::SliderStyle, juce::Slider& s) override
     {
-        const juce::Rectangle<float> track((float) x, (float) y + (float) h * 0.5f - 2.0f, (float) w, 4.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.08f));
-        g.fillRoundedRectangle(track, 2.0f);
+        const float on = s.isEnabled() ? 1.0f : 0.35f;
+        const juce::Rectangle<float> track((float) x - 7.0f, (float) y + (float) h * 0.5f - 3.0f, (float) w + 14.0f, 6.0f);
+        const int id = s.getProperties().getWithDefault("id", vv::brightness);
+        const bool coloured = id == vv::hue || id == vv::saturation || id == vv::vibrance || id >= vv::temperature;
+        auto grad = trackColours(id, track);
+        grad.multiplyOpacity((coloured ? 0.9f : 0.4f) * on);
+        g.setGradientFill(grad);
+        g.fillRoundedRectangle(track, 3.0f);
         const float zero = (float) x + (float) s.valueToProportionOfLength(s.getDoubleClickReturnValue()) * (float) w;
-        g.setGradientFill(gradientH(track));
-        g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.3f));
-        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
+        if (!coloured)
+        {
+            g.setGradientFill(gradientH(track));
+            g.setOpacity(on);
+            g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 3.0f);
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.45f * on));
+        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 14.0f);
         juce::Path thumb;
-        thumb.addEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
-        glow(g, thumb, magenta.withAlpha(0.55f), 8);
-        g.setColour(text);
+        thumb.addEllipse(pos - 8.0f, track.getCentreY() - 8.0f, 16.0f, 16.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.35f));
+        g.fillEllipse(pos - 9.0f, track.getCentreY() - 7.5f, 18.0f, 18.0f);
+        g.setColour(s.isEnabled() ? text : muted);
         g.fillPath(thumb);
     }
 
     void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&) override
     {
         const auto b = path.getBounds();
-        g.setColour(juce::Colour(0xf20b0b11));
+        g.setColour(juce::Colour(0xf81c1540));
         g.fillPath(path);
         g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.6f), b.getTopLeft(), cyan.withAlpha(0.35f), b.getBottomRight(), false));
         g.strokePath(path, juce::PathStrokeType(1.0f));
@@ -80,32 +120,70 @@ struct Switch : juce::Button
     }
 };
 
-// "● ACTIF" in green when the filter is on the screen
-struct Status : juce::Component
-{
-    bool on = false;
-
-    void paint(juce::Graphics& g) override
-    {
-        const auto r = getLocalBounds().toFloat().reduced(3.0f);
-        const juce::Colour c = on ? juce::Colour(0xff3ddc84) : muted;
-        g.setColour(c.withAlpha(on ? 0.12f : 0.06f));
-        g.fillRoundedRectangle(r, r.getHeight() * 0.5f);
-        g.setColour(c.withAlpha(0.5f));
-        g.drawRoundedRectangle(r, r.getHeight() * 0.5f, 1.0f);
-        juce::Path dot;
-        dot.addEllipse(r.getX() + 14.0f, r.getCentreY() - 4.0f, 8.0f, 8.0f);
-        if (on) glow(g, dot, c, 8);
-        g.setColour(c);
-        g.fillPath(dot);
-        g.setFont(font(12.5f, true));
-        g.drawText(on ? "ACTIF" : "INACTIF", r.withTrimmedLeft(30.0f), juce::Justification::centredLeft, false);
-    }
-};
-
 struct Card : juce::Component
 {
     void paint(juce::Graphics& g) override { paintCard(g, getLocalBounds().toFloat().reduced(0.5f)); }
+};
+
+// What is on the screen: on or off, how the colours get there, and the light curve
+struct FilterCard : Card
+{
+    void set(bool isOn, const juce::String& by, const vv::Values& v)
+    {
+        const float s = vv::saturationFactor(v);
+        juce::String how = std::abs(s - 1.0f) < 0.001f ? tx("Couleurs : saturation et vibrance au neutre")
+                         : !isOn ? tx("Couleurs : x") + juce::String(s, 2) + tx(" une fois le filtre activé")
+                         : by.isEmpty() ? tx("Couleurs : impossible sur un seul écran avec cette carte graphique")
+                         : by == "Windows" ? tx("Couleurs : x") + juce::String(s, 2) + tx(" par Windows, certains jeux en plein écran ne les montrent pas")
+                         : tx("Couleurs : x") + juce::String(s, 2) + tx(" par ta carte ") + by + tx(", jeux en plein écran compris");
+        if (on == isOn && line == how && values == v) return;
+        on = isOn;
+        line = how;
+        values = v;
+        ramp = vv::ramp(v);
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        Card::paint(g);
+        auto r = getLocalBounds().toFloat().reduced(18.0f);
+        const auto plot = r.removeFromRight(juce::jmin(r.getHeight() * 1.5f, 220.0f));
+        g.setColour(juce::Colours::black.withAlpha(0.25f));
+        g.fillRoundedRectangle(plot, 10.0f);
+        const auto p = plot.reduced(8.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.18f));
+        g.drawLine(p.getX(), p.getBottom(), p.getRight(), p.getY(), 1.0f);
+        const juce::Colour ink[] { juce::Colour(0xffff5d6c), juce::Colour(0xff4be08c), juce::Colour(0xff5a9bff) };
+        const bool same = ramp[0] == ramp[1] && ramp[1] == ramp[2];
+        for (int c = 0; c < (same ? 1 : 3); ++c)
+        {
+            juce::Path line2;
+            for (int i = 0; i < 256; i += 5)
+            {
+                const juce::Point<float> q(p.getX() + p.getWidth() * (float) i / 255.0f, p.getBottom() - p.getHeight() * ramp[(size_t) c][(size_t) i]);
+                if (i == 0) line2.startNewSubPath(q); else line2.lineTo(q);
+            }
+            if (same) g.setGradientFill(gradientH(p)); else g.setColour(ink[c]);
+            g.strokePath(line2, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        r.removeFromRight(18.0f);
+        const auto dot = juce::Rectangle<float>(r.getX(), r.getY() + 7.0f, 10.0f, 10.0f);
+        g.setColour(on ? juce::Colour(0xff4be08c) : muted);
+        g.fillEllipse(dot);
+        g.setColour(text);
+        g.setFont(font(17.0f, true));
+        g.drawText(on ? tx("Filtre actif") : tx("Filtre arrêté"), r.removeFromTop(24.0f).withTrimmedLeft(20.0f), juce::Justification::centredLeft, true);
+        r.removeFromTop(6.0f);
+        g.setColour(muted);
+        g.setFont(font(13.0f));
+        g.drawFittedText(line, r.removeFromTop(36.0f).toNearestInt(), juce::Justification::topLeft, 2);
+    }
+
+    bool on = false;
+    juce::String line;
+    vv::Values values = vv::defaults();
+    vv::Ramp ramp = vv::ramp(vv::defaults());
 };
 
 // ---------------------------------------------------------------- Sliders
@@ -115,11 +193,11 @@ struct Row : juce::Component
     Row(int i, std::function<void(int, float)> onChange) : id(i)
     {
         const auto& p = vv::params[(size_t) id];
-        styleLabel(name, 13.5f, text.withAlpha(0.88f));
+        styleLabel(name, 13.5f, text.withAlpha(0.9f));
         name.setText(tx(p.label), juce::dontSendNotification);
-        addAndMakeVisible(name);
         slider.setSliderStyle(juce::Slider::LinearHorizontal);
-        slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 26);
+        slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 26);
+        slider.getProperties().set("id", id);
         slider.setRange(p.lo, p.hi, id == vv::gamma ? 0.01 : 1.0);
         slider.setDoubleClickReturnValue(true, p.def);
         slider.setValue(p.def, juce::dontSendNotification);
@@ -133,6 +211,7 @@ struct Row : juce::Component
         slider.onDragStart = [this] { pick(); };
         name.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(slider);
+        addAndMakeVisible(name);
     }
 
     ~Row() override { if (current == this) current = nullptr; }
@@ -159,17 +238,15 @@ struct Row : juce::Component
     void paint(juce::Graphics& g) override
     {
         if (current != this) return;
-        g.setColour(cyan.withAlpha(0.08f));
-        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 2.0f), 8.0f);
-        g.setGradientFill(juce::ColourGradient(magenta, 0.0f, 10.0f, cyan, 0.0f, (float) getHeight() - 10.0f, false));
-        g.fillRoundedRectangle(0.0f, 10.0f, 2.0f, (float) getHeight() - 20.0f, 1.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.07f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 1.0f), 12.0f);
     }
 
     void resized() override
     {
-        auto r = getLocalBounds();
-        name.setBounds(r.removeFromLeft(180));
+        const auto r = getLocalBounds().reduced(10, 4);
         slider.setBounds(r);
+        name.setBounds(r.withHeight(26).withTrimmedRight(62));
     }
 
     static inline Row* current = nullptr;  // the one row the mouse wheel may change
@@ -181,9 +258,9 @@ struct Row : juce::Component
 // One section in a glass card; a click on its header folds it
 struct Section : Card
 {
-    static constexpr int kHead = 54, kRow = 40;
+    static constexpr int kHead = 50, kRow = 58;
 
-    Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first))
+    Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first)), folded(s.first >= vv::shadows)  // the first two open, the rest one click away
     {
         styleLabel(title, 12.5f, text, true);
         title.setText(name, juce::dontSendNotification);
@@ -199,11 +276,12 @@ struct Section : Card
         for (int id = s.first; id < s.end; ++id)
         {
             rows.push_back(std::make_unique<Row>(id, onChange));
-            addAndMakeVisible(*rows.back());
+            addChildComponent(*rows.back());
+            rows.back()->setVisible(!folded);
         }
     }
 
-    int preferredHeight() const { return folded ? kHead : kHead + (int) rows.size() * kRow + 16; }
+    int preferredHeight() const { return folded ? kHead : kHead + (int) rows.size() * kRow + 12; }
 
     void paint(juce::Graphics& g) override
     {
@@ -218,10 +296,10 @@ struct Section : Card
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced(24, 0);
+        auto r = getLocalBounds().reduced(12, 0);
         auto head = r.removeFromTop(kHead);
         reset.setBounds(head.removeFromRight(44).withSizeKeepingCentre(44, 34));
-        head.removeFromLeft(22);
+        head.removeFromLeft(32);
         title.setBounds(head);
         for (auto& row : rows) row->setBounds(r.removeFromTop(kRow));
     }
@@ -231,7 +309,7 @@ struct Section : Card
     {
         locked = premiumOnly && l;
         title.setText(locked ? name + tx("   ·   PREMIUM") : name, juce::dontSendNotification);
-        title.setColour(juce::Label::textColourId, locked ? juce::Colour(0xffffc94d) : text);
+        title.setColour(juce::Label::textColourId, locked ? juce::Colour(0xffffd23f) : text);
         reset.setEnabled(!locked);
         for (auto& r : rows) { r->setEnabled(!locked); r->setInterceptsMouseClicks(!locked, !locked); }
     }
@@ -250,7 +328,7 @@ struct Section : Card
     std::vector<std::unique_ptr<Row>> rows;
     const juce::String name;
     const bool premiumOnly;
-    bool folded = false, locked = false;
+    bool folded, locked = false;
     std::function<void()> onFold, onLocked;
 };
 
@@ -292,7 +370,7 @@ struct Editor : juce::Component
         for (auto& c : cards)
         {
             c->setBounds(0, y, getWidth(), c->preferredHeight());
-            y += c->preferredHeight() + 14;
+            y += c->preferredHeight() + 10;
         }
         if (getHeight() != y) setSize(getWidth(), y);
     }
@@ -462,6 +540,48 @@ struct ProfileRow : Pill
 {
     explicit ProfileRow(const juce::String& name) : Pill(name, Look::chan) { momentary(*this); }
     std::function<void(bool menu)> onPick;
+    juce::Image picture;  // the chosen scene through this profile
+    bool locked = false;
+
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(1.0f);
+        const bool on = getToggleState();
+        if (on)
+        {
+            auto fill = gradientH(r);
+            fill.multiplyOpacity(0.3f);
+            g.setGradientFill(fill);
+            g.fillRoundedRectangle(r, 12.0f);
+            g.setGradientFill(gradientH(r));
+            g.drawRoundedRectangle(r.reduced(0.5f), 12.0f, 1.4f);
+        }
+        else if (over)
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.07f));
+            g.fillRoundedRectangle(r, 12.0f);
+        }
+        const auto pic = r.withWidth(60.0f).reduced(5.0f, 5.0f);
+        {
+            juce::Path shape;
+            shape.addRoundedRectangle(pic, 8.0f);
+            juce::Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(shape);
+            g.setOpacity(1.0f);
+            g.drawImage(picture, pic, juce::RectanglePlacement::fillDestination);
+        }
+        auto t = r.withTrimmedLeft(66.0f).withTrimmedRight(8.0f);
+        if (locked)
+        {
+            g.setColour(juce::Colour(0xffffd23f));
+            g.setFont(font(10.0f, true));
+            g.drawText("PREMIUM", t.removeFromRight(52.0f), juce::Justification::centredRight, false);
+        }
+        g.setColour(on || over ? ui::text : ui::text.withAlpha(0.8f));
+        g.setFont(font(13.5f, on));
+        g.drawText(getButtonText(), t, juce::Justification::centredLeft, true);
+    }
+
     void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
 };
 
@@ -497,6 +617,7 @@ struct ProfilesPanel : Card
             rows.push_back(std::make_unique<ProfileRow>(n));
             auto& row = *rows.back();
             row.setToggleState(n == selected, juce::dontSendNotification);
+            row.locked = !premium && vv::premiumPreset(n.toStdString());
             row.setTooltip(tx("Clic droit : exporter ou supprimer"));
             row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
             content.addAndMakeVisible(row);
@@ -515,8 +636,8 @@ struct ProfilesPanel : Card
         r.removeFromTop(8);
         list.setBounds(r);
         const int w = r.getWidth() - 8;
-        for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(0, (int) i * 44, w, 40);
-        content.setSize(w, (int) rows.size() * 44);
+        for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(0, (int) i * 48, w, 46);
+        content.setSize(w, (int) rows.size() * 48);
     }
 
     juce::Label title;
@@ -524,167 +645,18 @@ struct ProfilesPanel : Card
     juce::Viewport list;
     juce::Component content;
     std::vector<std::unique_ptr<ProfileRow>> rows;
+    void setPremium(bool p)
+    {
+        premium = p;
+        for (auto& row : rows) { row->locked = !premium && vv::premiumPreset(row->getButtonText().toStdString()); row->repaint(); }
+    }
+
+    bool premium = false;
     juce::StringArray shown;
     Switch autoApply { "Application automatique" };
     std::function<void(const juce::String&)> onSelect, onMenu;
 };
 
-// ---------------------------------------------------------------- Game screenshots
-
-// The user's own screenshots, shown through the filter so a setting can be judged before it goes on the screen
-struct Shots : juce::Component
-{
-    struct Tile { juce::File file; juce::Image thumb, shown; };
-
-    bool add(const juce::File& f)
-    {
-        const auto img = juce::ImageFileFormat::loadFrom(f);
-        if (!img.isValid()) return false;
-        const int w = juce::jmin(480, img.getWidth());
-        const auto thumb = img.rescaled(w, juce::jmax(1, img.getHeight() * w / img.getWidth()), juce::Graphics::mediumResamplingQuality)
-                               .convertedToFormat(juce::Image::RGB);
-        tiles.push_back({ f, thumb, thumb });
-        return true;
-    }
-
-    juce::StringArray files() const
-    {
-        juce::StringArray list;
-        for (auto& t : tiles) list.add(t.file.getFullPathName());
-        return list;
-    }
-
-    // nullptr: the filter is on the screen already, show the images as they are
-    void preview(const vv::Values* v)
-    {
-        const auto m = v != nullptr ? vv::matrix(*v) : vv::Matrix {};
-        const auto r = v != nullptr ? vv::ramp(*v) : vv::Ramp {};
-        for (auto& t : tiles)
-        {
-            if (v == nullptr) { t.shown = t.thumb; continue; }
-            t.shown = t.thumb.createCopy();
-            juce::Image::BitmapData bd(t.shown, juce::Image::BitmapData::readWrite);
-            for (int y = 0; y < bd.height; ++y)
-                for (int x = 0; x < bd.width; ++x)
-                {
-                    const auto c = bd.getPixelColour(x, y);
-                    auto R = c.getRed(), G = c.getGreen(), B = c.getBlue();
-                    vv::pixel(m, r, R, G, B);
-                    bd.setPixelColour(x, y, juce::Colour(R, G, B));
-                }
-        }
-        repaint();
-    }
-
-    juce::Rectangle<int> tile(int i) const
-    {
-        const int h = getWidth() * 9 / 16;
-        return { 0, i * (h + 12), getWidth(), h };
-    }
-
-    int at(juce::Point<int> p) const
-    {
-        for (int i = 0; i < (int) tiles.size(); ++i)
-            if (tile(i).contains(p)) return i;
-        return -1;
-    }
-
-    void fit(int width) { setSize(width, juce::jmax(1, (int) tiles.size() * (width * 9 / 16 + 12))); }
-
-    void paint(juce::Graphics& g) override
-    {
-        for (int i = 0; i < (int) tiles.size(); ++i)
-        {
-            auto b = tile(i).toFloat().reduced(0.5f);
-            juce::Path shape;
-            shape.addRoundedRectangle(b, 14.0f);
-            {
-                juce::Graphics::ScopedSaveState ss(g);
-                g.reduceClipRegion(shape);
-                g.setOpacity(1.0f);  // drawImage uses the current colour's alpha, left at 0.14 by the previous tile's rim
-                g.drawImage(tiles[(size_t) i].shown, b, juce::RectanglePlacement::fillDestination);
-            }
-            g.setColour(i == hover ? cyan.withAlpha(0.7f) : juce::Colours::white.withAlpha(0.14f));
-            g.drawRoundedRectangle(b, 14.0f, 1.0f);
-            if (i == hover)
-            {
-                const auto badge = b.removeFromBottom(34.0f).removeFromRight(86.0f).reduced(6.0f);
-                g.setColour(juce::Colours::black.withAlpha(0.65f));
-                g.fillRoundedRectangle(badge, badge.getHeight() * 0.5f);
-                g.setColour(text);
-                g.setFont(font(12.0f, true));
-                g.drawText(tx("Ouvrir ↗"), badge, juce::Justification::centred, false);
-            }
-        }
-    }
-
-    void mouseMove(const juce::MouseEvent& e) override { setHover(at(e.getPosition())); }
-    void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
-    void setHover(int i) { if (i != hover) { hover = i; repaint(); } }
-
-    void mouseUp(const juce::MouseEvent& e) override
-    {
-        const int i = at(e.getPosition());
-        if (i < 0) return;
-        if (!e.mods.isPopupMenu()) { tiles[(size_t) i].file.startAsProcess(); return; }
-        juce::PopupMenu m;
-        m.addItem(1, "Retirer de la liste");
-        m.showMenuAsync(juce::PopupMenu::Options(), [this, file = tiles[(size_t) i].file](int r)
-        {
-            if (r != 1) return;
-            tiles.erase(std::remove_if(tiles.begin(), tiles.end(), [&](const Tile& t) { return t.file == file; }), tiles.end());
-            hover = -1;
-            if (onChange) onChange();
-        });
-    }
-
-    std::vector<Tile> tiles;
-    int hover = -1;
-    std::function<void()> onChange;
-};
-
-struct ShotsPanel : Card
-{
-    ShotsPanel()
-    {
-        styleLabel(title, 12.5f, text, true);
-        title.setText("IMAGES DU JEU", juce::dontSendNotification);
-        addAndMakeVisible(title);
-        styleLabel(hint, 12.5f, muted, false, juce::Justification::topLeft);
-        addAndMakeVisible(hint);
-        view.setViewedComponent(&shots, false);
-        view.setScrollBarsShown(true, false);
-        view.setScrollBarThickness(6);
-        addAndMakeVisible(view);
-        momentary(import);
-        import.setTooltip(tx("Captures PNG ou JPG de tes jeux · clic droit sur une image pour la retirer"));
-        addAndMakeVisible(import);
-    }
-
-    void setActive(bool on)
-    {
-        hint.setText(shots.tiles.empty() ? tx("Ajoute des captures de tes jeux pour voir l'effet du filtre avant de l'activer.")
-                     : on ? tx("Le filtre est sur l'écran : les images le montrent en direct.")
-                          : tx("Aperçu du filtre sur tes captures."),
-                     juce::dontSendNotification);
-    }
-
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced(16, 14);
-        title.setBounds(r.removeFromTop(38).withTrimmedLeft(6));
-        hint.setBounds(r.removeFromTop(40).withTrimmedLeft(6));
-        import.setBounds(r.removeFromBottom(44));
-        r.removeFromBottom(12);
-        view.setBounds(r);
-        shots.fit(r.getWidth() - 8);
-    }
-
-    juce::Label title, hint;
-    juce::Viewport view;
-    Shots shots;
-    Pill import { "Importer des captures" };
-};
 // "Raccourcis" tab: the user gives each action a key of their own (Ctrl / Alt / Maj allowed); polled even in game
 struct KeysPage : juce::Component
 {
@@ -873,8 +845,8 @@ MainComponent::MainComponent()
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
 
-    status = std::make_unique<ui::Status>();
-    addAndMakeVisible(*status);
+    card = std::make_unique<ui::FilterCard>();
+    addAndMakeVisible(*card);
     ui::momentary(screensBtn);
     screensBtn.setTooltip(tx("Choisir les écrans filtrés"));
     screensBtn.onClick = [this] { monitorMenu(); };
@@ -920,13 +892,13 @@ MainComponent::MainComponent()
     editorView.setScrollBarThickness(6);
     addAndMakeVisible(editorView);
 
-    shots = std::make_unique<ui::ShotsPanel>();
+    shots = std::make_unique<ui::Preview>();
     juce::StringArray files;
     files.addLines(props->getValue("shots"));
     for (auto& f : files)
-        if (f.isNotEmpty()) shots->shots.add(juce::File(f));
-    shots->shots.onChange = [this] { shots->resized(); shots->setActive(display.isOn()); previewDirty = true; save(); };
-    shots->import.onClick = [this] { importShots(); };
+        if (f.isNotEmpty()) shots->add(juce::File(f));
+    shots->onChange = [this](bool filesChanged) { picturesStale = previewDirty = true; if (filesChanged) save(); };
+    shots->onImport = [this] { importShots(); };
     addAndMakeVisible(*shots);
 
     forumPage = std::make_unique<ui::ForumPage>(false);
@@ -998,6 +970,7 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     display.off();
+    save();
     props->saveIfNeeded();
 }
 
@@ -1032,6 +1005,7 @@ void MainComponent::select(const juce::String& name)
     values = valuesOf(name);
     editor->show(values);
     profiles->setNames(names(), selected);
+    picturesStale = true;
     heading.setText(selected, juce::dontSendNotification);
     sub.setText(findPreset(selected) != nullptr ? tx("Profil intégré · un réglage modifié passe dans « Personnalisé »")
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
@@ -1070,7 +1044,6 @@ void MainComponent::changed(int id, float value)
         }
     }
     apply();
-    save();
 }
 
 // What reaches the screen: Basic accounts get the free part only; the built-in profiles (except Mode nuit) stay whole
@@ -1083,11 +1056,36 @@ vv::Values MainComponent::effective() const
 // Saturation and vibrance limit of this account: 50 Basic, 62 Booster
 float MainComponent::colourCap() const { return account != nullptr && account->booster() ? 62.0f : 50.0f; }
 
+// A slider being dragged asks for this far more often than a screen can show it: 40 times a second is enough
 void MainComponent::apply()
 {
-    previewDirty = true;
+    if (!refresh.isTimerRunning()) refresh.startTimer(25);
+}
+
+void MainComponent::flush()
+{
+    refresh.stopTimer();
     if (display.isOn() && !display.apply(effective(), devices())) askUnlock();
     tellLinked();
+    showPreview();
+    save();
+}
+
+// Nothing is drawn while the window is in the tray: the timer catches up when it comes back
+void MainComponent::showPreview()
+{
+    previewDirty = !isShowing();
+    if (previewDirty) return;
+    const auto v = effective();
+    shots->show(v, display.isOn());
+    card->set(display.isOn(), display.colourBy(), v);
+    for (auto& row : profiles->rows)
+        if (picturesStale || row->getToggleState())
+        {
+            row->picture = shots->swatch(row->getToggleState() ? values : valuesOf(row->getButtonText()));
+            row->repaint();
+        }
+    picturesStale = false;
 }
 
 // Said once per launch: on some cards one ramp drives every screen, so a single screen can't be filtered alone
@@ -1122,9 +1120,6 @@ void MainComponent::setActive(bool on)
     const bool now = display.isOn();
     power.setButtonText(now ? tx("■  Arrêter") : tx("▶  Activer"));
     power.setToggleState(true, juce::dontSendNotification);
-    status->on = now;
-    status->repaint();
-    shots->setActive(now);
     previewDirty = true;
 }
 
@@ -1182,15 +1177,13 @@ void MainComponent::monitorMenu()
                     if (m.device != d) monitorsOff.add(m.device);
             }
             showScreens();
-            apply();
-            save();
+            flush();
         },
         [this]
         {
             monitorsOff.clear();
             showScreens();
-            apply();
-            save();
+            flush();
         },
         [this] { return display.linked(); });
     juce::CallOutBox::launchAsynchronously(std::move(panel), screensBtn.getBounds(), this);
@@ -1295,9 +1288,10 @@ void MainComponent::importShots()
     {
         int bad = 0;
         for (auto& f : fc.getResults())
-            if (!shots->shots.files().contains(f.getFullPathName()) && !shots->shots.add(f)) ++bad;
+            if (!shots->files().contains(f.getFullPathName()) && !shots->add(f)) ++bad;
         if (bad > 0) dialog("Image illisible", juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
-        shots->shots.onChange();
+        shots->pick((int) shots->shots.size() - 1);
+        shots->onChange(true);
     });
 }
 
@@ -1315,7 +1309,7 @@ void MainComponent::save()
     props->setValue("profiles", juce::JSON::toString(juce::var(list), true));
     props->setValue("selected", selected);
     props->setValue("monitorsOff", monitorsOff.joinIntoString("\n"));
-    props->setValue("shots", shots->shots.files().joinIntoString("\n"));
+    props->setValue("shots", shots->files().joinIntoString("\n"));
     auto* g = new juce::DynamicObject();
     for (auto& [exe, p] : games) g->setProperty(exe, p);
     props->setValue("games", juce::JSON::toString(juce::var(g), true));
@@ -1326,21 +1320,25 @@ void MainComponent::save()
 
 void MainComponent::timerCallback()
 {
-    if (previewDirty)
+    // Ten times a second only while there are hotkeys to watch, twice otherwise
+    const int step = keysPage->keys.empty() ? 5 : 1;
+    if (getTimerInterval() != step * 100)
     {
-        previewDirty = false;
-        const auto v = effective();
-        shots->shots.preview(display.isOn() ? nullptr : &v);
+        ticks -= ticks % 5;
+        gameTicks -= gameTicks % 5;
+        startTimer(step * 100);
     }
-    if (++ticks % 20 == 0 && display.isOn()) display.keep();
+    if (previewDirty && isShowing()) showPreview();
+    ticks += step;
+    if (ticks % 20 == 0 && display.isOn()) display.keep();
     // A game taking or leaving the screen can drop the filter without Windows saying so: put it back now, then twice
     // more, as the screen mode takes a few seconds to settle
     if (display.isOn())
     {
         if (ticks % 5 == 0)
             if (const auto now = vv::fullScreenGame(); now != game) { game = now; gameTicks = 0; }
-        if (gameTicks == 0 || gameTicks == 20 || gameTicks == 50) display.keep(true);
-        if (gameTicks < 1000) ++gameTicks;
+        if (gameTicks == 0 || gameTicks == 20 || gameTicks == 50) { display.keep(true); previewDirty = true; }
+        if (gameTicks < 1000) gameTicks += step;
     }
     pollKeys();
     if (ticks % 30 == 0) watchGames();
@@ -1374,7 +1372,8 @@ void MainComponent::selectTab(int index)
     tabKeys.setToggleState(index == 2, juce::dontSendNotification);
     keysPage->setVisible(index == 2);
     if (index == 2) refreshKeyActions();
-    for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get() })
+    for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get(),
+                                (juce::Component*) card.get(), (juce::Component*) &screensBtn })
         c->setVisible(index == 0);
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
@@ -1390,6 +1389,7 @@ void MainComponent::applyAccount()
     accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
     accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
     for (auto& c : editor->cards) c->setLocked(!premium);
+    profiles->setPremium(premium);
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
                                                : tx("Créer un compte ou se connecter (Google ou Discord)"));
@@ -1527,16 +1527,17 @@ void MainComponent::paint(juce::Graphics& g)
         juce::Graphics a(aura);
         a.fillAll(ui::bg);
         const float w = (float) getWidth(), h = (float) getHeight();
-        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.08f), w * 0.5f, h * 0.1f,
-                                               juce::Colours::transparentBlack, w * 0.95f, h * 0.1f, true));
+        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.16f), w * 0.98f, h * 0.02f,
+                                               juce::Colours::transparentBlack, w * 0.45f, h * 0.02f, true));
         a.fillAll();
-        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.09f), w * 0.12f, h * 0.9f,
-                                               juce::Colours::transparentBlack, w * 0.55f, h * 0.9f, true));
+        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.24f), w * 0.02f, h * 0.98f,
+                                               juce::Colours::transparentBlack, w * 0.6f, h * 0.98f, true));
+        a.fillAll();
+        a.setGradientFill(juce::ColourGradient(juce::Colour(0xff5b4bff).withAlpha(0.22f), w * 0.4f, 0.0f,
+                                               juce::Colours::transparentBlack, w * 0.9f, h * 0.5f, true));
         a.fillAll();
         a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
-        a.setColour(juce::Colours::white.withAlpha(0.06f));
-        a.drawHorizontalLine(kHeader, 0.0f, w);
     }
     g.drawImageAt(aura, 0, 0);
 }
@@ -1545,31 +1546,34 @@ void MainComponent::resized()
 {
     const int w = getWidth();
     brand.setBounds(60, 0, 140, kHeader);
-    accountBtn.setBounds(200, 11, 140, 38);  // three tabs must fit left of the update button at the 1260 px minimum
-    tabSettings.setBounds(348, 11, 90, 38);
-    tabForum.setBounds(444, 11, 74, 38);
-    tabKeys.setBounds(524, 11, 100, 38);
+    tabSettings.setBounds(196, 11, 100, 38);
+    tabForum.setBounds(302, 11, 80, 38);
+    tabKeys.setBounds(388, 11, 110, 38);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
-    power.setBounds(w - 138 - 16 - 150, 11, 150, 38);
-    screensBtn.setBounds(power.getX() - 10 - 120, 11, 120, 38);
-    status->setBounds(screensBtn.getX() - 10 - 116, 11, 116, 38);
-    updateBtn.setBounds(status->getX() - 8 - 42, 11, 42, 38);
+    accountBtn.setBounds(w - 138 - 16 - 190, 11, 190, 38);
+    updateBtn.setBounds(accountBtn.getX() - 8 - 42, 11, 42, 38);
 
-    auto body = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
-    profiles->setBounds(body.removeFromLeft(250));
-    body.removeFromLeft(18);
+    auto body = getLocalBounds().withTrimmedTop(kHeader + 10).reduced(22, 0).withTrimmedBottom(20);
+    auto side = body.removeFromLeft(236);
+    power.setBounds(side.removeFromBottom(56));
+    side.removeFromBottom(8);
+    profiles->setBounds(side);
+    body.removeFromLeft(16);
     forumPage->setBounds(body);
     keysPage->setBounds(body);
-    shots->setBounds(body.removeFromRight(300));
-    body.removeFromRight(18);
-    auto head = body.removeFromTop(64).withTrimmedLeft(6);
-    heading.setBounds(head.removeFromTop(34));
-    sub.setBounds(head.removeFromTop(22));
-    body.removeFromTop(8);
-    editorView.setBounds(body);
-    editor->setSize(body.getWidth() - 10, editor->getHeight());
+    editorView.setBounds(body.removeFromRight(366));
+    body.removeFromRight(12);
+    auto head = body.removeFromTop(58).withTrimmedLeft(2);
+    screensBtn.setBounds(head.removeFromRight(130).withSizeKeepingCentre(130, 40));
+    heading.setBounds(head.removeFromTop(32));
+    sub.setBounds(head.removeFromTop(20));
+    // The picture keeps its 16:9 when there is room, and never pushes the card below 116 px
+    shots->setBounds(body.removeFromTop(juce::jmin(body.getWidth() * 9 / 16 + 82, body.getHeight() - 14 - 116)));
+    body.removeFromTop(14);
+    card->setBounds(body);
+    editor->setSize(editorView.getWidth() - 10, editor->getHeight());
     editor->resized();
 }
 

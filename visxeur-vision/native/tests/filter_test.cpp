@@ -70,5 +70,21 @@ int main()
         for (int l = lo2; l <= hi2; ++l) assert(driverLevel(driverFactor(l, lo2, def2, hi2), lo2, def2, hi2) == l);
     }
 
+    // NVIDIA's older scale (0..63, neutral 0): full colour at the top, no way to go grey
+    assert(driverLevel(2, 0, 0, 63) == 63 && driverLevel(1, 0, 0, 63) == 0 && driverFactor(63, 0, 0, 63) == 2 && driverFactor(0, 0, 0, 63) == 1);
+    assert(driverCan(2, 0, 0, 63) && !driverCan(0.5f, 0, 0, 63) && driverCan(0.5f, 0, 50, 100) && !driverCan(2, 0, 0, 0));
+
+    // The fast table gives the same picture as pixel(), to one level
+    v = presetValues(presets[1]);
+    v[saturation] = 100; v[vibrance] = 100; v[hue] = 40;
+    const Table table(matrix(v), ramp(v));
+    for (int i = 0; i < 4096; ++i)
+    {
+        const int in[3] = { (i & 15) * 17, (i >> 4 & 15) * 17, (i >> 8) * 17 };
+        unsigned char o[3] = { (unsigned char) in[0], (unsigned char) in[1], (unsigned char) in[2] };
+        pixel(matrix(v), ramp(v), o[0], o[1], o[2]);
+        for (int c = 0; c < 3; ++c) assert(std::abs((int) table(c, in[0], in[1], in[2]) - (int) o[c]) <= 1);
+    }
+
     std::puts("filter ok");
 }

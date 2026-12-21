@@ -107,6 +107,8 @@ inline float driverFactor(int level, int lo, int def, int hi)
 {
     return level < def ? (float) (level - lo) / (def - lo) : 1.0f + (float) (level - def) / (hi - def);
 }
+// Usable for this factor? NVIDIA's older scale starts at its neutral (0, 0..63): it can add colour, not take it away
+inline bool driverCan(float s, int lo, int def, int hi) { return lo <= def && def < hi && (s >= 1 || lo < def); }
 
 using Matrix = std::array<float, 9>;  // row-major, out = M * in
 
@@ -145,6 +147,24 @@ inline void pixel(const Matrix& m, const Ramp& r, unsigned char& R, unsigned cha
         *out[c] = (unsigned char) std::lround(r[c][(size_t) std::lround(x * 255.0f)] * 255.0f);
     }
 }
+
+// The same as pixel() with everything worked out beforehand, for whole images
+struct Table
+{
+    Table(const Matrix& m, const Ramp& r)
+    {
+        for (int k = 0; k < 9; ++k)
+            for (int i = 0; i < 256; ++i) mul[k][i] = (int) std::lround(m[k] * i * 65536.0f);
+        for (int c = 0; c < 3; ++c)
+            for (int i = 0; i < 256; ++i) out[c][i] = (unsigned char) std::lround(r[c][i] * 255.0f);
+    }
+    unsigned char operator()(int c, int R, int G, int B) const
+    {
+        return out[c][std::clamp((mul[c * 3][R] + mul[c * 3 + 1][G] + mul[c * 3 + 2][B] + 32768) >> 16, 0, 255)];
+    }
+    int mul[9][256];
+    unsigned char out[3][256];
+};
 
 // Built-in profiles: only the values that differ from the defaults
 struct Preset { const char* name; std::array<std::pair<Id, float>, 7> set; };

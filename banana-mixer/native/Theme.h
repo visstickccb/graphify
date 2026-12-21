@@ -5,8 +5,15 @@
 // Palette and shapes from web/style.css, so the native window looks like the Python dashboard
 namespace ui
 {
+#ifdef VX_OPTIC_PALETTE  // VX Optic: night indigo, with pink to amber where the others have magenta to cyan
+inline const juce::Colour bg { 0xff0f0b26 }, text { 0xfff7f4ff }, muted { 0xffa8a1cc },
+    magenta { 0xffff5c93 }, cyan { 0xffffb454 }, hot { 0xffff5d6c }, dark { 0xff1d0a1c }, violet { 0xffb44cff },
+    cardTop { 0xe62a2158 }, cardBottom { 0xe6181238 };
+#else
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
-    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff };  // violet = Booster rank
+    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },  // violet = Booster rank
+    cardTop { 0xd1121218 }, cardBottom { 0xdb06060a };
+#endif
 
 // MSVC reads string literals as bytes and juce::String treats bytes as Latin-1: accents must go through this
 inline juce::String tx(const char* utf8) { return juce::String::fromUTF8(utf8); }
@@ -30,8 +37,8 @@ inline juce::ColourGradient gradientH(juce::Rectangle<float> r)
 // Gradient-rim card: dark glass fill, magenta-to-cyan rim
 inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
 {
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xd1121218), r.getX(), r.getY(),
-                                           juce::Colour(0xdb06060a), r.getX(), r.getBottom(), false));
+    g.setGradientFill(juce::ColourGradient(cardTop, r.getX(), r.getY(),
+                                           cardBottom, r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle(r, 24.0f);
     // Glass sheen: soft light on the upper part and a thin highlight along the top edge
     g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.055f), r.getX(), r.getY(),

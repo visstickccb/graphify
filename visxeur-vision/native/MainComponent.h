@@ -11,12 +11,12 @@ namespace ui
 {
 struct Editor;
 struct ProfilesPanel;
-struct ShotsPanel;
-struct Status;
+struct Preview;
+struct FilterCard;
 struct KeysPage;
 }
 
-// Root component: own title bar, profiles on the left, sliders in the middle, game screenshots on the right.
+// Root component: own title bar, profiles on the left, the before / after picture in the middle, sliders on the right.
 class MainComponent : public juce::Component, private juce::Timer
 {
 public:
@@ -35,6 +35,8 @@ private:
     void select(const juce::String& name);
     void setActive(bool on);
     void apply();
+    void flush();
+    void showPreview();
     void askUnlock();
     void tellLinked();
     void hideToTray();
@@ -78,9 +80,10 @@ private:
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
     juce::StringArray monitorsOff;                            // device names of the screens left out
-    bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
+    bool askedUnlock = false, previewDirty = true, picturesStale = true, askedCap = false, askedLinked = false, askedHdr = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
+    juce::TimedCallback refresh { [this] { flush(); } };
     int ticks = 0;
     juce::String game;      // what fills the screen (vv::fullScreenGame)
     int gameTicks = 1000;   // since that changed
@@ -98,10 +101,10 @@ private:
     std::map<juce::String, bool> keyHeld;  // hotkeys already down at the last poll
     void pollKeys();
     void refreshKeyActions();
-    std::unique_ptr<ui::Status> status;
+    std::unique_ptr<ui::FilterCard> card;
     std::unique_ptr<ui::ProfilesPanel> profiles;
     std::unique_ptr<ui::Editor> editor;
-    std::unique_ptr<ui::ShotsPanel> shots;
+    std::unique_ptr<ui::Preview> shots;
     juce::Viewport editorView;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;
