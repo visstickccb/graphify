@@ -1,0 +1,220 @@
+import { html, useEffect, useMemo, useRef, useState, Icone, Btn, Lien, Choix, Champ, Chercher, Acces, Tag, Vide, annoncer, copier, duree, entier, nb } from '../ui.js';
+import { D } from '../donnees.js';
+import { garderCarte, lireCarteGardee, maj, oublierCarte, serveurActif, useEtat, vu } from '../etat.js';
+import { CASE, grille, lettre, longueur } from '../calculs.js';
+import { carteRustMaps } from '../serveur.js';
+import ICONES from '../icones.js';
+
+export const TYPES = { base: ['Ma base', 'base', '#b9f34a'], ennemi: ['Base ennemie', 'ennemi', '#f0684f'], farm: ['Zone de farm', 'minerai', '#f0a53a'], danger: ['Zone à éviter', 'danger', '#e08bd0'], rdv: ['Point de rendez-vous', 'rdv', '#6db1f0'], cachette: ['Cachette ou dépôt', 'cachette', '#d9d2b8'] };
+export const FAMILLES = { grand: ['Grands monuments', 'monuments'], moyen: ['Monuments moyens', 'panier'], sur: ['Zones sûres', 'bouclier'], route: ['Bord de route', 'essence'], carriere: ['Carrières', 'minerai'], mer: ['En mer et sur la côte', 'bateau'], tunnel: ['Entrées de tunnel', 'train'], grotte: ['Grottes', 'grotte'], nature: ['Lacs, ruines et puits', 'eau'] };
+const TERRAIN = { route: ['Routes', '#e6e2d4'], rail: ['Voies ferrées', '#c9a96a'], riviere: ['Rivières', '#5d93a8'], ligne: ['Lignes électriques', '#b9f34a'], grille: ['Grille du jeu', '#fff'] };
+const ZONES = [['', 'Aucune'], ['biomes', 'Biomes'], ['butin', 'Paliers de butin'], ['foret', 'Forêts']];
+const LEGENDE = { biomes: [['Aride', '#deb86c'], ['Tempéré', '#8eb054'], ['Toundra', '#b09676'], ['Arctique', '#d6e8f0'], ['Jungle', '#2c965c']], butin: [['Palier 0', '#69c271'], ['Palier 1', '#f0a53a'], ['Palier 2', '#f0684f']], foret: [['Forêt', '#69c271']] };
+const ACCENTS = [['', 'Tout'], ['recycleur', 'Recycleur'], ['radiation', 'Radiation'], ['verte', 'Carte verte'], ['bleue', 'Carte bleue'], ['rouge', 'Carte rouge']];
+const aAccent = (m, a) => !a || (a === 'recycleur' ? m?.recycleur : a === 'radiation' ? m?.radiation : m?.cartes?.includes(a));
+
+let leaflet;
+const chargerLeaflet = () => leaflet ??= new Promise((ok, ko) => {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('../lib/leaflet.css', import.meta.url).href }));
+  document.head.append(Object.assign(document.createElement('script'), { src: new URL('../lib/leaflet.js', import.meta.url).href, onload: () => ok(window.L), onerror: () => { leaflet = null; ko(new Error("La carte n'a pas pu se charger")); } }));
+});
+
+const coder = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const decoder = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+// Un lien partagé vient de quelqu'un d'autre : on ne garde que ce qui a la bonne forme.
+export const verifierMarqueurs = l => (Array.isArray(l) ? l : []).slice(0, 200).filter(m => m && Object.hasOwn(TYPES, m.t) && [m.x, m.z].every(v => Number.isFinite(v) && Math.abs(v) < 6000)).map(m => ({ id: crypto.randomUUID(), t: m.t, x: Math.round(m.x), z: Math.round(m.z), n: String(m.n || '').slice(0, 60), c: String(m.c || '').slice(0, 400) }));
+
+const pin = (t, on) => `<i class="pin ${on ? 'on' : ''}" style="--c:${TYPES[t][2]}"><svg viewBox="0 0 24 24" width="18" height="18" class="ic"><path d="${ICONES[TYPES[t][1]]}"/></svg></i>`;
+
+/* ---------- Chargement d'une carte ---------- */
+function useCarte(cle) {
+  const [c, setC] = useState(undefined), [etape, setEtape] = useState(null), w = useRef();
+  useEffect(() => { let v = true; setC(undefined); setEtape(null); lireCarteGardee(cle).then(x => v && setC(x || null)); return () => { v = false; w.current?.terminate(); }; }, [cle]);
+  const lancer = (entree, infos) => {
+    w.current?.terminate();
+    w.current = new Worker(new URL('../carte-worker.js', import.meta.url), { type: 'module' });
+    setEtape({ nom: 'Préparation', part: 0 });
+    w.current.onmessage = ({ data }) => {
+      if (data.etape) return setEtape({ nom: data.etape, part: data.part });
+      w.current.terminate(); setEtape(null);
+      if (data.erreur) return annoncer(data.erreur, 'ko');
+      const x = { ...data.carte, ...infos, date: Date.now() };
+      garderCarte(cle, x); setC(x); annoncer('Carte prête');
+    };
+    w.current.onerror = () => { setEtape(null); annoncer('Cette carte est trop lourde pour cet appareil', 'ko'); };
+    w.current.postMessage(entree, entree.buffer ? [entree.buffer] : []);
+  };
+  return { c, etape, lancer, poser: x => { garderCarte(cle, x); setC(x); }, oublier: () => { oublierCarte(cle); setC(null); } };
+}
+const lienCarte = u => { try { const x = new URL(u.trim()); return /^https?:$/.test(x.protocol) && /\.map$/i.test(x.pathname) ? x.href.replace(/^http:/, 'https:') : null; } catch { return null; } };
+
+async function exemple() {
+  const b = new URL('../exemple/', import.meta.url), [j, nuit, jeu, biomes, butin, foret] = await Promise.all([fetch(new URL('carte.json', b)).then(r => r.json()), ...['nuit.webp', 'jeu.webp', 'biomes.png', 'butin.png', 'foret.png'].map(f => fetch(new URL(f, b)).then(r => r.blob()))]);
+  return { ...j, images: { nuit, jeu }, zones: { biomes, butin, foret }, exemple: true };
+}
+
+function Importer({ s, lancer, poser, fermer }) {
+  const [lien, setLien] = useState(''), [taille, setTaille] = useState(s?.taille || 4500), [image, setImage] = useState(null), fichier = useRef();
+  const lire = f => f && (/\.map$/i.test(f.name) ? f.arrayBuffer().then(buffer => lancer({ buffer }, { nom: f.name })) : annoncer('Choisis un fichier qui finit par .map', 'ko'));
+  return html`<div class="importer" onDragOver=${e => e.preventDefault()} onDrop=${e => { e.preventDefault(); lire(e.dataTransfer.files[0]); }}>
+    <div class="tete"><div><h1>${s ? 'La carte de ton serveur' : 'Charge une carte'}</h1><p>${s?.carte?.fichier ? 'Le fichier de carte de ce serveur est en ligne. Il pèse environ 50 Mo, puis reste gardé sur ton appareil.' : s ? "Ce serveur n'annonce pas son fichier de carte. Tu peux le prendre dans ton jeu, c'est la méthode la plus fiable." : 'Choisis un serveur, ou importe directement un fichier de carte.'}</p></div>
+      <div class="actions">${s?.carte?.fichier && html`<${Btn} k="p" i="importer" onClick=${() => lancer({ url: s.carte.fichier }, { nom: s.nom })}>Charger la carte<//>`}${!s && html`<${Lien} k="p" i="serveur" href="#/serveurs">Choisir un serveur<//>`}<${Btn} onClick=${() => exemple().then(poser)}>Voir une carte d'exemple<//>${fermer && html`<${Btn} k="n" onClick=${fermer}>Annuler<//>`}</div></div>
+    <div class="voies">
+      <section><h2>Depuis ton jeu</h2><p>Sur PC, Rust garde chaque carte visitée. Dans Steam : clic droit sur Rust, Gérer, Parcourir les fichiers locaux, puis le dossier <b>maps</b>. Prends le plus récent.</p><input ref=${fichier} type="file" accept=".map" hidden onChange=${e => lire(e.target.files[0])} /><${Btn} i="importer" onClick=${() => fichier.current.click()}>Choisir le fichier .map<//></section>
+      <section><h2>Depuis un lien</h2><p>Colle le lien direct du fichier de carte. Les admins l'ont dans le réglage <b>server.levelurl</b>.</p><form class="rangee" onSubmit=${e => { e.preventDefault(); const u = lienCarte(lien); u ? lancer({ url: u }, { nom: u.split('/').pop() }) : annoncer('Ce lien doit finir par .map', 'ko'); }}><input type="url" aria-label="Lien du fichier .map" placeholder="https://…/carte.map" value=${lien} onInput=${e => setLien(e.target.value)} style="flex:1 1 200px" /><${Btn} type="submit">Charger<//></form></section>
+      <section><h2>Depuis une image</h2><p>Une capture de la carte entière suffit pour poser tes marqueurs et mesurer. Les monuments ne seront pas reconnus.${s?.carte?.rustmaps && html` <a class="souligne" href=${s.carte.rustmaps} target="_blank" rel="noopener">Ouvrir ce serveur sur RustMaps</a>.`}</p><div class="rangee"><${Champ} label="Taille de la carte"><input inputmode="numeric" value=${taille} onChange=${e => setTaille(entier(e.target.value, 1000, 6000))} style="width:110px" /><//><input type="file" id="img" accept="image/*" hidden onChange=${e => setImage(e.target.files[0])} /><${Btn} onClick=${() => document.getElementById('img').click()}>${image ? image.name.slice(0, 22) : "Choisir l'image"}<//>${image && html`<${Btn} k="p" onClick=${() => poser({ taille, images: { nuit: image, jeu: image }, zones: {}, lieux: [], traces: {}, nom: image.name, date: Date.now() })}>Utiliser<//>`}</div></section>
+    </div></div>`;
+}
+
+/* ---------- La vue ---------- */
+export default function Carte() {
+  const e = useEtat(), s = serveurActif(), cle = s?.id || 'libre';
+  const { c, etape, lancer, poser, oublier } = useCarte(cle);
+  const [changer, setChanger] = useState(false);
+  const auto = useRef();
+  // Sur ordinateur, la carte du serveur se charge toute seule. Sur mobile on demande avant de prendre 50 Mo.
+  useEffect(() => {
+    if (c !== null || etape || !s?.carte || auto.current === cle) return;
+    auto.current = cle;
+    if (s.carte.fichier) { if (matchMedia('(pointer: fine)').matches) lancer({ url: s.carte.fichier }, { nom: s.nom }); }
+    else if (s.taille && s.graine) carteRustMaps(s.taille, s.graine).then(r => fetch(r.image).then(x => x.blob()).then(b => poser({ taille: r.taille, images: { nuit: b, jeu: b }, zones: {}, lieux: r.lieux, traces: {}, nom: s.nom, date: Date.now() }))).catch(() => {});
+  }, [c, cle]);
+  if (c === undefined) return html`<div class="demarrage">Chargement…</div>`;
+  if (etape) return html`<div class="demarrage"><div class="pile" style="width:min(340px,80vw)"><b>${etape.nom}${etape.part ? ` ${Math.round(etape.part * 100)} %` : '…'}</b><div class="jauge"><i style=${`width:${etape.part * 100}%`}></i></div></div></div>`;
+  if (!c || changer) return html`<div class="page"><${Importer} s=${s} lancer=${(a, b) => { setChanger(false); lancer(a, b); }} poser=${x => { setChanger(false); poser(x); }} fermer=${changer && (() => setChanger(false))} /></div>`;
+  return html`<${Plan} key=${cle + c.date} c=${c} cle=${cle} s=${s} e=${e} changer=${() => setChanger(true)} oublier=${oublier} />`;
+}
+
+function Plan({ c, cle, s, e, changer }) {
+  const boite = useRef(), m = useRef(), calques = useRef({}), reperes = useRef(new Map());
+  const [pret, setPret] = useState(false), [sel, setSel] = useState(null), [mode, setMode] = useState(null), [pts, setPts] = useState([]), [pos, setPos] = useState(''), [zone, setZone] = useState(''), [accent, setAccent] = useState(''), [panneau, setPanneau] = useState(() => innerWidth > 1100);
+  const style = e.carte.style, caches = e.carte.caches, mes = e.marqueurs[cle] || [], D2 = c.taille / 2;
+  const modeRef = useRef(); modeRef.current = mode;
+  const lieux = useMemo(() => c.lieux.map(([id, x, z], i) => { const slug = typeof id === 'string' ? id : D.prefabs[id]?.[0], fam = D.monuments.get(slug)?.famille || D.prefabs[id]?.[1] || 'nature'; return { i, x, z, slug, fam, m: D.monuments.get(slug), nom: D.monuments.get(slug)?.nom || D.prefabs[id]?.[2] || 'Lieu naturel' }; }), [c]);
+  const compte = useMemo(() => lieux.reduce((r, l) => (r[l.fam] = (r[l.fam] || 0) + 1, r), {}), [lieux]);
+  const basculer = k => maj(x => { x.carte.caches = caches.includes(k) ? caches.filter(y => y !== k) : [...caches, k]; });
+  const changerMarqueur = (id, v) => maj(x => { const l = x.marqueurs[cle], i = l.findIndex(y => y.id === id); l[i] = { ...l[i], ...v }; });
+  // Le panneau ouvert ne doit pas cacher l'ouest de la carte.
+  const tout = [[-D2, -D2], [D2, D2]], marge = animer => ({ animate: animer, duration: .5, paddingTopLeft: [panneau && innerWidth > 1000 ? 300 : 0, innerWidth > 1000 ? 0 : 50] });
+  // Deux noms ne se chevauchent jamais : le premier posé gagne, l'autre revient en zoomant.
+  const degager = () => { const pris = []; for (const b of boite.current?.querySelectorAll('.moi b, .lieu.choisi b, .lieu.grand b') || []) { b.classList.remove('masque'); const r = b.getBoundingClientRect(); if (pris.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) b.classList.add('masque'); else pris.push(r); } };
+  const poserMarqueur = (x, z) => { const n = { id: crypto.randomUUID(), t: mes.some(y => y.t === 'base') ? 'ennemi' : 'base', x: Math.round(x), z: Math.round(z), n: '', c: '' }; maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); setMode(null); }, poserRef = useRef(); poserRef.current = poserMarqueur;
+
+  useEffect(() => {
+    let vivant = true;
+    chargerLeaflet().then(L => {
+      if (!vivant) return;
+      const k = L.map(boite.current, { crs: L.CRS.Simple, minZoom: -4, maxZoom: 2, zoomSnap: .25, zoomDelta: .5, wheelPxPerZoomLevel: 110, attributionControl: false, zoomControl: false, preferCanvas: true, maxBounds: [[-D2 * 2.6, -D2 * 2.6], [D2 * 2.6, D2 * 2.6]], maxBoundsViscosity: .6 });
+      m.current = k;
+      k.fitBounds(tout, marge(false));
+      k.createPane('zones').style.zIndex = 250;
+      const niveau = () => { const z = k.getZoom(), d = boite.current; if (!d) return; d.dataset.z = z >= -.75 ? 'pres' : z >= -1.75 ? 'moyen' : 'loin'; d.classList.toggle('mini', z < -2.8); };
+      k.on('zoomend', () => { niveau(); degager(); }); niveau();
+      k.on('mousemove', ev => setPos(`${grille(ev.latlng.lng, ev.latlng.lat, c.taille) || 'Hors carte'}`));
+      k.on('click', ev => { if (modeRef.current === 'mesure') setPts(p => [...p, [ev.latlng.lng, ev.latlng.lat]]); else if (modeRef.current === 'poser') poserRef.current(ev.latlng.lng, ev.latlng.lat); else setSel(null); });
+      k.on('contextmenu', ev => poserRef.current(ev.latlng.lng, ev.latlng.lat));
+      setPret(true);
+    }, x => annoncer(x.message, 'ko'));
+    return () => { vivant = false; m.current?.remove(); m.current = null; };
+  }, []);
+
+  // Fond de carte
+  useEffect(() => { if (!pret) return; const u = URL.createObjectURL(c.images[style] || c.images.nuit), o = window.L.imageOverlay(u, [[-D2, -D2], [D2, D2]]).addTo(m.current); boite.current.dataset.style = style; return () => { o.remove(); URL.revokeObjectURL(u); }; }, [pret, style]);
+  useEffect(() => { if (!pret || !zone || !c.zones[zone]) return; const u = URL.createObjectURL(c.zones[zone]), o = window.L.imageOverlay(u, [[-D2, -D2], [D2, D2]], { pane: 'zones' }).addTo(m.current); return () => { o.remove(); URL.revokeObjectURL(u); }; }, [pret, zone]);
+  // Tracés
+  useEffect(() => {
+    if (!pret) return;
+    const L = window.L, g = L.layerGroup().addTo(m.current);
+    for (const [k, l] of Object.entries(c.traces)) if (!caches.includes(k)) for (const [larg, p] of l) L.polyline(p.map(([x, z]) => [z, x]), { color: TERRAIN[k][1], weight: k === 'route' ? (larg >= 10 ? 2.2 : 1.1) : k === 'riviere' ? 2.5 : 1.3, opacity: (k === 'ligne' ? .55 : k === 'riviere' ? .5 : larg < 10 && k === 'route' ? .5 : .8) * (style === 'jeu' && k !== 'rail' && k !== 'ligne' ? .35 : 1), dashArray: k === 'rail' ? '6 5' : k === 'ligne' ? '1 6' : null, interactive: false }).addTo(g);
+    return () => g.remove();
+  }, [pret, caches.join(), style]);
+  // Grille du jeu
+  useEffect(() => {
+    if (!pret || caches.includes('grille')) return;
+    const L = window.L, Q = L.GridLayer.extend({ createTile(co) {
+      const t = L.DomUtil.create('canvas', ''), T = this.getTileSize(), g = t.getContext('2d'), r = devicePixelRatio || 1; t.width = T.x * r; t.height = T.y * r; g.scale(r, r);
+      const a = m.current.unproject(co.scaleBy(T), co.z), k = 2 ** co.z, n = Math.ceil(c.taille / CASE), px = CASE * k;
+      g.strokeStyle = 'rgba(255,255,255,.13)'; g.fillStyle = px > 50 ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.34)'; g.font = '500 11px Archivo'; g.beginPath();
+      for (let i = 0; i <= n; i++) { const X = (Math.min(D2, -D2 + i * CASE) - a.lng) * k, Y = (a.lat - Math.max(-D2, D2 - i * CASE)) * k, X0 = (-D2 - a.lng) * k, X1 = (D2 - a.lng) * k, Y0 = (a.lat - D2) * k, Y1 = (a.lat + D2) * k; g.moveTo(X, Y0); g.lineTo(X, Y1); g.moveTo(X0, Y); g.lineTo(X1, Y); }
+      g.stroke();
+      if (px > 34) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const X = (-D2 + i * CASE - a.lng) * k + 4, Y = (a.lat - (D2 - j * CASE)) * k + 13; if (X > -40 && X < T.x && Y > -4 && Y < T.y + 14) g.fillText(lettre(i) + j, X, Y); }
+      return t;
+    } }), o = new Q({ pane: 'overlayPane', minZoom: -4, maxZoom: 2, keepBuffer: 1 }).addTo(m.current);
+    return () => o.remove();
+  }, [pret, caches.includes('grille')]);
+  // Monuments
+  useEffect(() => {
+    if (!pret) return;
+    const L = window.L, g = L.layerGroup().addTo(m.current);
+    for (const l of lieux) {
+      if (caches.includes(l.fam)) continue;
+      const k = L.marker([l.z, l.x], { icon: L.divIcon({ className: `lieu ${l.fam} ${aAccent(l.m, accent) ? '' : 'pale'}`, iconSize: [28, 28], html: `<i><svg viewBox="0 0 24 24" width="17" height="17" class="ic"><path d="${ICONES[l.m?.ic || FAMILLES[l.fam][1]]}"/></svg></i><b></b>` }), title: l.nom, alt: l.nom, keyboard: l.fam === 'grand', zIndexOffset: { grand: 600, sur: 300 }[l.fam] || 0 }).addTo(g);
+      k.getElement().querySelector('b').textContent = l.nom;
+      k.on('click', () => { if (modeRef.current === 'mesure') setPts(p => [...p, [l.x, l.z]]); else if (modeRef.current === 'poser') poserRef.current(l.x, l.z); else setSel({ type: 'lieu', i: l.i }); });
+      reperes.current.set(l.i, k);
+    }
+    degager();
+    return () => { g.remove(); reperes.current.clear(); };
+  }, [pret, caches.join(), accent]);
+  useEffect(() => { const k = sel?.type === 'lieu' && reperes.current.get(sel.i)?.getElement(); k && k.classList.add('choisi'); if (sel?.type === 'lieu' && lieux[sel.i].slug) vu('monument', lieux[sel.i].slug); return () => k && k.classList.remove('choisi'); }, [sel, pret, accent]);
+  // Mes marqueurs
+  useEffect(() => {
+    if (!pret || caches.includes('moi')) return;
+    const L = window.L, g = L.layerGroup().addTo(m.current);
+    for (const x of mes) L.marker([x.z, x.x], { draggable: true, zIndexOffset: 1000, icon: L.divIcon({ className: 'moi', iconSize: [30, 36], iconAnchor: [15, 36], html: pin(x.t, sel?.id === x.id) + '<b></b>' }), alt: x.n || TYPES[x.t][0] }).addTo(g)
+      .on('click', () => { if (modeRef.current === 'mesure') setPts(p => [...p, [x.x, x.z]]); else setSel({ type: 'moi', id: x.id }); })
+      .on('dragend', ev => { const l = ev.target.getLatLng(); changerMarqueur(x.id, { x: Math.round(l.lng), z: Math.round(l.lat) }); }).getElement().querySelector('b').textContent = x.n || TYPES[x.t][0];
+    degager();
+    return () => g.remove();
+  }, [pret, JSON.stringify(mes), caches.includes('moi'), sel?.id]);
+  // Mesure
+  useEffect(() => {
+    if (!pret || !pts.length) return;
+    const L = window.L, g = L.layerGroup([L.polyline(pts.map(([x, z]) => [z, x]), { color: '#fff', weight: 2.5, dashArray: '2 7', lineCap: 'round', interactive: false }), ...pts.map(([x, z]) => L.circleMarker([z, x], { radius: 4.5, color: '#10150a', weight: 1.5, fillColor: '#fff', fillOpacity: 1, interactive: false }))]).addTo(m.current);
+    return () => g.remove();
+  }, [pret, pts]);
+  useEffect(() => { const f = ev => { if (ev.key === 'Escape') { setMode(null); setPts([]); setSel(null); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  // Marqueurs reçus par lien
+  const [recus, setRecus] = useState(() => { const t = location.hash.split('?m=')[1]; if (!t) return null; try { return verifierMarqueurs(decoder(t)); } catch { return null; } });
+  const finRecus = garder => { if (garder) maj(x => { (x.marqueurs[cle] ??= []).push(...recus); }); setRecus(null); history.replaceState(null, '', '#/carte'); };
+
+  const aller = (x, z) => m.current.flyTo([z, x], Math.max(m.current.getZoom(), -.5), { duration: .6 });
+  const cherche = useMemo(() => [...lieux.filter(l => l.slug || l.fam !== 'nature').map(l => ({ id: 'l' + l.i, nom: l.nom, sous: grille(l.x, l.z, c.taille) })), ...mes.map(x => ({ id: 'm' + x.id, nom: x.n || TYPES[x.t][0], sous: grille(x.x, x.z, c.taille) }))], [lieux, mes.length]);
+  const choisir = id => { if (id[0] === 'l') { const l = lieux[+id.slice(1)]; aller(l.x, l.z); setSel({ type: 'lieu', i: l.i }); } else { const x = mes.find(y => 'm' + y.id === id); aller(x.x, x.z); setSel({ type: 'moi', id: x.id }); } };
+  const dist = longueur(pts), l = sel?.type === 'lieu' ? lieux[sel.i] : null, moi = sel?.type === 'moi' ? mes.find(x => x.id === sel.id) : null;
+  const mesBases = mes.filter(x => x.t === 'base'), pres = o => mesBases.map(b => ({ b, d: Math.hypot(b.x - o.x, b.z - o.z) })).sort((a, b) => a.d - b.d)[0];
+  const voir = (k, nom, coul, n) => html`<label class="case" key=${k}><input type="checkbox" checked=${!caches.includes(k)} onChange=${() => basculer(k)} /><span>${nom}</span>${n != null ? html`<small>${n}</small>` : html`<i class="trait" style=${`background:${coul}`}></i>`}</label>`;
+
+  return html`<div class=${`plan ${mode || ''}`}>
+    <div class="fond" ref=${boite} aria-label="Carte interactive"></div>
+    <div class="barre-carte"><${Btn} i="calques" k=${panneau ? 'on' : ''} aria-expanded=${panneau} onClick=${() => setPanneau(!panneau)}>Calques<//><div class="trouver"><${Chercher} label="Aller à un lieu" placeholder="Aller à un lieu" liste=${cherche} onChoix=${choisir} image=${() => html`<${Icone} n="cible" t="18" />`} /></div>
+      <${Btn} i="plus" k=${mode === 'poser' ? 'on' : ''} aria-pressed=${mode === 'poser'} onClick=${() => { setMode(mode === 'poser' ? null : 'poser'); setPts([]); }}>Marqueur<//><${Btn} i="regle" k=${mode === 'mesure' ? 'on' : ''} aria-pressed=${mode === 'mesure'} onClick=${() => { setMode(mode === 'mesure' ? null : 'mesure'); setPts([]); setSel(null); }}>Mesurer<//></div>
+    ${panneau && html`<aside class="volet gauche"><header><div><b>${c.exemple ? "Carte d'exemple" : s?.nom || c.nom}</b><small>${nb(c.taille)} m${c.exemple ? ', serveur officiel, octobre 2026' : s?.graine ? `, graine ${s.graine}` : ''}</small></div><button type="button" class="fav" aria-label="Fermer les calques" onClick=${() => setPanneau(false)}><${Icone} n="croix" /></button></header>
+      <div class="rangee"><${Choix} label="Style" v=${style} set=${v => maj(x => { x.carte.style = v; })} options=${[['nuit', 'Relief'], ['jeu', 'Comme en jeu']]} /><${Btn} k="n s" onClick=${changer}>Changer<//></div>
+      ${lieux.length > 0 && html`<h3>Mettre en avant</h3><div class="puces">${ACCENTS.map(([k, t]) => html`<button type="button" aria-pressed=${accent === k} onClick=${() => setAccent(k)}>${t}</button>`)}</div><h3>Lieux</h3>${Object.entries(FAMILLES).filter(([k]) => compte[k]).map(([k, [nom]]) => voir(k, nom, null, compte[k]))}`}
+      <h3>Terrain</h3>${Object.entries(TERRAIN).filter(([k]) => k === 'grille' || c.traces[k]?.length).map(([k, [nom, coul]]) => voir(k, nom, coul))}
+      ${Object.keys(c.zones).length > 0 && html`<h3>Zones</h3><div class="puces">${ZONES.map(([k, t]) => html`<button type="button" aria-pressed=${zone === k} onClick=${() => setZone(k)}>${t}</button>`)}</div>${zone && html`<ul class="legende">${LEGENDE[zone].map(([t, k]) => html`<li><i style=${`background:${k}`}></i>${t}</li>`)}</ul>${zone === 'butin' && html`<p class="petit doux">Le jeu place les monuments et le butin selon ces paliers : plus le chiffre monte, plus la zone est riche et risquée.</p>`}`}`}
+      <h3>Mes marqueurs</h3>${mes.length ? html`${voir('moi', 'Afficher', null, mes.length)}<ul class="mes">${mes.map(x => html`<li><button type="button" onClick=${() => choisir('m' + x.id)}><i style=${`background:${TYPES[x.t][2]}`}></i>${x.n || TYPES[x.t][0]}<small>${grille(x.x, x.z, c.taille)}</small></button></li>`)}</ul><${Btn} k="s" i="partager" onClick=${() => copier(`${location.origin}${location.pathname}#/carte?m=${coder(mes.map(({ t, x, z, n, c }) => ({ t, x, z, n, c })))}`, 'Lien copié : envoie-le à ton équipe')}>Partager avec mon équipe<//>` : html`<p class="petit doux">Clic droit sur la carte, ou le bouton Marqueur, pour noter ta base, un ennemi ou une cachette.</p>`}</aside>`}
+    ${l && html`<aside class="volet droite" key=${l.i}><header><div><h2>${l.nom}</h2><small>${grille(l.x, l.z, c.taille)}${l.m?.en && l.m.en !== l.nom ? `, ${l.m.en}` : ''}</small></div><button type="button" class="fav" aria-label="Fermer la fiche" onClick=${() => setSel(null)}><${Icone} n="croix" /></button></header>
+      ${pres(l) && html`<p class="rangee petit"><${Icone} n="base" t="18" /><span>À ${nb(pres(l).d)} m de ${pres(l).b.n || 'ta base'}, ${duree(pres(l).d / D.jeu.vitesses[0].ms)} en courant</span></p>`}
+      ${l.m ? html`<${ResumeMonument} m=${l.m} /><${Lien} k="p" href=${`#/monuments/${l.slug}`}>Ouvrir la fiche complète<//>` : html`<p class="doux">Décor naturel, sans butin de monument.</p>`}</aside>`}
+    ${moi && html`<aside class="volet droite" key=${moi.id}><header><div><h2>${moi.n || TYPES[moi.t][0]}</h2><small>Case ${grille(moi.x, moi.z, c.taille)}</small></div><button type="button" class="fav" aria-label="Fermer" onClick=${() => setSel(null)}><${Icone} n="croix" /></button></header>
+      <${Champ} label="Nom"><input type="text" maxlength="60" value=${moi.n} placeholder=${TYPES[moi.t][0]} onInput=${x => changerMarqueur(moi.id, { n: x.target.value })} /><//><${Champ} label="Type"><select value=${moi.t} onChange=${x => changerMarqueur(moi.id, { t: x.target.value })}>${Object.entries(TYPES).map(([k, [t]]) => html`<option value=${k} selected=${moi.t === k}>${t}</option>`)}</select><//>
+      <${Champ} label="Note"><textarea rows="3" maxlength="400" value=${moi.c} placeholder="Code, heure, contenu…" onInput=${x => changerMarqueur(moi.id, { c: x.target.value })}></textarea><//>
+      ${moi.t !== 'base' && pres(moi) && html`<p class="petit doux">À ${nb(pres(moi).d)} m de ${pres(moi).b.n || 'ta base'}</p>`}
+      <${Btn} k="danger" i="corbeille" onClick=${() => { maj(x => { x.marqueurs[cle] = mes.filter(y => y.id !== moi.id); }); setSel(null); }}>Supprimer<//></aside>`}
+    ${mode === 'poser' && html`<div class="bandeau">Clique sur la carte pour poser ton marqueur.<${Btn} k="n s" onClick=${() => setMode(null)}>Annuler<//></div>`}
+    ${mode === 'mesure' && html`<div class="bandeau mesure">${pts.length < 2 ? 'Clique sur la carte pour tracer ton trajet.' : html`<b class="gros">${nb(dist)}<small>m</small></b><ul>${D.jeu.vitesses.map(v => html`<li key=${v.id}><span>${v.nom}</span><b>${duree(dist / v.ms)}</b></li>`)}</ul>`}<div class="rangee">${pts.length > 0 && html`<${Btn} k="s" onClick=${() => setPts(pts.slice(0, -1))}>Annuler le dernier<//>`}<${Btn} k="n s" onClick=${() => { setMode(null); setPts([]); }}>Terminer<//></div></div>`}
+    ${recus && html`<div class="bandeau"><span>${recus.length ? `${recus.length} marqueur${recus.length > 1 ? 's' : ''} partagé${recus.length > 1 ? 's' : ''} par ton équipe` : 'Ce lien ne contient aucun marqueur valable'}</span>${recus.length > 0 && html`<${Btn} k="p s" onClick=${() => finRecus(true)}>Ajouter<//>`}<${Btn} k="n s" onClick=${() => finRecus(false)}>${recus.length ? 'Ignorer' : 'Fermer'}<//></div>`}
+    <div class="coord">${pos || `${nb(c.taille)} m`}</div>
+    <div class="zoom"><button type="button" aria-label="Zoomer" onClick=${() => m.current.zoomIn()}><${Icone} n="plus" /></button><button type="button" aria-label="Dézoomer" onClick=${() => m.current.zoomOut()}><${Icone} n="moins" /></button><button type="button" aria-label="Voir toute la carte" onClick=${() => m.current.flyToBounds(tout, marge(true))}><${Icone} n="cible" /></button></div>
+  </div>`;
+}
+
+export const ResumeMonument = ({ m }) => html`<ul class="resume">
+  ${m.cartes?.length > 0 && html`<li><span>Cartes d'accès</span><div class="rangee">${m.cartes.map(k => html`<${Acces} c=${k} />`)}</div></li>`}
+  ${m.fusibles > 0 && html`<li><span>Fusibles</span><b>${m.fusibles}</b></li>`}
+  <li><span>Recycleur</span><b>${m.recycleur ? m.recycleur : 'Non'}</b></li>
+  <li><span>Radiation</span><b>${m.radiation || 'Non'}</b></li>
+  ${m.difficulte && html`<li><span>Difficulté</span><b>${m.difficulte}</b></li>`}
+  ${m.butin?.length > 0 && html`<li class="large"><span>Butin</span><div class="rangee">${m.butin.map(b => html`<${Tag}>${b}<//>`)}</div></li>`}</ul>`;

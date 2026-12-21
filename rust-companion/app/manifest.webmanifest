@@ -1,0 +1,6 @@
+{
+  "name": "Rust Companion", "short_name": "Companion", "description": "Carte, raid, entretien, builds et wiki pour Rust.", "lang": "fr",
+  "start_url": "/", "scope": "/", "display": "standalone", "orientation": "any", "background_color": "#0c0e0c", "theme_color": "#0c0e0c", "categories": ["games", "utilities"],
+  "icons": [{ "src": "./logo-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "./logo-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "./logo-masque.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }],
+  "shortcuts": [{ "name": "Carte", "url": "/#/carte" }, { "name": "Calcul de raid", "url": "/#/raid" }, { "name": "Entretien", "url": "/#/entretien" }]
+}
