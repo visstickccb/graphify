@@ -78,10 +78,12 @@ private:
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
     juce::StringArray monitorsOff;                            // device names of the screens left out
-    bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false;
+    bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
     int ticks = 0;
+    juce::String game;      // what fills the screen (vv::fullScreenGame)
+    int gameTicks = 1000;   // since that changed
 
     juce::Image logo, aura;
     juce::Label brand, heading, sub;

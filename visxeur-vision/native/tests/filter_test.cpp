@@ -63,5 +63,12 @@ int main()
     pixel(matrix(v), ramp(v), R, G, B);
     assert(R == 120 && G == 120 && B == 120);
 
+    // Driver saturation: NVIDIA (0/50/100) and AMD (0/100/200) scales, there and back, never out of range
+    for (auto [lo2, def2, hi2] : { std::array<int, 3> { 0, 50, 100 }, std::array<int, 3> { 0, 100, 200 } })
+    {
+        assert(driverLevel(1, lo2, def2, hi2) == def2 && driverLevel(0, lo2, def2, hi2) == lo2 && driverLevel(2.5f, lo2, def2, hi2) == hi2);
+        for (int l = lo2; l <= hi2; ++l) assert(driverLevel(driverFactor(l, lo2, def2, hi2), lo2, def2, hi2) == l);
+    }
+
     std::puts("filter ok");
 }

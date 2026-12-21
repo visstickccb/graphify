@@ -74,6 +74,48 @@ juce::StringArray runningPrograms()
 }
 
 void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
+
+static bool exclusive()  // a game owns the screen: what Windows composes (its colour effect included) is not shown
+{
+    QUERY_USER_NOTIFICATION_STATE st {};
+    return SUCCEEDED(SHQueryUserNotificationState(&st)) && st == QUNS_RUNNING_D3D_FULL_SCREEN;
+}
+
+juce::String fullScreenGame()
+{
+    HWND fg = GetForegroundWindow();
+    RECT r {};
+    MONITORINFO mi {};
+    mi.cbSize = sizeof(mi);
+    wchar_t cls[32] {};
+    if (fg == nullptr || !GetWindowRect(fg, &r) || !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi)) return {};
+    GetClassNameW(fg, cls, 32);
+    if (wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"WorkerW") == 0) return {};  // the desktop itself
+    const auto& s = mi.rcMonitor;
+    if (r.left > s.left || r.top > s.top || r.right < s.right || r.bottom < s.bottom) return {};
+    return juce::String(cls) + " " + juce::String::toHexString((juce::int64) (intptr_t) fg) + " " + juce::String((int) (s.right - s.left)) + "x"
+         + juce::String((int) (s.bottom - s.top)) + (exclusive() ? " exclusif" : "");
+}
+
+bool hdrOn(const juce::StringArray& devices)
+{
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return false;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return false;
+    for (UINT32 i = 0; i < np; ++i)
+    {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME src {};
+        src.header = { DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id };
+        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO c {};
+        c.header = { DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(c), paths[i].targetInfo.adapterId, paths[i].targetInfo.id };
+        if (DisplayConfigGetDeviceInfo(&src.header) == ERROR_SUCCESS && devices.contains(juce::String(src.viewGdiDeviceName))
+            && DisplayConfigGetDeviceInfo(&c.header) == ERROR_SUCCESS && c.advancedColorEnabled) return true;
+    }
+    return false;
+}
+
 bool keyPressed(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
 bool keyHeld(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
@@ -91,6 +133,12 @@ Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
     lines.addLines(saved.loadFileAsString());
     for (auto& line : lines)
     {
+        if (line.startsWith("sat\t"))
+        {
+            float s = line.fromLastOccurrenceOf("\t", false, false).getFloatValue();
+            driverSaturation(line.fromFirstOccurrenceOf("\t", false, false).upToFirstOccurrenceOf("\t", false, false), s, true);
+            continue;
+        }
         juce::MemoryBlock mb;
         Words w;
         if (mb.fromBase64Encoding(line.fromFirstOccurrenceOf("\t", false, false)) && mb.getSize() == sizeof(w))
@@ -137,8 +185,18 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
                 const float lo = b[(size_t) (c * 256 + j)], hi = b[(size_t) (c * 256 + j + 1)];
                 out[(size_t) (c * 256 + i)] = (uint16_t) juce::roundToInt(lo + (hi - lo) * (p - (float) j));
             }
-        if (gammaRamp(d, out, true)) mine[d] = out;
-        else { ok = false; mine.erase(d); }
+        // Refused (too far from neutral): the strongest softer version Windows accepts goes on, rather than nothing
+        bool put = false;
+        for (int k = 5; k > 0 && !put; --k)
+        {
+            Words w;
+            for (size_t i = 0; i < w.size(); ++i) w[i] = (uint16_t) ((int) b[i] + ((int) out[i] - (int) b[i]) * k / 5);
+            put = gammaRamp(d, w, true);
+            if (!put) continue;
+            mine[d] = w;
+            if (k < 5) { ok = false; journal << d << " : adouci a " << k * 20 << " %\n"; }
+        }
+        if (!put) { ok = false; mine.erase(d); }
     }
     save();
     linkedScreens = false;
@@ -150,11 +208,47 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
             if (std::abs((int) now[i] - (int) before[i]) > 512) { linkedScreens = true; break; }
         if (linkedScreens) journal << d << " : modifie aussi (le pilote applique le filtre a tous ses ecrans)\n";
     }
+    values = v;
+    screens = devices;
+    colours();
     saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
+    on = true;
+    return ok;
+}
 
-    // Windows' colour effect covers every monitor at once: with a screen left out, saturation and hue stay off
-    const bool everyScreen = devices.size() >= (int) monitors().size();
-    const auto m = everyScreen ? matrix(v) : matrix(defaults());
+void Display::colours()
+{
+    // Windows' colour effect covers every monitor at once and is not shown over an exclusive full screen game. In both cases
+    // the driver's saturation takes over (hue has no such setting); without one, it is Windows' effect or nothing, as before.
+    const bool everyScreen = screens.size() >= (int) monitors().size();
+    const float s = saturationFactor(values);
+    bool driver = (!everyScreen || exclusive()) && std::abs(s - 1.0f) > 0.001f;
+    if (driver)
+    {
+        for (auto& d : screens)
+        {
+            float was = 1.0f;
+            if (driverBase.count(d) != 0 || !driverSaturation(d, was, false)) continue;
+            driverBase[d] = was;
+            save();  // before the change, so a crash can be undone
+        }
+        for (auto& d : screens)
+        {
+            float want = driverBase.count(d) ? juce::jlimit(0.0f, 2.0f, driverBase[d] * s) : 0.0f;
+            const bool ok = driverBase.count(d) != 0 && driverSaturation(d, want, true);
+            journal << d << (ok ? " : saturation par le pilote" : " : pas de saturation par le pilote") << "\n";
+            driver = driver && ok;
+        }
+    }
+    const bool windows = everyScreen && !driver;
+    for (auto it = driverBase.begin(); it != driverBase.end();)
+    {
+        if (!windows && std::abs(s - 1.0f) > 0.001f && screens.contains(it->first)) { ++it; continue; }
+        driverSaturation(it->first, it->second, true);
+        it = driverBase.erase(it);
+        save();
+    }
+    const auto m = windows ? matrix(values) : matrix(defaults());
     if (isIdentity(m))
     {
         // Neutral colours: drop the effect entirely, so Windows stops running a colour pass over every frame
@@ -165,15 +259,15 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
         if (!mag) mag = MagInitialize() != FALSE;
         if (mag) colourEffect(m);
     }
-    on = true;
-    return ok;
 }
 
 void Display::off()
 {
     for (auto& [d, w] : base) gammaRamp(d, w, true);
+    for (auto& [d, s] : driverBase) driverSaturation(d, s, true);
     base.clear();
     mine.clear();
+    driverBase.clear();
     saved.deleteFile();
     if (mag)
     {
@@ -184,8 +278,22 @@ void Display::off()
     on = false;
 }
 
-void Display::keep()
+void Display::keep(bool force)
 {
+    if (force)
+    {
+        const auto game = fullScreenGame();
+        if (journal.length() > 8000) journal = journal.getLastCharacters(4000);
+        journal << juce::Time::getCurrentTime().toString(false, true) << " " << (game.isEmpty() ? juce::String("retour au bureau") : "plein ecran : " + game) << "\n";
+        for (auto& [d, w] : mine)
+        {
+            w[128] ^= 1;  // invisible, but not the same ramp: a driver may skip one it thinks is already there
+            gammaRamp(d, w, true);
+        }
+        colours();
+        saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
+        return;
+    }
     for (auto& [d, w] : mine)
     {
         Words now;
@@ -199,6 +307,7 @@ void Display::keep()
 void Display::save()
 {
     juce::StringArray lines;
+    for (auto& [d, s] : driverBase) lines.add("sat\t" + d + "\t" + juce::String(s, 4));
     for (auto& [d, w] : base) lines.add(d + "\t" + juce::MemoryBlock(w.data(), sizeof(w)).toBase64Encoding());
     saved.getParentDirectory().createDirectory();
     saved.replaceWithText(lines.joinIntoString("\n"));
@@ -237,8 +346,12 @@ juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce:
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const Values&, const juce::StringArray&) { on = true; return true; }
 void Display::off() { on = false; }
-void Display::keep() {}
+void Display::keep(bool) {}
 void Display::save() {}
+void Display::colours() {}
+juce::String fullScreenGame() { return {}; }
+bool hdrOn(const juce::StringArray&) { return false; }
+bool driverSaturation(const juce::String&, float&, bool) { return false; }
 bool unlockGammaRange() { return false; }
 #endif
 }

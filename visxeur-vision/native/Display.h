@@ -16,23 +16,31 @@ juce::StringArray runningPrograms();
 
 // Gives Windows back the memory the app is not using (when it goes to the tray)
 void trimMemory();
+// What fills the screen now ("" when it is only the desktop or a normal window): changes when a game opens, closes or switches mode
+juce::String fullScreenGame();
+bool hdrOn(const juce::StringArray& devices);  // Windows may ignore the tone curve on an HDR screen
+// The graphics driver's own saturation for one screen (1 = untouched, up to 2). false: no NVIDIA/AMD setting there, or it did not hold
+bool driverSaturation(const juce::String& device, float& s, bool write);
 bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)
 bool keyHeld(int vk);
 
 // Puts the filter on the screen and takes it off (Windows only; does nothing elsewhere).
 // The tone curve goes in each chosen monitor's gamma ramp, on top of the ramp the monitor had before (its colour
 // calibration), which is put back at the end. Those ramps are also kept in a file, so a crash is undone at the next launch.
-// Saturation and hue go in the desktop's colour matrix (Magnification API), which Windows drops when the app exits.
+// Saturation and hue go in the desktop's colour matrix (Magnification API), which Windows drops when the app exits. That matrix
+// skips a game in exclusive full screen and can't leave a screen out: there, saturation goes through the graphics driver.
 class Display
 {
 public:
     explicit Display(juce::File savedRamps);
     ~Display() { off(); }
 
-    // false: Windows refused a ramp (by default it only accepts ramps close to neutral)
+    // false: Windows refused a ramp (by default it only accepts ramps close to neutral), so a softer one is on
     bool apply(const Values& v, const juce::StringArray& devices);
     void off();
-    void keep();  // puts our ramp back after a game, a sleep or a display change reset it
+    // Puts our ramp back after a game, a sleep or a display change reset it. force: without trusting what Windows reads back
+    // (a game can change the screen behind it), and the colours are redone too
+    void keep(bool force = false);
     bool isOn() const { return on; }
     // true: the graphics driver put our ramp on a screen left out too (one ramp for every screen of the card)
     bool linked() const { return linkedScreens; }
@@ -41,7 +49,11 @@ public:
 
 private:
     void save();
+    void colours();
     juce::File saved;
+    Values values = defaults();
+    juce::StringArray screens;
+    std::map<juce::String, float> driverBase;  // the driver's saturation before ours, per screen
     std::map<juce::String, Words> base, mine;
     bool on = false, mag = false, linkedScreens = false;
 };

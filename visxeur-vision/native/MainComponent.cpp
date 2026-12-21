@@ -409,8 +409,8 @@ struct ScreensPanel : juce::Component
         else
         {
             g.setColour(muted);
-            g.drawFittedText(tx("Saturation, vibrance et teinte s'appliquent seulement quand tous les écrans sont filtrés "
-                                "(Windows ne sait pas les limiter à un écran)."), foot, juce::Justification::topLeft, 3);
+            g.drawFittedText(tx("Avec un écran décoché, la saturation et la vibrance passent par ta carte NVIDIA ou AMD. "
+                                "La teinte s'applique seulement quand tous les écrans sont filtrés."), foot, juce::Justification::topLeft, 3);
         }
     }
 
@@ -1107,6 +1107,15 @@ void MainComponent::setActive(bool on)
     {
         if (!display.apply(effective(), devices())) askUnlock();
         tellLinked();
+        if (!askedHdr && vv::hdrOn(devices()))
+        {
+            askedHdr = true;
+            dialog(tx("Le HDR est activé"),
+                   tx("Avec le HDR de Windows, la luminosité, le contraste et les ombres de VX Optic peuvent ne pas s'appliquer. "
+                      "Coupe « Utiliser HDR » dans les paramètres d'affichage pour que le filtre marche en jeu."),
+                   { tx("Ouvrir les paramètres"), "Plus tard" },
+                   [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:display").launchInDefaultBrowser(); });
+        }
     }
     else
         display.off();
@@ -1126,7 +1135,8 @@ void MainComponent::askUnlock()
     askedUnlock = true;
     dialog(tx("Windows limite ce réglage"),
            tx("Par défaut, Windows refuse les réglages de luminosité ou de contraste trop forts. VX Optic peut lever "
-              "cette limite : Windows te demandera l'accord administrateur, puis il faudra redémarrer le PC."),
+              "cette limite : Windows te demandera l'accord administrateur, puis il faudra redémarrer le PC. En attendant, "
+              "le filtre est posé aussi fort que Windows l'accepte."),
            { "Lever la limite", "Plus tard" },
            [this](int r, const juce::StringArray&)
            {
@@ -1323,6 +1333,15 @@ void MainComponent::timerCallback()
         shots->shots.preview(display.isOn() ? nullptr : &v);
     }
     if (++ticks % 20 == 0 && display.isOn()) display.keep();
+    // A game taking or leaving the screen can drop the filter without Windows saying so: put it back now, then twice
+    // more, as the screen mode takes a few seconds to settle
+    if (display.isOn())
+    {
+        if (ticks % 5 == 0)
+            if (const auto now = vv::fullScreenGame(); now != game) { game = now; gameTicks = 0; }
+        if (gameTicks == 0 || gameTicks == 20 || gameTicks == 50) display.keep(true);
+        if (gameTicks < 1000) ++gameTicks;
+    }
     pollKeys();
     if (ticks % 30 == 0) watchGames();
 }

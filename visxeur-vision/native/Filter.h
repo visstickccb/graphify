@@ -93,13 +93,27 @@ inline Ramp ramp(const Values& v)
     return r;
 }
 
+// How many times more colourful than the source: 1 = untouched, 0 = grey
+// shortcut: vibrance is half-strength saturation; the real one spares already-saturated colours, which a matrix can't do
+inline float saturationFactor(const Values& v) { return std::max(0.0f, 1.0f + v[saturation] / 100.0f + 0.5f * v[vibrance] / 100.0f); }
+
+// The graphics driver's own saturation setting: lowest = grey, default = untouched, highest = twice the colour
+inline int driverLevel(float s, int lo, int def, int hi)
+{
+    s = std::clamp(s, 0.0f, 2.0f);
+    return (int) std::lround(s < 1 ? lo + s * (def - lo) : def + (s - 1) * (hi - def));
+}
+inline float driverFactor(int level, int lo, int def, int hi)
+{
+    return level < def ? (float) (level - lo) / (def - lo) : 1.0f + (float) (level - def) / (hi - def);
+}
+
 using Matrix = std::array<float, 9>;  // row-major, out = M * in
 
 // Hue rotation about the grey axis, times saturation (same weights as SVG feColorMatrix): greys stay grey
 inline Matrix matrix(const Values& v)
 {
-    // shortcut: vibrance is half-strength saturation; the real one spares already-saturated colours, which a matrix can't do
-    const float s = std::max(0.0f, 1.0f + v[saturation] / 100.0f + 0.5f * v[vibrance] / 100.0f);
+    const float s = saturationFactor(v);
     const float a = v[hue] * 3.14159265f / 180.0f, c = std::cos(a), n = std::sin(a);
     const float w[3] = { 0.213f, 0.715f, 0.072f };
     const Matrix h { 0.213f + c * 0.787f - n * 0.213f, 0.715f - c * 0.715f - n * 0.715f, 0.072f - c * 0.072f + n * 0.928f,
