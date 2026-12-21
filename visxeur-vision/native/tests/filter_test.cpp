@@ -124,6 +124,10 @@ int main()
     // H.264 header: SPS and PPS only, whatever the start code length, and nothing on a picture without them
     const std::vector<uint8_t> frame { 0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3, 0, 0, 1, 0x65, 9, 9, 9 };
     assert((sequenceHeader(frame) == std::vector<uint8_t> { 0, 0, 0, 1, 0x67, 1, 2, 0, 0, 0, 1, 0x68, 3 }));
+    // Copy for Discord: video and sound together stay under the size, whatever the length
+    for (double secs : { 1.0, 15.0, 30.0, 60.0, 120.0 })
+        assert((shareBitrate(secs, 8500000) + 96000.0) * secs / 8 < 8500000 && shareBitrate(secs, 8500000) > 400000);
+    assert(shareHeight(30) == 720 && shareHeight(60) == 540 && shareHeight(120) == 432);
     assert(sequenceHeader({ 0, 0, 1, 0x65, 9 }).empty() && sequenceHeader({}).empty());
 
     std::puts("filter ok");

@@ -8,6 +8,10 @@
 #include <shellapi.h>
 #include <magnification.h>
 #include <tlhelp32.h>
+#include <powrprof.h>
+#pragma comment(lib, "powrprof.lib")
+#pragma comment(lib, "advapi32.lib")
+#pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "Magnification.lib")
 #pragma comment(lib, "shell32.lib")
 #endif
@@ -192,6 +196,13 @@ bool restoreMode(const juce::String& device)
     return ChangeDisplaySettingsExW(device.toWideCharPointer(), nullptr, nullptr, 0, nullptr) == DISP_CHANGE_SUCCESSFUL;
 }
 
+bool saveMode(const juce::String& device)
+{
+    auto d = devMode(device, ENUM_CURRENT_SETTINGS);
+    d.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
+    return d.dmPelsWidth != 0 && ChangeDisplaySettingsExW(device.toWideCharPointer(), &d, nullptr, CDS_UPDATEREGISTRY, nullptr) == DISP_CHANGE_SUCCESSFUL;
+}
+
 // The active path (screen and card output) of a monitor; false when it is not in use
 static bool activePath(const juce::String& device, std::vector<DISPLAYCONFIG_PATH_INFO>& paths, std::vector<DISPLAYCONFIG_MODE_INFO>& infos, size_t& at)
 {
@@ -236,6 +247,99 @@ bool setScaling(const juce::String& device, int want)
                          SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | (attempt > 0 ? SDC_ALLOW_CHANGES : 0));
     }
     return now() == want;
+}
+
+namespace
+{
+struct RegValue { const wchar_t *path, *name; DWORD on, off, missing; };  // missing: how Windows behaves without the value
+const RegValue gameMode[] { { L"Software\\Microsoft\\GameBar", L"AutoGameModeEnabled", 1, 0, 1 }, { L"Software\\Microsoft\\GameBar", L"AllowAutoGameMode", 1, 0, 1 } };
+const RegValue noCapture[] { { L"System\\GameConfigStore", L"GameDVR_Enabled", 0, 1, 1 }, { L"Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", L"AppCaptureEnabled", 0, 1, 1 } };
+
+bool readReg(const RegValue& r, DWORD& v)
+{
+    DWORD size = sizeof(v);
+    return RegGetValueW(HKEY_CURRENT_USER, r.path, r.name, RRF_RT_REG_DWORD, nullptr, &v, &size) == ERROR_SUCCESS;
+}
+bool writeReg(const RegValue& r, DWORD v) { return RegSetKeyValueW(HKEY_CURRENT_USER, r.path, r.name, REG_DWORD, &v, sizeof(v)) == ERROR_SUCCESS; }
+
+juce::String powerPlan()
+{
+    GUID* g = nullptr;
+    wchar_t t[64] {};
+    if (PowerGetActiveScheme(nullptr, &g) != ERROR_SUCCESS || g == nullptr) return {};
+    StringFromGUID2(*g, t, 64);
+    LocalFree(g);
+    return juce::String(t);
+}
+bool setPowerPlan(const juce::String& id)
+{
+    GUID g {};
+    return SUCCEEDED(CLSIDFromString(id.toWideCharPointer(), &g)) && PowerSetActiveScheme(nullptr, &g) == ERROR_SUCCESS;
+}
+const char *highPlan = "{8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C}", *balancedPlan = "{381B4222-F694-41F0-9685-FF5BB260DF2E}";
+}
+
+bool windowsOption(int i)
+{
+    if (i == 2) return powerPlan().equalsIgnoreCase(highPlan);
+    if (i == 3) { int m[3] {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
+    for (auto& r : i == 0 ? gameMode : noCapture)
+    {
+        DWORD v = 0;
+        if ((readReg(r, v) ? v : r.missing) != r.on) return false;
+    }
+    return true;
+}
+
+bool setWindowsOption(int i, bool on, juce::String& before)
+{
+    if (i == 2)
+    {
+        if (on) before = powerPlan();
+        return setPowerPlan(on ? highPlan : before.isNotEmpty() ? before : juce::String(balancedPlan));
+    }
+    if (i == 3)
+    {
+        int m[3] { 6, 10, 1 };  // Windows' default
+        if (on)
+        {
+            if (!SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0)) return false;
+            before = juce::String(m[0]) + "," + juce::String(m[1]) + "," + juce::String(m[2]);
+            m[0] = m[1] = m[2] = 0;
+        }
+        else if (const auto old = juce::StringArray::fromTokens(before, ",", ""); old.size() == 3)
+            for (int k = 0; k < 3; ++k) m[k] = old[k].getIntValue();
+        return SystemParametersInfoW(SPI_SETMOUSE, 0, m, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != 0;
+    }
+    juce::StringArray was;
+    const auto old = juce::StringArray::fromTokens(before, ",", "");
+    int k = 0;
+    bool ok = true;
+    for (auto& r : i == 0 ? gameMode : noCapture)
+    {
+        DWORD v = 0;
+        was.add(juce::String((int) (readReg(r, v) ? v : r.missing)));
+        ok = writeReg(r, on ? r.on : old.size() == 2 && (DWORD) old[k].getIntValue() != r.on ? (DWORD) old[k].getIntValue() : r.off) && ok;
+        ++k;
+    }
+    if (on) before = was.joinIntoString(",");
+    return ok;
+}
+
+void pcLoad(int& cpu, int& ram)
+{
+    static ULONGLONG idleBefore = 0, allBefore = 0;
+    FILETIME i, k, u;
+    GetSystemTimes(&i, &k, &u);
+    auto n = [](const FILETIME& f) { return ((ULONGLONG) f.dwHighDateTime << 32) | f.dwLowDateTime; };
+    const auto idle = n(i), all = n(k) + n(u);  // the kernel time includes the idle time
+    cpu = all > allBefore ? (int) (100 - (idle - idleBefore) * 100 / (all - allBefore)) : 0;
+    idleBefore = idle;
+    allBefore = all;
+    MEMORYSTATUSEX m {};
+    m.dwLength = sizeof(m);
+    GlobalMemoryStatusEx(&m);
+    ram = (int) m.dwMemoryLoad;
 }
 
 juce::StringArray graphicsCards()
@@ -492,12 +596,17 @@ std::vector<Mode> modes(const juce::String& d)
 }
 Mode normalMode(const juce::String& d)
 {
-    for (auto& m : monitors()) if (m.device == d) return { m.width, m.height, 144 };
+    for (auto& m : monitors()) if (m.device == d) return { m.width, m.height, m.primary ? 144 : 60 };
     return {};
 }
 Mode currentMode(const juce::String& d) { return fakeModes.count(d) ? fakeModes[d] : normalMode(d); }
 bool setMode(const juce::String& d, const Mode& m) { fakeModes[d] = m; return true; }
 bool restoreMode(const juce::String& d) { fakeModes.erase(d); return true; }
+bool saveMode(const juce::String&) { return true; }
+static bool fakeOptions[4] { true, false, false, false };
+bool windowsOption(int i) { return fakeOptions[i]; }
+bool setWindowsOption(int i, bool on, juce::String&) { fakeOptions[i] = on; return true; }
+void pcLoad(int& cpu, int& ram) { cpu = 23; ram = 61; }
 bool setScaling(const juce::String&, int) { return true; }
 juce::StringArray graphicsCards() { return { "NVIDIA GeForce RTX 4070" }; }
 static std::map<uint32_t, uint32_t> fakePanel;

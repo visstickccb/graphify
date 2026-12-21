@@ -24,9 +24,17 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "chat", "M4 5H20V16H11L7 20V16H4Z" },
         { "star", "M12 3.5L14.6 9L20.6 9.7L16.2 13.8L17.4 19.8L12 16.8L6.6 19.8L7.8 13.8L3.4 9.7L9.4 9Z" },
         { "lock", "M8 11V8A4 4 0 0 1 16 8V11M5.5 11H18.5V20H5.5Z" },
-        { "chip", "M7 7H17V17H7ZM10 10H14V14H10ZM9.5 3.5V7M14.5 3.5V7M9.5 17V20.5M14.5 17V20.5M3.5 9.5H7M3.5 14.5H7M17 9.5H20.5M17 14.5H20.5" },
+        { "gauge", "M5.6 18.5A8.8 8.8 0 1 1 18.4 18.5M12 13.5L16 8.8M12 13.5V13.6" },
         { "cross", "M12 3V9M12 15V21M3 12H9M15 12H21M12 12V12.1" },
         { "clip", "M3.5 6.5H15.5V17.5H3.5ZM15.5 11L20.5 8V16L15.5 13" },
+        { "faders", "M6 4V20M12 4V20M18 4V20M4 14.5H8M10 8.5H14M16 16H20" },
+        { "wave", "M3 12H5M7.5 8V16M11 4.5V19.5M14.5 8V16M18 10.5V13.5M20.8 12V12.1" },
+        { "mic", "M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5ZM5.5 11.5A6.5 6.5 0 0 0 18.5 11.5M12 18V20.5" },
+        { "grid", "M4.5 4.5H10V10H4.5ZM14 4.5H19.5V10H14ZM4.5 14H10V19.5H4.5ZM14 14H19.5V19.5H14Z" },
+        { "head", "M4 15V12A8 8 0 0 1 20 12V15M4 14H7.5V20H5.5A1.5 1.5 0 0 1 4 18.5ZM20 14H16.5V20H18.5A1.5 1.5 0 0 0 20 18.5Z" },
+        { "down", "M12 4.5V19M6 13L12 19L18 13" },
+        { "up", "M12 19.5V5M6 11L12 5L18 11" },
+        { "play", "M8 5.5L18.5 12L8 18.5Z" },
         { "plus", "M12 5V19M5 12H19" },
     };
     auto it = cache.find(id);
@@ -66,4 +74,24 @@ inline void drawMark(juce::Graphics& g, const juce::String& name, juce::Rectangl
     g.setFont(font(box.getHeight() * 0.95f, true));
     g.drawText(name.substring(0, 1).toUpperCase(), box, juce::Justification::centred, false);
 }
+
+// Left bar entry: icon over its name
+struct NavButton : juce::Button
+{
+    NavButton(const juce::String& i, const juce::String& label) : juce::Button(label), icon(i) {}
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const bool on = getToggleState();
+        const auto pill = r.removeFromTop(38.0f).withSizeKeepingCentre(56.0f, 34.0f);
+        if (on || over) { g.setColour(on ? cyan.withAlpha(0.18f) : juce::Colours::white.withAlpha(0.06f)); g.fillRoundedRectangle(pill, 17.0f); }
+        drawIcon(g, icon, pill.withSizeKeepingCentre(22.0f, 22.0f), tint.isTransparent() ? (on ? cyan : over ? ui::text : muted) : tint);
+        g.setColour(on || over ? ui::text : muted);
+        g.setFont(font(11.5f, true));
+        g.drawFittedText(getButtonText(), r.toNearestInt(), juce::Justification::centredTop, 2);
+    }
+    const juce::String icon;
+    int tab = -1;
+    juce::Colour tint { juce::Colours::transparentBlack };
+};
 }

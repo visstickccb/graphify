@@ -66,7 +66,7 @@ struct ClipTile : juce::Component
         g.drawText(file.getFileNameWithoutExtension(), t, juce::Justification::topLeft, true);
         g.setColour(muted);
         g.setFont(font(11.5f));
-        g.drawText(juce::File::descriptionOfSizeInBytes(file.getSize()) + tx("  ·  clic droit : options"), t, juce::Justification::bottomLeft, true);
+        g.drawText(juce::File::descriptionOfSizeInBytes(file.getSize()) + tx("  ·  clic droit : partager, renommer"), t, juce::Justification::bottomLeft, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { over = false; repaint(); }
@@ -90,7 +90,7 @@ struct ClipsPage : juce::Component
         styleLabel(heading, 26.0f, text, true);
         heading.setText("Clips", juce::dontSendNotification);
         styleLabel(sub, 13.5f, muted);
-        sub.setText(tx("Garde les dernières secondes de ta partie. Une touche, et le clip est enregistré."), juce::dontSendNotification);
+        hint({});
         styleLabel(state, 13.0f, muted, false, juce::Justification::topLeft);
         state.setMinimumHorizontalScale(1.0f);
         styleLabel(none, 14.0f, muted, false, juce::Justification::centred);
@@ -160,6 +160,9 @@ struct ClipsPage : juce::Component
         state.setText(t, juce::dontSendNotification);
     }
 
+    void hint(const juce::String& t) { sub.setText(t.isNotEmpty() ? t : tx("Garde les dernières secondes de ta partie. Une touche, et le clip est enregistré."), juce::dontSendNotification); }
+    juce::Image thumbOf(const juce::File& f) { return thumbs[f.getFullPathName()]; }
+
     void refresh()
     {
         screen();
@@ -199,6 +202,7 @@ struct ClipsPage : juce::Component
     {
         juce::PopupMenu m;
         m.addItem(1, "Lire");
+        m.addItem(5, "Partager sur le forum");
         m.addItem(2, "Voir dans le dossier");
         m.addItem(3, "Renommer");
         m.addItem(4, tx("Mettre à la corbeille"));
@@ -208,6 +212,7 @@ struct ClipsPage : juce::Component
             if (self == nullptr) return;
             if (r == 1) f.startAsProcess();
             if (r == 2) f.revealToUser();
+            if (r == 5 && self->onShare) self->onShare(f);
             if (r == 3 && self->onRename) self->onRename(f);
             if (r == 4) { f.moveToTrash(); self->refresh(); }
         });
@@ -256,7 +261,7 @@ struct ClipsPage : juce::Component
     Switch on { "Enregistrement des clips" }, gameOnly { tx("Seulement en plein écran") }, mic { "Micro" };
     Pill save { "Sauver le clip", Pill::Look::grad };
     std::function<void()> onChange, onSave;
-    std::function<void(const juce::File&)> onRename;
+    std::function<void(const juce::File&)> onRename, onShare;
 
 private:
     juce::PropertiesFile& props;

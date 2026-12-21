@@ -20,6 +20,13 @@ inline int clipBitrate(int height, int fps) { return (height > 720 ? 14000000 : 
 // Memory the buffer takes, in MB (video, the game's sound, and up to 2 s before the first full picture)
 inline int clipMemory(int seconds, int height, int fps) { return (int) ((seconds + 2) * ((int64_t) clipBitrate(height, fps) / 8 + kRate * 4) / 1000000); }
 
+// Copy small enough for Discord: height and video bitrate for that length (30 FPS, sound at 96 kb/s)
+inline int shareHeight(double seconds) { return seconds <= 32 ? 720 : seconds <= 65 ? 540 : 432; }
+inline int shareBitrate(double seconds, int64_t maxBytes)
+{
+    return (int) std::clamp((double) maxBytes * 8 * 0.93 / std::max(1.0, seconds) - 96000, 150000.0, 6000000.0);
+}
+
 struct ClipBuffer
 {
     int64_t keep = 30 * kSecond;

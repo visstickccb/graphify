@@ -433,6 +433,20 @@ struct Screen
 
 // ---------------------------------------------------------------- MP4
 
+ComPtr<IMFMediaType> audioType(const GUID& format, UINT32 bytes)
+{
+    ComPtr<IMFMediaType> t;
+    MFCreateMediaType(&t);
+    t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+    t->SetGUID(MF_MT_SUBTYPE, format);
+    t->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, kRate);
+    t->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
+    t->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+    t->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytes);
+    if (format == MFAudioFormat_PCM) t->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+    return t;
+}
+
 bool writeClip(const juce::File& file, const std::vector<Packet>& video, const std::vector<int16_t>& sound, int w, int h, int fps, int bitrate)
 {
     if (video.empty()) return false;
@@ -447,20 +461,7 @@ bool writeClip(const juce::File& file, const std::vector<Packet>& video, const s
     vt->SetBlob(MF_MT_MPEG_SEQUENCE_HEADER, header.data(), (UINT32) header.size());
     DWORD v = 0, s = 0;
     if (FAILED(writer->AddStream(vt.Get(), &v)) || FAILED(writer->SetInputMediaType(v, vt.Get(), nullptr))) return false;
-    auto audioType = [](const GUID& format, UINT32 bytes)
-    {
-        ComPtr<IMFMediaType> t;
-        MFCreateMediaType(&t);
-        t->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
-        t->SetGUID(MF_MT_SUBTYPE, format);
-        t->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, kRate);
-        t->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
-        t->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-        t->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bytes);
-        return t;
-    };
-    auto pcm = audioType(MFAudioFormat_PCM, kRate * 4);
-    pcm->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
+    const auto pcm = audioType(MFAudioFormat_PCM, kRate * 4);
     if (FAILED(writer->AddStream(audioType(MFAudioFormat_AAC, 20000).Get(), &s)) || FAILED(writer->SetInputMediaType(s, pcm.Get(), nullptr))
         || FAILED(writer->BeginWriting())) return false;
 
@@ -657,6 +658,84 @@ void Recorder::save(const juce::File& mp4, std::function<void(bool)> done)
     }).detach();
 }
 
+// One pass: decoded, resized, one picture out of two at 60 FPS, compressed again
+static juce::String shrinkOnce(const juce::File& from, const juce::File& to, juce::int64 maxBytes, double& seconds, int maxHeight)
+{
+    constexpr int fps = 30;
+    const auto video = (DWORD) MF_SOURCE_READER_FIRST_VIDEO_STREAM, sound = (DWORD) MF_SOURCE_READER_FIRST_AUDIO_STREAM;
+    ComPtr<IMFAttributes> a;
+    MFCreateAttributes(&a, 1);
+    a->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);  // resizes
+    ComPtr<IMFSourceReader> r;
+    if (FAILED(MFCreateSourceReaderFromURL(from.getFullPathName().toWideCharPointer(), a.Get(), &r))) return "open";
+    PROPVARIANT len;
+    PropVariantInit(&len);
+    if (FAILED(r->GetPresentationAttribute((DWORD) MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &len))) return "length";
+    seconds = (double) len.uhVal.QuadPart / (double) kSecond;
+    ComPtr<IMFMediaType> native;
+    UINT32 w = 0, h = 0;
+    if (FAILED(r->GetNativeMediaType(video, 0, &native)) || FAILED(MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &w, &h)) || h == 0) return "size";
+    const int height = std::min((int) h, maxHeight > 0 ? maxHeight : shareHeight(seconds)) & ~1, width = (int) std::lround((double) w * height / h / 2) * 2;
+    const auto nv12 = videoType(MFVideoFormat_NV12, width, height, fps, 0);
+    ComPtr<IMFMediaType> small;  // no frame rate here: the reader keeps the file's
+    MFCreateMediaType(&small);
+    small->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
+    small->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
+    MFSetAttributeSize(small.Get(), MF_MT_FRAME_SIZE, (UINT32) width, (UINT32) height);
+    if (FAILED(r->SetCurrentMediaType(video, nullptr, small.Get()))) return "resize";
+    const auto pcm = audioType(MFAudioFormat_PCM, kRate * 4);
+    const bool hasSound = SUCCEEDED(r->SetCurrentMediaType(sound, nullptr, pcm.Get()));
+
+    ComPtr<IMFSinkWriter> writer;
+    DWORD v = 0, s = 0;
+    to.deleteFile();
+    if (FAILED(MFCreateSinkWriterFromURL(to.getFullPathName().toWideCharPointer(), nullptr, nullptr, &writer))
+        || FAILED(writer->AddStream(videoType(MFVideoFormat_H264, width, height, fps, shareBitrate(seconds, maxBytes)).Get(), &v))
+        || FAILED(writer->SetInputMediaType(v, nv12.Get(), nullptr))) return "encoder";
+    if (hasSound && (FAILED(writer->AddStream(audioType(MFAudioFormat_AAC, 12000).Get(), &s)) || FAILED(writer->SetInputMediaType(s, pcm.Get(), nullptr)))) return "sound";
+    if (FAILED(writer->BeginWriting())) return "begin";
+
+    DWORD soundIndex = MAXDWORD;
+    int64_t next = 0;
+    for (int open = hasSound ? 2 : 1; open > 0;)
+    {
+        DWORD flags = 0, stream = 0;
+        LONGLONG t = 0;
+        ComPtr<IMFSample> x;
+        if (FAILED(r->ReadSample((DWORD) MF_SOURCE_READER_ANY_STREAM, 0, &stream, &flags, &t, &x))) return "read";
+        if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) --open;
+        if (x == nullptr) continue;
+        if (soundIndex == MAXDWORD)  // which stream number is the sound
+        {
+            ComPtr<IMFMediaType> m;
+            GUID major {};
+            for (DWORD i = 0; SUCCEEDED(r->GetCurrentMediaType(i, &m)); ++i, m.Reset())
+                if (SUCCEEDED(m->GetMajorType(&major)) && major == MFMediaType_Audio) soundIndex = i;
+            if (soundIndex == MAXDWORD) --soundIndex;
+        }
+        if (stream == soundIndex) { if (hasSound && FAILED(writer->WriteSample(s, x.Get()))) return "write sound"; continue; }
+        if (t < next) continue;
+        next = std::max<int64_t>(next + kSecond / fps, t - kSecond / fps) - (next == 0 ? kSecond / (fps * 4) : 0);  // a quarter of a frame early: times are rounded
+        x->SetSampleDuration(kSecond / fps);
+        if (FAILED(writer->WriteSample(v, x.Get()))) return "write picture";
+    }
+    return SUCCEEDED(writer->Finalize()) ? juce::String() : juce::String("finish");
+}
+
+bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64 maxBytes, double& seconds, int maxHeight)
+{
+    const Session session;
+    if (!session.ok) return false;
+    auto aim = maxBytes;
+    for (int i = 0; i < 3; ++i)  // the encoder only aims at a size
+    {
+        if (const auto e = shrinkOnce(from, to, aim, seconds, maxHeight); e.isNotEmpty()) { juce::Logger::writeToLog("shrink: " + e); return false; }
+        if (to.getSize() <= maxBytes) return true;
+        aim = (juce::int64) ((double) aim * (double) maxBytes / (double) to.getSize() * 0.9);
+    }
+    return false;
+}
+
 juce::Image videoThumbnail(const juce::File& file)
 {
     const Session session;
@@ -685,6 +764,15 @@ juce::Image videoThumbnail(const juce::File& file)
 }
 
 void savedSound() { MessageBeep(MB_OK); }
+
+static bool hasTrack(IMFSourceReader* r, const GUID& kind)
+{
+    ComPtr<IMFMediaType> t;
+    GUID major {};
+    for (DWORD i = 0; SUCCEEDED(r->GetNativeMediaType(i, 0, &t)); ++i, t.Reset())
+        if (SUCCEEDED(t->GetMajorType(&major)) && major == kind) return true;
+    return false;
+}
 
 juce::String clipSelfTest(const juce::File& mp4)
 {
@@ -746,6 +834,26 @@ juce::String clipSelfTest(const juce::File& mp4)
     const auto got = juce::String(pictures) + " pictures, " + juce::String(sounds) + " sounds, " + juce::String((double) len.uhVal.QuadPart / kSecond, 2) + " s";
     const bool good = pictures == b.video.size() && sounds > 50 && std::llabs((int64_t) len.uhVal.QuadPart - (t1 - t0)) < kSecond / 5 && t1 - t0 >= 4 * kSecond && t1 - t0 < 7 * kSecond;
     juce::Logger::writeToLog(got);
+    if (good)  // the lighter copy for the forum: smaller picture, under the size asked, same length, still readable
+    {
+        r.Reset();
+        const auto light = mp4.getSiblingFile("clip-light.mp4");
+        double secs = 0;
+        if (!shrinkClip(mp4, light, 260000, secs, 180)) return "shrink, " + juce::String(light.getSize()) + " bytes";
+        ComPtr<IMFMediaType> t;
+        UINT32 lw = 0, lh = 0;
+        size_t shown = 0;
+        if (FAILED(MFCreateSourceReaderFromURL(light.getFullPathName().toWideCharPointer(), nullptr, &r)) || FAILED(r->GetNativeMediaType((DWORD) MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, &t))
+            || FAILED(MFGetAttributeSize(t.Get(), MF_MT_FRAME_SIZE, &lw, &lh)) || lw != 320 || lh != 180) return "light copy: " + juce::String((int) lw) + "x" + juce::String((int) lh);
+        for (DWORD flags = 0; (flags & MF_SOURCE_READERF_ENDOFSTREAM) == 0;)
+        {
+            ComPtr<IMFSample> x;
+            if (FAILED(r->ReadSample((DWORD) MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, nullptr, &flags, nullptr, &x))) return "light copy read";
+            if (x != nullptr) ++shown;
+        }
+        if (shown + 3 < pictures || shown > pictures) return "light copy: " + juce::String(shown) + " pictures of " + juce::String(pictures);
+        if (!hasTrack(r.Get(), MFMediaType_Audio)) return "light copy: no sound";
+    }
     return good ? juce::String() : "wrong clip: " + got + ", expected " + juce::String(b.video.size()) + " / " + juce::String((double) (t1 - t0) / kSecond, 2) + " s";
 }
 }
@@ -765,6 +873,7 @@ juce::String Recorder::device() const { return impl->device; }
 juce::String Recorder::encoder() const { return impl->running ? "NVIDIA H.264 Encoder MFT" : ""; }
 juce::String Recorder::error() const { return {}; }
 void Recorder::save(const juce::File& f, std::function<void(bool)> done) { f.create(); juce::MessageManager::callAsync([done] { done(true); }); }
+bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64, double& seconds, int) { seconds = 30; return from.copyFileTo(to); }
 juce::Image videoThumbnail(const juce::File&) { return {}; }
 void savedSound() {}
 juce::String clipSelfTest(const juce::File&) { return "Windows only"; }

@@ -16,6 +16,7 @@ Mode currentMode(const juce::String& device);
 Mode normalMode(const juce::String& device);                // the one saved in Windows' settings
 bool setMode(const juce::String& device, const Mode& m);    // stretched over the whole screen
 bool restoreMode(const juce::String& device);
+bool saveMode(const juce::String& device);                   // makes the current one the normal one, in Windows' settings
 // What the graphics card does with a size smaller than the screen (the panel's "scaling"), Windows' own numbers
 enum Scaling { scaleCentred = 2, scaleStretched = 3, scaleRatio = 4 };
 // false: the card kept its own way. True at the screen's normal size, where there is nothing to scale
@@ -48,7 +49,22 @@ inline const std::array<PanelOption, 4> nvidiaOptions {{
 enum class Panel { missing, notSet, set };  // notSet: the driver's own default
 Panel nvidiaRead(uint32_t id, uint32_t& value);
 bool nvidiaWrite(uint32_t id, const uint32_t* value);  // for every game (global settings); nullptr: back to the driver's default
+constexpr uint32_t nvidiaMaxFps = 0x10835002;          // frame rate limit, 0 = none
 Panel amdScaling(bool& on, bool write);                // "GPU scaling": the card scales instead of the screen
+
+// Windows' own settings that count in game
+struct WindowsOption { const char* label; const char* detail; };
+inline const std::array<WindowsOption, 4> windowsOptions {{
+    { "Mode Jeu", "Windows donne la priorité au jeu en cours" },
+    { "Enregistrement Xbox coupé", "La Game Bar ne filme plus en fond (les clips de VX Optic continuent)" },
+    { "Alimentation hautes performances", "Le processeur reste à pleine vitesse. Sur un portable, la batterie dure moins" },
+    { "Accélération de la souris coupée", "Le même geste donne toujours la même distance : mieux pour viser" },
+}};
+bool windowsOption(int i);
+// before: what it replaced, kept by the caller and given back when switching off ("" = unknown: Windows' own default)
+bool setWindowsOption(int i, bool on, juce::String& before);
+void pcLoad(int& cpu, int& ram);  // percent; cpu since the last call
+
 bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)
 bool keyHeld(int vk);
 

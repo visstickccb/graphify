@@ -120,9 +120,12 @@ struct ForumItem : juce::Component
         author = c["auteur"].toString();
         rank = c["rang"].toString();
         sound = c["type"].toString() == "soundboard";
+        clip = c["type"].toString() == "clip";
         const auto when = juce::Time((juce::int64) (double) c["cree"]);
         const auto tail = tx("   ·   ") + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
-        info = sound ? tx("Soundboard   ·   ") + juce::String((int) c["sons"]) + tx(" son(s)") + tail
+        const int secs = (int) c["duree"];
+        info = clip ? juce::String(secs / 60) + ":" + juce::String(secs % 60).paddedLeft('0', 2) + tx("   ·   ") + juce::String((int) c["installs"]) + tx(" vue(s)   ·   ") + when.formatted("%d/%m/%Y")
+             : sound ? tx("Soundboard   ·   ") + juce::String((int) c["sons"]) + tx(" son(s)") + tail
              : c["type"].toString() == "vision" ? tx("Profil d'écran") + tail
                      : tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
                        + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?")) + tail;
@@ -133,7 +136,8 @@ struct ForumItem : juce::Component
         momentary(installBtn);
         installBtn.setToggleState(true, juce::dontSendNotification);  // filled gradient look
         installBtn.onClick = [this] { if (onInstall) onInstall(id, title, sound); };
-        delBtn.setTooltip(tx("Supprimer cette config"));
+        if (clip) installBtn.setButtonText("Regarder");
+        delBtn.setTooltip(clip ? tx("Supprimer ce clip") : tx("Supprimer cette config"));
         delBtn.onClick = [this] { if (onDelete) onDelete(id, title); };
         addAndMakeVisible(installBtn);
         addChildComponent(delBtn);
@@ -144,7 +148,20 @@ struct ForumItem : juce::Component
     {
         const auto r = getLocalBounds().toFloat().reduced(2.0f, 6.0f);
         paintCard(g, r);
-        auto t = r.reduced(22.0f, 14.0f).withTrimmedRight(340.0f);
+        auto t = r.reduced(22.0f, 14.0f).withTrimmedRight(clip ? 300.0f : 340.0f);
+        if (clip)
+        {
+            const auto pic = juce::Rectangle<float>(r.getX() + 8.0f, r.getY() + 8.0f, (r.getHeight() - 16.0f) * 16.0f / 9.0f, r.getHeight() - 16.0f);
+            t.setLeft(pic.getRight() + 18.0f);
+            juce::Path p;
+            p.addRoundedRectangle(pic, 10.0f);
+            juce::Graphics::ScopedSaveState s(g);
+            g.reduceClipRegion(p);
+            g.setColour(juce::Colours::black.withAlpha(0.45f));
+            g.fillRect(pic);
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            if (picture.isValid()) g.drawImage(picture, pic, juce::RectanglePlacement::fillDestination);
+        }
         g.setColour(text);
         g.setFont(font(17.0f, true));
         g.drawText(title, t.removeFromTop(24.0f), juce::Justification::centredLeft, true);
@@ -165,7 +182,8 @@ struct ForumItem : juce::Component
     }
 
     int id = 0;
-    bool sound = false;
+    bool sound = false, clip = false;
+    juce::Image picture;  // clips only
     juce::String title, author, rank, info;
     Pill installBtn;
     TrashButton delBtn;
@@ -179,15 +197,19 @@ struct ForumItem : juce::Component
 // sounds = false (Visxeur Vision): no soundboard button.
 struct ForumPage : juce::Component
 {
-    explicit ForumPage(bool withSounds = true)
+    explicit ForumPage(bool withSounds = true, bool withClips = false)
         : shareBtn("Config", Pill::Look::grad), soundBtn("Soundboard", Pill::Look::grad), reloadBtn("Actualiser"),
           recentBtn(tx("Récents"), Pill::Look::chan), popularBtn("Populaires", Pill::Look::chan), sounds(withSounds)
     {
-        for (auto* b : { &recentBtn, &popularBtn })
+        for (auto* b : { &recentBtn, &popularBtn, &profilesBtn, &clipsBtn })
         {
             momentary(*b);
             addAndMakeVisible(b);
         }
+        for (auto* b : { &profilesBtn, &clipsBtn }) b->setVisible(withClips);
+        profilesBtn.setToggleState(true, juce::dontSendNotification);
+        profilesBtn.onClick = [this] { setClips(false); };
+        clipsBtn.onClick = [this] { setClips(true); };
         recentBtn.setToggleState(true, juce::dontSendNotification);
         recentBtn.onClick = [this] { setSort(false); };
         popularBtn.onClick = [this] { setSort(true); };
@@ -223,10 +245,16 @@ struct ForumPage : juce::Component
                 it->onInstall = [this](int i, juce::String t, bool snd) { if (onInstall) onInstall(i, t, snd); };
                 it->onDelete = [this](int i, juce::String t) { if (onDelete) onDelete(i, t); };
                 it->onLike = [this](ForumItem& item) { like(item); };
+                if (it->clip && image)
+                {
+                    juce::Component::SafePointer<ForumItem> safe(it.get());
+                    image("/visxeur/clip/" + juce::String(it->id) + ".jpg", [safe](juce::Image i) { if (safe != nullptr) { safe->picture = i; safe->repaint(); } });
+                }
                 list.addAndMakeVisible(*it);
                 items.push_back(std::move(it));
             }
-        setStatus(items.empty() ? (sounds ? tx("Rien pour l'instant. Sois le premier à partager ta config ou ta soundboard.")
+        setStatus(items.empty() ? (clips ? tx("Aucun clip pour l'instant. Sois le premier : onglet Clips, clic droit sur un clip, « Partager sur le forum ».")
+                                   : sounds ? tx("Rien pour l'instant. Sois le premier à partager ta config ou ta soundboard.")
                                           : tx("Rien pour l'instant. Sois le premier à partager ton profil.")) : juce::String());
         layoutItems();
     }
@@ -239,6 +267,20 @@ struct ForumPage : juce::Component
         popular = byPopularity;
         recentBtn.setToggleState(!popular, juce::dontSendNotification);
         popularBtn.setToggleState(popular, juce::dontSendNotification);
+        if (onReload) onReload();
+    }
+
+    void setClips(bool c)
+    {
+        clips = c;
+        profilesBtn.setToggleState(!c, juce::dontSendNotification);
+        clipsBtn.setToggleState(c, juce::dontSendNotification);
+        sub.setText(c ? tx("Les clips de la communauté. Tout le monde peut partager les siens et liker.")
+                      : tx("Les profils d'écran partagés par la communauté. Publier et installer : Premium."), juce::dontSendNotification);
+        shareBtn.setButtonText(c ? "Partager" : "Config");
+        shareBtn.setTooltip(c ? tx("Partager un de tes clips") : tx("Partager ton profil"));
+        setItems({});
+        setStatus(tx("Chargement…"));
         if (onReload) onReload();
     }
 
@@ -259,9 +301,9 @@ struct ForumPage : juce::Component
 
     void setPremium(bool p)
     {
-        shareBtn.setAlpha(p ? 1.0f : 0.55f);
+        shareBtn.setAlpha(p || clips ? 1.0f : 0.55f);
         soundBtn.setAlpha(p ? 1.0f : 0.55f);
-        for (auto& it : items) it->installBtn.setAlpha(p ? 1.0f : 0.55f);
+        for (auto& it : items) it->installBtn.setAlpha(p || it->clip ? 1.0f : 0.55f);
         premium = p;
     }
 
@@ -280,6 +322,12 @@ struct ForumPage : juce::Component
         recentBtn.setBounds(top.removeFromRight(96).withSizeKeepingCentre(96, 36));
         heading.setBounds(top.removeFromTop(34));
         sub.setBounds(top);
+        if (clipsBtn.isVisible())
+        {
+            auto row = r.removeFromTop(44).removeFromLeft(220);
+            profilesBtn.setBounds(row.removeFromLeft(110).withSizeKeepingCentre(106, 38));
+            clipsBtn.setBounds(row.withSizeKeepingCentre(106, 38));
+        }
         r.removeFromTop(12);
         view.setBounds(r);
         status.setBounds(r.removeFromTop(60));
@@ -299,8 +347,10 @@ struct ForumPage : juce::Component
     juce::Viewport view;
     juce::Component list;
     std::vector<std::unique_ptr<ForumItem>> items;
-    bool premium = false, popular = false;
+    bool premium = false, popular = false, clips = false;  // clips: the shown list
+    Pill profilesBtn { "Profils", Pill::Look::chan }, clipsBtn { "Clips", Pill::Look::chan };
     const bool sounds;
+    std::function<void(const juce::String&, std::function<void(juce::Image)>)> image;  // the account's picture call
     std::function<void(const juce::String&, const juce::var&, std::function<void(int, juce::var)>)> call;  // the account's site call
     std::function<void(const juce::String&)> onError;
     std::function<void(bool)> onShare;  // true = soundboard

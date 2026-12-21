@@ -10,7 +10,7 @@
 
 namespace ui
 {
-struct TabBar;
+struct NavButton;
 struct MixPage;
 struct FxPage;
 struct OutPage;
@@ -19,7 +19,7 @@ struct BoardPage;
 struct VoicePage;
 }
 
-// Root component: own title bar (drag, minimise, maximise, close), tabs, pages, audio routing.
+// Root component: own title bar (drag, minimise, maximise, close), left bar, pages, audio routing.
 // Audio: input -> vx::Mixer -> output device (CABLE Input, which Discord hears as "CABLE Output");
 // headphones get the mix only when "S'écouter" is on, through a second device (vx::MonitorOut).
 class MainComponent : public juce::AudioAppComponent, private juce::Timer
@@ -101,7 +101,8 @@ private:
     void showMuteKey();
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
-    std::unique_ptr<ui::TabBar> tabs;
+    std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar
+    juce::Label heading, sub;
     std::unique_ptr<ui::MixPage> mixPage;
     std::unique_ptr<ui::FxPage> fxPage;
     std::unique_ptr<ui::OutPage> outPage;
@@ -110,7 +111,6 @@ private:
     std::unique_ptr<ui::ForumPage> forumPage;
     int currentTab = 0;
 
-    juce::Image aura;  // background glow, drawn once per resize instead of every frame
     juce::ComponentDragger dragger;
     juce::Rectangle<int> restoreBounds;
     bool maximised = false, dragging = false;

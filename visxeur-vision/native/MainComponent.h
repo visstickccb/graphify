@@ -18,7 +18,7 @@ struct FilterCard;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
-struct CardPage;
+struct PerformancePage;
 struct ClipsPage;
 }
 
@@ -53,13 +53,16 @@ private:
     juce::StringArray devices() const;
     void showScreens();
     void monitorMenu();
-    void changeMode(const juce::String& device, vv::Mode m);
+    void changeMode(const juce::String& device, vv::Mode m, bool forGood = false);
     void modeChanged();
     void scale(const juce::String& device);
     void reviewPanel();
     void updateRecorder();
     void saveClip();
     void renameClip(const juce::File& f);
+    void shareClip(const juce::File& f);
+    void sendClip(const juce::File& f, const juce::String& title);
+    bool sending = false;
     void addMenu();
     void profileMenu(const juce::String& name);
     void exportProfile(const juce::String& name);
@@ -113,7 +116,7 @@ private:
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
-    std::unique_ptr<ui::CardPage> cardPage;
+    std::unique_ptr<ui::PerformancePage> performancePage;
     std::unique_ptr<ui::ClipsPage> clipsPage;
     std::unique_ptr<CrossPage> cross;
     vv::Recorder recorder;

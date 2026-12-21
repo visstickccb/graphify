@@ -36,6 +36,8 @@ private:
     std::unique_ptr<Impl> impl;
 };
 
+// A lighter copy, at most maxBytes; slow (a few seconds), not on the message thread. seconds: the clip's length
+bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64 maxBytes, double& seconds, int maxHeight = 0);
 juce::Image videoThumbnail(const juce::File& file);  // Windows' own preview picture; slow, not on the message thread
 void savedSound();
 // Used by the build: made-up pictures and sound through the encoder, the buffer and the file, then read back. "" when all is well

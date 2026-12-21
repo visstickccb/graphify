@@ -16,6 +16,7 @@ const D1 = { prepare: (sql) => stmt(sql), batch: async (l) => l.map((s) => s._ex
 let roles = [];
 globalThis.fetch = async (url, opts = {}) => {
   if (String(url).endsWith("/oauth2/@me")) return new Response(JSON.stringify({ application: { id: "BOT" }, user: { id: "4242", username: "vis", global_name: "Vis" } }));
+  if (/\/channels\/888\/messages$/.test(url)) { globalThis.__envoi = opts; return new Response(JSON.stringify({ id: "55" }), { status: globalThis.__statut || 200 }); }
   throw new Error("unexpected fetch " + url);
 };
 const prelude = `
@@ -27,8 +28,9 @@ const cookieDe = (request, nom) => { const m = (request.headers.get("Cookie") ||
 const hex = (b) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(j))));
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
-async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps); }
-async function salonId(env, nom) { return nom === "avis-client" ? "777" : null; }
+async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps, methode); }
+async function ecrire() {}
+async function salonId(env, nom) { return nom === "avis-client" ? "777" : nom === "clips" ? "888" : null; }
 `;
 const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
@@ -219,6 +221,56 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal((await av({ note: 4 })).status, 429);
   globalThis.__discord = vieux;
   console.log("avis ok");
+  // Clips: any account, a real MP4 within Discord's size, 5 a day; a refusal leaves nothing behind; deleting removes the Discord message
+  const jpg = new Uint8Array(200); jpg.set([0xff, 0xd8, 0xff]);
+  const mp4 = new Uint8Array(5000); mp4.set([0, 0, 0, 24, 102, 116, 121, 112]);
+  const envoyer = async (video, { titre = "Ace <b>", bearer = freeTok, taille } = {}) => {
+    const corps = new Uint8Array(jpg.length + video.length); corps.set(jpg); corps.set(video, jpg.length);
+    const h = { "X-Visxeur": "1", "X-Vignette": String(jpg.length), "Content-Length": String(taille || corps.length) };
+    if (bearer) h.Authorization = "Bearer " + bearer;
+    const req = new Request("https://site/visxeur/api/forum/clip?duree=30&titre=" + encodeURIComponent(titre), { method: "POST", headers: h, body: corps });
+    const r = await mod.visxeur(env, req, new URL(req.url));
+    return { status: r.status, data: await r.json() };
+  };
+  const clips = async () => (await call("GET", "/visxeur/api/forum?app=clip", { bearer: freeTok })).data.configs;
+  assert.equal((await envoyer(mp4, { bearer: null })).status, 401);
+  assert.equal((await envoyer(mp4, { titre: " " })).status, 400);
+  assert.equal((await envoyer(new Uint8Array(5000))).status, 400);
+  assert.equal((await envoyer(mp4, { taille: 11e6 })).status, 413);
+  globalThis.__statut = 413;
+  assert.equal((await envoyer(mp4)).status, 502);
+  globalThis.__statut = 200;
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM vx_configs WHERE type = 'clip'").get().n, 0);
+  const cl = await envoyer(mp4);
+  assert.equal(cl.status, 200);
+  assert.equal(globalThis.__envoi.body.get("files[0]").size, 5000);
+  assert.deepEqual(JSON.parse(globalThis.__envoi.body.get("payload_json")).allowed_mentions, { parse: [] });
+  assert.deepEqual((await clips()).map((x) => [x.type, x.duree, x.supprimable]), [["clip", 30, true]]);
+  assert.ok(!(await call("GET", "/visxeur/api/forum?app=vision")).data.configs.some((x) => x.type === "clip"));
+  assert.equal((await call("POST", "/visxeur/api/forum/" + cl.data.id + "/aimer", { bearer: freeTok })).data.likes, 1);
+  const img = await mod.visxeur(env, new Request("https://site/x"), new URL("https://site/visxeur/clip/" + cl.data.id + ".jpg"));
+  assert.deepEqual([img.headers.get("Content-Type"), (await img.arrayBuffer()).byteLength], ["image/jpeg", 200]);
+  let appels = [];
+  globalThis.__discord = async (chemin, corps, methode) => { appels.push(methode); return { ok: true, code: 200, data: { attachments: [{ url: "https://cdn.discordapp.com/a/clip.mp4?ex=1&is=2" }] } }; };
+  const voir = await call("GET", "/visxeur/clip/" + cl.data.id);
+  assert.ok(voir.data.includes("clip.mp4?ex=1&amp;is=2") && voir.data.includes("Ace &lt;b&gt;"));
+  await call("GET", "/visxeur/clip/" + cl.data.id);
+  assert.equal(appels.length, 1);  // the file link is kept for an hour
+  for (let i = 0; i < 4; i++) assert.equal((await envoyer(mp4)).status, 200);
+  assert.equal((await envoyer(mp4)).status, 429);
+  globalThis.__discord = async () => ({ ok: false, code: 500 });
+  assert.equal((await call("POST", "/visxeur/api/forum/" + cl.data.id + "/supprimer", { bearer: freeTok })).status, 502);
+  assert.equal((await clips()).length, 5);
+  globalThis.__discord = async (chemin, corps, methode) => { appels.push(methode + chemin); return { ok: true, code: 204 }; };
+  assert.equal((await call("POST", "/visxeur/api/forum/" + cl.data.id + "/supprimer", { bearer: freeTok })).status, 200);
+  assert.equal(appels.at(-1), "DELETE/channels/888/messages/55");
+  // Message removed on Discord: the clip leaves the forum when someone opens it
+  globalThis.__discord = async () => ({ ok: false, code: 404 });
+  assert.equal((await call("GET", "/visxeur/clip/" + (await clips())[0].id)).status, 404);
+  assert.equal((await clips()).length, 3);
+  db.prepare("DELETE FROM vx_configs WHERE type = 'clip'").run();
+  globalThis.__discord = vieux;
+  console.log("clips ok");
   // Public download page: no login, no panel data, both software, direct link, GitHub allowed for the version lookup only
   const dl = await mod.visxeur(env, new Request("https://site/visxeur/telecharger"), new URL("https://site/visxeur/telecharger"));
   const html = await dl.text();

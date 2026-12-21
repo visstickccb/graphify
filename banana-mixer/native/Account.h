@@ -159,6 +159,36 @@ public:
         });
     }
 
+    // Same with a file as the body
+    void upload(const juce::String& path, const juce::MemoryBlock& data, const juce::String& moreHeaders, std::function<void(int, juce::var)> done)
+    {
+        const auto t = token;
+        pool.addJob([this, path, t, data, moreHeaders, done]
+        {
+            juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/octet-stream\r\nAuthorization: Bearer " + t;
+            if (moreHeaders.isNotEmpty()) headers << "\r\n" << moreHeaders;
+            int st = 0;
+            auto stream = juce::URL::createWithoutParsing(juce::String(site) + path).withPOSTData(data)
+                              .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inPostData)
+                                                     .withExtraHeaders(headers).withConnectionTimeoutMs(120000).withStatusCode(&st));
+            const auto r = stream != nullptr ? juce::JSON::parse(stream->readEntireStreamAsString()) : juce::var();
+            post([st, r, done](Account&) { done(st, r); });
+        });
+    }
+
+    // A picture of the site; an invalid image when it can't be had
+    void image(const juce::String& path, std::function<void(juce::Image)> done)
+    {
+        pool.addJob([this, path, done]
+        {
+            auto stream = juce::URL(juce::String(site) + path).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000));
+            const auto img = stream != nullptr ? juce::ImageFileFormat::loadFrom(*stream) : juce::Image();
+            post([img, done](Account&) { done(img); });
+        });
+    }
+
+    static juce::String link(const juce::String& path) { return juce::String(site) + path; }
+
 private:
     void timerCallback() override { refresh(); }
 

@@ -2,7 +2,7 @@
 #include "BinaryData.h"
 #include "Preview.h"
 #include "Screens.h"
-#include "CardPage.h"
+#include "PerformancePage.h"
 #include "ClipsPage.h"
 
 namespace ui
@@ -147,26 +147,6 @@ struct FilterCard : Card
     bool on = false;
     juce::String line;
     Switch autoApply { "Lancer avec Windows" };
-};
-
-// Left bar entry: icon over its name
-struct NavButton : juce::Button
-{
-    NavButton(const juce::String& i, const juce::String& label) : juce::Button(label), icon(i) {}
-    void paintButton(juce::Graphics& g, bool over, bool) override
-    {
-        auto r = getLocalBounds().toFloat();
-        const bool on = getToggleState();
-        const auto pill = r.removeFromTop(38.0f).withSizeKeepingCentre(56.0f, 34.0f);
-        if (on || over) { g.setColour(on ? cyan.withAlpha(0.18f) : juce::Colours::white.withAlpha(0.06f)); g.fillRoundedRectangle(pill, 17.0f); }
-        drawIcon(g, icon, pill.withSizeKeepingCentre(22.0f, 22.0f), tint.isTransparent() ? (on ? cyan : over ? ui::text : muted) : tint);
-        g.setColour(on || over ? ui::text : muted);
-        g.setFont(font(11.5f, true));
-        g.drawFittedText(getButtonText(), r.toNearestInt(), juce::Justification::centredTop, 2);
-    }
-    const juce::String icon;
-    int tab = -1;
-    juce::Colour tint { juce::Colours::transparentBlack };
 };
 
 // ---------------------------------------------------------------- Sliders
@@ -710,10 +690,15 @@ MainComponent::MainComponent()
     shots->onImport = [this] { importShots(); };
     addAndMakeVisible(*shots);
 
-    forumPage = std::make_unique<ui::ForumPage>(false);
-    forumPage->onShare = [this](bool) { forumShare(); };
+    forumPage = std::make_unique<ui::ForumPage>(false, true);
+    forumPage->onShare = [this](bool) { if (forumPage->clips) selectTab(6); else forumShare(); };
+    forumPage->image = [this](const juce::String& p, std::function<void(juce::Image)> done) { account->image(p, done); };
     forumPage->onReload = [this] { forumRefresh(); };
-    forumPage->onInstall = [this](int id, juce::String t, bool) { forumInstall(id, t); };
+    forumPage->onInstall = [this](int id, juce::String t, bool)
+    {
+        if (forumPage->clips) juce::URL(vx::Account::link("/visxeur/clip/" + juce::String(id))).launchInDefaultBrowser();
+        else forumInstall(id, t);
+    };
     forumPage->onDelete = [this](int id, juce::String t) { forumDelete(id, t); };
     forumPage->call = [this](const juce::String& p, const juce::var& b, std::function<void(int, juce::var)> done) { account->call(p, b, done); };
     forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
@@ -736,15 +721,17 @@ MainComponent::MainComponent()
         for (auto& d : resizedScreens) scale(d);
         modeChanged();
     };
-    cardPage = std::make_unique<ui::CardPage>(*props);
-    addChildComponent(*cardPage);
+    performancePage = std::make_unique<ui::PerformancePage>(*props);
+    performancePage->onFaster = [this](const juce::String& d, vv::Mode m) { changeMode(d, m, true); };
+    addChildComponent(*performancePage);
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
     clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
     clipsPage->onSave = [this] { saveClip(); };
+    clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     addChildComponent(*clipsPage);
     const std::tuple<const char*, juce::String, int> bar[] {
-        { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "chip", "Carte", 4 },
+        { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
         { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
     for (auto& [icon, label, index] : bar)
     {
@@ -1006,7 +993,7 @@ void MainComponent::monitorMenu()
 // ---------------------------------------------------------------- Resolution
 
 // The screen changes at once, and comes back by itself unless the user says it is fine (it may be unreadable)
-void MainComponent::changeMode(const juce::String& device, vv::Mode m)
+void MainComponent::changeMode(const juce::String& device, vv::Mode m, bool forGood)
 {
     const auto before = vv::currentMode(device);
     if (!vv::setMode(device, m))
@@ -1020,9 +1007,14 @@ void MainComponent::changeMode(const juce::String& device, vv::Mode m)
     dialog(tx("Garder cette résolution ?"),
            ui::sizeText(m.w, m.h) + tx(" à ") + juce::String(m.hz) + tx(" Hz. Sans réponse, l'ancienne revient toute seule dans 15 secondes."),
            { "Garder", "Annuler" },
-           [this, device, before](int r, const juce::StringArray&)
+           [this, device, before, forGood](int r, const juce::StringArray&)
            {
-               if (r == 1) return;
+               if (r == 1)
+               {
+                   if (forGood && vv::saveMode(device)) resizedScreens.removeString(device);
+                   performancePage->refresh();
+                   return;
+               }
                if (before == vv::normalMode(device)) { vv::restoreMode(device); resizedScreens.removeString(device); }
                else { vv::setMode(device, before); scale(device); }
                modeChanged();
@@ -1104,9 +1096,73 @@ void MainComponent::renameClip(const juce::File& f)
     }, { { "Nom", f.getFileNameWithoutExtension() } });
 }
 
+void MainComponent::shareClip(const juce::File& f)
+{
+    if (sending) { dialog("Partager un clip", tx("Un clip est déjà en cours d'envoi, attends la fin."), { "OK" }); return; }
+    if (!account->connected())
+    {
+        dialog("Partager un clip", tx("Connecte-toi pour partager tes clips. C'est gratuit."), { "Se connecter", "Annuler" },
+               [this](int r, const juce::StringArray&) { if (r == 1) account->login(); });
+        return;
+    }
+    dialog("Partager ce clip ?",
+           tx("Il part sur le forum et dans le salon « clips » du Discord, visible par tout le monde, avec ton pseudo. La qualité baisse pour passer sur Discord, surtout au-delà de 30 secondes."),
+           { "Partager", "Annuler" },
+           [this, f](int r, const juce::StringArray& v)
+           {
+               if (r != 1) return;
+               if (v[0].trim().isEmpty()) dialog("Partager ce clip", tx("Donne un titre à ton clip."), { "OK" }, [this, f](int, const juce::StringArray&) { shareClip(f); });
+               else sendClip(f, v[0].trim());
+           },
+           { { "Titre", f.getFileNameWithoutExtension().startsWith("Clip 20") ? juce::String() : f.getFileNameWithoutExtension() } });
+}
+
+void MainComponent::sendClip(const juce::File& f, const juce::String& title)
+{
+    sending = true;
+    clipsPage->hint(tx("Préparation du clip… Tu peux continuer à jouer."));
+    juce::Component::SafePointer<MainComponent> self(this);
+    auto finish = [self](const juce::String& message)
+    {
+        if (self == nullptr) return;
+        self->sending = false;
+        self->clipsPage->hint({});
+        self->dialog("Partager un clip", message, { "OK" });
+    };
+    juce::Thread::launch([self, f, title, finish]
+    {
+        const juce::TemporaryFile light(".mp4");
+        double seconds = 0;
+        juce::MemoryBlock video, body;
+        const bool ok = vv::shrinkClip(f, light.getFile(), 8500000, seconds) && light.getFile().loadFileAsData(video);
+        // A black picture when Windows has no preview of the clip
+        auto pic = vv::videoThumbnail(f);
+        juce::Image small(juce::Image::RGB, 400, 225, true, juce::SoftwareImageType());
+        if (pic.isValid()) { juce::Graphics g(small); g.drawImage(pic, small.getBounds().toFloat(), juce::RectanglePlacement::fillDestination); }
+        {
+            juce::MemoryOutputStream out(body, false);
+            juce::JPEGImageFormat jpeg;
+            jpeg.setQuality(0.75f);
+            jpeg.writeImageToStream(small, out);
+        }
+        const auto n = body.getSize();
+        body.append(video.getData(), video.getSize());
+        juce::MessageManager::callAsync([self, ok, n, body, title, seconds, finish]
+        {
+            if (self == nullptr) return;
+            if (!ok) { finish(tx("Ce clip n'a pas pu être préparé. Vérifie qu'il se lit bien et qu'il reste de la place sur ton disque.")); return; }
+            self->clipsPage->hint(tx("Envoi du clip…"));
+            self->account->upload("/visxeur/api/forum/clip?duree=" + juce::String(juce::roundToInt(seconds)) + "&titre=" + juce::URL::addEscapeChars(title, true),
+                                  body, "X-Vignette: " + juce::String((int) n),
+                                  [finish](int st, juce::var r) { finish(st == 200 ? tx("Ton clip est en ligne : forum, bouton « Clips ».") : apiError(st, r)); });
+        });
+    });
+}
+
 void MainComponent::modeChanged()
 {
     resolutionPage->refresh();
+    if (tab == 4) performancePage->refresh();
     juce::Component::SafePointer<MainComponent> self(this);
     juce::Timer::callAfterDelay(1200, [self]
     {
@@ -1326,8 +1382,8 @@ void MainComponent::selectTab(int index)
 {
     tab = index;
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
-    cardPage->setVisible(index == 4);
-    if (index == 4) cardPage->refresh();
+    performancePage->setVisible(index == 4);
+    if (index == 4) performancePage->refresh();
     cross->component().setVisible(index == 5);
     clipsPage->setVisible(index == 6);
     if (index == 6) { clipsPage->refresh(); updateRecorder(); }
@@ -1407,9 +1463,10 @@ void MainComponent::askPremium(const juce::String& why)
 void MainComponent::forumRefresh()
 {
     juce::Component::SafePointer<MainComponent> self(this);
-    account->call("/visxeur/api/forum?app=vision&" + forumPage->query(), {}, [self](int st, juce::var r)
+    const bool clips = forumPage->clips;
+    account->call(juce::String("/visxeur/api/forum?app=") + (clips ? "clip&" : "vision&") + forumPage->query(), {}, [self, clips](int st, juce::var r)
     {
-        if (self == nullptr) return;
+        if (self == nullptr || self->forumPage->clips != clips) return;  // the other list was picked meanwhile
         if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }
         self->forumPage->setItems(r["configs"]);
         self->forumPage->setPremium(self->account->premium());
@@ -1507,7 +1564,7 @@ void MainComponent::resized()
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
-                                   (juce::Component*) cardPage.get(), (juce::Component*) clipsPage.get(), &cross->component() }) page->setBounds(body);
+                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), &cross->component() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));

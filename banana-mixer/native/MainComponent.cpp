@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
 #include "Platform.h"
+#include "Icons.h"
 #include <algorithm>
 #include <functional>
 #include <utility>
@@ -171,7 +172,7 @@ struct StripView : Card
     std::function<void()> onKey;
 };
 
-// Intellipan, as on VoiceMeeter: drag the orange dot. VOICE: left/right = Lo/Hi tone, up = brightness + echo.
+// Intellipan, as on VoiceMeeter: drag the dot. VOICE: left/right = Lo/Hi tone, up = brightness + echo.
 // PAN: left/right = panoramic. Double-click puts the dot back in the middle.
 struct IntelliPad : Card
 {
@@ -204,7 +205,7 @@ struct IntelliPad : Card
     void paint(juce::Graphics& g) override
     {
         Card::paint(g);
-        g.setColour(juce::Colour(0xff0b0b12));
+        g.setColour(bg);
         g.fillRoundedRectangle(pad, 16.0f);
         g.setColour(juce::Colours::white.withAlpha(0.06f));
         for (int i = 1; i < 4; ++i)
@@ -229,12 +230,8 @@ struct IntelliPad : Card
             g.drawText("R", edge, juce::Justification::centredRight);
         }
         const auto d = dot();
-        const juce::Colour orange(0xffffa31a);
-        juce::Path c;
-        c.addEllipse(d.x - 9.0f, d.y - 9.0f, 18.0f, 18.0f);
-        glow(g, c, orange.withAlpha(0.7f), 16);
-        g.setColour(orange);
-        g.fillPath(c);
+        g.setColour(cyan);
+        g.fillEllipse(d.x - 9.0f, d.y - 9.0f, 18.0f, 18.0f);
         g.setColour(juce::Colours::white.withAlpha(0.9f));
         g.fillEllipse(d.x - 3.0f, d.y - 3.0f, 6.0f, 6.0f);
     }
@@ -635,7 +632,7 @@ struct EqCurve : juce::Component
     {
         auto r = getLocalBounds().toFloat();
         const float W = r.getWidth(), H = r.getHeight();
-        g.setColour(juce::Colours::black.withAlpha(0.6f));
+        g.setColour(bg);
         g.fillRoundedRectangle(r, 16.0f);
         g.setColour(juce::Colours::white.withAlpha(0.06f));
         g.drawRoundedRectangle(r.reduced(0.5f), 16.0f, 1.0f);
@@ -968,23 +965,20 @@ struct Pad : juce::Component
     void paint(juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat().reduced(6.0f);
-        juce::Path shape;
-        shape.addRoundedRectangle(r, 22.0f);
-        if (playing) glow(g, shape, magenta.withAlpha(0.55f), 18);
-        if (locked) g.setOpacity(0.45f);
-        const auto tint = juce::Colour::fromHSV(std::fmod(0.86f + 0.13f * (float) index, 1.0f), 0.75f, 1.0f, 1.0f);
-        g.setGradientFill(juce::ColourGradient(tint.withAlpha(playing ? 0.32f : over ? 0.22f : 0.14f), r.getX(), r.getY(),
-                                               juce::Colour(0xe0060609), r.getRight(), r.getBottom(), false));
-        g.fillPath(shape);
-        if (playing) g.setGradientFill(gradientH(r));
-        else g.setColour(juce::Colours::white.withAlpha(over ? 0.18f : 0.08f));
-        g.strokePath(shape, juce::PathStrokeType(playing ? 2.0f : 1.0f));
-        g.setColour(text);
-        g.setFont(font(15.0f, true));
-        g.drawText(name, r.reduced(14.0f).withTrimmedRight(26.0f).removeFromTop(22.0f), juce::Justification::centredLeft, true);
+        const auto tint = juce::Colour::fromHSV(std::fmod(0.86f + 0.13f * (float) index, 1.0f), 0.5f, 1.0f, 1.0f);
+        const float dim = locked ? 0.45f : 1.0f;
+        g.setColour(playing ? tint.withAlpha(0.16f) : over ? cardTop.brighter(0.06f) : cardTop);
+        g.fillRoundedRectangle(r, 16.0f);
+        const auto chip = juce::Rectangle<float>(34.0f, 34.0f).withPosition(r.getX() + 12.0f, r.getY() + 12.0f);
+        g.setColour(tint.withAlpha((playing ? 1.0f : 0.16f) * dim));
+        g.fillRoundedRectangle(chip, 10.0f);
+        drawIcon(g, locked ? "lock" : playing ? "wave" : "play", chip.reduced(8.0f), playing ? dark : tint.withAlpha(dim), 1.8f, !locked && !playing);
+        g.setColour(text.withAlpha(dim));
+        g.setFont(font(14.0f, true));
+        g.drawText(name, r.withTrimmedLeft(56.0f).withTrimmedRight(36.0f).withTrimmedTop(12.0f).withHeight(34.0f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
-        g.drawText(playing ? tx("● lecture") : locked ? tx("Premium · son verrouillé") : meta,
+        g.drawText(playing ? tx("Lecture…") : locked ? tx("Premium") : meta,
                    r.reduced(14.0f).withTrimmedRight(84.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
     }
 
@@ -1262,9 +1256,28 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 
 // ---------------------------------------------------------------- Voix
 
+// A voice: icon over its name
+struct VoiceTile : Pill
+{
+    VoiceTile(const juce::String& label, const juce::String& i, juce::Colour c) : Pill(label, Look::chan), icon(i), colour(c) {}
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(3.0f);
+        const bool on = getToggleState();
+        g.setColour(on ? cyan : juce::Colours::white.withAlpha(over ? 0.08f : 0.045f));
+        g.fillRoundedRectangle(r, 14.0f);
+        drawIcon(g, icon, r.withTrimmedBottom(28.0f).withSizeKeepingCentre(26.0f, 26.0f), on ? dark : colour);
+        g.setColour(on ? dark : ui::text);
+        g.setFont(font(13.0f, true));
+        g.drawText(getButtonText(), r.removeFromBottom(34.0f), juce::Justification::centredTop, false);
+    }
+    const juce::String icon;
+    const juce::Colour colour;
+};
+
 struct VoicePage : juce::Component
 {
-    struct Preset { const char* label; int semis; bool uhq; };
+    struct Preset { const char* label; int semis; bool uhq; const char* icon; juce::uint32 colour; };
     static constexpr int kFreeSemis = -5;  // "Grave", the only voice in the free version
 
     explicit VoicePage(vx::Mixer& m)
@@ -1280,11 +1293,11 @@ struct VoicePage : juce::Component
         head.onToggle = [this](bool) { sync(); };
         panel.addAndMakeVisible(knob);
         knob.bind(&m.voiceSemis);
-        static const Preset list[] { { "Normal", 0, false }, { "Grave", kFreeSemis, false }, { "Monstre", -10, false },
-                                     { "Aigu", 5, false }, { "Chipmunk", 9, false }, { "UHQ", 0, true } };
+        static const Preset list[] { { "Normal", 0, false, "mic", 0xffc3c8d2 }, { "Grave", kFreeSemis, false, "down", 0xff6fd0ff }, { "Monstre", -10, false, "flame", 0xffff7f5c },
+                                     { "Aigu", 5, false, "up", 0xff3fe0a5 }, { "Chipmunk", 9, false, "spark", 0xfff0c27a }, { "UHQ", 0, true, "star", 0xffb3a1ff } };
         for (auto& pr : list)
         {
-            auto p = std::make_unique<Pill>(pr.label, Pill::Look::chan);
+            auto p = std::make_unique<VoiceTile>(pr.label, pr.icon, juce::Colour(pr.colour));
             const Preset preset = pr;
             p->onClick = [this, preset] { choose(preset); };
             if (preset.uhq) p->setTooltip(tx("Voix saturée façon micro UHQ, tous les bruits autour coupés"));
@@ -1352,16 +1365,16 @@ struct VoicePage : juce::Component
 
     void resized() override
     {
-        auto p = getLocalBounds().withSizeKeepingCentre(juce::jmin(760, getWidth()), juce::jmin(470, getHeight()));
+        auto p = getLocalBounds().withSizeKeepingCentre(juce::jmin(820, getWidth()), juce::jmin(478, getHeight()));
         panel.setBounds(p.withY(4));
         auto r = panel.getLocalBounds().reduced(28, 24);
         head.layout(r.removeFromTop(34));
         r.removeFromTop(16);
         knob.setBounds(r.removeFromTop(176).withSizeKeepingCentre(220, 176));
         r.removeFromTop(18);
-        auto row = r.removeFromTop(38);
-        const int pw = 104, total = pw * (int) presets.size() + 8 * ((int) presets.size() - 1);
-        row = row.withSizeKeepingCentre(total, 38);
+        auto row = r.removeFromTop(96);
+        const int pw = 112, total = pw * (int) presets.size() + 8 * ((int) presets.size() - 1);
+        row = row.withSizeKeepingCentre(total, 96);
         for (auto& pr : presets)
         {
             pr.first->setBounds(row.removeFromLeft(pw));
@@ -1381,66 +1394,6 @@ struct VoicePage : juce::Component
     juce::Label note, free;
     bool premium = true, booster = false;
     std::function<void(const juce::String&)> onLocked;
-};
-
-// ---------------------------------------------------------------- Tabs
-
-// Glass tab bar with a gradient lens that slides under the active label, as in web/style.css
-struct TabBar : juce::Component
-{
-    std::function<void(int)> onSelect;
-    int selected = 0;
-    float lens = 0.0f;
-
-    void setSelected(int i)
-    {
-        selected = i;
-        repaint();
-    }
-
-    // Called from the UI timer: eases the lens towards the selected tab, repaints only while moving
-    void tick()
-    {
-        const float d = (float) selected - lens;
-        if (std::abs(d) > 0.002f)
-        {
-            lens += d * 0.25f;
-            repaint();
-        }
-        else lens = (float) selected;
-    }
-
-    void paint(juce::Graphics& g) override
-    {
-        auto r = getLocalBounds().toFloat().reduced(6.0f);
-        const float h = r.getHeight(), lw = (r.getWidth() - 8.0f) / 6.0f, inner = h - 8.0f;
-        g.setColour(juce::Colours::white.withAlpha(0.04f));
-        g.fillRoundedRectangle(r, h * 0.5f);
-        g.setColour(juce::Colours::white.withAlpha(0.10f));
-        g.drawRoundedRectangle(r.reduced(0.5f), h * 0.5f, 1.0f);
-
-        const juce::Rectangle<float> lensR(r.getX() + 4.0f + lens * lw, r.getY() + 4.0f, lw, inner);
-        juce::Path lp;
-        lp.addRoundedRectangle(lensR, inner * 0.5f);
-        glow(g, lp, magenta.withAlpha(0.45f), 12);
-        g.setGradientFill(gradientH(lensR));
-        g.fillPath(lp);
-
-        static const char* names[] { "Mixeur", "Effets", "Sortie", "Soundboard", "Voix", "Forum" };
-        for (int i = 0; i < 6; ++i)
-        {
-            g.setColour(i == selected ? dark : i == hover ? text : muted);
-            g.setFont(font(13.5f, i == selected));
-            g.drawText(names[i], juce::Rectangle<float>(r.getX() + 4.0f + (float) i * lw, r.getY() + 4.0f, lw, inner),
-                       juce::Justification::centred, false);
-        }
-    }
-
-    int tabAt(int x) const { return juce::jlimit(0, 5, (int) (((float) x - 10.0f) / (((float) getWidth() - 20.0f) / 6.0f))); }
-    void mouseDown(const juce::MouseEvent& e) override { if (onSelect) onSelect(tabAt(e.x)); }
-    void mouseMove(const juce::MouseEvent& e) override { if (tabAt(e.x) != hover) { hover = tabAt(e.x); repaint(); } }
-    void mouseExit(const juce::MouseEvent&) override { hover = -1; repaint(); }
-    int hover = -1;
 };
 
 } // namespace ui
@@ -1475,7 +1428,7 @@ void setAutostart(bool on)
 #endif
 }
 
-constexpr int kHeader = 58;
+constexpr int kHeader = 56, kRail = 92;
 } // namespace
 
 // ---------------------------------------------------------------- MainComponent
@@ -1498,7 +1451,7 @@ MainComponent::MainComponent()
     board.loadSaved();
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
-    ui::styleLabel(brand, 16.0f, ui::text, true);
+    ui::styleLabel(brand, 14.0f, ui::muted, true);
     brand.setText("VISXEUR AUDIO", juce::dontSendNotification);
     brand.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(brand);
@@ -1598,9 +1551,20 @@ MainComponent::MainComponent()
     addAndMakeVisible(maxBtn);
     addAndMakeVisible(closeBtn);
 
-    tabs = std::make_unique<ui::TabBar>();
-    tabs->onSelect = [this](int i) { selectTab(i); };
-    addAndMakeVisible(*tabs);
+    const std::tuple<const char*, const char*, int> bar[] { { "faders", "Mixeur", 0 }, { "wave", "Effets", 1 }, { "mic", "Voix", 4 },
+                                                            { "grid", "Soundboard", 3 }, { "head", "Sortie", 2 }, { "chat", "Forum", 5 } };
+    for (auto& [icon, label, index] : bar)
+    {
+        nav.push_back(std::make_unique<ui::NavButton>(icon, label));
+        nav.back()->tab = index;
+        nav.back()->setWantsKeyboardFocus(false);  // Space stops the sounds, it must not press the last tab again
+        nav.back()->onClick = [this, i = index] { selectTab(i); };
+        addAndMakeVisible(*nav.back());
+    }
+    ui::styleLabel(heading, 26.0f, ui::text, true);
+    ui::styleLabel(sub, 13.5f, ui::muted);
+    addAndMakeVisible(heading);
+    addAndMakeVisible(sub);
 
     createPages();
 
@@ -2276,48 +2240,45 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
 
 void MainComponent::paint(juce::Graphics& g)
 {
-    if (aura.isNull() || aura.getWidth() != getWidth() || aura.getHeight() != getHeight())
-    {
-        aura = juce::Image(juce::Image::RGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
-        juce::Graphics a(aura);
-        a.fillAll(ui::bg);
-        const float w = (float) getWidth(), h = (float) getHeight();
-        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.10f), w * 0.18f, h * 0.2f,
-                                               juce::Colours::transparentBlack, w * 0.58f, h * 0.2f, true));
-        a.fillAll();
-        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.09f), w * 0.82f, h * 0.78f,
-                                               juce::Colours::transparentBlack, w * 1.2f, h * 0.78f, true));
-        a.fillAll();
-        a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
-        a.setColour(juce::Colours::white.withAlpha(0.06f));
-        a.drawHorizontalLine(kHeader, 0.0f, w);
-    }
-    g.drawImageAt(aura, 0, 0);
+    g.fillAll(ui::bg);
+    g.setColour(ui::cardTop);
+    g.fillRect(0, 0, kRail, getHeight());
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
 }
 
 void MainComponent::resized()
 {
     const int w = getWidth();
-    brand.setBounds(60, 0, 150, kHeader);
-    accountBtn.setBounds(210, 11, 160, 38);
+    for (size_t i = 0; i < nav.size(); ++i) nav[i]->setBounds(4, 72 + (int) i * 74, kRail - 8, 60);
+    brand.setBounds(kRail + 24, 0, 160, kHeader);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
-    listen.setBounds(w - 138 - 16 - 136, 11, 136, 38);
-    updateBtn.setBounds(w - 138 - 16 - 136 - 8 - 42, 11, 42, 38);
-    const int left = 382, right = w - 138 - 16 - 136 - 8 - 42 - 12, tw = juce::jmin(640, right - left);
-    tabs->setBounds(left + (right - left - tw) / 2, 6, tw, 48);
-    const auto pages = getLocalBounds().withTrimmedTop(kHeader + 18).reduced(24, 0).withTrimmedBottom(22);
+    accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
+    updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
+    listen.setBounds(updateBtn.getX() - 6 - 136, 9, 136, 40);
+    auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
+    forumPage->setBounds(body);
+    heading.setBounds(body.removeFromTop(36));
+    sub.setBounds(body.removeFromTop(22));
+    body.removeFromTop(14);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
-                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get(), (juce::Component*) forumPage.get() })
-        p->setBounds(pages);
+                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get() })
+        p->setBounds(body);
 }
 
 void MainComponent::selectTab(int index)
 {
     currentTab = index;
-    tabs->setSelected(index);
+    static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, égaliseur, porte et compresseur." },
+                                     { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
+                                     { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" } };
+    for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
+    heading.setText(tx(titles[index][0]), juce::dontSendNotification);
+    sub.setText(tx(titles[index][1]), juce::dontSendNotification);
+    heading.setVisible(index != 5);  // the forum has its own
+    sub.setVisible(index != 5);
     mixPage->setVisible(index == 0);
     fxPage->setVisible(index == 1);
     outPage->setVisible(index == 2);
@@ -2413,7 +2374,6 @@ void MainComponent::timerCallback()
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
-    tabs->tick();
     if (currentTab == 0) mixPage->refresh();
     if (currentTab == 3) boardPage->refresh();
     if (currentTab == 2 && ticks % 15 == 0) deviceStatus();

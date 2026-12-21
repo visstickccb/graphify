@@ -5,10 +5,13 @@
 // Palette and shapes from web/style.css, so the native window looks like the Python dashboard
 namespace ui
 {
-#ifdef VX_OPTIC_PALETTE  // VX Optic: flat and neutral, with one accent (both names below), the colour of the chosen profile
+#ifdef VX_OPTIC_PALETTE  // VX Optic and Visxeur Audio: flat and neutral, with one accent (both names below)
+#ifndef VX_ACCENT
+#define VX_ACCENT 0xff8ea6ff
+#endif
 inline const juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff969ca8 },
     hot { 0xffff6b6b }, dark { 0xff101114 }, violet { 0xffb44cff }, cardTop { 0xff17191e };
-inline juce::Colour magenta { 0xff8ea6ff }, cyan { 0xff8ea6ff };
+inline juce::Colour magenta { VX_ACCENT }, cyan { VX_ACCENT };  // VX Optic: follows the chosen profile
 #else
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
     magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },  // violet = Booster rank
