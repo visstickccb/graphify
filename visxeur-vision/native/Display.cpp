@@ -126,6 +126,72 @@ std::vector<Monitor> monitors()
     return list;
 }
 
+std::map<juce::String, juce::String> monitorNames()
+{
+    std::map<juce::String, juce::String> out;
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return out;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> infos(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, infos.data(), nullptr) != ERROR_SUCCESS) return out;
+    for (UINT32 i = 0; i < np; ++i)
+    {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME src {};
+        src.header = { DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id };
+        DISPLAYCONFIG_TARGET_DEVICE_NAME dst {};
+        dst.header = { DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof(dst), paths[i].targetInfo.adapterId, paths[i].targetInfo.id };
+        if (DisplayConfigGetDeviceInfo(&src.header) != ERROR_SUCCESS || DisplayConfigGetDeviceInfo(&dst.header) != ERROR_SUCCESS) continue;
+        if (const juce::String n(dst.monitorFriendlyDeviceName); n.isNotEmpty()) out[juce::String(src.viewGdiDeviceName)] = n;
+    }
+    return out;
+}
+
+static DEVMODEW devMode(const juce::String& device, DWORD index)
+{
+    DEVMODEW d {};
+    d.dmSize = sizeof(d);
+    if (!EnumDisplaySettingsExW(device.toWideCharPointer(), index, &d, 0)) d.dmPelsWidth = 0;
+    return d;
+}
+static Mode toMode(const DEVMODEW& d) { return { (int) d.dmPelsWidth, (int) d.dmPelsHeight, (int) d.dmDisplayFrequency }; }
+
+std::vector<Mode> modes(const juce::String& device)
+{
+    std::vector<Mode> out;
+    for (DWORD i = 0;; ++i)
+    {
+        const auto d = devMode(device, i);
+        if (d.dmPelsWidth == 0) return out;
+        if (d.dmBitsPerPel == 32 && (d.dmDisplayFlags & DM_INTERLACED) == 0) out.push_back(toMode(d));
+    }
+}
+Mode currentMode(const juce::String& device) { return toMode(devMode(device, ENUM_CURRENT_SETTINGS)); }
+Mode normalMode(const juce::String& device) { return toMode(devMode(device, ENUM_REGISTRY_SETTINGS)); }
+
+bool setMode(const juce::String& device, const Mode& m)
+{
+    auto d = devMode(device, ENUM_CURRENT_SETTINGS);
+    if (d.dmPelsWidth == 0) return false;
+    d.dmPelsWidth = (DWORD) m.w;
+    d.dmPelsHeight = (DWORD) m.h;
+    d.dmDisplayFrequency = (DWORD) m.hz;
+    d.dmDisplayFixedOutput = DMDFO_STRETCH;
+    const auto* name = device.toWideCharPointer();
+    // Some drivers refuse to be told how to scale: the same size without asking, and their own panel decides
+    for (DWORD stretch : { (DWORD) DM_DISPLAYFIXEDOUTPUT, (DWORD) 0 })
+    {
+        d.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | stretch;
+        if (ChangeDisplaySettingsExW(name, &d, nullptr, CDS_TEST, nullptr) == DISP_CHANGE_SUCCESSFUL
+            && ChangeDisplaySettingsExW(name, &d, nullptr, 0, nullptr) == DISP_CHANGE_SUCCESSFUL) return true;
+    }
+    return false;
+}
+
+bool restoreMode(const juce::String& device)
+{
+    return ChangeDisplaySettingsExW(device.toWideCharPointer(), nullptr, nullptr, 0, nullptr) == DISP_CHANGE_SUCCESSFUL;
+}
+
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
 {
     // Left by a crash: give each monitor its own ramp back
@@ -299,6 +365,8 @@ void Display::keep(bool force)
     if (force)
     {
         const auto game = fullScreenGame();
+        const bool news = game != std::exchange(lastGame, game);  // the repeats during a game write nothing to the disk
+        const auto before = journal;
         if (journal.length() > 8000) journal = journal.getLastCharacters(4000);
         journal << juce::Time::getCurrentTime().toString(false, true) << " " << (game.isEmpty() ? juce::String("retour au bureau") : "plein ecran : " + game) << "\n";
         for (auto& [d, w] : mine)
@@ -307,7 +375,8 @@ void Display::keep(bool force)
             gammaRamp(d, w, true);
         }
         colours();
-        saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
+        if (news) saved.getSiblingFile("ecrans.txt").replaceWithText(journal);
+        else journal = before;
         return;
     }
     for (auto& [d, w] : mine)
@@ -353,6 +422,26 @@ std::vector<Monitor> monitors()
     if (juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_SCREENS", {}).isEmpty()) return {};
     return { { "\\\\.\\DISPLAY1", 2560, 1440, true, 0, 0 }, { "\\\\.\\DISPLAY2", 1920, 1080, false, 2560, 200 } };
 }
+std::map<juce::String, juce::String> monitorNames() { return { { "\\\\.\\DISPLAY1", "LG ULTRAGEAR" }, { "\\\\.\\DISPLAY2", "AOC 24G2" } }; }
+static std::map<juce::String, Mode> fakeModes;
+std::vector<Mode> modes(const juce::String& d)
+{
+    std::vector<Mode> out;
+    for (auto& m : monitors())
+        if (m.device == d)
+            for (auto [w, h] : { std::pair<int, int> { 2560, 1440 }, { 1920, 1440 }, { 1920, 1200 }, { 1920, 1080 }, { 1728, 1080 }, { 1680, 1050 }, { 1600, 1200 }, { 1600, 900 },
+                                 { 1440, 1080 }, { 1440, 900 }, { 1366, 768 }, { 1280, 1024 }, { 1280, 960 }, { 1280, 800 }, { 1280, 768 }, { 1280, 720 }, { 1024, 768 }, { 800, 600 }, { 640, 480 } })
+                if (w <= m.width && h <= m.height) { out.push_back({ w, h, 60 }); out.push_back({ w, h, 144 }); }
+    return out;
+}
+Mode normalMode(const juce::String& d)
+{
+    for (auto& m : monitors()) if (m.device == d) return { m.width, m.height, 144 };
+    return {};
+}
+Mode currentMode(const juce::String& d) { return fakeModes.count(d) ? fakeModes[d] : normalMode(d); }
+bool setMode(const juce::String& d, const Mode& m) { fakeModes[d] = m; return true; }
+bool restoreMode(const juce::String& d) { fakeModes.erase(d); return true; }
 void lowFootprint() {}
 void trimMemory() {}
 bool keyPressed(int) { return false; }

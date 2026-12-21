@@ -1,6 +1,8 @@
 #include <string>
 // g++ -std=c++17 -I.. tests/filter_test.cpp -o filter_test && ./filter_test
 #include "Filter.h"
+#include "Modes.h"
+#include <tuple>
 #include <cassert>
 #include <cstdio>
 
@@ -85,6 +87,13 @@ int main()
         pixel(matrix(v), ramp(v), o[0], o[1], o[2]);
         for (int c = 0; c < 3; ++c) assert(std::abs((int) table(c, in[0], in[1], in[2]) - (int) o[c]) <= 1);
     }
+
+    // Resolutions: shapes named as sold, one entry per size at its highest rate, unusable sizes dropped
+    for (auto [w, h, n] : { std::tuple<int, int, const char*> { 1920, 1080, "16:9" }, { 1366, 768, "16:9" }, { 1440, 1080, "4:3" }, { 1280, 1024, "5:4" }, { 1680, 1050, "16:10" },
+                            { 1728, 1080, "16:10" }, { 3440, 1440, "21:9" }, { 2560, 1080, "21:9" }, { 5120, 1440, "32:9" }, { 1080, 1920, "16:9" }, { 1280, 768, "Autres" }, { 0, 0, "Autres" } })
+        assert(std::string(ratioOf(w, h)) == n);
+    const auto kept = usable({ { 1280, 960, 60 }, { 1920, 1080, 60 }, { 1920, 1080, 144 }, { 1920, 1080, 120 }, { 640, 480, 60 } });
+    assert(kept.size() == 2 && kept[0] == (Mode { 1920, 1080, 144 }) && kept[1] == (Mode { 1280, 960, 60 }));
 
     std::puts("filter ok");
 }

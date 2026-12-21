@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
 #include "Preview.h"
+#include "Screens.h"
 
 namespace ui
 {
@@ -17,9 +18,9 @@ struct VisionLook : Theme
         setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
         setColour(juce::CaretComponent::caretColourId, cyan);
         setColour(juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha(0.16f));
-        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xf81c1540));
+        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff1d2026));
         setColour(juce::PopupMenu::highlightedBackgroundColourId, magenta.withAlpha(0.35f));
-        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xf81c1540));
+        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff1d2026));
     }
 
     juce::Slider::SliderLayout getSliderLayout(juce::Slider& s) override
@@ -29,22 +30,21 @@ struct VisionLook : Theme
         return { r.reduced(8, 0), box };
     }
 
+    // Only the sliders that are about a colour show it; the others are filled with the accent
+    static bool coloured(int id) { return id == vv::hue || id >= vv::temperature; }
     static juce::ColourGradient trackColours(int id, juce::Rectangle<float> t)
     {
         using C = juce::Colour;
         auto two = [&](C a, C b) { return juce::ColourGradient(a, t.getX(), 0, b, t.getRight(), 0, false); };
-        const C low(0xff3a3358);
+        const C low(0xff2a2d34);
         switch (id)
         {
             case vv::hue: { auto g = two(C(0xffff4d4d), C(0xffff4d4d)); for (int i = 1; i < 6; ++i) g.addColour(i / 6.0, C::fromHSV((float) i / 6.0f, 0.7f, 1.0f, 1.0f)); return g; }
-            case vv::saturation:
-            case vv::vibrance: { auto g = two(C(0xff77758a), C(0xffff3d7f)); g.addColour(0.5, C(0xff7d86b8)); g.addColour(0.7, C(0xff36c5e8)); g.addColour(0.85, C(0xffffc247)); return g; }
-            case vv::temperature: { auto g = two(C(0xff3f8cff), C(0xffff9a3d)); g.addColour(0.5, C(0xffded7e6)); return g; }
-            case vv::tint: { auto g = two(C(0xff3ccf7a), C(0xffe04fd0)); g.addColour(0.5, C(0xffded7e6)); return g; }
+            case vv::temperature: { auto g = two(C(0xff3f8cff), C(0xffff9a3d)); g.addColour(0.5, C(0xffd9dbe0)); return g; }
+            case vv::tint: { auto g = two(C(0xff3ccf7a), C(0xffe04fd0)); g.addColour(0.5, C(0xffd9dbe0)); return g; }
             case vv::red: return two(low, C(0xffff4d5e));
             case vv::green: return two(low, C(0xff3fd97f));
-            case vv::blue: return two(low, C(0xff4a8dff));
-            default: return two(low, C(0xffcfc8ea));
+            default: return two(low, C(0xff4a8dff));
         }
     }
 
@@ -52,37 +52,34 @@ struct VisionLook : Theme
                           juce::Slider::SliderStyle, juce::Slider& s) override
     {
         const float on = s.isEnabled() ? 1.0f : 0.35f;
-        const juce::Rectangle<float> track((float) x - 7.0f, (float) y + (float) h * 0.5f - 3.0f, (float) w + 14.0f, 6.0f);
+        const juce::Rectangle<float> track((float) x - 7.0f, (float) y + (float) h * 0.5f - 2.0f, (float) w + 14.0f, 4.0f);
         const int id = s.getProperties().getWithDefault("id", vv::brightness);
-        const bool coloured = id == vv::hue || id == vv::saturation || id == vv::vibrance || id >= vv::temperature;
-        auto grad = trackColours(id, track);
-        grad.multiplyOpacity((coloured ? 0.9f : 0.4f) * on);
-        g.setGradientFill(grad);
-        g.fillRoundedRectangle(track, 3.0f);
         const float zero = (float) x + (float) s.valueToProportionOfLength(s.getDoubleClickReturnValue()) * (float) w;
-        if (!coloured)
+        if (coloured(id))
         {
-            g.setGradientFill(gradientH(track));
-            g.setOpacity(on);
-            g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 3.0f);
+            auto grad = trackColours(id, track);
+            grad.multiplyOpacity(on);
+            g.setGradientFill(grad);
+            g.fillRoundedRectangle(track, 2.0f);
         }
-        g.setColour(juce::Colours::white.withAlpha(0.45f * on));
-        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 14.0f);
-        juce::Path thumb;
-        thumb.addEllipse(pos - 8.0f, track.getCentreY() - 8.0f, 16.0f, 16.0f);
-        g.setColour(juce::Colours::black.withAlpha(0.35f));
-        g.fillEllipse(pos - 9.0f, track.getCentreY() - 7.5f, 18.0f, 18.0f);
-        g.setColour(s.isEnabled() ? text : muted);
-        g.fillPath(thumb);
+        else
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.12f * on));
+            g.fillRoundedRectangle(track, 2.0f);
+            g.setColour(cyan.withAlpha(on));
+            g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);
+        }
+        g.setColour(juce::Colours::white.withAlpha(0.3f * on));
+        g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
+        g.setColour(s.isEnabled() ? text : juce::Colour(0xff4a4e57));
+        g.fillEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
     }
 
     void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&) override
     {
-        const auto b = path.getBounds();
-        g.setColour(juce::Colour(0xf81c1540));
+        juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 18, { 0, 6 }).drawForPath(g, path);
+        g.setColour(juce::Colour(0xff1d2026));
         g.fillPath(path);
-        g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.6f), b.getTopLeft(), cyan.withAlpha(0.35f), b.getBottomRight(), false));
-        g.strokePath(path, juce::PathStrokeType(1.0f));
     }
 
     juce::Label* createSliderTextBox(juce::Slider& s) override
@@ -100,34 +97,20 @@ VisionLook& look()
     return l;
 }
 
-// On/off switch with its label on the left
-struct Switch : juce::Button
-{
-    explicit Switch(const juce::String& label) : juce::Button(label) { setClickingTogglesState(true); }
-
-    void paintButton(juce::Graphics& g, bool over, bool) override
-    {
-        auto r = getLocalBounds().toFloat();
-        const auto track = r.removeFromRight(44.0f).withSizeKeepingCentre(44.0f, 24.0f);
-        const bool on = getToggleState();
-        if (on) g.setGradientFill(gradientH(track));
-        else g.setColour(juce::Colours::white.withAlpha(over ? 0.15f : 0.09f));
-        g.fillRoundedRectangle(track, 12.0f);
-        g.setColour(ui::text);  // qualified: juce::Button has its own private 'text' member
-        g.fillEllipse(on ? track.getRight() - 21.0f : track.getX() + 3.0f, track.getY() + 3.0f, 18.0f, 18.0f);
-        g.setFont(font(13.0f, true));
-        g.drawText(getButtonText(), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
-    }
-};
-
 struct Card : juce::Component
 {
     void paint(juce::Graphics& g) override { paintCard(g, getLocalBounds().toFloat().reduced(0.5f)); }
 };
 
-// What is on the screen: on or off, how the colours get there, and the light curve
+// One line under the picture: is the filter on, and who puts the colours on the screen
 struct FilterCard : Card
 {
+    FilterCard()
+    {
+        autoApply.setTooltip(tx("Lance VX Optic avec Windows et active le filtre tout de suite"));
+        addAndMakeVisible(autoApply);
+    }
+
     void set(bool isOn, const juce::String& by, const vv::Values& v)
     {
         const float s = vv::saturationFactor(v);
@@ -136,54 +119,51 @@ struct FilterCard : Card
                          : by.isEmpty() ? tx("Couleurs : impossible sur un seul écran avec cette carte graphique")
                          : by == "Windows" ? tx("Couleurs : x") + juce::String(s, 2) + tx(" par Windows, certains jeux en plein écran ne les montrent pas")
                          : tx("Couleurs : x") + juce::String(s, 2) + tx(" par ta carte ") + by + tx(", jeux en plein écran compris");
-        if (on == isOn && line == how && values == v) return;
+        if (on == isOn && line == how) return;
         on = isOn;
         line = how;
-        values = v;
-        ramp = vv::ramp(v);
         repaint();
     }
+
+    void resized() override { autoApply.setBounds(getLocalBounds().reduced(20, 10).removeFromRight(210)); }
 
     void paint(juce::Graphics& g) override
     {
         Card::paint(g);
-        auto r = getLocalBounds().toFloat().reduced(18.0f);
-        const auto plot = r.removeFromRight(juce::jmin(r.getHeight() * 1.5f, 220.0f));
-        g.setColour(juce::Colours::black.withAlpha(0.25f));
-        g.fillRoundedRectangle(plot, 10.0f);
-        const auto p = plot.reduced(8.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.18f));
-        g.drawLine(p.getX(), p.getBottom(), p.getRight(), p.getY(), 1.0f);
-        const juce::Colour ink[] { juce::Colour(0xffff5d6c), juce::Colour(0xff4be08c), juce::Colour(0xff5a9bff) };
-        const bool same = ramp[0] == ramp[1] && ramp[1] == ramp[2];
-        for (int c = 0; c < (same ? 1 : 3); ++c)
-        {
-            juce::Path line2;
-            for (int i = 0; i < 256; i += 5)
-            {
-                const juce::Point<float> q(p.getX() + p.getWidth() * (float) i / 255.0f, p.getBottom() - p.getHeight() * ramp[(size_t) c][(size_t) i]);
-                if (i == 0) line2.startNewSubPath(q); else line2.lineTo(q);
-            }
-            if (same) g.setGradientFill(gradientH(p)); else g.setColour(ink[c]);
-            g.strokePath(line2, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-        r.removeFromRight(18.0f);
-        const auto dot = juce::Rectangle<float>(r.getX(), r.getY() + 7.0f, 10.0f, 10.0f);
-        g.setColour(on ? juce::Colour(0xff4be08c) : muted);
-        g.fillEllipse(dot);
+        auto r = getLocalBounds().toFloat().reduced(20.0f, 13.0f).withTrimmedRight(230.0f);
+        g.setColour(on ? juce::Colour(0xff3fe0a5) : muted.withAlpha(0.6f));
+        g.fillEllipse(r.removeFromLeft(10.0f).withSizeKeepingCentre(10.0f, 10.0f));
+        r.removeFromLeft(14.0f);
         g.setColour(text);
-        g.setFont(font(17.0f, true));
-        g.drawText(on ? tx("Filtre actif") : tx("Filtre arrêté"), r.removeFromTop(24.0f).withTrimmedLeft(20.0f), juce::Justification::centredLeft, true);
-        r.removeFromTop(6.0f);
+        g.setFont(font(15.0f, true));
+        g.drawText(on ? tx("Filtre actif, remis tout seul pendant tes jeux") : tx("Filtre arrêté"), r.removeFromTop(r.getHeight() * 0.5f), juce::Justification::centredLeft, true);
         g.setColour(muted);
-        g.setFont(font(13.0f));
-        g.drawFittedText(line, r.removeFromTop(36.0f).toNearestInt(), juce::Justification::topLeft, 2);
+        g.setFont(font(12.5f));
+        g.drawText(line, r, juce::Justification::centredLeft, true);
     }
 
     bool on = false;
     juce::String line;
-    vv::Values values = vv::defaults();
-    vv::Ramp ramp = vv::ramp(vv::defaults());
+    Switch autoApply { "Lancer avec Windows" };
+};
+
+// Left bar entry: icon over its name
+struct NavButton : juce::Button
+{
+    NavButton(const juce::String& i, const juce::String& label) : juce::Button(label), icon(i) {}
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const bool on = getToggleState();
+        const auto pill = r.removeFromTop(38.0f).withSizeKeepingCentre(56.0f, 34.0f);
+        if (on || over) { g.setColour(on ? cyan.withAlpha(0.18f) : juce::Colours::white.withAlpha(0.06f)); g.fillRoundedRectangle(pill, 17.0f); }
+        drawIcon(g, icon, pill.withSizeKeepingCentre(22.0f, 22.0f), tint.isTransparent() ? (on ? cyan : over ? ui::text : muted) : tint);
+        g.setColour(on || over ? ui::text : muted);
+        g.setFont(font(11.5f, true));
+        g.drawFittedText(getButtonText(), r.toNearestInt(), juce::Justification::centredTop, 2);
+    }
+    const juce::String icon;
+    juce::Colour tint { juce::Colours::transparentBlack };
 };
 
 // ---------------------------------------------------------------- Sliders
@@ -262,7 +242,7 @@ struct Section : Card
 
     Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first)), folded(s.first >= vv::shadows)  // the first two open, the rest one click away
     {
-        styleLabel(title, 12.5f, text, true);
+        styleLabel(title, 14.5f, text, true);
         title.setText(name, juce::dontSendNotification);
         title.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(title);
@@ -309,7 +289,7 @@ struct Section : Card
     {
         locked = premiumOnly && l;
         title.setText(locked ? name + tx("   ·   PREMIUM") : name, juce::dontSendNotification);
-        title.setColour(juce::Label::textColourId, locked ? juce::Colour(0xffffd23f) : text);
+        title.setColour(juce::Label::textColourId, locked ? muted : text);
         reset.setEnabled(!locked);
         for (auto& r : rows) { r->setEnabled(!locked); r->setInterceptsMouseClicks(!locked, !locked); }
     }
@@ -379,281 +359,106 @@ struct Editor : juce::Component
     Unpick unpick;
 };
 
-// Screen picker: the screens drawn where Windows places them; a click turns one on or off
-struct ScreensPanel : juce::Component
-{
-    // The number on a tile is Windows' own (\\.\DISPLAY2 = 2, the one "Identify" shows), not the order the API lists them in
-    static int number(const vv::Monitor& m) { return m.device.getTrailingIntValue(); }
-
-    ScreensPanel(std::vector<vv::Monitor> m, std::function<bool(const juce::String&)> isOn,
-                 std::function<void(const juce::String&, bool)> toggle, std::function<void()> all, std::function<bool()> linked)
-        : list(std::move(m)), on(std::move(isOn)), flip(std::move(toggle)), every(std::move(all)), isLinked(std::move(linked))
-    {
-        std::sort(list.begin(), list.end(), [](const vv::Monitor& a, const vv::Monitor& b) { return number(a) < number(b); });
-        setSize(460, 330);
-    }
-
-    juce::Rectangle<float> map() const { return { 24.0f, 74.0f, (float) getWidth() - 48.0f, 186.0f }; }
-
-    std::vector<juce::Rectangle<float>> layout() const
-    {
-        std::vector<juce::Rectangle<float>> out;
-        if (list.empty()) return out;
-        juce::Rectangle<int> all;
-        for (auto& s : list) all = all.isEmpty() ? juce::Rectangle<int>(s.x, s.y, s.width, s.height) : all.getUnion({ s.x, s.y, s.width, s.height });
-        const auto area = map();
-        const float k = juce::jmin(area.getWidth() / (float) all.getWidth(), area.getHeight() / (float) all.getHeight());
-        const float ox = area.getCentreX() - (float) all.getWidth() * k * 0.5f, oy = area.getCentreY() - (float) all.getHeight() * k * 0.5f;
-        for (auto& s : list)
-            out.push_back(juce::Rectangle<float>(ox + (float) (s.x - all.getX()) * k, oy + (float) (s.y - all.getY()) * k,
-                                                 (float) s.width * k, (float) s.height * k).reduced(5.0f));
-        return out;
-    }
-
-    void paint(juce::Graphics& g) override
-    {
-        g.setColour(text);
-        g.setFont(font(15.0f, true));
-        g.drawText(tx("Écrans filtrés"), 24, 18, getWidth() - 48, 22, juce::Justification::centredLeft);
-        g.setColour(muted);
-        g.setFont(font(12.5f));
-        g.drawText(tx("Clique sur un écran pour ne filtrer que lui · Ctrl + clic pour en ajouter ou en retirer"), 24, 40, getWidth() - 48, 18,
-                   juce::Justification::centredLeft);
-        const bool allLit = std::all_of(list.begin(), list.end(), [this](const vv::Monitor& m) { return on(m.device); });
-        g.setColour(allLit ? cyan : juce::Colours::white.withAlpha(allHover ? 0.9f : 0.6f));
-        g.setFont(font(12.5f, true));
-        g.drawText(allLit ? tx("Tous les écrans ✓") : tx("Tous les écrans"), allRect(), juce::Justification::centredRight);
-        const auto rects = layout();
-        if (rects.empty())
-        {
-            g.drawText(tx("Aucun écran trouvé"), map(), juce::Justification::centred);
-        }
-        for (size_t i = 0; i < rects.size(); ++i)
-        {
-            const auto r = rects[i];
-            const bool lit = on(list[i].device), over = (int) i == hover;
-            juce::Path shape;
-            shape.addRoundedRectangle(r, 10.0f);
-            if (lit)
-            {
-                glow(g, shape, magenta.withAlpha(0.3f), 12);
-                juce::ColourGradient fill(magenta.withAlpha(over ? 0.32f : 0.24f), r.getTopLeft(), cyan.withAlpha(over ? 0.32f : 0.24f), r.getBottomRight(), false);
-                g.setGradientFill(fill);
-                g.fillPath(shape);
-                g.setGradientFill(juce::ColourGradient(magenta, r.getTopLeft(), cyan, r.getBottomRight(), false));
-                g.strokePath(shape, juce::PathStrokeType(1.6f));
-            }
-            else
-            {
-                g.setColour(juce::Colours::white.withAlpha(over ? 0.08f : 0.04f));
-                g.fillPath(shape);
-                g.setColour(juce::Colours::white.withAlpha(over ? 0.3f : 0.16f));
-                g.strokePath(shape, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            }
-            g.setColour(lit ? text : muted);
-            g.setFont(font(juce::jlimit(18.0f, 34.0f, r.getHeight() * 0.32f), true));
-            g.drawText(juce::String(number(list[i]) > 0 ? number(list[i]) : (int) i + 1), r.withTrimmedBottom(r.getHeight() * 0.25f), juce::Justification::centred);
-            g.setFont(font(11.5f, true));
-            g.setColour(lit ? text.withAlpha(0.8f) : muted.withAlpha(0.8f));
-            g.drawText(juce::String(list[i].width) + tx(" × ") + juce::String(list[i].height) + (list[i].primary ? tx("  ·  principal") : juce::String()),
-                       r.withTrimmedTop(r.getHeight() * 0.55f), juce::Justification::centred);
-            // corner check: on or off at a glance
-            const auto dot = juce::Rectangle<float>(18.0f, 18.0f).withPosition(r.getRight() - 26.0f, r.getY() + 8.0f);
-            if (lit)
-            {
-                g.setGradientFill(gradientH(dot));
-                g.fillEllipse(dot);
-                juce::Path tick;
-                tick.startNewSubPath(dot.getX() + 5.0f, dot.getCentreY());
-                tick.lineTo(dot.getX() + 8.0f, dot.getBottom() - 5.5f);
-                tick.lineTo(dot.getRight() - 4.5f, dot.getY() + 5.5f);
-                g.setColour(dark);
-                g.strokePath(tick, juce::PathStrokeType(2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            }
-            else
-            {
-                g.setColour(juce::Colours::white.withAlpha(0.25f));
-                g.drawEllipse(dot.reduced(1.0f), 1.2f);
-            }
-        }
-        auto foot = juce::Rectangle<int>(24, 274, getWidth() - 48, getHeight() - 290);
-        g.setFont(font(12.0f));
-        if (isLinked())
-        {
-            g.setColour(hot);
-            g.drawFittedText(tx("Ta carte graphique applique le filtre à tous ses écrans en même temps : "
-                                "elle ne permet pas d'en filtrer un seul."), foot, juce::Justification::topLeft, 3);
-        }
-        else
-        {
-            g.setColour(muted);
-            g.drawFittedText(tx("Avec un écran décoché, la saturation et la vibrance passent par ta carte NVIDIA ou AMD. "
-                                "La teinte s'applique seulement quand tous les écrans sont filtrés."), foot, juce::Justification::topLeft, 3);
-        }
-    }
-
-    juce::Rectangle<int> allRect() const { return { getWidth() - 24 - 150, 16, 150, 22 }; }
-
-    int at(juce::Point<float> p) const
-    {
-        const auto rects = layout();
-        for (size_t i = 0; i < rects.size(); ++i)
-            if (rects[i].contains(p)) return (int) i;
-        return -1;
-    }
-
-    void mouseMove(const juce::MouseEvent& e) override
-    {
-        const int h = at(e.position);
-        const bool a = allRect().contains(e.getPosition());
-        if (h != hover || a != allHover)
-        {
-            hover = h;
-            allHover = a;
-            setMouseCursor(h >= 0 || a ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-            repaint();
-        }
-    }
-    void mouseExit(const juce::MouseEvent&) override { hover = -1; allHover = false; repaint(); }
-    void mouseUp(const juce::MouseEvent& e) override
-    {
-        if (allRect().contains(e.getPosition())) { every(); repaint(); return; }
-        const int i = at(e.position);
-        if (i < 0) return;
-        flip(list[(size_t) i].device, e.mods.isCtrlDown() || e.mods.isShiftDown() || e.mods.isCommandDown());
-        repaint();
-    }
-
-    std::vector<vv::Monitor> list;
-    std::function<bool(const juce::String&)> on;
-    std::function<void(const juce::String&, bool)> flip;
-    std::function<void()> every;
-    std::function<bool()> isLinked;
-    int hover = -1;
-    bool allHover = false;
-};
-
 // ---------------------------------------------------------------- Profiles
 
-// Profile row: click selects it, right-click opens its menu
-struct ProfileRow : Pill
+// Profile tile: its icon in its own colour. Click selects it, right-click opens its menu
+struct ProfileRow : juce::Button
 {
-    explicit ProfileRow(const juce::String& name) : Pill(name, Look::chan) { momentary(*this); }
+    explicit ProfileRow(const juce::String& name) : juce::Button(name) {}
     std::function<void(bool menu)> onPick;
-    juce::Image picture;  // the chosen scene through this profile
     bool locked = false;
 
     void paintButton(juce::Graphics& g, bool over, bool) override
     {
-        const auto r = getLocalBounds().toFloat().reduced(1.0f);
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
         const bool on = getToggleState();
-        if (on)
-        {
-            auto fill = gradientH(r);
-            fill.multiplyOpacity(0.3f);
-            g.setGradientFill(fill);
-            g.fillRoundedRectangle(r, 12.0f);
-            g.setGradientFill(gradientH(r));
-            g.drawRoundedRectangle(r.reduced(0.5f), 12.0f, 1.4f);
-        }
-        else if (over)
-        {
-            g.setColour(juce::Colours::white.withAlpha(0.07f));
-            g.fillRoundedRectangle(r, 12.0f);
-        }
-        const auto pic = r.withWidth(60.0f).reduced(5.0f, 5.0f);
-        {
-            juce::Path shape;
-            shape.addRoundedRectangle(pic, 8.0f);
-            juce::Graphics::ScopedSaveState ss(g);
-            g.reduceClipRegion(shape);
-            g.setOpacity(1.0f);
-            g.drawImage(picture, pic, juce::RectanglePlacement::fillDestination);
-        }
-        auto t = r.withTrimmedLeft(66.0f).withTrimmedRight(8.0f);
-        if (locked)
-        {
-            g.setColour(juce::Colour(0xffffd23f));
-            g.setFont(font(10.0f, true));
-            g.drawText("PREMIUM", t.removeFromRight(52.0f), juce::Justification::centredRight, false);
-        }
-        g.setColour(on || over ? ui::text : ui::text.withAlpha(0.8f));
-        g.setFont(font(13.5f, on));
-        g.drawText(getButtonText(), t, juce::Justification::centredLeft, true);
+        const auto c = markOf(getButtonText()).colour;
+        g.setColour(on ? c : over ? juce::Colour(0xff22252c) : cardTop);
+        g.fillRoundedRectangle(r, 16.0f);
+        if (locked) drawIcon(g, "lock", { r.getRight() - 24.0f, r.getY() + 9.0f, 15.0f, 15.0f }, on ? dark : muted, 1.4f);
+        drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(30.0f, 30.0f), on ? dark : c);
+        g.setColour(on ? dark : ui::text.withAlpha(0.85f));
+        g.setFont(font(12.0f, true));
+        g.drawFittedText(getButtonText(), r.reduced(6.0f, 0.0f).withTrimmedBottom(5.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
     }
 
     void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
 };
 
-struct ProfilesPanel : Card
+struct ProfilesPanel : juce::Component
 {
+    static constexpr int kTile = 104, kGap = 8, kHeight = 100;
+
     ProfilesPanel()
     {
-        styleLabel(title, 12.5f, text, true);
-        title.setText("PROFILS", juce::dontSendNotification);
-        addAndMakeVisible(title);
-        momentary(add);
         add.setTooltip(tx("Nouveau profil, ou importer un profil"));
         addAndMakeVisible(add);
         list.setViewedComponent(&content, false);
-        list.setScrollBarsShown(true, false);
+        list.setScrollBarsShown(false, true, false, true);
         list.setScrollBarThickness(6);
         addAndMakeVisible(list);
-        autoApply.setTooltip(tx("Lance VX Optic avec Windows et active le filtre tout de suite"));
-        addAndMakeVisible(autoApply);
     }
 
     void setNames(const juce::StringArray& names, const juce::String& selected)
     {
-        if (names == shown)
+        if (names != shown)
         {
-            for (auto& row : rows) row->setToggleState(row->getButtonText() == selected, juce::dontSendNotification);
-            return;
+            shown = names;
+            rows.clear();
+            for (auto& n : names)
+            {
+                rows.push_back(std::make_unique<ProfileRow>(n));
+                auto& row = *rows.back();
+                row.locked = !premium && vv::premiumPreset(n.toStdString());
+                row.setTooltip(n + tx("  ·  clic droit : exporter, supprimer, lier à un jeu"));
+                row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
+                content.addAndMakeVisible(row);
+            }
+            resized();
         }
-        shown = names;
-        rows.clear();
-        for (auto& n : names)
+        for (auto& row : rows)
         {
-            rows.push_back(std::make_unique<ProfileRow>(n));
-            auto& row = *rows.back();
-            row.setToggleState(n == selected, juce::dontSendNotification);
-            row.locked = !premium && vv::premiumPreset(n.toStdString());
-            row.setTooltip(tx("Clic droit : exporter ou supprimer"));
-            row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
-            content.addAndMakeVisible(row);
+            const bool on = row->getButtonText() == selected;
+            if (on && !row->getToggleState())  // bring the chosen tile into view
+                list.setViewPosition(juce::jlimit(juce::jmax(0, row->getRight() - list.getWidth()), juce::jmax(0, row->getX()), list.getViewPositionX()), 0);
+            row->setToggleState(on, juce::dontSendNotification);
         }
-        resized();
     }
 
+    // Tiles stretch to fill the row, and scroll sideways once they no longer fit
     void resized() override
     {
-        auto r = getLocalBounds().reduced(16, 14);
-        auto head = r.removeFromTop(38);
-        add.setBounds(head.removeFromRight(40));
-        title.setBounds(head.withTrimmedLeft(6));
-        autoApply.setBounds(r.removeFromBottom(40).withTrimmedLeft(6));
-        r.removeFromBottom(10);
-        r.removeFromTop(8);
+        auto r = getLocalBounds();
+        add.setBounds(r.removeFromRight(56).withHeight(kHeight));
+        r.removeFromRight(kGap);
         list.setBounds(r);
-        const int w = r.getWidth() - 8;
-        for (size_t i = 0; i < rows.size(); ++i) rows[i]->setBounds(0, (int) i * 48, w, 46);
-        content.setSize(w, (int) rows.size() * 48);
+        const int n = juce::jmax(1, (int) rows.size()), w = juce::jlimit(kTile, 150, (r.getWidth() + kGap) / n - kGap);
+        for (int i = 0; i < (int) rows.size(); ++i) rows[(size_t) i]->setBounds(i * (w + kGap), 0, w, kHeight);
+        content.setSize(n * (w + kGap) - kGap, kHeight);
     }
 
-    juce::Label title;
-    Pill add { "+" };
-    juce::Viewport list;
-    juce::Component content;
-    std::vector<std::unique_ptr<ProfileRow>> rows;
     void setPremium(bool p)
     {
         premium = p;
         for (auto& row : rows) { row->locked = !premium && vv::premiumPreset(row->getButtonText().toStdString()); row->repaint(); }
     }
 
+    struct AddButton : juce::Button
+    {
+        AddButton() : juce::Button(tx("Nouveau profil")) {}
+        void paintButton(juce::Graphics& g, bool over, bool) override
+        {
+            const auto r = getLocalBounds().toFloat().reduced(1.0f);
+            g.setColour(juce::Colours::white.withAlpha(over ? 0.1f : 0.05f));
+            g.fillRoundedRectangle(r, 16.0f);
+            drawIcon(g, "plus", r.withSizeKeepingCentre(24.0f, 24.0f), over ? ui::text : muted);
+        }
+    } add;
+    juce::Viewport list;
+    juce::Component content;
+    std::vector<std::unique_ptr<ProfileRow>> rows;
     bool premium = false;
     juce::StringArray shown;
-    Switch autoApply { "Application automatique" };
     std::function<void(const juce::String&)> onSelect, onMenu;
 };
 
@@ -767,7 +572,7 @@ using ui::apiError;
 
 namespace
 {
-constexpr int kHeader = 58;
+constexpr int kHeader = 56, kRail = 92;
 const char* runKey = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\VisxeurVision";
 
 void setAutostart(bool on)
@@ -839,9 +644,10 @@ MainComponent::MainComponent()
     ui::styleLabel(brand, 16.0f, ui::text, true);
     brand.setText("VX OPTIC", juce::dontSendNotification);
     brand.setInterceptsMouseClicks(false, false);
+    ui::styleLabel(brand, 14.0f, ui::muted, true);
     addAndMakeVisible(brand);
-    ui::styleLabel(heading, 24.0f, ui::text, true);
-    ui::styleLabel(sub, 13.0f, ui::muted);
+    ui::styleLabel(heading, 26.0f, ui::text, true);
+    ui::styleLabel(sub, 13.5f, ui::muted);
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
 
@@ -876,10 +682,10 @@ MainComponent::MainComponent()
     };
     profiles->onMenu = [this](const juce::String& n) { profileMenu(n); };
     profiles->add.onClick = [this] { addMenu(); };
-    profiles->autoApply.setToggleState(props->getBoolValue("auto", false), juce::dontSendNotification);
-    profiles->autoApply.onClick = [this]
+    card->autoApply.setToggleState(props->getBoolValue("auto", false), juce::dontSendNotification);
+    card->autoApply.onClick = [this]
     {
-        const bool on = profiles->autoApply.getToggleState();
+        const bool on = card->autoApply.getToggleState();
         props->setValue("auto", on);
         setAutostart(on);
         if (on && !display.isOn()) setActive(true);
@@ -897,7 +703,7 @@ MainComponent::MainComponent()
     files.addLines(props->getValue("shots"));
     for (auto& f : files)
         if (f.isNotEmpty()) shots->add(juce::File(f));
-    shots->onChange = [this](bool filesChanged) { picturesStale = previewDirty = true; if (filesChanged) save(); };
+    shots->onChange = [this](bool filesChanged) { previewDirty = true; if (filesChanged) save(); };
     shots->onImport = [this] { importShots(); };
     addAndMakeVisible(*shots);
 
@@ -915,14 +721,21 @@ MainComponent::MainComponent()
         for (auto& p : o->getProperties()) keysPage->keys[p.name.toString()] = p.value.toString();
     keysPage->onChange = [this] { save(); };
     addChildComponent(*keysPage);
-    tabKeys.onClick = [this] { selectTab(2); };
-    for (auto* t : { &tabSettings, &tabForum, &tabKeys })
+    resolutionPage = std::make_unique<ui::ResolutionPage>();
+    resolutionPage->onApply = [this](const juce::String& d, vv::Mode m) { changeMode(d, m); };
+    resolutionPage->onRestore = [this](const juce::String& d) { vv::restoreMode(d); resizedScreens.removeString(d); modeChanged(); };
+    addChildComponent(*resolutionPage);
+    const std::tuple<const char*, juce::String, std::function<void()>> bar[] {
+        { "sliders", "Filtre", [this] { selectTab(0); } }, { "stretch", tx("Résolution"), [this] { selectTab(3); } },
+        { "keys", "Raccourcis", [this] { selectTab(2); } }, { "chat", "Forum", [this] { selectTab(1); } },
+        { "star", "Votre avis\ncompte", [this] { reviewPanel(); } } };
+    for (auto& [icon, label, action] : bar)
     {
-        ui::momentary(*t);
-        addAndMakeVisible(t);
+        nav.push_back(std::make_unique<ui::NavButton>(icon, label));
+        nav.back()->onClick = action;
+        addAndMakeVisible(*nav.back());
     }
-    tabSettings.onClick = [this] { selectTab(0); };
-    tabForum.onClick = [this] { selectTab(1); };
+    nav.back()->tint = juce::Colour(0xffffc94d);
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
@@ -970,6 +783,7 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    for (auto& d : resizedScreens) vv::restoreMode(d);
     display.off();
     save();
     props->saveIfNeeded();
@@ -1005,8 +819,10 @@ void MainComponent::select(const juce::String& name)
     selected = name;
     values = valuesOf(name);
     editor->show(values);
+    ui::magenta = ui::cyan = ui::markOf(name).colour;  // the whole window takes the colour of the profile
+    ui::look().setColour(juce::CaretComponent::caretColourId, ui::cyan);
     profiles->setNames(names(), selected);
-    picturesStale = true;
+    repaint();
     heading.setText(selected, juce::dontSendNotification);
     sub.setText(findPreset(selected) != nullptr ? tx("Profil intégré · un réglage modifié passe dans « Personnalisé »")
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
@@ -1080,13 +896,6 @@ void MainComponent::showPreview()
     const auto v = effective();
     shots->show(v, display.isOn());
     card->set(display.isOn(), display.colourBy(), v);
-    for (auto& row : profiles->rows)
-        if (picturesStale || row->getToggleState())
-        {
-            row->picture = shots->swatch(row->getToggleState() ? values : valuesOf(row->getButtonText()));
-            row->repaint();
-        }
-    picturesStale = false;
 }
 
 // Said once per launch: on some cards one ramp drives every screen, so a single screen can't be filtered alone
@@ -1119,8 +928,8 @@ void MainComponent::setActive(bool on)
     else
         display.off();
     const bool now = display.isOn();
-    power.setButtonText(now ? tx("■  Arrêter") : tx("▶  Activer"));
-    power.setToggleState(true, juce::dontSendNotification);
+    power.setButtonText(now ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+    power.setToggleState(!now, juce::dontSendNotification);
     previewDirty = true;
 }
 
@@ -1155,39 +964,89 @@ juce::StringArray MainComponent::devices() const
 
 void MainComponent::showScreens()
 {
-    const auto all = vv::monitors();
-    screensBtn.setButtonText(tx("Écrans  ") + juce::String(devices().size()) + "/" + juce::String((int) all.size()));
+    const int all = (int) vv::monitors().size(), on = devices().size();
+    screensBtn.setButtonText(on == all ? (all > 1 ? tx("Tous les écrans") : tx("Mon écran")) : juce::String(on) + tx(" écran sur ") + juce::String(all));
 }
 
 void MainComponent::monitorMenu()
 {
     auto panel = std::make_unique<ui::ScreensPanel>(
-        vv::monitors(),
         [this](const juce::String& d) { return !monitorsOff.contains(d); },
-        [this](const juce::String& d, bool add)
+        [this](const juce::String& d)
         {
-            if (add)  // Ctrl + click: add or remove this one, but never leave no screen at all
-            {
-                if (monitorsOff.contains(d)) monitorsOff.removeString(d);
-                else if (devices().size() > 1) monitorsOff.add(d);
-            }
-            else  // plain click: this screen only
-            {
-                monitorsOff.clear();
-                for (auto& m : vv::monitors())
-                    if (m.device != d) monitorsOff.add(m.device);
-            }
-            showScreens();
-            flush();
-        },
-        [this]
-        {
-            monitorsOff.clear();
+            if (monitorsOff.contains(d)) monitorsOff.removeString(d);
+            else if (devices().size() > 1) monitorsOff.add(d);  // never no screen at all
             showScreens();
             flush();
         },
         [this] { return display.linked(); });
     juce::CallOutBox::launchAsynchronously(std::move(panel), screensBtn.getBounds(), this);
+}
+
+// ---------------------------------------------------------------- Resolution
+
+// The screen changes at once, and comes back by itself unless the user says it is fine (it may be unreadable)
+void MainComponent::changeMode(const juce::String& device, vv::Mode m)
+{
+    const auto before = vv::currentMode(device);
+    if (!vv::setMode(device, m))
+    {
+        dialog(tx("Résolution refusée"), tx("Windows ou ta carte graphique n'accepte pas ") + ui::sizeText(m.w, m.h) + tx(" sur cet écran. Rien n'a changé."), { "OK" });
+        return;
+    }
+    resizedScreens.addIfNotAlreadyThere(device);
+    modeChanged();
+    dialog(tx("Garder cette résolution ?"),
+           ui::sizeText(m.w, m.h) + tx(" à ") + juce::String(m.hz) + tx(" Hz. Sans réponse, l'ancienne revient toute seule dans 15 secondes."),
+           { "Garder", "Annuler" },
+           [this, device, before](int r, const juce::StringArray&)
+           {
+               if (r == 1) return;
+               if (before == vv::normalMode(device)) { vv::restoreMode(device); resizedScreens.removeString(device); }
+               else vv::setMode(device, before);
+               modeChanged();
+           },
+           {}, 15000);
+}
+
+// Windows needs a moment to settle: then the page, the filter (a new mode drops it) and a window now larger than its screen
+void MainComponent::modeChanged()
+{
+    resolutionPage->refresh();
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::Timer::callAfterDelay(1200, [self]
+    {
+        if (self == nullptr) return;
+        self->resolutionPage->refresh();
+        if (self->display.isOn()) self->display.keep(true);
+        auto* window = self->getTopLevelComponent();
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect(window->getBounds()))
+            if (!d->userArea.contains(window->getBounds()))
+                window->setBounds(window->getBounds().withSize(juce::jmin(window->getWidth(), d->userArea.getWidth()), juce::jmin(window->getHeight(), d->userArea.getHeight()))
+                                      .constrainedWithin(d->userArea));
+    });
+}
+
+// ---------------------------------------------------------------- Review
+
+void MainComponent::reviewPanel()
+{
+    if (!account->connected())
+    {
+        dialog("Votre avis compte", tx("Connecte-toi avec ton compte Visxeur pour noter VX Optic : un avis par personne et par jour."), { "Se connecter", "Plus tard" },
+               [this](int r, const juce::StringArray&) { if (r == 1) account->login(); });
+        return;
+    }
+    auto panel = std::make_unique<ui::ReviewPanel>();
+    panel->onSend = [this, p = juce::Component::SafePointer<ui::ReviewPanel>(panel.get())](int stars, const juce::String& words)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("note", stars);
+        o->setProperty("texte", words);
+        o->setProperty("version", juce::JUCEApplication::getInstance()->getApplicationVersion());
+        account->call("/visxeur/api/avis", juce::var(o), [p](int st, juce::var r) { if (p != nullptr) p->done(st == 200 ? juce::String() : apiError(st, r)); });
+    };
+    juce::CallOutBox::launchAsynchronously(std::move(panel), nav.back()->getBounds(), this);
 }
 
 void MainComponent::addMenu()
@@ -1331,7 +1190,8 @@ void MainComponent::timerCallback()
     }
     if (previewDirty && isShowing()) showPreview();
     ticks += step;
-    if (ticks % 20 == 0 && display.isOn()) display.keep();
+    // In a game the filter is checked twice a second, and put back whatever Windows reads back every 10 s
+    if (display.isOn() && ticks % (game.isNotEmpty() ? 5 : 20) == 0) display.keep(game.isNotEmpty() && ticks % 100 == 0);
     // A game taking or leaving the screen can drop the filter without Windows saying so: put it back now, then twice
     // more, as the screen mode takes a few seconds to settle
     if (display.isOn())
@@ -1347,11 +1207,11 @@ void MainComponent::timerCallback()
 
 void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                            std::function<void(int, const juce::StringArray&)> done,
-                           const std::vector<std::pair<juce::String, juce::String>>& fields)
+                           const std::vector<std::pair<juce::String, juce::String>>& fields, int timeoutMs)
 {
     // Deferred: a dialog opened from another one's answer is built once that one is gone (clean frosted backdrop)
     juce::Component::SafePointer<MainComponent> self(this);
-    juce::MessageManager::callAsync([self, title, message, buttons, done, fields]
+    juce::MessageManager::callAsync([self, title, message, buttons, done, fields, timeoutMs]
     {
         if (self == nullptr) return;
         auto* d = new ui::GlassDialog(*self, title, message, buttons, fields);
@@ -1360,6 +1220,8 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
         d->enterModalState(true, juce::ModalCallbackFunction::create([done, values](int r) { if (done) done(r, *values); }), true);
         if (!d->editors.empty()) d->editors.front()->grabKeyboardFocus();
         else d->grabKeyboardFocus();
+        if (timeoutMs > 0)
+            juce::Timer::callAfterDelay(timeoutMs, [p = juce::Component::SafePointer<ui::GlassDialog>(d)] { if (p != nullptr) p->finish(0); });
     });
 }
 
@@ -1368,13 +1230,14 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
 void MainComponent::selectTab(int index)
 {
     tab = index;
-    tabSettings.setToggleState(index == 0, juce::dontSendNotification);
-    tabForum.setToggleState(index == 1, juce::dontSendNotification);
-    tabKeys.setToggleState(index == 2, juce::dontSendNotification);
+    const int order[] { 0, 3, 2, 1 };  // the left bar, top to bottom
+    for (size_t i = 0; i < 4; ++i) nav[i]->setToggleState(order[i] == index, juce::dontSendNotification);
+    resolutionPage->setVisible(index == 3);
+    if (index == 3) resolutionPage->refresh();
     keysPage->setVisible(index == 2);
     if (index == 2) refreshKeyActions();
     for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get(),
-                                (juce::Component*) card.get(), (juce::Component*) &screensBtn })
+                                (juce::Component*) card.get(), (juce::Component*) &screensBtn, (juce::Component*) profiles.get(), (juce::Component*) &power })
         c->setVisible(index == 0);
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
@@ -1522,58 +1385,42 @@ void MainComponent::forumDelete(int id, const juce::String& title)
 
 void MainComponent::paint(juce::Graphics& g)
 {
-    if (aura.isNull() || aura.getWidth() != getWidth() || aura.getHeight() != getHeight())
-    {
-        aura = juce::Image(juce::Image::RGB, juce::jmax(1, getWidth()), juce::jmax(1, getHeight()), true);
-        juce::Graphics a(aura);
-        a.fillAll(ui::bg);
-        const float w = (float) getWidth(), h = (float) getHeight();
-        a.setGradientFill(juce::ColourGradient(ui::cyan.withAlpha(0.16f), w * 0.98f, h * 0.02f,
-                                               juce::Colours::transparentBlack, w * 0.45f, h * 0.02f, true));
-        a.fillAll();
-        a.setGradientFill(juce::ColourGradient(ui::magenta.withAlpha(0.24f), w * 0.02f, h * 0.98f,
-                                               juce::Colours::transparentBlack, w * 0.6f, h * 0.98f, true));
-        a.fillAll();
-        a.setGradientFill(juce::ColourGradient(juce::Colour(0xff5b4bff).withAlpha(0.22f), w * 0.4f, 0.0f,
-                                               juce::Colours::transparentBlack, w * 0.9f, h * 0.5f, true));
-        a.fillAll();
-        a.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-        a.drawImage(logo, { 20.0f, 13.0f, 32.0f, 32.0f }, juce::RectanglePlacement::centred);
-    }
-    g.drawImageAt(aura, 0, 0);
+    g.fillAll(ui::bg);
+    g.setColour(ui::cardTop);
+    g.fillRect(0, 0, kRail, getHeight());
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
 }
 
 void MainComponent::resized()
 {
-    const int w = getWidth();
-    brand.setBounds(60, 0, 140, kHeader);
-    tabSettings.setBounds(196, 11, 100, 38);
-    tabForum.setBounds(302, 11, 80, 38);
-    tabKeys.setBounds(388, 11, 110, 38);
+    const int w = getWidth(), h = getHeight();
+    for (int i = 0; i < 4; ++i) nav[(size_t) i]->setBounds(4, 76 + i * 74, kRail - 8, 66);
+    nav.back()->setBounds(4, h - 88, kRail - 8, 76);
+    brand.setBounds(kRail + 24, 0, 140, kHeader);
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
-    accountBtn.setBounds(w - 138 - 16 - 190, 11, 190, 38);
-    updateBtn.setBounds(accountBtn.getX() - 8 - 42, 11, 42, 38);
+    accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
+    updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
 
-    auto body = getLocalBounds().withTrimmedTop(kHeader + 10).reduced(22, 0).withTrimmedBottom(20);
-    auto side = body.removeFromLeft(236);
-    power.setBounds(side.removeFromBottom(56));
-    side.removeFromBottom(8);
-    profiles->setBounds(side);
-    body.removeFromLeft(16);
-    forumPage->setBounds(body);
-    keysPage->setBounds(body);
-    editorView.setBounds(body.removeFromRight(366));
-    body.removeFromRight(12);
-    auto head = body.removeFromTop(58).withTrimmedLeft(2);
-    screensBtn.setBounds(head.removeFromRight(130).withSizeKeepingCentre(130, 40));
-    heading.setBounds(head.removeFromTop(32));
-    sub.setBounds(head.removeFromTop(20));
-    // The picture keeps its 16:9 when there is room, and never pushes the card below 116 px
-    shots->setBounds(body.removeFromTop(juce::jmin(body.getWidth() * 9 / 16 + 82, body.getHeight() - 14 - 116)));
+    auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
+    for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get() }) page->setBounds(body);
+    auto head = body.removeFromTop(60);
+    power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
+    screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
+    heading.setBounds(head.removeFromTop(36));
+    sub.setBounds(head.removeFromTop(22));
+    body.removeFromTop(16);
+    profiles->setBounds(body.removeFromTop(ui::ProfilesPanel::kHeight + 8));
+    body.removeFromTop(10);
+    editorView.setBounds(body.removeFromRight(juce::jlimit(320, 372, body.getWidth() / 3)));
+    body.removeFromRight(14);
+    // The picture keeps its 16:9 when there is room, with the status line right under it
+    auto picture = body.removeFromTop(juce::jmin(body.getWidth() * 9 / 16 + ui::Preview::kChips, body.getHeight() - 14 - 68));
+    shots->setBounds(picture);
     body.removeFromTop(14);
-    card->setBounds(body);
+    card->setBounds(body.removeFromTop(68));
     editor->setSize(editorView.getWidth() - 10, editor->getHeight());
     editor->resized();
 }

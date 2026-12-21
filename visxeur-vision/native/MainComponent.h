@@ -14,9 +14,11 @@ struct ProfilesPanel;
 struct Preview;
 struct FilterCard;
 struct KeysPage;
+struct NavButton;
+struct ResolutionPage;
 }
 
-// Root component: own title bar, profiles on the left, the before / after picture in the middle, sliders on the right.
+// Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
 class MainComponent : public juce::Component, private juce::Timer
 {
 public:
@@ -47,6 +49,9 @@ private:
     juce::StringArray devices() const;
     void showScreens();
     void monitorMenu();
+    void changeMode(const juce::String& device, vv::Mode m);
+    void modeChanged();
+    void reviewPanel();
     void addMenu();
     void profileMenu(const juce::String& name);
     void exportProfile(const juce::String& name);
@@ -71,7 +76,7 @@ private:
     void toggleMaximise();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                 std::function<void(int, const juce::StringArray&)> done = {},
-                const std::vector<std::pair<juce::String, juce::String>>& fields = {});
+                const std::vector<std::pair<juce::String, juce::String>>& fields = {}, int timeoutMs = 0);
 
     vv::Display display;
     std::unique_ptr<juce::PropertiesFile> props;
@@ -79,8 +84,9 @@ private:
     vv::Values values, custom;                                // custom: the "Personnalisé" profile
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
+    juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
-    bool askedUnlock = false, previewDirty = true, picturesStale = true, askedCap = false, askedLinked = false, askedHdr = false;
+    bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
@@ -89,16 +95,17 @@ private:
     juce::String game;      // what fills the screen (vv::fullScreenGame)
     int gameTicks = 1000;   // since that changed
 
-    juce::Image logo, aura;
+    juce::Image logo;
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
-        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan }, tabKeys { "Raccourcis", ui::Pill::Look::chan },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     int tab = 0;
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;
+    std::unique_ptr<ui::ResolutionPage> resolutionPage;
+    std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last
     std::map<juce::String, bool> keyHeld;  // hotkeys already down at the last poll
     void pollKeys();
     void refreshKeyActions();

@@ -27,7 +27,8 @@ const cookieDe = (request, nom) => { const m = (request.headers.get("Cookie") ||
 const hex = (b) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(j))));
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
-async function discord(env, methode, chemin) { return globalThis.__discord(chemin); }
+async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps); }
+async function salonId(env, nom) { return nom === "avis-client" ? "777" : null; }
 `;
 const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
@@ -202,6 +203,22 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.deepEqual([cr[0].app, cr[0].version, cr[0].texte.length], ["optic", "0.6.0", 6000]);
   assert.equal((await call("POST", "/visxeur/api/crash", { body: { app: "x" }, header: false })).status, 403);
   console.log("crash ok");
+  // Reviews: account needed, 1 to 5 whole stars, one a day, posted without pings; a Discord failure does not use up the day
+  const vieux = globalThis.__discord;
+  const av = (body, bearer = freeTok) => call("POST", "/visxeur/api/avis", { body, bearer });
+  assert.equal((await call("POST", "/visxeur/api/avis", { body: { note: 5 } })).status, 401);
+  for (const n of [0, 6, 2.5, "x"]) assert.equal((await av({ note: n })).status, 400);
+  globalThis.__discord = async () => ({ ok: false, code: 403 });
+  assert.equal((await av({ note: 5 })).status, 502);
+  let envoi;
+  globalThis.__discord = async (chemin, corps) => { envoi = { chemin, corps }; return { ok: true, code: 200, data: { id: "1" } }; };
+  assert.equal((await av({ note: 4, texte: "@everyone " + "y".repeat(900), version: "0.9.0" })).status, 200);
+  assert.equal(envoi.chemin, "/channels/777/messages");
+  assert.deepEqual(envoi.corps.allowed_mentions, { parse: [] });
+  assert.ok(envoi.corps.embeds[0].title.includes("4/5") && envoi.corps.embeds[0].description.length < 560);
+  assert.equal((await av({ note: 4 })).status, 429);
+  globalThis.__discord = vieux;
+  console.log("avis ok");
   // Public download page: no login, no panel data, both software, direct link, GitHub allowed for the version lookup only
   const dl = await mod.visxeur(env, new Request("https://site/visxeur/telecharger"), new URL("https://site/visxeur/telecharger"));
   const html = await dl.text();

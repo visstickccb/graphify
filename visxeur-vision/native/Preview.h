@@ -24,7 +24,8 @@ inline juce::Image filtered(const juce::Image& source, const vv::Values& v)
 
 struct Preview : juce::Component
 {
-    struct Shot { juce::File file; juce::String name; juce::Image image, thumb; };
+    struct Shot { juce::File file; juce::String name; juce::Image image; };
+    static constexpr int kChips = 46;  // the row of scene names under the picture
 
     Preview()
     {
@@ -47,7 +48,7 @@ struct Preview : juce::Component
         return true;
     }
 
-    void push(const juce::File& f, const juce::String& name, const juce::Image& img) { shots.push_back({ f, name, img, crop(img, 192, 108) }); }
+    void push(const juce::File& f, const juce::String& name, const juce::Image& img) { shots.push_back({ f, name, img }); }
 
     juce::StringArray files() const
     {
@@ -73,14 +74,18 @@ struct Preview : juce::Component
         repaint(hero());
     }
 
-    juce::Image swatch(const vv::Values& v) const { return filtered(crop(shots[(size_t) selected].thumb, 104, 64), v); }
-
-    juce::Rectangle<int> hero() const { return getLocalBounds().withTrimmedBottom(82); }
+    juce::Rectangle<int> hero() const { return getLocalBounds().withTrimmedBottom(kChips); }
+    juce::String chip(int i) const { return i == (int) shots.size() ? tx("+ Ma capture") : shots[(size_t) i].name; }
     juce::Rectangle<int> tile(int i) const  // the last one is "+"
     {
-        // shortcut: the tiles get narrower as pictures are added; make the strip scroll if people keep more than about 15
-        const int n = (int) shots.size() + 1, w = juce::jmin(112, (getWidth() - (n - 1) * 10) / n);
-        return { i * (w + 10), getHeight() - 70, w, 70 };
+        // shortcut: chips past the right edge are cut off; make the row scroll if people keep more than about 6 captures
+        int x = 0;
+        for (int k = 0;; ++k)
+        {
+            const int w = juce::jlimit(64, 150, 28 + juce::GlyphArrangement::getStringWidthInt(font(12.5f, true), chip(k)));
+            if (k == i) return { x, getHeight() - 34, w, 34 };
+            x += w + 6;
+        }
     }
     int at(juce::Point<int> p) const
     {
@@ -114,7 +119,7 @@ struct Preview : juce::Component
         if (g.getClipBounds().intersects(hero()))
         {
             juce::Path shape;
-            shape.addRoundedRectangle(r, 20.0f);
+            shape.addRoundedRectangle(r, 16.0f);
             juce::Graphics::ScopedSaveState ss(g);
             g.reduceClipRegion(shape);
             g.drawImage(before, r);
@@ -146,31 +151,13 @@ struct Preview : juce::Component
         }
         for (int i = 0; i <= (int) shots.size(); ++i)
         {
-            const auto t = tile(i).toFloat().reduced(1.0f);
-            juce::Path shape;
-            shape.addRoundedRectangle(t, 12.0f);
-            if (i == (int) shots.size())
-            {
-                g.setColour(juce::Colours::white.withAlpha(i == hover ? 0.12f : 0.06f));
-                g.fillPath(shape);
-                g.setColour(i == hover ? text : muted);
-                g.setFont(font(12.0f, true));
-                g.drawFittedText(tx("+ Tes\ncaptures"), t.toNearestInt(), juce::Justification::centred, 2);
-                continue;
-            }
-            {
-                juce::Graphics::ScopedSaveState ss(g);
-                g.reduceClipRegion(shape);
-                g.setOpacity(1.0f);
-                g.drawImage(shots[(size_t) i].thumb, t, juce::RectanglePlacement::fillDestination);
-                g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, 0, t.getCentreY(), juce::Colours::black.withAlpha(0.7f), 0, t.getBottom(), false));
-                g.fillRect(t);
-                g.setColour(text);
-                g.setFont(font(11.5f, true));
-                g.drawText(shots[(size_t) i].name, t.reduced(9, 6), juce::Justification::bottomLeft, true);
-            }
-            if (i == selected) { g.setGradientFill(gradientH(t)); g.strokePath(shape, juce::PathStrokeType(2.0f)); }
-            else if (i == hover) { g.setColour(juce::Colours::white.withAlpha(0.5f)); g.strokePath(shape, juce::PathStrokeType(1.0f)); }
+            const auto t = tile(i).toFloat();
+            const bool on = i == selected;
+            g.setColour(on ? text : juce::Colours::white.withAlpha(i == hover ? 0.12f : 0.05f));
+            g.fillRoundedRectangle(t, 17.0f);
+            g.setColour(on ? dark : i == hover ? text : muted);
+            g.setFont(font(12.5f, true));
+            g.drawText(chip(i), t.reduced(12.0f, 0.0f), juce::Justification::centred, true);
         }
     }
 

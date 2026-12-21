@@ -5,10 +5,10 @@
 // Palette and shapes from web/style.css, so the native window looks like the Python dashboard
 namespace ui
 {
-#ifdef VX_OPTIC_PALETTE  // VX Optic: night indigo, with pink to amber where the others have magenta to cyan
-inline const juce::Colour bg { 0xff0f0b26 }, text { 0xfff7f4ff }, muted { 0xffa8a1cc },
-    magenta { 0xffff5c93 }, cyan { 0xffffb454 }, hot { 0xffff5d6c }, dark { 0xff1d0a1c }, violet { 0xffb44cff },
-    cardTop { 0xe62a2158 }, cardBottom { 0xe6181238 };
+#ifdef VX_OPTIC_PALETTE  // VX Optic: flat and neutral, with one accent (both names below), the colour of the chosen profile
+inline const juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff969ca8 },
+    hot { 0xffff6b6b }, dark { 0xff101114 }, violet { 0xffb44cff }, cardTop { 0xff17191e };
+inline juce::Colour magenta { 0xff8ea6ff }, cyan { 0xff8ea6ff };
 #else
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
     magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },  // violet = Booster rank
@@ -26,6 +26,10 @@ inline juce::Font font(float size, bool bold = false)
 // Soft neon glow behind a shape, like box-shadow: var(--glow)
 inline void glow(juce::Graphics& g, const juce::Path& p, juce::Colour c, int radius = 14)
 {
+#ifdef VX_OPTIC_PALETTE
+    juce::ignoreUnused(g, p, c, radius);
+    return;
+#endif
     juce::DropShadow(c, radius, {}).drawForPath(g, p);
 }
 
@@ -37,6 +41,10 @@ inline juce::ColourGradient gradientH(juce::Rectangle<float> r)
 // Gradient-rim card: dark glass fill, magenta-to-cyan rim
 inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
 {
+#ifdef VX_OPTIC_PALETTE
+    g.setColour(cardTop);
+    g.fillRoundedRectangle(r, 16.0f);
+#else
     g.setGradientFill(juce::ColourGradient(cardTop, r.getX(), r.getY(),
                                            cardBottom, r.getX(), r.getBottom(), false));
     g.fillRoundedRectangle(r, 24.0f);
@@ -51,6 +59,7 @@ inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
     rim.addColour(0.45, cyan.withAlpha(0.3f));
     g.setGradientFill(rim);
     g.drawRoundedRectangle(r.reduced(0.5f), 24.0f, 1.0f);
+#endif
 }
 
 inline void styleLabel(juce::Label& l, float size, juce::Colour c, bool bold = false,
@@ -75,7 +84,11 @@ public:
     void paintButton(juce::Graphics& g, bool over, bool) override
     {
         auto r = getLocalBounds().toFloat().reduced(3.0f);  // room for the glow
+#ifdef VX_OPTIC_PALETTE
+        const float rad = 10.0f;
+#else
         const float rad = r.getHeight() * 0.5f;
+#endif
         const bool on = getToggleState();
         const bool filled = on && (look == Look::grad || look == Look::hot);
         if (filled)

@@ -2,11 +2,20 @@
 #include <juce_core/juce_core.h>
 #include <map>
 #include "Filter.h"
+#include "Modes.h"
 
 namespace vv
 {
 struct Monitor { juce::String device; int width = 0, height = 0; bool primary = false; int x = 0, y = 0; };
 std::vector<Monitor> monitors();
+std::map<juce::String, juce::String> monitorNames();  // device -> what is written on the screen ("LG ULTRAGEAR")
+
+// Resolution of one screen. Nothing is saved in Windows, so its own resolution is back after a restart at the latest
+std::vector<Mode> modes(const juce::String& device);
+Mode currentMode(const juce::String& device);
+Mode normalMode(const juce::String& device);                // the one saved in Windows' settings
+bool setMode(const juce::String& device, const Mode& m);    // stretched over the whole screen
+bool restoreMode(const juce::String& device);
 
 // Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game
 void lowFootprint();
@@ -57,7 +66,7 @@ private:
     juce::File saved;
     Values values = defaults();
     juce::StringArray screens;
-    juce::String by, written;  // written: ecrans.txt as it is on disk
+    juce::String by, lastGame, written;  // written: ecrans.txt as it is on disk
     std::map<juce::String, float> driverBase;  // the driver's saturation before ours, per screen
     std::map<juce::String, Words> base, mine;
     bool on = false, mag = false, linkedScreens = false;

@@ -30,8 +30,8 @@ inline const std::array<Param, count> params {{
 
 struct Section { const char* title; int first, end; };
 inline const std::array<Section, 6> sections {{
-    { "BASIQUE", brightness, saturation }, { "COULEUR", saturation, shadows }, { "VISIBILITÉ", shadows, blacks },
-    { "TONALITÉ", blacks, temperature }, { "BALANCE DES BLANCS", temperature, red }, { "CANAUX RVB", red, count },
+    { "Basique", brightness, saturation }, { "Couleur", saturation, shadows }, { "Visibilité", shadows, blacks },
+    { "Tonalité", blacks, temperature }, { "Balance des blancs", temperature, red }, { "Canaux RVB", red, count },
 }};
 
 using Values = std::array<float, count>;

@@ -19,6 +19,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_visites (jour TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (jour, type))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avis (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, app TEXT, version TEXT, note INTEGER, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
   ]);
@@ -231,8 +232,34 @@ async function visxeur(env, request, url) {
     await env.DB.prepare("DELETE FROM vx_crashs WHERE id <= (SELECT MAX(id) - 300 FROM vx_crashs)").run();
     return json({ ok: true });
   }
+  if (p === "/visxeur/api/avis" && m === "POST") return vxAvis(env, request);
   if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
   return json({ erreur: "Introuvable." }, 404);
+}
+
+// « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-client. Un avis par compte et par jour.
+async function vxAvis(env, request) {
+  const c = await vxCompteDe(env, request);
+  if (!c) return json({ erreur: "Connecte-toi pour donner ton avis." }, 401);
+  const d = await request.json().catch(() => ({}));
+  const note = Number(d.note), mot = texte(d.texte, 500);
+  if (!Number.isInteger(note) || note < 1 || note > 5) return json({ erreur: "Choisis une note de 1 à 5 étoiles." }, 400);
+  const jour = Date.now() - 86400000;
+  // Une seule requête : deux envois en même temps n'en laissent passer qu'un
+  const a = await env.DB.prepare("INSERT INTO vx_avis (compte_id, app, version, note, texte, cree) SELECT ?, 'optic', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM vx_avis WHERE compte_id = ? AND cree > ?) RETURNING id")
+    .bind(c.id, texte(d.version, 20), note, mot, Date.now(), c.id, jour).first();
+  if (!a) return json({ erreur: "Tu as déjà donné ton avis aujourd'hui, merci ! Reviens demain." }, 429);
+  const salon = await salonId(env, "avis-client") || await salonId(env, "avis-clients");
+  // Le nom Google n'est jamais publié, seulement le compte Discord s'il est lié
+  const r = salon && await discord(env, "POST", "/channels/" + salon + "/messages", { allowed_mentions: { parse: [] }, embeds: [{
+    color: 0x2EE6A8, title: "⭐".repeat(note) + "☆".repeat(5 - note) + "  " + note + "/5",
+    description: (mot ? mot + "\n\n" : "") + "— " + (c.discord_id ? "<@" + c.discord_id + ">" : "Un joueur"),
+    footer: { text: "VX Optic " + texte(d.version, 20) }, timestamp: new Date().toISOString() }] });
+  if (!r || !r.ok) {
+    await env.DB.prepare("DELETE FROM vx_avis WHERE id = ?").bind(a.id).run();
+    return json({ erreur: "L'avis n'a pas pu être publié sur le Discord, réessaie plus tard." }, 502);
+  }
+  return json({ ok: true });
 }
 
 // Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le CEO peut tout supprimer.
