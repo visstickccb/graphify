@@ -842,7 +842,8 @@ MainComponent::MainComponent()
     backup->onRestore = [this]
     {
         props->setValue("resumeOn", active);
-        juce::MessageManager::callAsync([w = juce::Component::SafePointer<juce::DocumentWindow>(this->findParentComponentOfClass<juce::DocumentWindow>())]
+        const juce::Component::SafePointer<juce::DocumentWindow> window(findParentComponentOfClass<juce::DocumentWindow>());
+        juce::MessageManager::callAsync([w = window]
         {
             if (w == nullptr) return;
             w->clearContentComponent();
