@@ -262,6 +262,7 @@ private:
 
     void reveal()
     {
+        chime(found ? vv::Chime::on : vv::Chime::tap);
         test.answer(found, (float) (now() - since + late));
         stage = shown;
         since = now();

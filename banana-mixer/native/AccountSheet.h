@@ -128,7 +128,7 @@ private:
     {
         ++frame;
         const int s = state();
-        const auto now = juce::String(s) + (account.google() ? "g" : "") + (account.ceo() ? "c" : account.premium() ? "p" : account.booster() ? "b" : "") + account.displayName() + account.discordName() + account.code();
+        const auto now = juce::String(s) + (account.google() ? "g" : "") + account.grade() + account.displayName() + account.discordName() + account.code();
         if (now != shown) { shown = now; refresh(); }
         // The logo's ring: open, then turning while the browser works, closed once connected
         const float wanted = s == 3 ? 0.0f : kGap;
@@ -229,7 +229,8 @@ private:
     void paintMe(juce::Graphics& g)
     {
         const auto rank = account.premium() ? premium : account.booster() ? booster : basic;
-        const auto tint = rank == booster ? violet : rank == premium ? cyan : juce::Colour(0xff5b616d);
+        const auto grade = gradeOf(account.grade());
+        const auto tint = grade.colour;
         const auto b = body().toFloat();
         const auto face = juce::Rectangle<float>(b.getX(), b.getY() + 4.0f, 62.0f, 62.0f);
         g.setColour(tint);
@@ -243,8 +244,8 @@ private:
         auto r = content.toFloat();
         r.removeFromTop(8.0f);
         const auto left = account.trialLeft() / 60000;
-        const auto label = account.ceo() ? tx("CEO, tout est ouvert") : left > 0 && rank == premium ? "Essai Premium : encore " + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
-                         : rank == premium ? juce::String("Premium") : rank == booster ? juce::String("Booster") : juce::String("Basic");
+        const auto label = account.grade() == "ceo" || account.grade() == "staff" ? grade.name + ", tout est ouvert" : left > 0 && rank == premium ? "Essai Premium : encore " + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
+                         : grade.name;
         auto pillBox = r.removeFromTop(30.0f);
         pillBox = pillBox.withWidth(juce::GlyphArrangement::getStringWidth(font(13.5f, true), label) + 30.0f);
         g.setColour(tint);
@@ -261,9 +262,10 @@ private:
             row.removeFromLeft(14.0f);
             if (!has)
             {
-                g.setColour(p.from == booster ? violet : muted);
+                const auto needed = gradeOf(p.from == booster ? "booster" : "premium");
+                g.setColour(needed.colour);
                 g.setFont(font(12.0f, true));
-                g.drawText(p.from == booster ? "Booster" : "Premium", row.removeFromRight(70.0f), juce::Justification::centredRight, false);
+                g.drawText(needed.name, row.removeFromRight(70.0f), juce::Justification::centredRight, false);
             }
             g.setColour(has ? text : muted);
             g.setFont(font(14.0f));

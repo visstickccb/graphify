@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurAudio VERSION 1.0.1)
+project(VisxeurAudio VERSION 1.0.2)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)

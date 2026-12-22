@@ -36,6 +36,8 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "up", "M12 19.5V5M6 11L12 5L18 11" },
         { "play", "M8 5.5L18.5 12L8 18.5Z" },
         { "plus", "M12 5V19M5 12H19" },
+        { "sound", "M4 9.5V14.5H7.5L12 18.5V5.5L7.5 9.5ZM15 9.2A4 4 0 0 1 15 14.8M17.6 6.5A8 8 0 0 1 17.6 17.5" },
+        { "mute", "M4 9.5V14.5H7.5L12 18.5V5.5L7.5 9.5ZM16 9.5L21 14.5M21 9.5L16 14.5" },
         { "right", "M4.5 12H19M13 6L19 12L13 18" },
         { "check", "M5 12.5L10 17.5L19.5 7" },
         { "close", "M6 6L18 18M18 6L6 18" },
@@ -80,23 +82,30 @@ inline void drawMark(juce::Graphics& g, const juce::String& name, juce::Rectangl
     g.drawText(name.substring(0, 1).toUpperCase(), box, juce::Justification::centred, false);
 }
 
-// Left bar entry: icon over its name
+// Left bar entry: icon over its name. Its pill opens from the middle when the page is chosen
 struct NavButton : juce::Button
 {
     NavButton(const juce::String& i, const juce::String& label) : juce::Button(label), icon(i) {}
-    void paintButton(juce::Graphics& g, bool over, bool) override
+    void buttonStateChanged() override { feel.changed(); }
+    void paintButton(juce::Graphics& g, bool, bool) override
     {
         auto r = getLocalBounds().toFloat();
-        const bool on = getToggleState();
         const auto pill = r.removeFromTop(38.0f).withSizeKeepingCentre(56.0f, 34.0f);
-        if (on || over) { g.setColour(on ? cyan.withAlpha(0.18f) : juce::Colours::white.withAlpha(0.06f)); g.fillRoundedRectangle(pill, 17.0f); }
-        drawIcon(g, icon, pill.withSizeKeepingCentre(22.0f, 22.0f), tint.isTransparent() ? (on ? cyan : over ? ui::text : muted) : tint);
-        g.setColour(on || over ? ui::text : muted);
+        const float on = feel.on, over = feel.over;
+        g.setColour(juce::Colours::white.withAlpha(0.06f * over * (1.0f - on)));
+        g.fillRoundedRectangle(pill, 17.0f);
+        g.setColour(cyan.withAlpha(0.18f * on));
+        g.fillRoundedRectangle(pill.withSizeKeepingCentre(34.0f + 22.0f * on, 34.0f), 17.0f);
+        const float size = 22.0f * (1.0f + 0.12f * over - 0.16f * feel.down);
+        const auto resting = muted.interpolatedWith(ui::text, juce::jmax(on, over));
+        drawIcon(g, icon, pill.withSizeKeepingCentre(size, size), tint.isTransparent() ? resting.interpolatedWith(cyan, on) : tint);
+        g.setColour(resting);
         g.setFont(font(11.5f, true));
         g.drawFittedText(getButtonText(), r.toNearestInt(), juce::Justification::centredTop, 2);
     }
     const juce::String icon;
     int tab = -1;
     juce::Colour tint { juce::Colours::transparentBlack };
+    Feel feel { *this };
 };
 }

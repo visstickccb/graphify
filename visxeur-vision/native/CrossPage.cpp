@@ -15,4 +15,8 @@ struct Page : CrossPage
 };
 }
 
-std::unique_ptr<CrossPage> CrossPage::create(vx::Account& account) { return std::make_unique<Page>(account); }
+std::unique_ptr<CrossPage> CrossPage::create(vx::Account& account, bool still)
+{
+    ui::still = still;  // this file has its own copy of Theme.h (CrossNames.h)
+    return std::make_unique<Page>(account);
+}

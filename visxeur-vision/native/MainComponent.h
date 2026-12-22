@@ -26,6 +26,8 @@ struct ResolutionPage;
 struct PerformancePage;
 struct ClipsPage;
 struct MacrosPage;
+struct Sounds;
+struct PageIn;
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
@@ -65,6 +67,7 @@ private:
     void linkGame(const juce::String& profile);
     void watchGames();
     juce::StringArray devices() const;
+    void appear(juce::Component& c);
     void showScreens();
     void monitorMenu();
     void changeMode(const juce::String& device, vv::Mode m, bool forGood = false);
@@ -125,6 +128,10 @@ private:
     bool updateBusy = false;
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::TimedCallback refresh { [this] { flush(); } };
+    juce::TimedCallback tinting { [this] { retint(); } };  // the window going from one profile's colour to the next
+    void retint();
+    juce::Colour tintFrom, tintTo;
+    double tintSince = 0;
     int ticks = 0;
     juce::String game;      // what fills the screen (vv::fullScreenGame)
     int gameTicks = 1000;   // since that changed
@@ -135,6 +142,9 @@ private:
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
+    std::unique_ptr<juce::Button> soundBtn;
+    std::unique_ptr<ui::Sounds> sounds;
+    std::unique_ptr<ui::PageIn> pageIn;
     int tab = 0;
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;

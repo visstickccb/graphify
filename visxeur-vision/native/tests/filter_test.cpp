@@ -7,6 +7,7 @@
 #include "Macro.h"
 #include "Reel.h"
 #include "Sight.h"
+#include "Chime.h"
 #include <tuple>
 #include <cassert>
 #include <cstdio>
@@ -255,6 +256,29 @@ int main()
     // The quick wheel: up, right, down, left, the edge between two slices, and a mouse that hardly moved
     assert(sliceAt(0, -50, 8, 45) == 0 && sliceAt(50, 0, 8, 45) == 2 && sliceAt(0, 50, 8, 45) == 4 && sliceAt(-50, 0, 8, 45) == 6 && sliceAt(-40, -40, 8, 45) == 7);
     assert(sliceAt(-18, -50, 8, 45) == 0 && sliceAt(-24, -50, 8, 45) == 7 && sliceAt(20, 30, 8, 45) == -1 && sliceAt(0, 0, 8, 45) == -1);
+
+    // The little sounds: soft, short, from silence to silence, no two alike; and the .wav around them is well formed
+    {
+        std::vector<std::vector<float>> all;
+        for (auto c : { Chime::hover, Chime::tap, Chime::on, Chime::off, Chime::start, Chime::stop }) all.push_back(chimeWave(c));
+        for (int i = 0; i < 12; ++i) all.push_back(chimeWave(Chime::page, i));
+        for (size_t i = 0; i < all.size(); ++i)
+        {
+            float peak = 0.0f, jump = 0.0f;
+            for (size_t k = 0; k < all[i].size(); ++k)
+            {
+                peak = std::max(peak, std::abs(all[i][k]));
+                if (k > 0) jump = std::max(jump, std::abs(all[i][k] - all[i][k - 1]));
+            }
+            assert(peak > 0.015f && peak < 0.3f && jump < 0.05f);
+            assert(all[i].size() < 60000 && std::abs(all[i].front()) < 0.001f && all[i].back() == 0.0f);
+            for (size_t k = 0; k < i; ++k) assert(all[i] != all[k]);
+        }
+        const auto wav = chimeWav(all[1]);
+        uint32_t size = 0;
+        std::memcpy(&size, wav.data() + 40, 4);
+        assert(wav.size() == 44 + size && size == all[1].size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0);
+    }
 
     std::puts("filter ok");
 }

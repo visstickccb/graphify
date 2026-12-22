@@ -1,6 +1,7 @@
 #pragma once
 #include "Icons.h"
 #include "Auto.h"
+#include "Sounds.h"
 #include "BinaryData.h"
 
 // The big before / after picture: three Rust screenshots (Facepunch Studios, from the game's Steam page), then the user's own screenshots
@@ -100,6 +101,15 @@ struct Preview : juce::Component
         repaint(hero());
     }
 
+    // What is shown now fades into what comes next
+    void soften()
+    {
+        if (still || !isShowing() || hero().isEmpty()) return;
+        ghost = pictureOf(*this, hero());
+        fading = juce::Time::getMillisecondCounterHiRes();
+        fade.startTimerHz(60);
+    }
+
     // The time of day of the picture, with the slider or by itself (Vision auto just switched on)
     void setHour(float h)
     {
@@ -196,6 +206,11 @@ struct Preview : juce::Component
                 g.setFont(font(10.5f));
                 g.drawText(tx("Rust © Facepunch Studios"), r.reduced(16, 10), juce::Justification::bottomRight, false);
             }
+            if (ghost.isValid())
+            {
+                g.setOpacity(1.0f - easeOut((float) (juce::Time::getMillisecondCounterHiRes() - fading) / kFade));
+                g.drawImage(ghost, r);
+            }
         }
         for (int i = 0; i <= (int) shots.size(); ++i)
         {
@@ -248,6 +263,7 @@ struct Preview : juce::Component
     void mouseDown(const juce::MouseEvent& e) override
     {
         play.stopTimer();
+        endFade();
         sliding = !raw && hero().contains(e.getPosition());
         darkening = sky().contains(e.getPosition());
         mouseDrag(e);
@@ -260,7 +276,7 @@ struct Preview : juce::Component
         const int i = at(e.getPosition());
         if (i < 0) return;
         if (i == (int) shots.size()) { if (onImport) onImport(); return; }
-        if (!e.mods.isPopupMenu()) { pick(i); return; }
+        if (!e.mods.isPopupMenu()) { chime(vv::Chime::tap); if (i != selected) soften(); pick(i); return; }
         if (shots[(size_t) i].file == juce::File()) return;
         juce::PopupMenu m;
         m.addItem(1, "Ouvrir l'image");
@@ -277,6 +293,12 @@ struct Preview : juce::Component
         });
     }
 
+    void endFade() { fade.stopTimer(); ghost = {}; repaint(hero()); }
+
+    static constexpr float kFade = 280.0f;
+    juce::Image ghost;
+    double fading = 0.0;
+    juce::TimedCallback fade { [this] { if (juce::Time::getMillisecondCounterHiRes() - fading >= kFade) endFade(); else repaint(hero()); } };
     std::vector<Shot> shots;
     int selected = 1, hover = -1;
     float split = 0.5f;

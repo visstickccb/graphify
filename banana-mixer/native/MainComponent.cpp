@@ -1437,6 +1437,7 @@ MainComponent::MainComponent()
 {
     setOpaque(true);
     setWantsKeyboardFocus(true);
+    ui::still = vx::animationsOff();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::theme());  // dialogs and menus in the app's colours
 
     juce::PropertiesFile::Options opts;
@@ -1698,9 +1699,9 @@ void MainComponent::applyAccount()
     voicePage->setPremium(premium, booster);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : juce::String()));
-    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
-    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
+                             : account->displayName() + (account->grade() == "basic" ? juce::String() : tx(" · ") + ui::gradeOf(account->grade()).name));
+    accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
+    accountBtn.setTint(ui::gradeOf(account->grade()).colour);
     accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
 
@@ -1724,7 +1725,7 @@ void MainComponent::askPremium(const juce::String& why)
     const bool connected = account->connected();
     dialog("Visxeur Premium",
            why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ, le compresseur et le forum des configs. Il s'obtient sur le Discord "
-                    "Visstick (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster (rôle Discord Booster) : 5 sons, la voix UHQ et le compresseur."),
+                    "Visxeur (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster (rôle Discord Booster) : 5 sons, la voix UHQ et le compresseur."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
            {

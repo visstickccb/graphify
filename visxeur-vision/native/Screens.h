@@ -1,6 +1,7 @@
 #pragma once
 #include "Icons.h"
 #include "Display.h"
+#include "Sounds.h"
 
 // Everything that shows the PC's screens: the map, the filter's screen picker and the "Résolution" page
 namespace ui
@@ -92,15 +93,17 @@ struct Switch : juce::Button
 {
     explicit Switch(const juce::String& label) : juce::Button(label) { setClickingTogglesState(true); }
 
-    void paintButton(juce::Graphics& g, bool over, bool) override
+    void buttonStateChanged() override { feel.changed(); }
+
+    void paintButton(juce::Graphics& g, bool, bool) override
     {
         auto r = getLocalBounds().toFloat();
         const auto track = r.removeFromRight(40.0f).withSizeKeepingCentre(40.0f, 22.0f);
-        const bool on = getToggleState();
-        g.setColour(on ? cyan : juce::Colours::white.withAlpha(over ? 0.2f : 0.13f));
+        g.setColour(juce::Colours::white.withAlpha(0.13f + 0.07f * feel.over).interpolatedWith(cyan, feel.on));
         g.fillRoundedRectangle(track, 11.0f);
-        g.setColour(on ? dark : ui::text);  // qualified: juce::Button has its own private 'text' member
-        g.fillEllipse(on ? track.getRight() - 19.0f : track.getX() + 3.0f, track.getY() + 3.0f, 16.0f, 16.0f);
+        g.setColour(ui::text.interpolatedWith(dark, feel.on));  // qualified: juce::Button has its own private 'text' member
+        const float w = 16.0f + 5.0f * feel.down;  // the knob stretches under the finger
+        g.fillRoundedRectangle(track.getX() + 3.0f + (34.0f - w) * feel.on, track.getY() + 3.0f, w, 16.0f, 8.0f);
         g.setColour(ui::text);
         g.setFont(font(13.5f, true));
         g.drawText(getButtonText(), r.withTrimmedRight(8.0f), detail.isEmpty() ? juce::Justification::centredLeft : juce::Justification::topLeft, true);
@@ -110,6 +113,7 @@ struct Switch : juce::Button
         g.drawText(detail, r.withTrimmedRight(8.0f), juce::Justification::bottomLeft, true);
     }
     juce::String detail;
+    Feel feel { *this };
 };
 
 // Which screens get the filter: the map, then one switch per screen
@@ -125,7 +129,14 @@ struct ScreensPanel : juce::Component
         addAndMakeVisible(title);
         map.show(list);
         map.lit = on;
-        map.onPick = [this, flip](const juce::String& d) { flip(d); refresh(); };
+        auto pick = [this, flip](const juce::String& d)
+        {
+            const bool was = on(d);
+            flip(d);
+            refresh();
+            chime(on(d) == was ? vv::Chime::tap : was ? vv::Chime::off : vv::Chime::on);
+        };
+        map.onPick = pick;
         addAndMakeVisible(map);
         for (auto& m : list)
         {
@@ -133,7 +144,8 @@ struct ScreensPanel : juce::Component
             auto s = std::make_unique<Switch>(tx("Écran ") + screenNumber(m) + (it != names.end() ? tx("  ·  ") + it->second : juce::String()));
             s->detail = sizeText(m.width, m.height) + (m.primary ? tx("  ·  écran principal") : juce::String());
             s->setClickingTogglesState(false);
-            s->onClick = [this, flip, d = m.device] { flip(d); refresh(); };
+            s->getProperties().set("chime", -1);
+            s->onClick = [pick, d = m.device] { pick(d); };
             addAndMakeVisible(*s);
             devices.add(m.device);
             rows.push_back(std::move(s));
@@ -383,7 +395,7 @@ struct ReviewPanel : juce::Component
         title.setText("Votre avis compte", juce::dontSendNotification);
         styleLabel(note, 12.0f, muted, false, juce::Justification::topLeft);
         note.setMinimumHorizontalScale(1.0f);
-        note.setText(tx("Ta note, ton message et ton pseudo Discord s'affichent dans #avis-client."), juce::dontSendNotification);
+        note.setText(tx("Ta note, ton message et ton pseudo Discord s'affichent dans #avis-appli."), juce::dontSendNotification);
         words.setMultiLine(true);
         words.setInputRestrictions(500);
         words.setFont(font(14.0f));
@@ -419,7 +431,7 @@ struct ReviewPanel : juce::Component
         sent = true;
         send.setButtonText(tx("Merci !"));
         words.setEnabled(false);
-        say(tx("Ton avis est publié dans #avis-client."), cyan);
+        say(tx("Ton avis est publié dans #avis-appli."), cyan);
     }
 
     juce::Rectangle<float> star(int i) const { return { 20.0f + (float) i * 50.0f, 52.0f, 44.0f, 44.0f }; }
@@ -445,7 +457,7 @@ struct ReviewPanel : juce::Component
     void mouseExit(const juce::MouseEvent&) override { hover = 0; repaint(); }
     void mouseDown(const juce::MouseEvent& e) override
     {
-        if (const int s = at(e.position); s > 0 && !sent) { stars = s; repaint(); }
+        if (const int s = at(e.position); s > 0 && !sent) { stars = s; repaint(); chime(vv::Chime::page, s - 1); }
     }
 
     void resized() override

@@ -5,7 +5,7 @@
 // The "Réticule" tab: the whole VX Cross window (../../visxeur-crosshair/native), with VX Optic's account and without its title bar
 struct CrossPage
 {
-    static std::unique_ptr<CrossPage> create(vx::Account& account);
+    static std::unique_ptr<CrossPage> create(vx::Account& account, bool still);  // still: no animation
     virtual ~CrossPage() = default;
     virtual juce::Component& component() = 0;
     virtual void accountChanged() = 0;

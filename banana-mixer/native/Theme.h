@@ -14,12 +14,71 @@ inline const juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff96
 inline juce::Colour magenta { VX_ACCENT }, cyan { VX_ACCENT };  // VX Optic: follows the chosen profile
 #else
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
-    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },  // violet = Booster rank
+    magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },
     cardTop { 0xd1121218 }, cardBottom { 0xdb06060a };
 #endif
 
 // MSVC reads string literals as bytes and juce::String treats bytes as Latin-1: accents must go through this
 inline juce::String tx(const char* utf8) { return juce::String::fromUTF8(utf8); }
+
+// The grades and their colour, the same on the site and on the Discord server. "ceo" is the site's word for Creator
+struct Grade { juce::String name; juce::Colour colour; };
+inline Grade gradeOf(const juce::String& id)
+{
+    using C = juce::Colour;
+    if (id == "ceo") return { "Creator", C(0xffff4d5e) };
+    if (id == "staff") return { "Staff", C(0xff7fd0ff) };
+    if (id == "premium") return { "Premium", C(0xffffc857) };
+    if (id == "booster") return { "Booster", violet };
+    return { "Basic", C(0xff5b616d) };
+}
+
+// Windows' own "animation effects" switched off: nothing moves here either
+inline bool still = false;
+
+// Hover, press and on / off of a button, sliding to their new value in about 150 ms. No timer the rest of the time.
+// The button calls changed() from its buttonStateChanged()
+class Feel : private juce::Timer
+{
+public:
+    explicit Feel(juce::Button& b) : button(b) {}
+    float over = 0.0f, down = 0.0f, on = 0.0f;
+
+    void changed()
+    {
+        if (still || !button.isShowing()) { step(1.0f); stopTimer(); }
+        else if (!isTimerRunning()) startTimerHz(60);
+    }
+
+    // The button a little smaller while it is pressed
+    juce::AffineTransform press(float by = 0.04f) const
+    {
+        const auto c = button.getLocalBounds().toFloat().getCentre();
+        return juce::AffineTransform::scale(1.0f - by * down, 1.0f - by * down, c.x, c.y);
+    }
+
+private:
+    bool step(float by)
+    {
+        bool there = true;
+        auto go = [&](float& v, bool to)
+        {
+            v += ((to ? 1.0f : 0.0f) - v) * by;
+            if (std::abs((to ? 1.0f : 0.0f) - v) < 0.01f) v = to ? 1.0f : 0.0f;
+            else there = false;
+        };
+        go(over, button.isOver());
+        go(down, button.isDown());
+        go(on, button.getToggleState());
+        return there;
+    }
+    void timerCallback() override
+    {
+        if (step(0.28f)) stopTimer();
+        button.repaint();
+    }
+    juce::Button& button;
+};
 
 inline juce::Font font(float size, bool bold = false)
 {
@@ -81,40 +140,47 @@ public:
 
     Pill(const juce::String& label, Look l = Look::plain) : juce::Button(label), look(l) { setClickingTogglesState(true); }
 
-    // Solid colour instead of the gradient when on (the Booster rank on the account button); transparent = off
+    // Solid colour instead of the gradient when on (the grade on the account button); transparent = off
     void setTint(juce::Colour c) { tint = c; repaint(); }
 
-    void paintButton(juce::Graphics& g, bool over, bool) override
+    void buttonStateChanged() override { feel.changed(); }
+
+    void paintButton(juce::Graphics& g, bool, bool) override
     {
+        g.addTransform(feel.press());
         auto r = getLocalBounds().toFloat().reduced(3.0f);  // room for the glow
 #ifdef VX_OPTIC_PALETTE
         const float rad = 10.0f;
 #else
         const float rad = r.getHeight() * 0.5f;
 #endif
-        const bool on = getToggleState();
-        const bool filled = on && (look == Look::grad || look == Look::hot);
-        if (filled)
+        const float on = feel.on, filled = look == Look::grad || look == Look::hot ? on : 0.0f;
+        if (filled < 1.0f)
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.05f + 0.05f * feel.over));
+            g.fillRoundedRectangle(r, rad);
+            const auto rim = juce::Colours::white.withAlpha(0.14f);
+            g.setColour(look == Look::chan ? rim.interpolatedWith(cyan.withAlpha(0.6f), on) : rim);
+            g.drawRoundedRectangle(r, rad, 1.0f);
+        }
+        if (filled > 0.0f)
         {
             juce::Path shape;
             shape.addRoundedRectangle(r, rad);
-            glow(g, shape, (!tint.isTransparent() ? tint : look == Look::hot ? hot : magenta).withAlpha(0.35f));
-            if (!tint.isTransparent()) g.setColour(tint);
-            else if (look == Look::grad) g.setGradientFill(gradientH(r));
-            else g.setColour(hot);
+            glow(g, shape, (!tint.isTransparent() ? tint : look == Look::hot ? hot : magenta).withAlpha(0.35f * filled));
+            if (tint.isTransparent() && look == Look::grad)
+            {
+                auto grad = gradientH(r);
+                grad.multiplyOpacity(filled);
+                g.setGradientFill(grad);
+            }
+            else g.setColour((!tint.isTransparent() ? tint : hot).withMultipliedAlpha(filled));
+            g.fillRoundedRectangle(r, rad);
+            g.setColour(juce::Colours::white.withAlpha(0.14f * filled * feel.over));
             g.fillRoundedRectangle(r, rad);
         }
-        else
-        {
-            g.setColour(juce::Colours::white.withAlpha(over ? 0.09f : 0.05f));
-            g.fillRoundedRectangle(r, rad);
-            g.setColour(look == Look::chan && on ? cyan.withAlpha(0.6f) : juce::Colours::white.withAlpha(0.14f));
-            g.drawRoundedRectangle(r, rad, 1.0f);
-        }
-        juce::Colour fg = ui::text;  // qualified: juce::Button has its own private 'text' member
-        if (filled) fg = look == Look::hot ? juce::Colour(0xff1a0306) : dark;
-        else if (look == Look::chan && !on) fg = muted;
-        g.setColour(fg);
+        const auto resting = look == Look::chan ? muted.interpolatedWith(ui::text, on) : ui::text;  // qualified: juce::Button has its own private 'text' member
+        g.setColour(resting.interpolatedWith(look == Look::hot ? juce::Colour(0xff1a0306) : dark, filled));
         g.setFont(font(13.0f, true));
         g.drawText(getButtonText(), r, juce::Justification::centred, false);
     }
@@ -122,6 +188,7 @@ public:
 private:
     Look look;
     juce::Colour tint { juce::Colours::transparentBlack };
+    Feel feel { *this };
 };
 
 // Start menu entry, so typing the app's name (or "visxeur") in Windows search finds it; made again when the exe has moved

@@ -662,9 +662,9 @@ void MainComponent::applyAccount()
     forumPage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
-    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
-    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
+                             : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
+    accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
+    accountBtn.setTint(ui::gradeOf(account->grade()).colour);
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans les autres applis)")
                                                : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
@@ -679,7 +679,7 @@ void MainComponent::accountMenu()
     }
     else
     {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Basic")));
+        m.addSectionHeader(account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
         m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
         if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
         m.addItem(3, tx("Actualiser le statut Premium"));

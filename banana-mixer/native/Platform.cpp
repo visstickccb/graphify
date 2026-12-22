@@ -108,6 +108,7 @@ bool vx::setDefaultDevice(const std::string& name, bool input)
 
 // Asked 30 times a second, so a tap shorter than one poll also counts (low bit = pressed since last call)
 // code: JUCE's, which names a key by its symbol: on a French keyboard the top row is & é ", Windows knows it by its digits
+bool vx::animationsOff() { BOOL moves = TRUE; return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0) && !moves; }
 bool vx::keyDown(int code)
 {
     int vk = code & 0xffff;
@@ -119,5 +120,6 @@ bool vx::keyDown(int code)
 #else
 std::string vx::defaultDeviceName(bool) { return {}; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
+bool vx::animationsOff() { return false; }
 bool vx::keyDown(int) { return false; }
 #endif

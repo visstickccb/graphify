@@ -65,19 +65,25 @@ struct Switch : juce::Button
 {
     explicit Switch(const juce::String& label) : juce::Button(label) { setClickingTogglesState(true); }
 
-    void paintButton(juce::Graphics& g, bool over, bool) override
+    void buttonStateChanged() override { feel.changed(); }
+
+    void paintButton(juce::Graphics& g, bool, bool) override
     {
         auto r = getLocalBounds().toFloat();
         const auto track = r.removeFromRight(44.0f).withSizeKeepingCentre(44.0f, 24.0f);
-        const bool on = getToggleState();
-        if (on) g.setGradientFill(gradientH(track));
-        else g.setColour(juce::Colours::white.withAlpha(over ? 0.15f : 0.09f));
+        g.setColour(juce::Colours::white.withAlpha(0.09f + 0.06f * feel.over));
+        g.fillRoundedRectangle(track, 12.0f);
+        auto lit = gradientH(track);
+        lit.multiplyOpacity(feel.on);
+        g.setGradientFill(lit);
         g.fillRoundedRectangle(track, 12.0f);
         g.setColour(ui::text);  // qualified: juce::Button has its own private 'text' member
-        g.fillEllipse(on ? track.getRight() - 21.0f : track.getX() + 3.0f, track.getY() + 3.0f, 18.0f, 18.0f);
+        const float w = 18.0f + 5.0f * feel.down;
+        g.fillRoundedRectangle(track.getX() + 3.0f + (38.0f - w) * feel.on, track.getY() + 3.0f, w, 18.0f, 9.0f);
         g.setFont(font(13.0f, true));
         g.drawText(getButtonText(), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
     }
+    Feel feel { *this };
 };
 
 // "● ACTIF" in green when the filter is on the screen
@@ -278,11 +284,8 @@ struct Unpick : juce::MouseListener
 
 struct Editor : juce::Component
 {
-    ~Editor() override { juce::Desktop::getInstance().removeGlobalMouseListener(&unpick); }
-
     explicit Editor(std::function<void(int, float)> onChange)
     {
-        juce::Desktop::getInstance().addGlobalMouseListener(&unpick);
         for (auto& s : vv::sections)
         {
             cards.push_back(std::make_unique<Section>(s, onChange));
@@ -854,6 +857,7 @@ MainComponent::MainComponent(vx::Account* shared) : account(shared), embedded(sh
     addAndMakeVisible(*profiles);
 
     editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); });
+    addMouseListener(&editor->unpick, true);
     editorView.setViewedComponent(editor.get(), false);
     editorView.setScrollBarsShown(true, false);
     editorView.setScrollBarThickness(6);
@@ -960,6 +964,7 @@ bool MainComponent::standaloneRunning() const
 
 MainComponent::~MainComponent()
 {
+    removeMouseListener(&editor->unpick);
     if (embedded) setLookAndFeel(nullptr);
     display.off();
     props->saveIfNeeded();
@@ -1345,9 +1350,9 @@ void MainComponent::applyAccount()
     forumPage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
-    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
-    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
+                             : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
+    accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
+    accountBtn.setTint(ui::gradeOf(account->grade()).colour);
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
                                                : tx("Créer un compte ou se connecter (Google ou Discord)"));
@@ -1363,7 +1368,7 @@ void MainComponent::accountMenu()
     }
     else
     {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Basic")));
+        m.addSectionHeader(account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
         m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
         if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
         m.addItem(3, tx("Actualiser le statut Premium"));

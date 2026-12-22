@@ -108,7 +108,7 @@ struct Card : juce::Component
 };
 
 // One line under the picture: is the filter on, and who puts the colours on the screen
-struct FilterCard : Card
+struct FilterCard : Card, private juce::Timer
 {
     FilterCard()
     {
@@ -125,6 +125,7 @@ struct FilterCard : Card
                          : by == "Windows" ? tx("Couleurs : x") + juce::String(s, 2) + tx(" par Windows, certains jeux en plein écran ne les montrent pas")
                          : tx("Couleurs : x") + juce::String(s, 2) + tx(" par ta carte ") + by + tx(", jeux en plein écran compris");
         if (on == isOn && line == how) return;
+        if (isOn && !on && !still && isShowing()) { ring = 0.0f; startTimerHz(60); }
         on = isOn;
         line = how;
         repaint();
@@ -136,8 +137,15 @@ struct FilterCard : Card
     {
         Card::paint(g);
         auto r = getLocalBounds().toFloat().reduced(20.0f, 13.0f).withTrimmedRight(230.0f);
-        g.setColour(on ? juce::Colour(0xff3fe0a5) : muted.withAlpha(0.6f));
-        g.fillEllipse(r.removeFromLeft(10.0f).withSizeKeepingCentre(10.0f, 10.0f));
+        const auto dot = r.removeFromLeft(10.0f).withSizeKeepingCentre(10.0f, 10.0f);
+        const auto c = on ? juce::Colour(0xff3fe0a5) : muted.withAlpha(0.6f);
+        g.setColour(c);
+        g.fillEllipse(dot);
+        if (ring < 1.0f)
+        {
+            g.setColour(c.withAlpha(0.7f * (1.0f - ring)));
+            g.drawEllipse(dot.expanded(13.0f * easeOut(ring)), 2.0f);
+        }
         r.removeFromLeft(14.0f);
         g.setColour(text);
         g.setFont(font(15.0f, true));
@@ -147,7 +155,15 @@ struct FilterCard : Card
         g.drawText(line, r, juce::Justification::centredLeft, true);
     }
 
+    void timerCallback() override
+    {
+        ring = juce::jmin(1.0f, ring + 1.0f / 42.0f);  // 0.7 s
+        if (ring >= 1.0f) stopTimer();
+        repaint(getLocalBounds().removeFromLeft(48));
+    }
+
     bool on = false;
+    float ring = 1.0f;
     juce::String line;
     Switch autoApply { "Lancer avec Windows" };
 };
@@ -231,11 +247,11 @@ struct Row : juce::Component
 };
 
 // One section in a glass card; a click on its header folds it
-struct Section : Card
+struct Section : Card, private juce::Timer
 {
     static constexpr int kHead = 50, kRow = 58;
 
-    Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first)), folded(s.first >= vv::shadows)  // the first two open, the rest one click away
+    Section(const vv::Section& s, std::function<void(int, float)> onChange) : name(tx(s.title)), premiumOnly(vv::premiumParam(s.first)), folded(s.first >= vv::shadows), open(folded ? 0.0f : 1.0f)  // the first two open, the rest one click away
     {
         styleLabel(title, 14.5f, text, true);
         title.setText(name, juce::dontSendNotification);
@@ -256,15 +272,17 @@ struct Section : Card
         }
     }
 
-    int preferredHeight() const { return folded ? kHead : kHead + (int) rows.size() * kRow + 12; }
+    int preferredHeight() const { return kHead + juce::roundToInt(open * (float) ((int) rows.size() * kRow + 12)); }
 
     void paint(juce::Graphics& g) override
     {
         Card::paint(g);
-        juce::Path chevron;  // down when open, right when folded
+        juce::Path chevron;  // right when folded, turned down when open
         const float cx = 30.0f, cy = (float) kHead * 0.5f;
-        if (folded) { chevron.startNewSubPath(cx - 2.0f, cy - 5.0f); chevron.lineTo(cx + 3.0f, cy); chevron.lineTo(cx - 2.0f, cy + 5.0f); }
-        else { chevron.startNewSubPath(cx - 5.0f, cy - 2.0f); chevron.lineTo(cx, cy + 3.0f); chevron.lineTo(cx + 5.0f, cy - 2.0f); }
+        chevron.startNewSubPath(cx - 2.5f, cy - 5.0f);
+        chevron.lineTo(cx + 2.5f, cy);
+        chevron.lineTo(cx - 2.5f, cy + 5.0f);
+        chevron.applyTransform(juce::AffineTransform::rotation(open * juce::MathConstants<float>::halfPi, cx, cy));
         g.setColour(locked ? muted : cyan);
         g.strokePath(chevron, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
@@ -299,7 +317,22 @@ struct Section : Card
         if (locked && !e.mouseWasDraggedSinceMouseDown()) { if (onLocked) onLocked(); return; }
         if (e.y >= kHead || e.mouseWasDraggedSinceMouseDown()) return;
         folded = !folded;
-        for (auto& row : rows) row->setVisible(!folded);
+        chime(vv::Chime::tap);
+        if (!folded) for (auto& row : rows) row->setVisible(true);
+        if (still) timerCallback(); else startTimerHz(60);
+    }
+
+    void timerCallback() override
+    {
+        const float to = folded ? 0.0f : 1.0f;
+        open += (to - open) * 0.26f;
+        if (still || std::abs(to - open) < 0.004f)
+        {
+            open = to;
+            stopTimer();
+            for (auto& row : rows) row->setVisible(!folded);
+        }
+        repaint();
         if (onFold) onFold();
     }
 
@@ -309,6 +342,7 @@ struct Section : Card
     const juce::String name;
     const bool premiumOnly;
     bool folded, locked = false, handled = false;
+    float open;  // 0 folded .. 1
     std::function<void()> onFold, onLocked;
 };
 
@@ -393,11 +427,8 @@ struct Unpick : juce::MouseListener
 
 struct Editor : juce::Component
 {
-    ~Editor() override { juce::Desktop::getInstance().removeGlobalMouseListener(&unpick); }
-
     explicit Editor(std::function<void(int, float)> onChange)
     {
-        juce::Desktop::getInstance().addGlobalMouseListener(&unpick);
         for (auto& s : vv::sections)
         {
             cards.push_back(std::make_unique<Section>(s, onChange));
@@ -436,17 +467,20 @@ struct ProfileRow : juce::Button
     explicit ProfileRow(const juce::String& name) : juce::Button(name) {}
     std::function<void(bool menu)> onPick;
     bool locked = false;
+    Feel feel { *this };
+    void buttonStateChanged() override { feel.changed(); }
 
-    void paintButton(juce::Graphics& g, bool over, bool) override
+    void paintButton(juce::Graphics& g, bool, bool) override
     {
+        g.addTransform(feel.press(0.05f));
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        const bool on = getToggleState();
+        const float on = feel.on, over = feel.over * (1.0f - on), size = 30.0f * (1.0f + 0.16f * feel.over);
         const auto c = markOf(getButtonText()).colour;
-        g.setColour(on ? c : over ? juce::Colour(0xff22252c) : cardTop);
+        g.setColour(cardTop.interpolatedWith(juce::Colour(0xff262a32), over).interpolatedWith(c, on));
         g.fillRoundedRectangle(r, 16.0f);
-        if (locked) drawIcon(g, "lock", { r.getRight() - 24.0f, r.getY() + 9.0f, 15.0f, 15.0f }, on ? dark : muted, 1.4f);
-        drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(30.0f, 30.0f), on ? dark : c);
-        g.setColour(on ? dark : ui::text.withAlpha(0.85f));
+        if (locked) drawIcon(g, "lock", { r.getRight() - 24.0f, r.getY() + 9.0f, 15.0f, 15.0f }, muted.interpolatedWith(dark, on), 1.4f);
+        drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(size, size).translated(0.0f, -2.0f * feel.over), c.interpolatedWith(dark, on));
+        g.setColour(ui::text.withAlpha(0.85f).interpolatedWith(dark, on));
         g.setFont(font(12.0f, true));
         g.drawFittedText(getButtonText(), r.reduced(6.0f, 0.0f).withTrimmedBottom(5.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
     }
@@ -478,6 +512,7 @@ struct ProfilesPanel : juce::Component
             {
                 rows.push_back(std::make_unique<ProfileRow>(n));
                 auto& row = *rows.back();
+                row.getProperties().set("chime", (int) rows.size() - 1);
                 row.locked = !premium && vv::premiumPreset(n.toStdString());
                 row.setTooltip(n + tx("  ·  clic droit : exporter, supprimer, lier à un jeu"));
                 row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
@@ -535,6 +570,22 @@ struct ProfilesPanel : juce::Component
     bool premium = false;
     juce::StringArray shown;
     std::function<void(const juce::String&)> onSelect, onMenu;
+};
+
+// Turns the little sounds on or off
+struct SoundButton : juce::Button
+{
+    SoundButton() : juce::Button(tx("Petits sons")) { setClickingTogglesState(true); getProperties().set("chime", -1); }
+    void buttonStateChanged() override { feel.changed(); }
+    void paintButton(juce::Graphics& g, bool, bool) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(3.0f);
+        g.addTransform(feel.press(0.08f));
+        g.setColour(juce::Colours::white.withAlpha(0.07f * feel.over));
+        g.fillRoundedRectangle(r, 10.0f);
+        drawIcon(g, getToggleState() ? "sound" : "mute", r.withSizeKeepingCentre(20.0f, 20.0f), muted.interpolatedWith(ui::text, juce::jmax(feel.over, 0.4f * feel.on)));
+    }
+    Feel feel { *this };
 };
 
 } // namespace ui
@@ -596,6 +647,7 @@ MainComponent::MainComponent()
     setOpaque(true);
     vv::lowFootprint();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
+    ui::still = vv::animationsOff();
 
     juce::PropertiesFile::Options opts;
     opts.applicationName = "VisxeurVision";
@@ -633,7 +685,8 @@ MainComponent::MainComponent()
     screensBtn.onClick = [this] { monitorMenu(); };
     addAndMakeVisible(screensBtn);
     ui::momentary(power);
-    power.onClick = [this] { setActive(!active); };
+    power.getProperties().set("chime", -1);
+    power.onClick = [this] { setActive(!active); ui::chime(active ? vv::Chime::start : vv::Chime::stop); };
     addAndMakeVisible(power);
     minBtn.setTooltip(tx("Réduire"));
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
@@ -763,6 +816,7 @@ MainComponent::MainComponent()
     {
         nav.push_back(std::make_unique<ui::NavButton>(icon, label));
         nav.back()->tab = index;
+        nav.back()->getProperties().set("chime", (int) nav.size() - 1);
         nav.back()->onClick = [this, i = index] { if (i < 0) reviewPanel(); else selectTab(i); };
         addAndMakeVisible(*nav.back());
     }
@@ -773,7 +827,7 @@ MainComponent::MainComponent()
     account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
-    cross = CrossPage::create(*account);
+    cross = CrossPage::create(*account, ui::still);
     addChildComponent(cross->component());
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
@@ -781,6 +835,21 @@ MainComponent::MainComponent()
     for (auto& c : editor->cards) c->onLocked = [this] { askPremium(tx("Les sections Visibilité, Tonalité et Balance des blancs sont réservées au Premium.")); };
     applyAccount();
     selectTab(0);
+    pageIn = std::make_unique<ui::PageIn>();
+    addChildComponent(*pageIn);
+    sounds = std::make_unique<ui::Sounds>();
+    sounds->on = props->getBoolValue("sounds", true);
+    addMouseListener(sounds.get(), true);  // the window's own clicks: a listener on the whole desktop would make JUCE look at the mouse ten times a second, for ever
+    addMouseListener(&editor->unpick, true);
+    soundBtn = std::make_unique<ui::SoundButton>();
+    soundBtn->setTooltip(tx("Petits sons de l'appli"));
+    soundBtn->setToggleState(sounds->on, juce::dontSendNotification);
+    soundBtn->onClick = [this]
+    {
+        props->setValue("sounds", sounds->on = soundBtn->getToggleState());
+        ui::chime(vv::Chime::on);
+    };
+    addAndMakeVisible(*soundBtn);
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -817,6 +886,8 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    removeMouseListener(sounds.get());
+    removeMouseListener(&editor->unpick);
     for (auto& d : resizedScreens) vv::restoreMode(d);
     display.off();
     save();
@@ -850,12 +921,21 @@ vv::Values MainComponent::valuesOf(const juce::String& name) const
 
 void MainComponent::select(const juce::String& name)
 {
-    if (name != selected) previous = selected;
+    if (name != selected)
+    {
+        previous = selected;
+        if (!isMouseButtonDownAnywhere()) shots->soften();  // not under a slider being dragged
+    }
     selected = name;
     values = valuesOf(name);
     editor->show(values);
-    ui::magenta = ui::cyan = ui::markOf(name).colour;  // the whole window takes the colour of the profile
-    ui::look().setColour(juce::CaretComponent::caretColourId, ui::cyan);
+    // The whole window takes the colour of the profile
+    tintTo = ui::markOf(name).colour;
+    tintFrom = ui::cyan;
+    tintSince = juce::Time::getMillisecondCounterHiRes();
+    if (ui::still || !isShowing()) tintSince = 0;
+    if (tintFrom != tintTo) tinting.startTimerHz(60);
+    retint();
     profiles->setNames(names(), selected);
     repaint();
     heading.setText(selected, juce::dontSendNotification);
@@ -867,6 +947,15 @@ void MainComponent::select(const juce::String& name)
         sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec un compte Basic"), juce::dontSendNotification);
     apply();
     save();
+}
+
+void MainComponent::retint()
+{
+    const float t = (float) (juce::Time::getMillisecondCounterHiRes() - tintSince) / 260.0f;
+    ui::magenta = ui::cyan = t >= 1.0f ? tintTo : tintFrom.interpolatedWith(tintTo, ui::easeOut(t));
+    ui::look().setColour(juce::CaretComponent::caretColourId, ui::cyan);
+    if (t >= 1.0f) tinting.stopTimer();
+    repaint();
 }
 
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
@@ -1025,8 +1114,7 @@ void MainComponent::openSight()
     };
     comparing = true;
     if (active) glide();
-    addAndMakeVisible(*sight);
-    resized();
+    appear(*sight);
     sight->grabKeyboardFocus();
 }
 
@@ -1036,7 +1124,7 @@ void MainComponent::openNews()
     if (news != nullptr) return;
     props->setValue("news", kNews);
     const auto& wheelKey = keysPage->keys["wheel"];
-    news = std::make_unique<ui::NewsPage>(knownHere ? "VX Optic 1.0" : "Bienvenue dans VX Optic", knownHere ? tx("Voilà ce que tu peux faire maintenant.") : tx("Quatre choses à essayer pour commencer."),
+    news = std::make_unique<ui::NewsPage>(knownHere ? "Du nouveau dans VX Optic" : "Bienvenue dans VX Optic", knownHere ? tx("Voilà ce que tu peux faire maintenant.") : tx("Quatre choses à essayer pour commencer."),
         std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
             { "Vision auto", tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), "Activer", [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { "Test de vision", tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), "Faire le test", [this] { selectTab(0); openSight(); } },
@@ -1044,8 +1132,7 @@ void MainComponent::openNews()
             { tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), "Voir mes clips", [this] { selectTab(6); } } } },
         wheelDeeds(), reach());
     news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
-    addAndMakeVisible(*news);
-    resized();
+    appear(*news);
     news->grabKeyboardFocus();
 }
 
@@ -1076,6 +1163,7 @@ void MainComponent::tellLinked()
 
 void MainComponent::setActive(bool on)
 {
+    if (on != active) shots->soften();
     active = on;
     if (on || display.isOn()) glide();
     if (on)
@@ -1548,6 +1636,15 @@ void MainComponent::timerCallback()
     if (ticks % 30 == 0) watchGames();
 }
 
+// Something that covers the page: it fades in
+void MainComponent::appear(juce::Component& c)
+{
+    addChildComponent(c);
+    resized();  // the fade below keeps the place it finds
+    if (ui::still) c.setVisible(true);
+    else juce::Desktop::getInstance().getAnimator().fadeIn(&c, 140);
+}
+
 void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                            std::function<void(int, const juce::StringArray&)> done,
                            const std::vector<std::pair<juce::String, juce::String>>& fields, int timeoutMs)
@@ -1559,7 +1656,7 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
         if (self == nullptr) return;
         auto* d = new ui::GlassDialog(*self, title, message, buttons, fields);
         auto values = d->values;
-        self->addAndMakeVisible(d);
+        self->appear(*d);
         d->enterModalState(true, juce::ModalCallbackFunction::create([done, values](int r) { if (done) done(r, *values); }), true);
         if (!d->editors.empty()) d->editors.front()->grabKeyboardFocus();
         else d->grabKeyboardFocus();
@@ -1572,7 +1669,7 @@ void MainComponent::dialog(const juce::String& title, const juce::String& messag
 
 void MainComponent::selectTab(int index)
 {
-    tab = index;
+    const bool other = std::exchange(tab, index) != index;
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
     performancePage->setVisible(index == 4);
     if (index == 4) performancePage->refresh();
@@ -1589,6 +1686,7 @@ void MainComponent::selectTab(int index)
         c->setVisible(index == 0);
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
+    if (other && pageIn != nullptr) pageIn->play(*this, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader));
 }
 
 void MainComponent::applyAccount()
@@ -1598,9 +1696,9 @@ void MainComponent::applyAccount()
     if (cross != nullptr) cross->accountChanged();
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
                              : !account->connected() ? juce::String("Se connecter")
-                             : account->displayName() + (account->ceo() ? tx(" · CEO") : premium ? tx(" · Premium") : account->booster() ? tx(" · Booster") : tx(" · Basic")));
-    accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
-    accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
+                             : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
+    accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
+    accountBtn.setTint(ui::gradeOf(account->grade()).colour);
     for (auto& c : editor->cards) c->setLocked(!premium);
     vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
     profiles->setPremium(premium);
@@ -1619,8 +1717,7 @@ void MainComponent::accountMenu()
           { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
           { tx("Tous les réglages à fond, profils nuit et par jeu, forum"), S::premium } });
     sheet->onClose = shut;
-    addAndMakeVisible(*sheet);
-    resized();
+    appear(*sheet);
     sheet->grabKeyboardFocus();
 }
 
@@ -1743,6 +1840,7 @@ void MainComponent::resized()
     minBtn.setBounds(w - 138, 0, 46, 34);
     accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
     updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
+    if (soundBtn != nullptr) soundBtn->setBounds(updateBtn.getX() - 4 - 44, 9, 44, 40);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),

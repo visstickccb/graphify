@@ -11,8 +11,6 @@ inline juce::String apiError(int status, const juce::var& r)
     return status == 0 ? tx("Pas de connexion au site Visxeur.") : tx("Erreur du site (") + juce::String(status) + ")";
 }
 
-inline const juce::Colour ceoRed { 0xffff2b2b }, premiumGold { 0xffffd23f };
-
 // Small crown, the Premium prefix
 inline void drawCrown(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
 {
@@ -31,34 +29,35 @@ inline void drawCrown(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour 
     g.fillRect(x, y + h * 0.9f, w, h * 0.1f);
 }
 
-// Author with rank: CEO in thick red, Premium in gold with a crown prefix, others grey
+// Author in the colour of their grade: Creator and Staff say so before the name, Premium has a crown, Basic stays grey
 inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& rank)
 {
-    if (rank == "ceo")
+    const auto grade = gradeOf(rank);
+    if (rank == "ceo" || rank == "staff")
     {
-        const auto t = "CEO  " + name;
-        g.setColour(ceoRed);
+        const auto t = grade.name + "  " + name;
+        g.setColour(grade.colour);
         g.setFont(font(15.0f, true).withExtraKerningFactor(0.02f));
         g.drawText(t, r, juce::Justification::centredLeft, true);
         g.drawText(t, r.translated(0.6f, 0.0f), juce::Justification::centredLeft, true);  // extra weight
     }
     else if (rank == "premium")
     {
-        drawCrown(g, r.removeFromLeft(16.0f).withSizeKeepingCentre(16.0f, 12.0f), premiumGold);
+        drawCrown(g, r.removeFromLeft(16.0f).withSizeKeepingCentre(16.0f, 12.0f), grade.colour);
         r.removeFromLeft(6.0f);
-        g.setColour(premiumGold);
+        g.setColour(grade.colour);
         g.setFont(font(15.0f, true));
         g.drawText(name, r, juce::Justification::centredLeft, true);
     }
     else
     {
-        g.setColour(muted);
+        g.setColour(rank == "booster" ? grade.colour : muted);
         g.setFont(font(15.0f));
         g.drawText(name, r, juce::Justification::centredLeft, true);
     }
 }
 
-// Round icon button that draws a trash can; used by the CEO to remove a config
+// Round icon button that draws a trash can; used by the Creator to remove a config
 struct TrashButton : juce::Button
 {
     TrashButton() : juce::Button("Supprimer") { setClickingTogglesState(false); }
@@ -193,7 +192,7 @@ struct ForumItem : juce::Component
     std::function<void(int, juce::String)> onDelete;
 };
 
-// Everyone reads; Premium (and the CEO) share their config with "Config" and install the others'.
+// Everyone reads; Premium (and above) share their config with "Config" and install the others'.
 // sounds = false (Visxeur Vision): no soundboard button.
 struct ForumPage : juce::Component
 {

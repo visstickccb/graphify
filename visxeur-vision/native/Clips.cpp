@@ -7,6 +7,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <mmsystem.h>
 #include <initguid.h>
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -1060,6 +1061,12 @@ juce::Image videoThumbnail(const juce::File& file)
 }
 
 void savedSound() { MessageBeep(MB_OK); }
+void playWav(const std::vector<char>* wav) { PlaySoundW(wav != nullptr ? (LPCWSTR) (const void*) wav->data() : nullptr, nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT); }
+bool animationsOff()
+{
+    BOOL moves = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0) && !moves;
+}
 
 static bool hasTrack(IMFSourceReader* r, const GUID& kind)
 {
@@ -1270,6 +1277,13 @@ bool filterClip(const juce::File& from, const juce::File& to, const Reel& how)
 }
 juce::Image videoThumbnail(const juce::File&) { return {}; }
 void savedSound() {}
+// On Linux builds, for testing only: each sound is added to the folder VXOPTIC_SOUNDS, named by its time
+void playWav(const std::vector<char>* wav)
+{
+    if (const auto dir = juce::SystemStats::getEnvironmentVariable("VXOPTIC_SOUNDS", {}); wav != nullptr && dir.isNotEmpty())
+        juce::File(dir).getChildFile(juce::String(juce::Time::currentTimeMillis()) + ".wav").replaceWithData(wav->data(), wav->size());
+}
+bool animationsOff() { return false; }
 juce::String clipSelfTest(const juce::File&) { return "Windows only"; }
 struct Eye::Impl {};
 Eye::Eye(Recorder& r) : recorder(r) {}
