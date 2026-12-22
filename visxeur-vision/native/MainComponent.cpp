@@ -7,6 +7,7 @@
 #include "MacrosPage.h"
 #include "KeysPage.h"
 #include "News.h"
+#include "Guide.h"
 
 namespace ui
 {
@@ -1147,13 +1148,13 @@ void MainComponent::openSight()
 }
 
 // After an update, or the first time: what the app can do since then
-void MainComponent::openNews()
+void MainComponent::openNews(bool newcomer)
 {
     if (news != nullptr) return;
     props->setValue("news", kNews);
     const auto& wheelKey = keysPage->keys["wheel"];
-    news = std::make_unique<ui::NewsPage>(knownHere ? "Du nouveau dans VX Optic" : "Bienvenue dans VX Optic", knownHere ? tx("Voilà ce que tu peux faire maintenant.") : tx("Quatre choses à essayer pour commencer."),
-        knownHere ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
+    news = std::make_unique<ui::NewsPage>(newcomer ? "Bienvenue dans VX Optic" : "Du nouveau dans VX Optic", newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
+        !newcomer ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
             { ui::NewsPage::loud, "Clip auto", tx("Tu cries ou ça tire fort : l'appli garde le clip toute seule, sans toucher au jeu."), "Choisir", [this] { selectTab(6); } },
             { ui::NewsPage::cut, tx("Éditeur de clip"), tx("Coupe, mets un ralenti, écris un texte : ta vidéo est prête pour TikTok."), "Voir mes clips", [this] { selectTab(6); } },
             { ui::NewsPage::account, tx("Réglages gardés"), tx("Tes profils, ton réticule et tes macros te suivent d'un PC à l'autre."), "Mon compte", [this] { accountMenu(); } },
@@ -1167,6 +1168,37 @@ void MainComponent::openNews()
     news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
     appear(*news);
     news->grabKeyboardFocus();
+}
+
+// Three questions for someone new (or from the "+" of the profiles): game, screen, day or night. The answers set the filter
+void MainComponent::openGuide()
+{
+    if (guide != nullptr) return;
+    props->setValue("news", kNews);
+    guide = std::make_unique<ui::GuidePage>(reach());
+    guide->onLeave = [self = juce::Component::SafePointer<MainComponent>(this)](bool kept, ui::GuidePage::Next next)
+    {
+        juce::MessageManager::callAsync([self, kept, next]
+        {
+            if (self == nullptr || self->guide == nullptr) return;
+            const auto g = std::move(self->guide);
+            self->comparing = false;
+            if (!kept) { if (self->active) self->glide(); return; }
+            self->monitorsOff.clear();
+            if (g->screen.isNotEmpty()) for (auto& m : vv::monitors()) if (m.device != g->screen) self->monitorsOff.add(m.device);
+            self->showScreens();
+            self->selectTab(0);
+            self->select(tx(g->start().profile));
+            self->setVision(g->start().vision);
+            self->setActive(true);
+            if (next == ui::GuidePage::test) self->openSight();
+            if (next == ui::GuidePage::tour) self->openNews(true);
+        });
+    };
+    comparing = true;  // its pictures show the filter themselves
+    if (active) glide();
+    appear(*guide);
+    guide->grabKeyboardFocus();
 }
 
 // Vision auto: while a game fills the screen, its light is looked at three times a second. A film in a browser is left alone
@@ -1535,9 +1567,11 @@ void MainComponent::addMenu()
     juce::PopupMenu m;
     m.addItem(1, tx("Nouveau profil avec les réglages actuels"));
     m.addItem(2, tx("Importer un profil…"));
+    m.addItem(3, tx("Me régler avec 3 questions"));
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add).withStandardItemHeight(32), [this](int r)
     {
         if (r == 2) { importProfile(); return; }
+        if (r == 3) { openGuide(); return; }
         if (r != 1) return;
         dialog("Nouveau profil", {}, { tx("Créer"), "Annuler" }, [this](int b, const juce::StringArray& v)
         {
@@ -1677,7 +1711,7 @@ void MainComponent::timerCallback()
         startTimer(step * 100);
     }
     if (previewDirty && isShowing()) showPreview();
-    if (newsDue && isShowing()) { newsDue = false; openNews(); }
+    if (newsDue && isShowing()) { newsDue = false; if (knownHere) openNews(false); else openGuide(); }
     ticks += step;
     // In a game the filter is checked twice a second, and put back whatever Windows reads back every 10 s
     if (display.isOn() && ticks % (game.isNotEmpty() ? 5 : 20) == 0) display.keep(game.isNotEmpty() && ticks % 100 == 0);
@@ -1897,6 +1931,7 @@ void MainComponent::resized()
     if (sheet != nullptr) sheet->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     if (sight != nullptr) sight->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     if (news != nullptr) news->setBounds(getLocalBounds().withTrimmedTop(kHeader));
+    if (guide != nullptr) guide->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);

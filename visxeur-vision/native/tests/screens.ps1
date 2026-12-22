@@ -7,6 +7,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
   [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint how);
@@ -28,6 +29,24 @@ function Shot($name) {
 }
 $dir = "$env:APPDATA\VisxeurVision"
 New-Item -ItemType Directory -Force $dir | Out-Null
+
+# The very first start: the questions, answered with the mouse (one screen here: game, then day or night)
+function Click($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 400; [U]::mouse_event(2, 0, 0, 0, $none); [U]::mouse_event(4, 0, 0, 0, $none); Start-Sleep -Milliseconds 1200 }
+Remove-Item "$dir\VisxeurVision.settings" -ErrorAction SilentlyContinue
+$app = Start-Process $Exe -PassThru
+Start-Sleep 5
+Shot "guide-1"
+Click 140 300
+Shot "guide-2"
+Click 850 350
+Start-Sleep 2
+Shot "guide-3"
+Key 0x1B $true; Key 0x1B $false  # Escape keeps the answers once they are all given
+Start-Sleep 2
+Shot "guide-4"
+Stop-Process -Id $app.Id
+Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|vision|news)"' | ForEach-Object { "first start: " + $_.Line.Trim() } | Set-Content first-start-test.txt
+
 '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 $app = Start-Process $Exe -PassThru
 Start-Sleep 5

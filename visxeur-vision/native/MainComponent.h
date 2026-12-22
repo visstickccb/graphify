@@ -21,6 +21,7 @@ struct FilterCard;
 struct VisionCard;
 struct SightPage;
 struct NewsPage;
+struct GuidePage;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
@@ -59,7 +60,8 @@ private:
     void watchLight();
     void setVision(bool on);
     void openSight();
-    void openNews();
+    void openNews(bool newcomer);
+    void openGuide();
     float reach() const;
     void showPreview();
     void askUnlock();
@@ -201,6 +203,7 @@ private:
 
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
     std::unique_ptr<ui::SightPage> sight;     // the vision test, while it runs
+    std::unique_ptr<ui::GuidePage> guide;     // the first start's questions
     std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start

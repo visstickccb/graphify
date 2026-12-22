@@ -813,7 +813,7 @@ MainComponent::MainComponent(vx::Account* shared) : account(shared), embedded(sh
     selected = props->getValue("selected", customName());
     if (!names().contains(selected)) selected = customName();
     values = valuesOf(selected);
-    logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+    if (!embedded) logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);  // in VX Optic, only this picture would keep the graphics card awake
 
     ui::styleLabel(brand, 16.0f, ui::text, true);
     brand.setText("VX CROSS", juce::dontSendNotification);

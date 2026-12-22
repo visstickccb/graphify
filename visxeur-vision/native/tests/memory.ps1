@@ -17,7 +17,7 @@ function Say($what) {
   # What the Task Manager shows
   $own = (Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "IDProcess=$($app.Id)").WorkingSetPrivate / 1MB
   $d3d = ($p.Modules | Where-Object ModuleName -match "warp|^d3d11|^d2d1" | ForEach-Object ModuleName) -join " "
-  "{0,-14} {1,-22} task manager {2,6:N1} MB   working set {3,6:N1} MB   private {4,6:N1} MB   window {5}   {6}" -f $Name, $what, $own, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), ($p.MainWindowHandle -ne 0), $d3d | Add-Content memory-test.txt
+  "{0,-14} {1,-22} task manager {2,6:N1} MB   working set {3,6:N1} MB   private {4,6:N1} MB   window {5}   threads {6}   {7}" -f $Name, $what, $own, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), ($p.MainWindowHandle -ne 0), $p.Threads.Count, $d3d | Add-Content memory-test.txt
 }
 function Shot($file) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -51,4 +51,8 @@ Start-Sleep 1
 $app = Start-Process $Exe "--minimized" -PassThru
 Start-Sleep 12
 Say "started in the tray"
+Start-Process $Exe | Out-Null
+Start-Sleep 5
+Say "then opened"
+Shot "memory-$Name-opened"
 Stop-Process -Id $app.Id

@@ -352,5 +352,16 @@ int main()
         assert(play(calm, -30, 10) == 0 && play(keen, -30, 10) == 0 && play(calm, -20, 0.7) == 0 && play(keen, -20, 0.7) == 1);
     }
 
+    // The first start: every answer leads to a built-in profile that is free, and changes something
+    for (const bool colourful : { false, true })
+        for (const auto t : { Trouble::night, Trouble::day, Trouble::both })
+        {
+            const auto s = startWith(colourful, t);
+            const auto p = std::find_if(presets.begin(), presets.end(), [&](auto& q) { return std::string(q.name) == s.profile; });
+            assert(p != presets.end() && !premiumPreset(s.profile) && presetValues(*p) != defaults());
+            assert(s.vision == (t != Trouble::day));
+            if (s.vision) assert(ramp(seen(presetValues(*p), 1.0f, 0.5f))[1][8] > 1.5f * 8 / 255.0f);  // the darkest corners do open
+        }
+
     std::puts("filter ok");
 }

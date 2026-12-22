@@ -80,4 +80,10 @@ inline Values toward(const Values& from, const Values& to, float k)
             if (const float left = (to[(size_t) i] - from[(size_t) i]) * (1 - k); std::abs(left) > 0.004f * (params[(size_t) i].hi - params[(size_t) i].lo)) v[(size_t) i] = to[(size_t) i] - left;
     return v;
 }
+
+// The first start's questions: what is hard to see, and whether the game's players want colours that stand out.
+// Only profiles that every account has. "Vif" is for daylight only: its contrast closes the darkest corners, even under Vision auto
+enum class Trouble { night, day, both };
+struct Start { const char* profile; bool vision; };
+inline Start startWith(bool colourful, Trouble t) { return { colourful && t == Trouble::day ? "Vif" : "Jeu", t != Trouble::day }; }
 }

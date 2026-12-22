@@ -9,6 +9,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <malloc.h>
 #include <shellapi.h>
 #include <magnification.h>
 #include <tlhelp32.h>
@@ -81,7 +82,11 @@ juce::StringArray runningPrograms()
     return out;
 }
 
-void trimMemory() { SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1); }
+void trimMemory()
+{
+    _heapmin();  // what was freed goes back to Windows
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1);
+}
 
 static bool exclusive()  // a game owns the screen (for ecrans.txt)
 {

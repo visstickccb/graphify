@@ -48,6 +48,7 @@ jobs:
           retention-days: 30
       # Never "latest": Visxeur Audio's update button reads releases/latest and must keep finding its own exe
       - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
