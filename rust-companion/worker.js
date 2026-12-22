@@ -1,5 +1,5 @@
 // Worker Cloudflare « rust-companion » : sert l'appli depuis KV et relaie les infos de serveurs. Aucun compte, aucune donnée de joueur gardée.
-// Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là.
+// Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là. Ensuite outils/assets.js.
 const DEPOT = 'https://raw.githubusercontent.com/visstickccb/graphify';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
 // connect-src https: est nécessaire : un joueur peut charger la carte de son serveur depuis n'importe quel hébergeur.
@@ -39,7 +39,8 @@ export async function installer(env, max = 40) {
   const [voulu, actif] = await Promise.all([env.FICHIERS.get('voulu'), env.FICHIERS.get('actif')]);
   if (!/^[0-9a-f]{40}$/.test(voulu || '') || voulu === actif) return;
   const base = `${DEPOT}/${voulu}/rust-companion/app/`, prendre = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f} : ${r.status}`); return r; };
-  const liste = await (await prendre('fichiers.json')).json(), la = new Set();
+  // worker.js suit, pour que outils/assets.js mette aussi le code à jour.
+  const liste = [...await (await prendre('fichiers.json')).json(), '../worker.js'], la = new Set();
   for (let c; ;) { const l = await env.FICHIERS.list({ prefix: voulu + '/', cursor: c }); l.keys.forEach(k => la.add(k.name)); if (l.list_complete) break; c = l.cursor; }
   // shortcut: 40 fichiers par passage, la limite gratuite est de 50 requêtes ; le passage suivant finit le travail.
   const manque = liste.filter(f => !la.has(`${voulu}/${f}`)), lot = manque.slice(0, max);

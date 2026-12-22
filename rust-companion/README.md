@@ -16,7 +16,14 @@ for t in tests/*.mjs; do node $t; done                 # tests
 1. `node outils/wiki.mjs /tmp/wiki` copie le wiki officiel, puis `node outils/import.mjs /tmp/wiki` refait `app/data/`.
 2. Ce que le wiki n'a pas encore se corrige dans `outils/jeu.mjs` (`CORRECTIONS`, prix des blocs, raid) et `outils/fiches.mjs` (monuments, événements, commandes). Les noms français sont dans `outils/noms.txt`, les plans de bases dans `outils/builds.mjs`.
 3. Changer les dates des sources dans `outils/jeu.mjs`, puis `node outils/fichiers.mjs` et les tests.
-4. Pousser le commit et écrire son identifiant complet dans KV, clé `voulu` : le Worker bascule tout seul en une à deux minutes.
+4. Mettre en ligne (étapes ci-dessous).
+
+## Mettre en ligne
+
+Le site est le Worker Cloudflare `rust-companion` (espace KV `rust-companion-fichiers`). Rien ne se recopie à la main, tout vient du commit poussé sur GitHub :
+
+1. Pousser le commit, écrire son identifiant complet dans KV, clé `voulu`, et remettre le réveil `* * * * *` du Worker.
+2. Quand la clé `actif` vaut ce commit (un quart d'heure au plus, le temps que le réveil démarre), lancer `outils/assets.js` avec l'outil Cloudflare : il met le code à jour, sert les fichiers en direct, sans limite de visites, et coupe le réveil.
 
 ## Secrets du Worker (tableau de bord Cloudflare, Paramètres, Variables et secrets)
 

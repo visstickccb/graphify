@@ -82,6 +82,7 @@ for (const v of [B, C]) { kv.set('voulu', v); await installer(env, 9); }
 assert.deepEqual([kv.get('actif'), kv.has(`${A}/index.html`), kv.has(`${B}/index.html`)], [C, false, true]);
 assert.equal((await va(`/v/${C}/f0.js`)).h.get('cache-control'), 'public, max-age=31536000, immutable');
 assert.equal((await va(`/v/${C}/../voulu`)).s, 302); assert.equal((await va(`/v/${C}/rien.js`)).s, 404); assert.equal((await va('/nimporte')).s, 302);
+assert.ok(kv.has(`${C}/../worker.js`)); assert.ok(JSON.parse(readFileSync(new URL('../app/fichiers.json', import.meta.url))).includes('fichiers.json'), 'le mode hors ligne lit cette liste');
 kv.set('voulu', '../../autre'); await installer(env); assert.equal(kv.get('actif'), C);
 globalThis.fetch = vrai;
 console.log('worker ok');
