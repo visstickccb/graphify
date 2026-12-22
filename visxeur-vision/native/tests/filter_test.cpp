@@ -304,9 +304,20 @@ int main()
     {
         std::vector<uint8_t> grey((size_t) (64 * 36 * 3 / 2), 128);
         const Nv12 g { grey.data(), grey.data() + 64 * 36, 64, 64, 36 };
-        const auto h = haze(g, 18, 32);
+        const auto h = haze(g, 18, 32, nullptr);
         assert(h.size() == 18 * 32 * 3 / 2);
         for (size_t i = 0; i < h.size(); ++i) assert(h[i] == (i < 18 * 32 ? 72 : 128));
+        // A night lit up by the filter stays smooth: no step between neighbours, no stain of colour
+        std::mt19937 rnd(2);
+        std::vector<uint8_t> dark((size_t) (640 * 360 * 3 / 2));
+        for (int i = 0; i < 640 * 360; ++i) dark[(size_t) i] = (uint8_t) (18 + i / 640 / 60 + (rnd() & 1));
+        for (int i = 640 * 360; i < 640 * 540; ++i) dark[(size_t) i] = (uint8_t) (126 + rnd() % 5);
+        auto lit = defaults();
+        lit[shadows] = 60; lit[darks] = 85; lit[vv::gamma] = 1.25f;
+        const Table filter(matrix(lit), ramp(lit));
+        const auto night = haze({ dark.data(), dark.data() + 640 * 360, 640, 640, 360 }, 54, 96, &filter);
+        for (int i = 54; i < 54 * 96; ++i) assert(std::abs(night[(size_t) i] - night[(size_t) i - 54]) <= 2);
+        for (int i = 54 * 96; i < 54 * 144; ++i) assert(std::abs(night[(size_t) i] - 128) <= 3);
         std::vector<uint8_t> bgr(64 * 36 * 3);
         toBgr(g, nullptr, bgr.data(), 64 * 3, 3);
         for (auto x : bgr) assert(x == 130);

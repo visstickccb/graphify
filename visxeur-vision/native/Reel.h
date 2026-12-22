@@ -100,36 +100,40 @@ inline void toBgr(const Nv12& s, const Table* filter, uint8_t* out, int pitch, i
         }
 }
 
-// The same picture very small, soft and darker (NV12, w x h): stretched over the whole video, it makes the blurred bands
-inline std::vector<uint8_t> haze(const Nv12& s, int w, int h)
+// The same picture through the filter, very small, soft and half as light (NV12, w x h): stretched over the whole video, it makes the blurred bands.
+// Filtered first: the few levels of a night, softened then lit up, would show as stains
+inline std::vector<uint8_t> haze(const Nv12& s, int w, int h, const Table* filter)
 {
-    std::vector<uint8_t> out((size_t) (w * h * 3 / 2)), was;
-    const auto p = fill(0, 0, w, h, s.w, s.h, nullptr);
-    auto mean = [](float from, float size, int i, int n, int k, int most) { return std::clamp((int) (from + size * ((float) i + ((float) k + 0.5f) / 8) / (float) n), 0, most - 1); };
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-        {
-            int sum[3] {};
-            for (int k = 0; k < 64; ++k)
-            {
-                const int sx = mean(p.left, p.wide, x, w, k & 7, s.w), sy = mean(p.top, p.tall, y, h, k >> 3, s.h);
-                const auto* c = s.uv + (size_t) (sy / 2) * (size_t) s.pitch + (sx & ~1);
-                sum[0] += s.y[(size_t) sy * (size_t) s.pitch + (size_t) sx]; sum[1] += c[0]; sum[2] += c[1];
-            }
-            out[(size_t) (y * w + x)] = (uint8_t) (16 + (sum[0] / 64 - 16) / 2);
-            if (((x | y) & 1) == 0) for (int i = 0; i < 2; ++i) out[(size_t) (w * h + y / 2 * w + x + i)] = (uint8_t) (sum[1 + i] / 64);
-        }
-    for (int pass = 0; pass < 3; ++pass)
+    const int W = w * 4, H = h * 4;
+    std::vector<uint8_t> big((size_t) (W * H * 3 / 2)), out((size_t) (w * h * 3 / 2)), was;
+    draw(s, fill(0, 0, W, H, s.w, s.h, filter), big.data(), W, H, 0, H);
+    auto plane = [&](const uint8_t* from, uint8_t* to, int rows, int step, int none)  // step: values side by side, 2 for the colours
     {
-        was = out;
-        for (int y = 1; y < h - 1; ++y)
-            for (int x = 1; x < w - 1; ++x)
+        for (int y = 0; y < rows; ++y)
+            for (int x = 0; x < w; ++x)
             {
                 int sum = 0;
-                for (int k = 0; k < 9; ++k) sum += was[(size_t) ((y + k / 3 - 1) * w + x + k % 3 - 1)];
-                out[(size_t) (y * w + x)] = (uint8_t) (sum / 9);
+                for (int k = 0; k < 16; ++k) sum += from[(y * 4 + k / 4) * W + (x / step * 4 + k % 4) * step + x % step] - none;
+                to[y * w + x] = (uint8_t) byte(none + sum * (step + 1) / 64);  // half the light, three quarters of the colour
             }
-    }
+        for (int pass = 0; pass < 4; ++pass)
+        {
+            was.assign(to, to + rows * w);
+            for (int y = 0; y < rows; ++y)
+                for (int x = 0; x < w; ++x)
+                {
+                    int sum = 4;
+                    for (int k = 0; k < 9; ++k)
+                    {
+                        const int near = x + (k % 3 - 1) * step;
+                        sum += was[(size_t) (std::clamp(y + k / 3 - 1, 0, rows - 1) * w + (near < 0 || near >= w ? x : near))];
+                    }
+                    to[y * w + x] = (uint8_t) (sum / 9);
+                }
+        }
+    };
+    plane(big.data(), out.data(), h, 1, 16);
+    plane(big.data() + W * H, out.data() + w * h, h / 2, 2, 128);
     return out;
 }
 

@@ -1174,9 +1174,9 @@ bool editClip(const juce::File& from, const juce::File& to, const Edit& how)
                 if (how.shape == Edit::bands)
                 {
                     constexpr int sw = 54, sh = 96;
-                    const auto soft = haze(source, sw, sh);
+                    const auto soft = haze(source, sw, sh, f);
                     const int tall = juce::jmin(H, juce::roundToInt((double) W * h / w)) & ~1, top = (H - tall) / 2 & ~1;
-                    drawAll({ { Nv12 { soft.data(), soft.data() + sw * sh, sw, sw, sh }, Pane { 0, 0, W, H, 0, 0, (float) sw, (float) sh, f } }, { source, fill(0, top, W, tall, w, h, f) } }, q, W, H);
+                    drawAll({ { Nv12 { soft.data(), soft.data() + sw * sh, sw, sw, sh }, Pane { 0, 0, W, H, 0, 0, (float) sw, (float) sh } }, { source, fill(0, top, W, tall, w, h, f) } }, q, W, H);
                 }
                 else drawAll({ { source, fill(0, 0, W, H, w, h, f) } }, q, W, H);
                 if (how.caption.isValid()) stampImage(how.caption, q, W, H, juce::roundToInt(how.captionAt * (float) H));
