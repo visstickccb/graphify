@@ -44,6 +44,7 @@ Shot "guide-3"
 Key 0x1B $true; Key 0x1B $false  # Escape keeps the answers once they are all given
 Start-Sleep 2
 Shot "guide-4"
+Start-Sleep 4  # the settings are written a few seconds after the last change
 Stop-Process -Id $app.Id
 Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|vision|news)"' | ForEach-Object { "first start: " + $_.Line.Trim() } | Set-Content first-start-test.txt
 
