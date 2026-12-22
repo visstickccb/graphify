@@ -21,6 +21,7 @@ export const LIEUX = {
   satellite: [['monument/small/satellite_dish'], 'moyen', 'Antennes satellites', 'Satellite Dish', 'monuments'],
   dome: [['monument/small/sphere_tank'], 'moyen', 'Le Dôme', 'The Dome', 'dome'],
   apartments: [['monument/medium/apartments_complex_1'], 'moyen', 'Complexe d’appartements', 'Apartment Complex', 'immeuble'],
+  ziggurat: [['monument/jungle_ruins/jungle_ziggurat_a'], 'moyen', 'Ziggourat de la jungle', 'Jungle Ziggurat', 'monuments'],
   outpost: [['monument/medium/compound'], 'sur', 'Avant-poste', 'Outpost'],
   'bandit-camp': [['monument/medium/bandit_town'], 'sur', 'Camp des bandits', 'Bandit Camp', 'des'],
   'fishing-village': [suite('monument/fishing_village/fishing_village_', ['a', 'b', 'c']), 'sur', 'Village de pêcheurs', 'Fishing Village', 'ancre'],
@@ -48,7 +49,6 @@ const DECOR = [
   [suite('monument/swamp/swamp_', ['a', 'b', 'c']), 'nature', 'Marais'],
   [suite('monument/ice_lakes/ice_lake_', ['1', '2', '3', '4']), 'nature', 'Lac gelé'],
   [suite('monument/jungle_ruins/jungle_ruins_', ['a', 'b', 'c', 'd', 'e']), 'nature', 'Ruines de la jungle'],
-  [['monument/jungle_ruins/jungle_ziggurat_a'], 'nature', 'Ziggourat'],
 ];
 const EAU = [195135006, 675967600, 1241151746, 1272520358, 1464688103, 2909070250];
 

@@ -1,8 +1,8 @@
 import { html, useEffect, useMemo, useRef, useState, Icone, Btn, Lien, Choix, Champ, Chercher, Acces, Tag, Vide, annoncer, copier, duree, entier, nb } from '../ui.js';
 import { D } from '../donnees.js';
-import { garderCarte, lireCarteGardee, maj, oublierCarte, serveurActif, useEtat, vu } from '../etat.js';
+import { garderCarte, lireCarteGardee, maj, serveurActif, useEtat, vu } from '../etat.js';
 import { CASE, grille, lettre, longueur } from '../calculs.js';
-import { carteRustMaps } from '../serveur.js';
+import { carteRustMaps, prendre } from '../serveur.js';
 import ICONES from '../icones.js';
 
 export const TYPES = { base: ['Ma base', 'base', '#b9f34a'], ennemi: ['Base ennemie', 'ennemi', '#f0684f'], farm: ['Zone de farm', 'minerai', '#f0a53a'], danger: ['Zone à éviter', 'danger', '#e08bd0'], rdv: ['Point de rendez-vous', 'rdv', '#6db1f0'], cachette: ['Cachette ou dépôt', 'cachette', '#d9d2b8'] };
@@ -44,16 +44,17 @@ function useCarte(cle) {
     w.current.onerror = () => { setEtape(null); annoncer('Cette carte est trop lourde pour cet appareil', 'ko'); };
     w.current.postMessage(entree, entree.buffer ? [entree.buffer] : []);
   };
-  return { c, etape, lancer, poser: x => { garderCarte(cle, x); setC(x); }, oublier: () => { oublierCarte(cle); setC(null); } };
+  return { c, etape, lancer, poser: x => { garderCarte(cle, x); setC(x); } };
 }
 const lienCarte = u => { try { const x = new URL(u.trim()); return /^https?:$/.test(x.protocol) && /\.map$/i.test(x.pathname) ? x.href.replace(/^http:/, 'https:') : null; } catch { return null; } };
 
 async function exemple() {
-  const b = new URL('../exemple/', import.meta.url), [j, nuit, jeu, biomes, butin, foret] = await Promise.all([fetch(new URL('carte.json', b)).then(r => r.json()), ...['nuit.webp', 'jeu.webp', 'biomes.png', 'butin.png', 'foret.png'].map(f => fetch(new URL(f, b)).then(r => r.blob()))]);
+  const b = new URL('../exemple/', import.meta.url), [j, nuit, jeu, biomes, butin, foret] = await Promise.all([prendre(new URL('carte.json', b)).then(r => r.json()), ...['nuit.webp', 'jeu.webp', 'biomes.png', 'butin.png', 'foret.png'].map(f => prendre(new URL(f, b)).then(r => r.blob()))]);
   return { ...j, images: { nuit, jeu }, zones: { biomes, butin, foret }, exemple: true };
 }
 
 function Importer({ s, lancer, poser, fermer }) {
+  const rustmaps = s?.carte?.rustmaps || (s?.taille && s.graine != null && `https://rustmaps.com/map/${s.taille}_${s.graine}`);
   const [lien, setLien] = useState(''), [taille, setTaille] = useState(s?.taille || 4500), [image, setImage] = useState(null), fichier = useRef();
   const lire = f => f && (/\.map$/i.test(f.name) ? f.arrayBuffer().then(buffer => lancer({ buffer }, { nom: f.name })) : annoncer('Choisis un fichier qui finit par .map', 'ko'));
   return html`<div class="importer" onDragOver=${e => e.preventDefault()} onDrop=${e => { e.preventDefault(); lire(e.dataTransfer.files[0]); }}>
@@ -62,30 +63,32 @@ function Importer({ s, lancer, poser, fermer }) {
     <div class="voies">
       <section><h2>Depuis ton jeu</h2><p>Sur PC, Rust garde chaque carte visitée. Dans Steam : clic droit sur Rust, Gérer, Parcourir les fichiers locaux, puis le dossier <b>maps</b>. Prends le plus récent.</p><input ref=${fichier} type="file" accept=".map" hidden onChange=${e => lire(e.target.files[0])} /><${Btn} i="importer" onClick=${() => fichier.current.click()}>Choisir le fichier .map<//></section>
       <section><h2>Depuis un lien</h2><p>Colle le lien direct du fichier de carte. Les admins l'ont dans le réglage <b>server.levelurl</b>.</p><form class="rangee" onSubmit=${e => { e.preventDefault(); const u = lienCarte(lien); u ? lancer({ url: u }, { nom: u.split('/').pop() }) : annoncer('Ce lien doit finir par .map', 'ko'); }}><input type="url" aria-label="Lien du fichier .map" placeholder="https://…/carte.map" value=${lien} onInput=${e => setLien(e.target.value)} style="flex:1 1 200px" /><${Btn} type="submit">Charger<//></form></section>
-      <section><h2>Depuis une image</h2><p>Une capture de la carte entière suffit pour poser tes marqueurs et mesurer. Les monuments ne seront pas reconnus.${s?.carte?.rustmaps && html` <a class="souligne" href=${s.carte.rustmaps} target="_blank" rel="noopener">Ouvrir ce serveur sur RustMaps</a>.`}</p><div class="rangee"><${Champ} label="Taille de la carte"><input inputmode="numeric" value=${taille} onChange=${e => setTaille(entier(e.target.value, 1000, 6000))} style="width:110px" /><//><input type="file" id="img" accept="image/*" hidden onChange=${e => setImage(e.target.files[0])} /><${Btn} onClick=${() => document.getElementById('img').click()}>${image ? image.name.slice(0, 22) : "Choisir l'image"}<//>${image && html`<${Btn} k="p" onClick=${() => poser({ taille, images: { nuit: image, jeu: image }, zones: {}, lieux: [], traces: {}, nom: image.name, date: Date.now() })}>Utiliser<//>`}</div></section>
+      <section><h2>Depuis une image</h2><p>Une capture de la carte entière suffit pour poser tes marqueurs et mesurer. Les monuments ne seront pas reconnus.${rustmaps && html` <a class="souligne" href=${rustmaps} target="_blank" rel="noopener">Ouvrir ce serveur sur RustMaps</a>.`}</p><div class="rangee"><${Champ} label="Taille de la carte"><input inputmode="numeric" value=${taille} onChange=${e => setTaille(entier(e.target.value, 1000, 6000))} style="width:110px" /><//><input type="file" id="img" accept="image/*" hidden onChange=${e => setImage(e.target.files[0])} /><${Btn} onClick=${() => document.getElementById('img').click()}>${image ? image.name.slice(0, 22) : "Choisir l'image"}<//>${image && html`<${Btn} k="p" onClick=${() => poser({ taille, images: { nuit: image, jeu: image }, zones: {}, lieux: [], traces: {}, nom: image.name, date: Date.now() })}>Utiliser<//>`}</div></section>
     </div></div>`;
 }
 
 /* ---------- La vue ---------- */
 export default function Carte() {
   const e = useEtat(), s = serveurActif(), cle = s?.id || 'libre';
-  const { c, etape, lancer, poser, oublier } = useCarte(cle);
+  const { c, etape, lancer, poser } = useCarte(cle);
   const [changer, setChanger] = useState(false);
-  const auto = useRef();
+  // Wipe plus récent que la carte gardée : elle ne montre plus ce serveur.
+  const auto = useRef(), perimee = !!(c && s?.wipe && c.date < Date.parse(s.wipe));
   // Sur ordinateur, la carte du serveur se charge toute seule. Sur mobile on demande avant de prendre 50 Mo.
   useEffect(() => {
-    if (c !== null || etape || !s?.carte || auto.current === cle) return;
+    if (c === undefined || (c && !perimee) || etape || !s || auto.current === cle) return;
     auto.current = cle;
-    if (s.carte.fichier) { if (matchMedia('(pointer: fine)').matches) lancer({ url: s.carte.fichier }, { nom: s.nom }); }
-    else if (s.taille && s.graine) carteRustMaps(s.taille, s.graine).then(r => fetch(r.image).then(x => x.blob()).then(b => poser({ taille: r.taille, images: { nuit: b, jeu: b }, zones: {}, lieux: r.lieux, traces: {}, nom: s.nom, date: Date.now() }))).catch(() => {});
-  }, [c, cle]);
+    if (s.carte?.fichier) { if (matchMedia('(pointer: fine)').matches) lancer({ url: s.carte.fichier }, { nom: s.nom }); }
+    else if (s.taille && s.graine != null) carteRustMaps(s.taille, s.graine).then(r => fetch(r.image).then(x => { if (!x.ok) throw new Error('Image illisible'); return x.blob(); }).then(b => poser({ taille: r.taille, images: { nuit: b, jeu: b }, zones: {}, lieux: r.lieux, traces: {}, nom: s.nom, date: Date.now() }))).catch(x => { if (x.statut === 409) annoncer(x.message); });
+  }, [c, cle, perimee]);
   if (c === undefined) return html`<div class="demarrage">Chargement…</div>`;
   if (etape) return html`<div class="demarrage"><div class="pile" style="width:min(340px,80vw)"><b>${etape.nom}${etape.part ? ` ${Math.round(etape.part * 100)} %` : '…'}</b><div class="jauge"><i style=${`width:${etape.part * 100}%`}></i></div></div></div>`;
   if (!c || changer) return html`<div class="page"><${Importer} s=${s} lancer=${(a, b) => { setChanger(false); lancer(a, b); }} poser=${x => { setChanger(false); poser(x); }} fermer=${changer && (() => setChanger(false))} /></div>`;
-  return html`<${Plan} key=${cle + c.date} c=${c} cle=${cle} s=${s} e=${e} changer=${() => setChanger(true)} oublier=${oublier} />`;
+  return html`<${Plan} key=${cle + c.date} c=${c} cle=${cle} s=${s} e=${e} perimee=${perimee} changer=${() => setChanger(true)} />`;
 }
 
-function Plan({ c, cle, s, e, changer }) {
+function Plan({ c, cle, s, e, perimee, changer }) {
+  const [vuWipe, setVuWipe] = useState(false);
   const boite = useRef(), m = useRef(), calques = useRef({}), reperes = useRef(new Map());
   const [pret, setPret] = useState(false), [sel, setSel] = useState(null), [mode, setMode] = useState(null), [pts, setPts] = useState([]), [pos, setPos] = useState(''), [zone, setZone] = useState(''), [accent, setAccent] = useState(''), [panneau, setPanneau] = useState(() => innerWidth > 1100);
   const style = e.carte.style, caches = e.carte.caches, mes = e.marqueurs[cle] || [], D2 = c.taille / 2;
@@ -97,7 +100,7 @@ function Plan({ c, cle, s, e, changer }) {
   // Le panneau ouvert ne doit pas cacher l'ouest de la carte.
   const tout = [[-D2, -D2], [D2, D2]], marge = animer => ({ animate: animer, duration: .5, paddingTopLeft: [panneau && innerWidth > 1000 ? 300 : 0, innerWidth > 1000 ? 0 : 50] });
   // Deux noms ne se chevauchent jamais : le premier posé gagne, l'autre revient en zoomant.
-  const degager = () => { const pris = []; for (const b of boite.current?.querySelectorAll('.moi b, .lieu.choisi b, .lieu.grand b') || []) { b.classList.remove('masque'); const r = b.getBoundingClientRect(); if (pris.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) b.classList.add('masque'); else pris.push(r); } };
+  const degager = () => { const pris = []; for (const b of new Set(['.moi b', '.lieu.choisi b', '.lieu.grand b'].flatMap(q => [...boite.current?.querySelectorAll(q) || []]))) { b.classList.remove('masque'); const r = b.getBoundingClientRect(); if (pris.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) b.classList.add('masque'); else pris.push(r); } };
   const poserMarqueur = (x, z) => { const n = { id: crypto.randomUUID(), t: mes.some(y => y.t === 'base') ? 'ennemi' : 'base', x: Math.round(x), z: Math.round(z), n: '', c: '' }; maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); setMode(null); }, poserRef = useRef(); poserRef.current = poserMarqueur;
 
   useEffect(() => {
@@ -119,7 +122,8 @@ function Plan({ c, cle, s, e, changer }) {
   }, []);
 
   // Fond de carte
-  useEffect(() => { if (!pret) return; const u = URL.createObjectURL(c.images[style] || c.images.nuit), o = window.L.imageOverlay(u, [[-D2, -D2], [D2, D2]]).addTo(m.current); boite.current.dataset.style = style; return () => { o.remove(); URL.revokeObjectURL(u); }; }, [pret, style]);
+  useEffect(() => { if (!pret) return; const u = URL.createObjectURL(c.images[style] || c.images.nuit), o = window.L.imageOverlay(u, [[-D2, -D2], [D2, D2]], { pane: 'tilePane' }).addTo(m.current); boite.current.dataset.style = style;   // sous les zones et les tracés
+    return () => { o.remove(); URL.revokeObjectURL(u); }; }, [pret, style]);
   useEffect(() => { if (!pret || !zone || !c.zones[zone]) return; const u = URL.createObjectURL(c.zones[zone]), o = window.L.imageOverlay(u, [[-D2, -D2], [D2, D2]], { pane: 'zones' }).addTo(m.current); return () => { o.remove(); URL.revokeObjectURL(u); }; }, [pret, zone]);
   // Tracés
   useEffect(() => {
@@ -205,6 +209,7 @@ function Plan({ c, cle, s, e, changer }) {
       <${Btn} k="danger" i="corbeille" onClick=${() => { maj(x => { x.marqueurs[cle] = mes.filter(y => y.id !== moi.id); }); setSel(null); }}>Supprimer<//></aside>`}
     ${mode === 'poser' && html`<div class="bandeau">Clique sur la carte pour poser ton marqueur.<${Btn} k="n s" onClick=${() => setMode(null)}>Annuler<//></div>`}
     ${mode === 'mesure' && html`<div class="bandeau mesure">${pts.length < 2 ? 'Clique sur la carte pour tracer ton trajet.' : html`<b class="gros">${nb(dist)}<small>m</small></b><ul>${D.jeu.vitesses.map(v => html`<li key=${v.id}><span>${v.nom}</span><b>${duree(dist / v.ms)}</b></li>`)}</ul>`}<div class="rangee">${pts.length > 0 && html`<${Btn} k="s" onClick=${() => setPts(pts.slice(0, -1))}>Annuler le dernier<//>`}<${Btn} k="n s" onClick=${() => { setMode(null); setPts([]); }}>Terminer<//></div></div>`}
+    ${perimee && !vuWipe && !mode && !recus && html`<div class="bandeau"><span>Ce serveur a wipé : cette carte n'est plus la bonne.</span><${Btn} k="p s" onClick=${changer}>Charger la nouvelle<//>${mes.length > 0 && html`<${Btn} k="s" onClick=${() => { maj(x => { x.marqueurs[cle] = []; }); setSel(null); }}>Effacer mes marqueurs<//>`}<${Btn} k="n s" onClick=${() => setVuWipe(true)}>Plus tard<//></div>`}
     ${recus && html`<div class="bandeau"><span>${recus.length ? `${recus.length} marqueur${recus.length > 1 ? 's' : ''} partagé${recus.length > 1 ? 's' : ''} par ton équipe` : 'Ce lien ne contient aucun marqueur valable'}</span>${recus.length > 0 && html`<${Btn} k="p s" onClick=${() => finRecus(true)}>Ajouter<//>`}<${Btn} k="n s" onClick=${() => finRecus(false)}>${recus.length ? 'Ignorer' : 'Fermer'}<//></div>`}
     <div class="coord">${pos || `${nb(c.taille)} m`}</div>
     <div class="zoom"><button type="button" aria-label="Zoomer" onClick=${() => m.current.zoomIn()}><${Icone} n="plus" /></button><button type="button" aria-label="Dézoomer" onClick=${() => m.current.zoomOut()}><${Icone} n="moins" /></button><button type="button" aria-label="Voir toute la carte" onClick=${() => m.current.flyToBounds(tout, marge(true))}><${Icone} n="cible" /></button></div>
@@ -214,7 +219,9 @@ function Plan({ c, cle, s, e, changer }) {
 export const ResumeMonument = ({ m }) => html`<ul class="resume">
   ${m.cartes?.length > 0 && html`<li><span>Cartes d'accès</span><div class="rangee">${m.cartes.map(k => html`<${Acces} c=${k} />`)}</div></li>`}
   ${m.fusibles > 0 && html`<li><span>Fusibles</span><b>${m.fusibles}</b></li>`}
-  <li><span>Recycleur</span><b>${m.recycleur ? m.recycleur : 'Non'}</b></li>
-  <li><span>Radiation</span><b>${m.radiation || 'Non'}</b></li>
+  <li><span>Recycleur</span><b>${(m.recycleur ?? 'À vérifier') || 'Non'}</b></li>
+  <li><span>Radiation</span><b>${(m.radiation ?? 'À vérifier') || 'Non'}</b></li>
+  ${m.metro && html`<li><span>Métro</span><b>Une entrée sur place</b></li>`}
+  ${m.reseau && html`<li class="large"><span>Salle du réseau</span><b>${m.reseau}</b></li>`}
   ${m.difficulte && html`<li><span>Difficulté</span><b>${m.difficulte}</b></li>`}
   ${m.butin?.length > 0 && html`<li class="large"><span>Butin</span><div class="rangee">${m.butin.map(b => html`<${Tag}>${b}<//>`)}</div></li>`}</ul>`;

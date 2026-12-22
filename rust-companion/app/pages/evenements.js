@@ -1,6 +1,7 @@
 import { html, useEffect, useState, Icone, Objet, Page, Bloc, Btn, Tag, Champ, duree, entier } from '../ui.js';
 import { D } from '../donnees.js';
 import { maj, useEtat } from '../etat.js';
+import { wipeForce } from '../calculs.js';
 import { lancerMinuterie } from '../suivi.js';
 
 export function Minuteries() {
@@ -17,6 +18,6 @@ export default function Evenements() {
       <form class="rangee" style="margin-top:16px;align-items:end" onSubmit=${ev => { ev.preventDefault(); lancerMinuterie(nom.trim() || 'Minuterie', min * 60); setNom(''); }}><${Champ} label="Nom"><input type="text" maxlength="60" value=${nom} placeholder="Four, reset, rendez-vous…" onInput=${x => setNom(x.target.value)} /><//><${Champ} label="Minutes"><input inputmode="numeric" value=${min} style="width:90px" onChange=${x => setMin(entier(x.target.value, 1, 10080))} /><//><${Btn} type="submit" i="temps">Lancer<//></form>
       <p class="petit doux" style="margin-top:10px">Garde l'appli ouverte ou installée : c'est elle qui sonne.</p><//>
     <div class="evenements">${D.evenements.map(x => html`<article key=${x.id}><header><span class="embleme"><${Icone} n=${x.ic || 'evenements'} t="22" /></span><div class="mil"><h2>${x.nom}</h2><small class="doux">${x.en}</small></div>${x.danger && html`<${Tag} k=${x.danger === 'Élevé' ? 'mal' : x.danger === 'Moyen' ? 'att' : ''}>Danger ${x.danger.toLowerCase()}<//>`}</header>
-      <p>${x.texte}</p><dl>${Object.entries(x.faits || {}).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
+      <p>${x.texte}</p><dl>${Object.entries({ ...(x.id === 'wipe' && { Prochain: new Date(wipeForce()).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) }), ...x.faits }).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
       ${x.minuteries?.length > 0 && html`<div class="actions">${x.minuteries.map(m => html`<${Btn} k="s" i="temps" onClick=${() => lancerMinuterie(m.nom, m.s)}>${m.nom}, ${duree(m.s)}<//>`)}</div>`}</article>`)}</div><//>`;
 }

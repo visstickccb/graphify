@@ -1,13 +1,13 @@
 import { html, useMemo, useState, Icone, Objet, Page, Bloc, Btn, Pas, Choix, Champ, Chercher, Quantites, Vide, copier, duree, entier, nb } from '../ui.js';
 import { D, nomObjet } from '../donnees.js';
 import { maj, taux, useEtat } from '../etat.js';
-import { decomposer, plafond } from '../calculs.js';
+import { plafond, soufreUnite } from '../calculs.js';
 
 export default function Farm() {
   const e = useEtat(), { farm } = e, [soufre, setSoufre] = useState(10000), T = taux();
   const modif = (id, fn) => maj(x => { const l = x.farm.find(y => y.id === id); fn(l); });
   const fini = farm.filter(l => l.fait >= l.but).length, part = farm.length ? farm.reduce((s, l) => s + Math.min(1, l.fait / l.but), 0) / farm.length : 0;
-  const explosifs = useMemo(() => D.explosifs.map(x => ({ x, s: decomposer(D.objets, { [x.id]: 1 }).base.sulfur || 0 })).filter(r => r.s), []);
+  const explosifs = useMemo(() => D.explosifs.map(x => ({ x, s: soufreUnite(D.objets, x.id) })).filter(r => r.s), []);
   return html`<${Page} titre="Farm et soufre" texte="Tes objectifs se remplissent depuis le calcul de raid, la fabrication et l'entretien. Note ce que tu ramènes au fur et à mesure." source="recolte" actions=${farm.length > 0 && html`<${Btn} i="copier" onClick=${() => copier('À farmer :\n' + farm.filter(l => l.fait < l.but).map(l => `${nb(l.but - l.fait)} ${nomObjet(l.id)}`).join('\n'), 'Liste copiée pour ton équipe')}>Copier<//><${Btn} k="n" i="corbeille" onClick=${() => maj(x => { x.farm = []; })}>Tout effacer<//>`}>
     <div class="deux"><div><${Bloc} titre="Objectifs" actions=${farm.length > 0 && html`<span class="doux">${fini} sur ${farm.length}</span>`}>
       ${farm.length > 0 && html`<div class="jauge" style="margin-bottom:14px"><i style=${`width:${part * 100}%`}></i></div>`}

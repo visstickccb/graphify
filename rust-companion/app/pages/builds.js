@@ -1,7 +1,7 @@
 import { html, useEffect, useMemo, useRef, useState, Icone, Objet, Page, Bloc, Btn, Lien, Tag, Choix, Quantites, Favori, Vide, nb } from '../ui.js';
 import { D, nomObjet } from '../donnees.js';
 import { maj, taux, useEtat, vu } from '../etat.js';
-import { decomposer, entretien, melange, plafond } from '../calculs.js';
+import { entretien, melange, plafond, soufreUnite } from '../calculs.js';
 import { chemin, pieces } from '../plan.js';
 import { creerVue } from '../plan3d.js';
 import { ajouterAuFarm, coutPlan, lignesEntretien } from '../suivi.js';
@@ -13,7 +13,7 @@ const hauteur = b => Math.max(...pieces(b).filter(p => p.t !== 'sol').map(p => p
 /* Prix en soufre pour casser une pièce du plan, avec les données de raid de l'appli. */
 const structure = id => D.structures.find(x => x.id === id || x.objet === id);
 function cheminsRaid(b) {
-  const soufre = Object.fromEntries(D.explosifs.map(x => [x.id, decomposer(D.objets, { [x.id]: 1 }).base.sulfur || Infinity])), memo = {};
+  const soufre = Object.fromEntries(D.explosifs.map(x => [x.id, soufreUnite(D.objets, x.id) || Infinity])), memo = {};
   const prix = id => memo[id] ??= (structure(id) && melange(structure(id), D.explosifs.map(x => x.id), x => soufre[x])?.cout) ?? Infinity;
   return { tout: chemin(b, prix), portes: chemin(b, id => structure(id)?.objet ? prix(id) : Infinity) };
 }

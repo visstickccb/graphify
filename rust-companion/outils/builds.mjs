@@ -31,7 +31,7 @@ const build = (o, P) => { const b = { ...o, cellules: P.C }; b.compte = compter(
 {
   const P = plan(), a = P.carre('a', 0, 0), b = P.carre('b', 1, 0), entree = [b, E], dedans = P.entre(a, b);
   build({
-    id: 'depart-2x1', nom: 'Le 2×1 de départ', joueurs: [1, 2], tags: ['Solo', 'Économique', 'Compact'], resume: 'Debout en dix minutes le jour du wipe, avec un vrai sas.',
+    id: 'depart-2x1', nom: 'Le 2×1 de départ', joueurs: [1, 2], tags: ['Solo', 'Économique', 'Compact'], resume: 'La base du premier jour, avec un vrai sas.',
     texte: "La première base à poser quand tu viens d'arriver. Deux fondations, deux portes, et la place d'agrandir en 2×2 sans rien casser.",
     etapes: [
       { t: 'Deux fondations', d: "Pose-les côte à côte, à plat, dos à un rocher si tu peux. Garde de la place autour pour l'agrandissement.", p: [['fondation', 'pierre', 0, [a, b]]] },
@@ -51,8 +51,8 @@ const build = (o, P) => { const b = { ...o, cellules: P.C }; b.compte = compter(
   for (let i = 1; i < 6; i++) P.colle(`t${i}`, 't', `t${i - 1}`, i === 1 ? 2 : 1);
   const T = [...Array(6)].map((_, i) => `t${i}`), dehors = P.ext(T), entree = dehors.find(([n]) => n === 't0'), p1 = P.entre('t0', 't1'), p2 = P.entre('t1', 't2'), p5 = P.entre('t0', 't5'), p4 = P.entre('t5', 't4');
   build({
-    id: 'hexagone', nom: "L'hexagone", joueurs: [1, 2], tags: ['Solo', 'Économique', 'Compact'], resume: 'Six triangles, trois portes avant l’armoire, presque rien à entretenir.',
-    texte: "Les triangles coûtent moitié moins qu'un carré. En les tournant autour d'un point, tu obtiens six petites pièces pour le prix de trois.",
+    id: 'hexagone', nom: "L'hexagone", joueurs: [1, 2], tags: ['Solo', 'Économique', 'Compact'], resume: 'Six triangles, trois portes avant l’armoire et un entretien léger.',
+    texte: "Les fondations et les sols triangulaires coûtent moitié moins que les carrés. En les tournant autour d'un point, tu obtiens six petites pièces.",
     etapes: [
       { t: 'Six triangles en rond', d: 'Pose le premier, puis colle chaque triangle au précédent. Le sixième ferme le cercle.', p: [['fondation', 'pierre', 0, T]] },
       { t: 'Le tour', d: "Cinq murs et un encadrement de porte. Tourne l'entrée du côté le moins visible.", p: [['mur', 'pierre', 0, moins(dehors, entree)], ['porte', 'pierre', 0, [entree]]] },
@@ -61,7 +61,7 @@ const build = (o, P) => { const b = { ...o, cellules: P.C }; b.compte = compter(
       { t: 'Le toit', d: 'Six sols triangulaires.', p: [['sol', 'pierre', 1, T]] },
       { t: 'La pièce cachée', d: "La sixième pièce n'a pas de porte : c'est une épaisseur de plus derrière l'armoire. Mets les coffres et le four de l'autre côté.", p: [['coffre', null, 0, [['t4', 0, .1, 0]]], ['four', null, 0, [['t5', 0, 0, 0]]]] },
     ],
-    forces: ['La moins chère à construire et à entretenir', "Trois portes jusqu'à l'armoire", 'Aucun coin à l’abri pour celui qui raide'], faiblesses: ['Pièces étroites : un gros meuble chacune', 'Les établis 2 et 3 passent mal'],
+    forces: ['Moins chère qu’un 2×2 à construire et à entretenir', "Trois portes jusqu'à l'armoire", 'Aucun coin à l’abri pour celui qui raide'], faiblesses: ['Pièces étroites : un gros meuble chacune', 'Les établis 2 et 3 passent mal'],
     ameliorations: ["Passe la pièce de l'armoire et ses voisines en métal", 'Ajoute un anneau de six triangles autour', 'Monte un étage pour les fours'],
   }, P);
 }
@@ -82,7 +82,7 @@ const deuxDeux = P => ['a', 'b', 'c', 'd'].map((n, i) => P.carre(n, [0, 1, 1, 0]
       { t: 'Le toit et le mobilier', d: "Coffres en bas, fours, établi et sacs de couchage à l'étage.", p: [['sol', 'pierre', 2, Q], ['coffre', null, 0, [[d, .45, -.95, 0], [c, .95, .2, 90], [c, -.3, .98, 0]]], ['four', null, 1, [[d, -.8, .7, 0], [d, .5, .7, 0]]], ['etabli1', null, 1, [[a, -.9, .1, 90]]], ['sac', null, 1, [[c, .9, -.2, 0]]]] },
     ],
     forces: ['Bon rapport place, prix et sécurité', "Quatre portes jusqu'à l'armoire", 'Facile à agrandir'], faiblesses: ["L'armoire touche le mur extérieur", 'Un trou dans le toit donne sur l’étage'],
-    ameliorations: ['Ajoute la ruche en triangles : elle double le coût du raid', "Passe l'étage en métal", 'Pose une tourelle à la fenêtre du haut'],
+    ameliorations: ['Ajoute la ruche en triangles : un mur de plus à casser avant l’armoire', "Passe l'étage en métal", 'Pose une tourelle à la fenêtre du haut'],
   }, P);
 }
 
@@ -92,7 +92,7 @@ const deuxDeux = P => ['a', 'b', 'c', 'd'].map((n, i) => P.carre(n, [0, 1, 1, 0]
   const memeCote = ([n, i], [m, j]) => { const f = (x, k) => P.C[x][k].map((v, q) => (v + P.C[x][(k + 1) % P.C[x].length][q]) / 2); const u = f(n, i), v = f(m, j); return Math.hypot(u[0] - v[0], u[1] - v[1]) < .05; };
   const coeur = versDehors.filter(x => !memeCote(x, dedans)), voisinSas = P.C[sas].map((_, i) => [sas, i]).filter(x => !memeCote(x, entree) && !memeCote(x, dedans));
   build({
-    id: 'ruche-2x2', nom: 'Le 2×2 en ruche', joueurs: [2, 3], tags: ['Duo', 'Trio', 'Anti-offline'], resume: 'Le 2×2 enfermé dans douze triangles : deux murs à casser partout.',
+    id: 'ruche-2x2', nom: 'Le 2×2 en ruche', joueurs: [2, 3], tags: ['Duo', 'Trio', 'Anti-offline'], resume: 'Le 2×2 enfermé dans douze triangles : deux murs à casser au rez-de-chaussée.',
     texte: "Le même cœur que le 2×2, entouré de petites pièces vides. Où qu'on tape, on casse un mur pour rien avant d'atteindre le vrai.",
     etapes: [
       { t: 'Le cœur', d: 'Quatre carrés au centre.', p: [['fondation', 'pierre', 0, Q]] },
@@ -182,7 +182,7 @@ const chemin3 = (P, G) => ({ entree: [G['10'], S], portes: [P.entre(G['10'], G['
 {
   const P = plan(), a = P.carre('a', 0, 0), b = P.carre('b', 1, 0), Q = [a, b], face = [b, E], ab = P.entre(a, b), X = P.ext(Q);
   build({
-    id: 'base-raid', nom: 'La base avancée', joueurs: [2, 8], tags: ['Raid', 'Économique', 'Duo', 'Trio', '4 à 8 joueurs'], resume: "Posée face à la cible en quelques minutes : réapparition, coffres et fenêtre de tir.",
+    id: 'base-raid', nom: 'La base avancée', joueurs: [2, 8], tags: ['Raid', 'Économique', 'Duo', 'Trio', '4 à 8 joueurs'], resume: "À poser face à la cible : réapparition, coffres et fenêtre de tir.",
     texte: "Une petite base jetable, à portée de tir de celle que tu attaques. Tu y réapparais, tu y vides ton sac, et la fenêtre du haut couvre ceux qui posent les explosifs.",
     etapes: [
       { t: 'Deux fondations face à la cible', d: "Tourne le côté court vers l'ennemi. Pose l'armoire tout de suite pour bloquer le terrain.", p: [['fondation', 'pierre', 0, Q], ['tc', null, 0, [[a, -.95, 1.05, 0]]]] },
@@ -201,7 +201,7 @@ const chemin3 = (P, G) => ({ entree: [G['10'], S], portes: [P.entre(G['10'], G['
   const P = plan(), a = P.carre('a', 0, 0), T = [S, E, N, O].map((c, i) => P.colle(`t${i}`, 't', a, c)), X = [S, E, N, O].map(i => [a, i]), ext = P.ext([a, ...T]), entree = ext.find(([n]) => n === 't0'), dedans = P.entre(a, 't0');
   build({
     id: 'tour', nom: 'La tour de défense', joueurs: [1, 4], tags: ['Défense', 'Solo', 'Duo', 'Trio'], resume: 'Quatre étages sur un seul carré, pour voir et tirer plus loin que les autres.',
-    texte: "À poser à côté de ta base ou au-dessus d'une route de farm. L'armoire est au premier, hors de portée d'une charge posée au sol.",
+    texte: "À poser à côté de ta base ou au-dessus d'une route de farm. L'armoire est au premier étage, derrière des murs en métal.",
     etapes: [
       { t: 'Le pied', d: "Un carré, quatre triangles autour pour l'épaissir.", p: [['fondation', 'pierre', 0, [a, ...T]]] },
       { t: 'Le bas', d: 'Une entrée par un triangle, puis une deuxième porte vers le carré.', p: [['mur', 'pierre', 0, [...moins(ext, entree), ...X.filter(([, i]) => i !== S)]], ['porte', 'pierre', 0, [entree, dedans]], ['tole', null, 0, [entree, dedans]], ['sol', 'pierre', 1, T]] },

@@ -6,7 +6,7 @@ import { FAMILLES, ResumeMonument } from './carte.js';
 import { lancerMinuterie } from '../suivi.js';
 
 const FILTRES = [['', 'Tous'], ['cartes', "Cartes d'accès"], ['verte', 'Carte verte'], ['bleue', 'Carte bleue'], ['rouge', 'Carte rouge'], ['recycleur', 'Recycleur'], ['calme', 'Sans radiation'], ['sur', 'Zone sûre']];
-const garde = (m, f) => !f || (f === 'recycleur' ? m.recycleur : f === 'calme' ? !m.radiation : f === 'sur' ? m.famille === 'sur' : m.cartes?.includes(f));
+const garde = (m, f) => !f || (f === 'recycleur' ? m.recycleur : f === 'calme' ? m.radiation === '' : f === 'sur' ? m.famille === 'sur' : m.cartes?.includes(f));
 let filtre = '';
 
 export default function Monuments({ id }) { return id ? html`<${Fiche} key=${id} id=${id} />` : html`<${Liste} />`; }
@@ -33,8 +33,8 @@ function Fiche({ id }) {
   return html`<div class="page fiche"><a class="retour" href="#/monuments"><${Icone} n="chevron" t="18" />Monuments</a>
     <header class="tete"><div><h1>${m.nom}</h1><p>${m.en !== m.nom ? `${m.en}. ` : ''}${m.resume || ''}</p></div><div class="actions">${lieux?.length > 0 && html`<${Lien} i="carte" href="#/carte">${lieux.length > 1 ? `${lieux.length} sur ta carte : ` : 'Sur ta carte : '}${lieux.slice(0, 4).join(', ')}<//>`}</div></header>
     <div class="deux"><div>
-      ${m.enigmes?.map(p => html`<${Bloc} key=${p.titre} titre=${p.titre}><div class="rangee" style="margin-bottom:14px">${p.carte && html`<${Acces} c=${p.carte} />`}${p.fusibles > 0 && html`<a class="qte" href="#/wiki/fuse"><${Objet} id="fuse" t="28" /><b>${p.fusibles}</b><span>fusible${p.fusibles > 1 ? 's' : ''}</span></a>`}${p.gain && html`<${Tag} k="vif">${p.gain}<//>`}</div><ol class="etapes">${p.etapes.map(t => html`<li>${t}</li>`)}</ol><//>`)}
-      ${!m.enigmes?.length && html`<${Vide} i="info" titre=${m.famille === 'sur' ? 'Zone sûre' : "Pas d'énigme ici"}>${m.famille === 'sur' ? 'Range ton arme : les gardes tirent sur ceux qui la sortent.' : 'Tu peux le vider sans carte ni fusible.'}<//>`}
+      ${m.enigmes?.map(p => html`<${Bloc} key=${p.titre} titre=${p.titre}><div class="rangee" style="margin-bottom:14px">${p.cartes?.map(c => html`<${Acces} c=${c} />`)}${p.fusibles > 0 && html`<a class="qte" href="#/wiki/fuse"><${Objet} id="fuse" t="28" /><b>${p.fusibles}</b><span>fusible${p.fusibles > 1 ? 's' : ''}</span></a>`}${p.gain && html`<${Tag} k="vif">${p.gain}<//>`}</div><ol class="etapes">${p.etapes.map(t => html`<li>${t}</li>`)}</ol><//>`)}
+      ${m.famille === 'sur' ? html`<${Vide} i="info" titre="Zone sûre">Range ton arme : les gardes tirent sur ceux qui la sortent.<//>` : !m.enigmes?.length && m.caisses && html`<${Vide} i="info" titre="Pas d'énigme ici">Tu peux le vider sans carte ni fusible.<//>`}
       ${m.conseils?.length > 0 && html`<${Bloc} titre="Pour bien le farmer"><ul class="puce">${m.conseils.map(t => html`<li>${t}</li>`)}</ul><//>`}
     </div><div class="colle"><div class="boite pile"><${ResumeMonument} m=${m} />
       ${m.caisses && html`<h3>Caisses et barils</h3><table class="tab"><tbody>${Object.entries(m.caisses).map(([k, n]) => html`<tr><td>${k}</td><td class="d"><b>${n}</b></td></tr>`)}</tbody></table>`}

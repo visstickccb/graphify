@@ -4,7 +4,7 @@ import { calque, lieux, rendre, traces } from './carte-rendu.js';
 
 const MAX = 200e6;
 async function telecharger(url) {
-  const r = await fetch(url);
+  const r = await fetch(url).catch(() => { throw new Error('Ce lien ne répond pas. Vérifie ta connexion, ou ouvre le fichier .map depuis ton PC.'); });
   if (!r.ok) throw new Error(r.status === 404 ? "Cette carte n'est plus en ligne" : `Téléchargement refusé (${r.status})`);
   const total = +r.headers.get('content-length') || 0, blocs = [], lecteur = r.body.getReader();
   if (total > MAX) throw new Error('Carte trop grosse');

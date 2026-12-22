@@ -2,8 +2,8 @@ import { html, useState, Objet, Page, Btn, Choix, Chercher, Vide, nb } from '../
 import { D, nomObjet } from '../donnees.js';
 
 // Sens : +1 = plus c'est haut mieux c'est, -1 = plus c'est bas mieux c'est, 0 = simple information.
-const ARMES = [['degats', 'Dégâts par balle', 1], ['cadence', 'Coups par minute', 1], ['dps', 'Dégâts par seconde', 1], ['chargeur', 'Chargeur', 1], ['recharge', 'Rechargement (s)', -1], ['portee', 'Portée efficace (m)', 1], ['vitesse', 'Vitesse de la balle (m/s)', 1], ['precision', 'Dispersion au viseur', -1], ['modules', 'Emplacements', 1], ['munition', 'Munition', 0]];
-const ARMURES = [['balles', 'Balles', 1], ['melee', 'Corps à corps', 1], ['fleches', 'Flèches', 1], ['morsure', 'Morsures', 1], ['radiation', 'Radiation', 1], ['froid', 'Froid', 1], ['explosion', 'Explosion', 1], ['zones', 'Zones couvertes', 0]];
+const ARMES = [['degats', 'Dégâts par coup', 1], ['tete', 'Tir à la tête (×)', 1], ['cadence', 'Coups par minute', 1], ['rythme', 'Coups par seconde', 1], ['dps', 'Dégâts par seconde', 1], ['chargeur', 'Chargeur', 1], ['recharge', 'Rechargement (s)', -1], ['vitesse', 'Vitesse de la balle (m/s)', 1], ['allonge', 'Allonge (m)', 1], ['modules', 'Accessoires compatibles', 1], ['munition', 'Mesuré avec', 0]];
+const ARMURES = [['balles', 'Balles', 1], ['melee', 'Corps à corps', 1], ['morsure', 'Morsures', 1], ['radiation', 'Radiation', 1], ['froid', 'Froid', 1], ['explosion', 'Explosion', 1], ['ralentit', 'Ralentit', -1], ['zones', 'Zones couvertes', 0]];
 
 export default function Comparer({ id }) {
   const depart = D.armures.some(x => x.id === id) ? 'armures' : 'armes', [type, setType] = useState(depart), [choix, setChoix] = useState({ armes: depart === 'armes' && id ? [id] : [], armures: depart === 'armures' && id ? [id] : [] });

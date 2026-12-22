@@ -23,6 +23,8 @@ export async function charger(outils) {
   D.prefabs = m.prefabs;
   for (const [cle, champ] of [['electricite', 'elec'], ['armes', 'arme'], ['armures', 'armure']]) D[cle] = o.objets.filter(x => x[champ]).map(x => ({ id: x.id, ...x[champ] }));
   D.categories = o.categories;
+  // Ce qu'on ramasse plus souvent qu'on ne le fabrique : une recette détaillée s'arrête là.
+  D.matieres = new Set(['lowgradefuel', 'scrap', 'cloth', 'leather', 'charcoal', ...o.objets.filter(x => x.cat === 'composants').map(x => x.id)]);
   D.listeObjets = o.objets.map(x => ({ id: x.id, nom: x.nom, sous: x.en !== x.nom ? x.en : '', alias: x.alias }));
   D.fabricables = D.listeObjets.filter(x => D.objets.get(x.id).fab);
   D.recyclables = D.listeObjets.filter(x => { const y = D.objets.get(x.id); return y.rec; });

@@ -55,27 +55,30 @@ export async function installer(env, max = 40) {
 async function api(u, env, ctx) {
   const p = u.pathname.slice(5), q = k => u.searchParams.get(k) || '';
   if (p === 'serveurs') { const t = q('q').trim(); if (t.length < 2 || t.length > 120) throw new Erreur(400, 'Entre un identifiant, une adresse ou un nom.'); return json({ serveurs: await trouver(t, env, ctx) }); }
-  const s = p.match(/^serveurs\/(\d{1,12})$/);
+  const s = p.replace(/%3a/i, ':').match(/^serveurs\/(\d{1,12}|\d{1,3}(?:\.\d{1,3}){3}:\d{2,5})$/);
   if (s) return json({ serveur: await unServeur(s[1], env, ctx) });
   if (p === 'carte') { const [t, g] = [Number(q('taille')), Number(q('graine'))]; if (!(Number.isInteger(t) && t >= 1000 && t <= 6000 && Number.isInteger(g) && g >= 0 && g <= 2147483647)) throw new Erreur(400, 'Taille ou graine invalide.'); return json(await carte(t, g, env, ctx), 200, 3600); }
   if (p === 'version') return json(await version(ctx), 200, 3600);
   throw new Erreur(404, 'Adresse inconnue');
 }
-// Lit une adresse externe en gardant la réponse en cache le temps voulu.
-async function lire(url, secondes, ctx, entetes = {}) {
+// Lit une adresse externe en gardant la réponse en cache le temps voulu. `secret` s'ajoute à l'adresse sans jamais entrer dans le cache ni dans un message.
+async function lire(url, secondes, ctx, entetes = {}, secret = '') {
   const cle = new Request(url), c = globalThis.caches?.default, deja = await c?.match(cle);
   if (deja) return deja;
   let r;
-  try { r = await fetch(url, { headers: { 'user-agent': 'rust-companion', ...entetes }, signal: AbortSignal.timeout(9000) }); } catch { throw new Erreur(504, 'Le service ne répond pas. Réessaie dans une minute.'); }
+  try { r = await fetch(url + secret, { headers: { 'user-agent': 'rust-companion', ...entetes }, signal: AbortSignal.timeout(9000) }); } catch { throw new Erreur(504, 'Le service ne répond pas. Réessaie dans une minute.'); }
   if (r.status === 429) throw new Erreur(429, 'Trop de demandes en même temps. Réessaie dans une minute.');
+  if (r.status === 401 || r.status === 403) throw new Erreur(502, 'Ce service refuse la clé du site : son propriétaire doit la vérifier.');
+  if (r.status === 409) throw new Erreur(409, 'RustMaps dessine cette carte en ce moment. Réessaie dans quelques minutes.');
   if (!r.ok) throw new Erreur(r.status === 404 ? 404 : 502, r.status === 404 ? 'Introuvable.' : 'Le service ne répond pas correctement.');
   const g = new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || '', 'cache-control': `public, max-age=${secondes}` } });
   if (c) ctx.waitUntil(c.put(cle, g.clone()));
   return g;
 }
 
+// Deux sources au choix du propriétaire : BattleMetrics (payant, connaît la carte et les taux) ou Steam (clé gratuite).
 const BM = 'https://api.battlemetrics.com/servers';
-const battlemetrics = (url, env, ctx, s) => lire(url, s, ctx, env.BATTLEMETRICS_TOKEN ? { authorization: `Bearer ${env.BATTLEMETRICS_TOKEN}` } : {}).then(r => r.json());
+const battlemetrics = (url, env, ctx, s) => lire(url, s, ctx, { authorization: `Bearer ${env.BATTLEMETRICS_TOKEN}` }).then(r => r.json());
 const n = v => Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null;
 const date = v => { const d = new Date(v); return v && !isNaN(d) ? d.toISOString() : null; };
 export function normaliser(d) {
@@ -91,25 +94,62 @@ export function normaliser(d) {
     description: String(x.rust_description || '').replace(/\\n/g, '\n').replace(/\\t/g, ' ').slice(0, 2000),
   };
 }
+
+// Étiquettes officielles, en entier ou en une lettre : https://wiki.facepunch.com/rust/server-browser-tags
+const MODES = { hardcore: 'Hardcore', h: 'Hardcore', softcore: 'Softcore', s: 'Softcore', pve: 'PvE', p: 'PvE', roleplay: 'Roleplay', r: 'Roleplay', creative: 'Créatif', c: 'Créatif', training: 'Entraînement', d: 'Entraînement', broyale: 'Battle royale', j: 'Battle royale', builds: 'Construction', k: 'Construction', primitive: 'Primitif', u: 'Primitif' };
+export function depuisSteam(x) {
+  const tags = String(x.gametype || '').split(',').map(t => t.replace(/^\W+/, '')), lu = p => n(tags.find(t => new RegExp(`^${p}\\d+$`).test(t))?.slice(p.length)), id = `${String(x.addr).split(':')[0]}:${x.gameport}`;
+  return { id, nom: String(x.name || 'Serveur sans nom').slice(0, 200), adresse: id, statut: 'online', joueurs: lu('cp') ?? n(x.players) ?? 0, places: lu('mp') ?? n(x.max_players) ?? 0, file: lu('qp') || 0, typeCarte: x.map ? String(x.map).slice(0, 80) : null, wipe: lu('born') ? date(lu('born') * 1000) : null, mode: tags.map(t => MODES[t]).find(Boolean) || null, taux: {} };
+}
+async function steam(filtre, env, ctx) {
+  const j = await (await lire(`https://api.steampowered.com/IGameServersService/GetServerList/v1/?${new URLSearchParams({ limit: '100', filter: `\\appid\\252490${filtre}` })}`, 55, ctx, {}, `&key=${env.STEAM_KEY}`)).json();
+  return (j.response?.servers || []).map(depuisSteam);
+}
+// « client.connect play.monserveur.com » : Steam ne connaît que les adresses IP.
+async function adresseIp(hote, ctx) {
+  if (/^\d+(\.\d+){3}$/.test(hote)) return hote;
+  const j = await (await lire(`https://cloudflare-dns.com/dns-query?${new URLSearchParams({ type: 'A', name: hote })}`, 300, ctx, { accept: 'application/dns-json' })).json();
+  return j.Answer?.find(a => a.type === 1)?.data;
+}
+async function trouverSteam(t, env, ctx) {
+  const [, hote, port] = t.match(/^([a-z\d-]+(?:\.[a-z\d-]+)+)(?::(\d{2,5}))?$/i) || [], ip = hote && await adresseIp(hote, ctx);
+  if (ip) { const l = await steam(`\\gameaddr\\${ip}`, env, ctx), exact = l.filter(s => s.id === `${ip}:${port || 28015}`); if (l.length) return exact.length ? exact : l; }
+  // Steam ne dit pas s'il tient compte des majuscules : on essaie les écritures courantes.
+  const nom = t.replace(/[\\*]/g, ' ').trim();
+  for (const v of new Set([nom, nom.toUpperCase(), nom.replace(/(^|\s)\S/g, c => c.toUpperCase())])) { const l = await steam(`\\name_match\\*${v}*`, env, ctx); if (l.length) return l.sort((a, b) => b.joueurs - a.joueurs).slice(0, 20); }
+  return [];
+}
+
 async function unServeur(id, env, ctx) {
+  if (id.includes(':')) {
+    if (!env.STEAM_KEY) throw new Erreur(503, PAS_DE_CLE);
+    // Steam ne liste que les serveurs allumés : absent veut dire hors ligne.
+    return (await steam(`\\gameaddr\\${id.split(':')[0]}`, env, ctx)).find(s => s.id === id) || { id, statut: 'offline', joueurs: 0 };
+  }
+  if (!env.BATTLEMETRICS_TOKEN) throw new Erreur(400, "Ce site ne lit pas les numéros BattleMetrics. Entre l'adresse du serveur ou son nom.");
   const j = await battlemetrics(`${BM}/${id}`, env, ctx, 55).catch(e => { throw e.statut === 404 ? new Erreur(404, 'Aucun serveur ne porte cet identifiant.') : e; });
   if (j.data?.relationships?.game?.data?.id !== 'rust') throw new Erreur(404, "Cet identifiant n'est pas celui d'un serveur Rust.");
   return normaliser(j.data);
 }
+const PAS_DE_CLE = "La recherche de serveurs n'est pas encore activée sur ce site.";
 async function trouver(t, env, ctx) {
   const id = t.match(/^(?:https?:\/\/)?(?:www\.)?battlemetrics\.com\/servers\/rust\/(\d+)/i)?.[1] || (/^\d{1,12}$/.test(t) ? t : null);
   if (id) return [await unServeur(id, env, ctx)];
-  const adresse = t.replace(/^(client\.)?connect\s+/i, ''), j = await battlemetrics(`${BM}?${new URLSearchParams({ 'filter[game]': 'rust', 'filter[search]': /^[\w.-]+:\d+$/.test(adresse) ? `"${adresse}"` : adresse, 'page[size]': '15' })}`, env, ctx, 55);
+  const adresse = t.replace(/^(client\.)?connect\s+/i, '');
+  if (!env.BATTLEMETRICS_TOKEN) { if (!env.STEAM_KEY) throw new Erreur(503, PAS_DE_CLE); return trouverSteam(adresse, env, ctx); }
+  const j = await battlemetrics(`${BM}?${new URLSearchParams({ 'filter[game]': 'rust', 'filter[search]': /^[\w.-]+:\d+$/.test(adresse) ? `"${adresse}"` : adresse, 'page[size]': '15' })}`, env, ctx, 55);
   const l = (j.data || []).map(normaliser), exact = l.filter(s => s.adresse === adresse);
   return exact.length ? exact : l.sort((a, b) => (b.statut === 'online') - (a.statut === 'online') || b.joueurs - a.joueurs);
 }
 
+// Noms de RustMaps → fiches de l'appli. Le reste (puits, lacs, rochers) n'a pas de fiche.
+const RM = { 'gas station': 'gas-station', supermarket: 'supermarket', warehouse: 'mining-outpost', lighthouse: 'lighthouse', 'small harbor': 'harbor', 'large harbor': 'harbor', airfield: 'airfield', junkyard: 'junkyard', 'launch site': 'launch-site', 'military tunnels': 'military-tunnel', powerplant: 'power-plant', trainyard: 'train-yard', 'water treatment': 'water-treatment', 'sphere tank': 'dome', 'bandit town': 'bandit-camp', 'sewer branch': 'sewer-branch', 'satellite dish': 'satellite', outpost: 'outpost', excavator: 'excavator', 'sulfur quarry': 'sulfur-quarry', 'stone quarry': 'stone-quarry', 'hqm quarry': 'hqm-quarry', 'large oilrig': 'large-oil-rig', 'small oilrig': 'oil-rig', 'fishing village': 'fishing-village', ranch: 'ranch', 'large barn': 'barn', 'tunnel entrance': 'tunnel-entrance', 'underwater lab': 'underwater-lab', 'military base': 'desert-base', 'arctic research base': 'arctic-base', 'nuclear missile silo': 'missile-silo', 'ferry terminal': 'ferry-terminal', radtown: 'radtown', ziggurat: 'ziggurat', 'apartments complex': 'apartments' };
 // Carte par taille et graine, seulement si le propriétaire du site a ajouté une clé RustMaps.
 async function carte(taille, graine, env, ctx) {
   if (!env.RUSTMAPS_KEY) throw new Erreur(404, 'Carte automatique indisponible.');
-  const j = await (await lire(`https://api.rustmaps.com/v4/maps/${taille}/${graine}`, 86400, ctx, { 'x-api-key': env.RUSTMAPS_KEY })).json(), d = j.data;
-  if (!d?.imageUrl) throw new Erreur(404, "Cette carte n'est pas encore générée.");
-  return { taille: d.size, image: d.rawImageUrl || d.imageUrl, lieux: (d.monuments || []).map(m => [String(m.type), n(m.coordinates?.x), n(m.coordinates?.y)]).filter(m => m[1] !== null && m[2] !== null) };
+  const j = await (await lire(`https://api.rustmaps.com/v4/maps/${taille}/${graine}`, 86400, ctx, { 'x-api-key': env.RUSTMAPS_KEY }).catch(e => { throw e.statut === 404 ? new Erreur(404, "RustMaps n'a pas encore cette carte. Demande-la sur rustmaps.com, puis reviens.") : e; })).json(), d = j.data;
+  if (!d?.imageUrl) throw new Erreur(502, 'RustMaps a envoyé une réponse illisible.');
+  return { taille: d.size, image: d.rawImageUrl || d.imageUrl, lieux: (d.monuments || []).map(m => [RM[String(m.type).toLowerCase().replace(/ [a-e]$/, '')], n(m.coordinates?.x), n(m.coordinates?.y)]).filter(m => m[0] && m[1] !== null && m[2] !== null) };
 }
 
 // Dernière mise à jour officielle, lue dans le flux de Facepunch.

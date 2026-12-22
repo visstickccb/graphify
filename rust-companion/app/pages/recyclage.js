@@ -15,6 +15,6 @@ export default function Recyclage({ id }) {
     <div class="deux"><div><${Bloc}><${Chercher} label="Objet à recycler" placeholder="Ajouter un objet à recycler" liste=${D.recyclables} onChoix=${poser} /><//>
       ${l.length ? html`<div class="liste">${lignes.map(x => html`<div key=${x.id}><${Objet} id=${x.id} t="44" /><div class="mil"><a href=${`#/wiki/${x.id}`}><b>${nomObjet(x.id)}</b></a><small>${Object.entries(x.r).map(([k, q]) => `${nb(q, 1)} ${nomObjet(k).toLowerCase()}`).join(', ')}</small></div><${Pas} label=${nomObjet(x.id)} v=${x.n} set=${n => setL(n ? l.map(y => y.id === x.id ? { ...y, n } : y) : l.filter(y => y.id !== x.id))} /></div>`)}</div>` : html`<${Vide} i="recyclage" titre="Ton sac est vide">Ajoute des composants, des armes ou des vêtements.<//>`}</div>
       <div class="colle"><div class="boite pile"><h3>Tu récupères</h3><${Quantites} tas=${total} d=${1} vide="Ajoute un objet pour voir le résultat." />
-        ${l.length > 0 && html`<p class="petit doux">Une décimale est une chance : 2,5 donne 2 ou 3. Environ ${duree(tours * rec.t)} de recyclage.</p>`}
+        ${l.length > 0 && html`<p class="petit doux">Une décimale est une chance : 2,5 donne 2 ou 3.${rec.t ? ` Environ ${duree(tours * rec.t)} de recyclage.` : ''}</p>`}
         ${Object.keys(perte).length > 0 && html`<hr /><h3>Tu perds</h3><p class="petit doux">Par rapport au coût de fabrication.</p><${Quantites} tas=${perte} d=${1} />`}</div></div></div><//>`;
 }

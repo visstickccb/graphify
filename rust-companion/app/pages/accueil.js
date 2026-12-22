@@ -2,6 +2,7 @@ import { html, useEffect, useMemo, useState, Icone, Objet, Page, Bloc, Btn, Lien
 import { D, nomObjet } from '../donnees.js';
 import { BLOCS, lireCarteGardee, maj, serveurActif, useEtat } from '../etat.js';
 import { versionJeu } from '../serveur.js';
+import { wipeForce } from '../calculs.js';
 import { OUTILS } from '../app.js';
 import { Minuteries } from './evenements.js';
 import { FAMILLES } from './carte.js';
@@ -22,9 +23,9 @@ export default function Accueil() {
 function Serveur({ e }) {
   const s = serveurActif(), [fond, setFond] = useState(null);
   useEffect(() => { let u; setFond(null); lireCarteGardee(s?.id || 'libre').then(c => { if (c) setFond(u = URL.createObjectURL(c.images.nuit)); }); return () => u && URL.revokeObjectURL(u); }, [s?.id]);
-  if (!s) return html`<section class="heros"><div class="fondu" style=${`background-image:url(${fond || new URL('../exemple/nuit.webp', import.meta.url)})`}></div><h2>Entre ton serveur, retrouve ta carte.</h2><p class="doux" style="max-width:46ch;margin:10px 0 20px">L'identifiant, l'adresse ou le nom suffit. Tes marqueurs et tes calculs suivent les réglages de ce serveur.</p><div class="actions"><${Lien} k="p" i="serveur" href="#/serveurs">Ajouter mon serveur<//><${Lien} i="carte" href="#/carte">Essayer la carte<//></div></section>`;
+  if (!s) return html`<section class="heros"><div class="fondu" style=${`background-image:url(${fond || new URL('../exemple/nuit.webp', import.meta.url)})`}></div><h2>Entre ton serveur, retrouve ta carte.</h2><p class="doux" style="max-width:46ch;margin:10px 0 20px">Son adresse ou son nom suffit. Tes marqueurs et tes calculs suivent les réglages de ce serveur.</p><div class="actions"><${Lien} k="p" i="serveur" href="#/serveurs">Ajouter mon serveur<//><${Lien} i="carte" href="#/carte">Essayer la carte<//></div></section>`;
   const n = (e.marqueurs[s.id] || []).length;
-  return html`<section class="heros"><div class=${`fondu ${fond ? '' : 'flou'}`} style=${`background-image:url(${fond || new URL('../exemple/nuit.webp', import.meta.url)})`}></div><h2>${s.nom}</h2><dl class="faits">${s.places > 0 && html`<div><dt>Joueurs</dt><dd>${nb(s.joueurs)} / ${nb(s.places)}</dd></div>`}${s.wipe && html`<div><dt>Dernier wipe</dt><dd>${ilya(s.wipe)}</dd></div>`}${s.prochainWipe && html`<div><dt>Prochain wipe</dt><dd>${dans(s.prochainWipe)}</dd></div>`}${s.taille && html`<div><dt>Carte</dt><dd>${nb(s.taille)} m</dd></div>`}<div><dt>Tes marqueurs</dt><dd>${n}</dd></div></dl><div class="actions"><${Lien} k="p" i="carte" href="#/carte">Ouvrir la carte<//><${Lien} i="serveur" href="#/serveurs">Changer de serveur<//></div></section>`;
+  return html`<section class="heros"><div class=${`fondu ${fond ? '' : 'flou'}`} style=${`background-image:url(${fond || new URL('../exemple/nuit.webp', import.meta.url)})`}></div><h2>${s.nom}</h2><dl class="faits">${s.places > 0 && html`<div><dt>Joueurs</dt><dd>${nb(s.joueurs)} / ${nb(s.places)}</dd></div>`}${s.wipe && html`<div><dt>Dernier wipe</dt><dd>${ilya(s.wipe)}</dd></div>`}<div><dt>${s.prochainWipe ? 'Prochain wipe' : 'Wipe mensuel'}</dt><dd>${dans(s.prochainWipe || wipeForce())}</dd></div>${s.taille && html`<div><dt>Carte</dt><dd>${nb(s.taille)} m</dd></div>`}<div><dt>Tes marqueurs</dt><dd>${n}</dd></div></dl><div class="actions"><${Lien} k="p" i="carte" href="#/carte">Ouvrir la carte<//><${Lien} i="serveur" href="#/serveurs">Changer de serveur<//></div></section>`;
 }
 
 function Outils({ e }) {
@@ -53,5 +54,5 @@ function Jeu() {
   useEffect(() => { versionJeu().then(setV, () => {}); }, []);
   if (!v?.titre) return null;
   const neuf = v.date > D.version.date;
-  return html`<${Bloc} titre="Dernière mise à jour du jeu"><a class=${`note ${neuf ? 'att' : ''}`} href=${v.url} target="_blank" rel="noopener"><${Icone} n=${neuf ? 'alerte' : 'info'} /><span><b>${v.titre}</b>, ${jour(v.date)}. ${neuf ? `Plus récente que nos données (${jour(D.version.date)}) : certains chiffres ont pu changer.` : 'Nos données sont à jour.'}</span></a><//>`;
+  return html`<${Bloc} titre="Dernière mise à jour du jeu"><a class=${`note ${neuf ? 'att' : ''}`} href=${v.url} target="_blank" rel="noopener"><${Icone} n=${neuf ? 'alerte' : 'info'} /><span><b>${v.titre}</b>, ${jour(v.date)}. ${neuf ? `Plus récente que nos données (${jour(D.version.date)}) : certains chiffres ont pu changer.` : 'Nos données en tiennent compte.'}</span></a><//>`;
 }

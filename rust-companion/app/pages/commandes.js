@@ -4,7 +4,8 @@ import { chercher, D } from '../donnees.js';
 export default function Commandes() {
   const [q, setQ] = useState(''), [touche, setTouche] = useState('f2'), [cmd, setCmd] = useState('');
   const l = D.commandes.map(c => ({ ...c, id: c.c, nom: c.t, alias: c.c + ' ' + c.g })), r = q.trim() ? chercher(q, l) : l, groupes = [...new Set(r.map(c => c.g))];
-  const bind = `bind ${touche.trim() || 'f2'} "${cmd.trim().replace(/"/g, '')}"`;
+  // Le jeu veut des guillemets autour de l'action, sauf si elle en contient déjà.
+  const bind = `bind ${touche.trim() || 'f2'} ${cmd.includes('"') ? cmd.trim() : `"${cmd.trim()}"`}`;
   return html`<${Page} titre="Commandes" texte="Ouvre la console avec F1, colle, et valide. Ce sont les commandes du jeu lui-même." source="commandes">
     <div class="deux"><div><div class="chercher bloc"><${Icone} n="recherche" t="18" /><input type="search" aria-label="Chercher une commande" placeholder="fps, réticule, serveur…" value=${q} onInput=${x => setQ(x.target.value)} /></div>
       ${groupes.map(g => html`<${Bloc} titre=${g}><div class="liste">${r.filter(c => c.g === g).map(c => html`<div key=${c.c}><div class="mil"><code>${c.c}</code><small>${c.t}</small></div><${Btn} k="n s i" i="copier" aria-label=${`Copier ${c.c}`} title="Copier" onClick=${() => copier(c.c, 'Commande copiée')} /></div>`)}</div><//>`)}

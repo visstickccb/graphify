@@ -23,6 +23,10 @@ assert.ok(m.cout <= 4400);
 assert.ok(Object.entries(m.unites).reduce((s, [e, n]) => s + mur.d[e] * n, 0) >= 500);
 assert.equal(m.cout, Object.entries(m.unites).reduce((s, [e, n]) => s + prix[e] * n, 0));
 assert.equal(C.melange({ pv: 10, d: {} }, ['c4'], () => 1), null);
+// Porte en tôle : 63 balles explosives à 25 de soufre, sans balle comptée en trop.
+O.set('balle', { fab: { e: 3, t: 3, n: 2, i: { gunpowder: 20, sulfur: 10 } } });
+assert.equal(C.soufreUnite(O, 'balle'), 25); assert.equal(C.soufreUnite(O, 'gunpowder'), 2);
+assert.deepEqual(C.melange({ pv: 250, d: { balle: 250 / 63, sat: 62.5 } }, ['sat', 'balle'], e => ({ balle: 25, sat: 480 })[e]), { unites: { balle: 63 }, cout: 1575 });
 
 assert.equal(C.fraction(10), .1); assert.ok(Math.abs(C.fraction(65) - (1.5 + 7.5) / 65) < 1e-12);
 assert.ok(Math.abs(C.fraction(200) - (1.5 + 7.5 + 25 + 10 * .333) / 200) < 1e-12);
@@ -38,4 +42,6 @@ assert.equal(C.recycler({ pile: 1, fab: { n: 1, i: { 'metal.fragments': 100, scr
 assert.equal(C.grille(-2250, 2250, 4500), 'A0'); assert.equal(C.grille(-2250 + C.CASE * 26.5, 2250 - C.CASE * 3.5, 4500), 'AA3'); assert.equal(C.grille(9999, 0, 4500), '');
 assert.equal(C.longueur([[0, 0], [3, 4], [3, 10]]), 11);
 assert.deepEqual(C.circuit([{ o: { produit: 100 }, n: 1 }, { o: { consomme: 10 }, n: 4 }, { o: { capacite: 9000, debit: 50 }, n: 1 }]).solde, 60);
+// Wipe du mois : 7 janvier 2027 annoncé par Facepunch, 19 h à Londres, donc 18 h UTC l'été.
+for (const [t, w] of [['2026-12-22T10:00Z', '2027-01-07T19:00'], ['2026-12-03T18:59Z', '2026-12-03T19:00'], ['2026-12-03T19:00Z', '2027-01-07T19:00'], ['2026-07-10T00:00Z', '2026-08-06T18:00'], ['2026-09-30T00:00Z', '2026-10-01T18:00']]) assert.equal(new Date(C.wipeForce(Date.parse(t))).toISOString().slice(0, 16), w, t);
 console.log('calculs ok');

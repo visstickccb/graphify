@@ -1,7 +1,7 @@
 import { html, useMemo, useState, Icone, Objet, Page, Bloc, Btn, Lien, Pas, Choix, Qte, Quantites, Tag, Vide, copier, duree, entier, nb } from '../ui.js';
 import { D, nomObjet } from '../donnees.js';
 import { maj, taux, useEtat } from '../etat.js';
-import { decomposer, melange, somme, unites } from '../calculs.js';
+import { decomposer, melange, soufreUnite, unites } from '../calculs.js';
 import { ajouterAuFarm } from '../suivi.js';
 
 const Structure = ({ s, t = 40 }) => s.objet ? html`<${Objet} id=${s.objet} t=${t} />` : html`<svg class=${`forme ${s.mat}`} style=${`width:${t}px;height:${t}px`} viewBox="0 0 32 32" aria-hidden="true"><path d=${D.jeu.blocs.find(b => b.id === s.bloc)?.forme} /></svg>`;
@@ -12,18 +12,18 @@ export default function Raid() {
   const S = useMemo(() => new Map(D.structures.map(s => [s.id, s])), []), familles = [...new Set(D.structures.map(s => s.fam))];
   const modif = fn => maj(x => fn(x.raid));
   const ajouter = id => modif(r => { const l = r.chemin.find(x => x.id === id); l ? l.n++ : r.chemin.push({ id, n: 1 }); });
-  const soufre = useMemo(() => Object.fromEntries(D.explosifs.map(x => [x.id, decomposer(D.objets, { [x.id]: 1 }).base.sulfur || 0])), []);
+  const soufre = useMemo(() => Object.fromEntries(D.explosifs.map(x => [x.id, soufreUnite(D.objets, x.id)])), []);
   const cout = id => devise === 'prix' ? (prix[id] > 0 ? prix[id] : Infinity) : soufre[id] || Infinity;
   const lignes = chemin.filter(l => S.has(l.id)).map(l => ({ ...l, s: S.get(l.id) })), dispo = D.explosifs.filter(x => !exclus.includes(x.id));
 
-  const seuls = dispo.map(x => { const n = lignes.reduce((t, l) => t + unites(l.s, x.id) * l.n, 0); return { x, n, soufre: n * soufre[x.id], prix: prix[x.id] > 0 ? n * prix[x.id] : null }; }).filter(r => r.n > 0).sort((a, b) => a.soufre - b.soufre);
+  const seuls = dispo.map(x => { const n = lignes.reduce((t, l) => t + unites(l.s, x.id) * l.n, 0); return { x, n, soufre: Number.isFinite(n) ? decomposer(D.objets, { [x.id]: n }).base.sulfur : Infinity, prix: prix[x.id] > 0 ? n * prix[x.id] : null }; }).filter(r => r.n > 0).sort((a, b) => a.soufre - b.soufre);
   const mixte = useMemo(() => {
     const tas = {}; let total = 0;
     for (const l of lignes) { const m = melange(l.s, dispo.map(x => x.id), cout); if (!m) return null; total += m.cout * l.n; for (const [k, v] of Object.entries(m.unites)) tas[k] = (tas[k] || 0) + v * l.n; }
     return lignes.length ? { tas, total } : null;
   }, [JSON.stringify(e.raid)]);
   const choisi = methode && seuls.find(r => r.x.id === methode && Number.isFinite(r.n)) ? { [methode]: seuls.find(r => r.x.id === methode).n } : mixte?.tas;
-  const detail = choisi && decomposer(D.objets, choisi), prixTotal = choisi && Object.entries(choisi).reduce((s, [k, n]) => s + (prix[k] > 0 ? prix[k] * n : NaN), 0);
+  const detail = choisi && decomposer(D.objets, choisi, D.matieres), prixTotal = choisi && Object.entries(choisi).reduce((s, [k, n]) => s + (prix[k] > 0 ? prix[k] * n : NaN), 0);
 
   return html`<${Page} titre="Calcul de raid" texte="Ajoute ce que tu vas casser, de la porte d'entrée jusqu'à l'armoire. L'appli trouve la façon la moins chère." source="raid"
     actions=${lignes.length > 0 && html`<${Btn} k="n" i="corbeille" onClick=${() => modif(r => { r.chemin = []; })}>Vider<//>`}>
@@ -49,4 +49,4 @@ export default function Raid() {
       </div></div>
     </div><//>`;
 }
-const resume = (s, l) => l.filter(x => Number.isFinite(unites(s, x.id))).slice(0, 4).map(x => `${unites(s, x.id)} ${x.court}`).join(' · ');
+const resume = (s, l) => l.filter(x => Number.isFinite(unites(s, x.id))).map(x => `${unites(s, x.id)} ${x.court}`).join(' · ');
