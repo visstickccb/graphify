@@ -3,6 +3,7 @@
 #include "Filter.h"
 #include "Modes.h"
 #include "ClipBuffer.h"
+#include "Macro.h"
 #include <tuple>
 #include <cassert>
 #include <cstdio>
@@ -129,6 +130,30 @@ int main()
         assert((shareBitrate(secs, 8500000) + 96000.0) * secs / 8 < 8500000 && shareBitrate(secs, 8500000) > 400000);
     assert(shareHeight(30) == 720 && shareHeight(60) == 540 && shareHeight(120) == 432);
     assert(sequenceHeader({ 0, 0, 1, 0x65, 9 }).empty() && sequenceHeader({}).empty());
+
+    // Macros: the keys sent and when, with a made-up clock
+    {
+        MacroEngine e;
+        std::string out;
+        int64_t t = 0, firstT = -1, lastT = 0;
+        int depth = 0;
+        e.send = [&](int k, bool down) { out += down ? (char) k : (char) (k + 32); depth += down ? 1 : -1; if (firstT < 0) firstT = t; lastT = t; assert(depth >= -1 && depth <= 1); };
+        auto go = [&](int64_t ms) { for (const auto end = t + ms; t < end; ++t) e.play(t); };
+        auto fresh = [&] { out.clear(); depth = 0; firstT = -1; };
+        e.macros = { { 0x75, { 'E' }, Macro::times, 3, 80 }, { 0x76, { 'A', 'B' }, Macro::held, 1, 50 }, { 0x77, { 'C' }, Macro::toggle, 1, 20 }, { 'F', { 'F' }, Macro::times, 4, 40 } };
+        assert(e.play(t) == -1);
+        e.key(0x75, true, t); e.key(0x75, true, t);  // a held key repeats: once only
+        assert(e.running() && e.progress(0) == 0);
+        go(1000);
+        assert(out == "EeEeEe" && depth == 0 && lastT - firstT == e.macros[0].length() && !e.running() && e.progress(0) == -1);
+        fresh(); e.key(0x76, true, t); go(210); e.key(0x76, false, t); assert(!e.running() && out == "AaBbAaBbAa" && depth == 0);
+        fresh(); e.key(0x77, true, t); e.key(0x77, false, t); go(200); assert(out.size() >= 18); e.key(0x77, true, t); assert(!e.running() && depth == 0);
+        e.key(0x77, false, t); e.key(0x77, true, t); go(45); fresh(); depth = e.running(); e.key(0x1b, true, t); assert(!e.running() && depth <= 1);  // Escape, never a key left down
+        fresh(); e.key('F', true, t); go(400); assert(out == "fFfFfFf");  // the player's own press is the first of the 4
+        e.allowed = [] { return false; };
+        e.key(0x75, false, t); e.key(0x75, true, t); assert(!e.running());
+        assert((Macro { 1, { 'E' }, Macro::times, 1, 20 }).press() == 10 && !(Macro { 0, { 'E' } }).ready() && (Macro { 1, { 'E' } }).presses() == 5);
+    }
 
     std::puts("filter ok");
 }

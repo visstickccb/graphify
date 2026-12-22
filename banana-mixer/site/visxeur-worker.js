@@ -502,13 +502,13 @@ const VX_ENTETES = Object.assign({}, ENTETES_PAGE, {
   "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 });
 
-// Même feuille de style et mêmes icônes que le panel : la page fait partie du site sans en changer le design
+// Le compte : même fenêtre que dans les applis (AccountSheet.h)
 function vxPage(env) {
-  const tete = (PAGE_PANEL.match(/<head>[\s\S]*?<\/head>/) || ["<head><meta charset=\"utf-8\"></head>"])[0]
-    .replace(/<title>[\s\S]*?<\/title>/, "<title>Visxeur · Compte</title>").replace(/<link rel="manifest"[^>]*>/, "");
-  const icones = (PAGE_PANEL.match(/<svg width="0"[\s\S]*?<\/svg>/) || [""])[0];
-  return "<!doctype html>\n<html lang=\"fr\">\n" + tete + "\n<body>\n" + icones + VX_CORPS
-    .replace("__BOT_ID__", env.BOT_ID).replace("__ADRESSE__", env.URL_BOT + "/connexion") + "\n</body>\n</html>";
+  return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    '<title>Visxeur · Compte</title><meta name="robots" content="noindex"><meta name="theme-color" content="#0e0f12">' +
+    '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">' +
+    "<style>" + VX_CSS_COMPTE + "</style></head><body>" +
+    VX_CORPS.replace("__BOT_ID__", env.BOT_ID).replace("__ADRESSE__", env.URL_BOT + "/connexion") + "</body></html>";
 }
 
 // ---------- Page publique de téléchargement : /visxeur/telecharger (aucun lien avec le panel ni les comptes) ----------
@@ -633,71 +633,100 @@ fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=100").then(f
 }).catch(function () {});
 `;
 
-const VX_CORPS = `
-<section id="connexion">
-  <div class="carte-connexion">
-    <svg class="logo"><use href="#logo"/></svg>
-    <h1 class="nacre">Visxeur</h1>
-    <p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic</p>
-    <div id="vx-contenu" style="display:grid;gap:10px;width:100%"><p class="chargement">Chargement…</p></div>
-    <div class="message-connexion" id="vx-msg" role="status"></div>
-    <small>Premium : rôle Premium sur le Discord Visstick, compte Discord lié.</small>
-  </div>
-</section>
+const VX_CSS_COMPTE = `
+:root{--fond:#0e0f12;--carte:#17191e;--t:#f4f5f7;--d:#969ca8;--a:#8ea6ff}
+*{box-sizing:border-box}html{background:var(--fond)}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;color:var(--t);font:16px/1.5 Inter,system-ui,Segoe UI,sans-serif}
+main{width:100%;max-width:820px;min-height:486px;display:grid;grid-template-columns:300px 1fr;border-radius:22px;overflow:hidden;background:var(--carte)}
+.art{display:grid;align-content:center;justify-items:center;gap:40px;background:var(--a);color:#101114;font-weight:700}
+.art svg{width:206px;height:206px}
+.anneau{fill:none;stroke:#101114;stroke-width:34;stroke-linecap:round;stroke-dasharray:461 79.4;transform-origin:center;transform:rotate(1.2deg);transition:stroke-dasharray .7s}
+.attente .anneau{animation:tour 2.4s linear infinite}.ferme .anneau{stroke-dasharray:541 0}
+@keyframes tour{to{transform:rotate(361.2deg)}}
+.corps{padding:44px 40px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}#vx-sous{margin:6px 0 24px;color:var(--d);font-size:15px}
+#vx-contenu{display:grid;gap:12px}
+.b{display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;padding:10px 20px;border:0;border-radius:13px;background:#24272e;color:var(--t);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.b:hover{filter:brightness(1.12)}.b.fort{background:var(--a);color:#101114;font-weight:700}.b.discord{background:#5865f2;color:#fff}.b.google{background:#fff;color:#1f1f1f}.b.google:hover{filter:brightness(.94)}
+.b:focus-visible,.lien:focus-visible{outline:2px solid var(--t);outline-offset:3px}
+.lien{justify-self:start;padding:6px 0;border:0;background:none;color:var(--d);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lien:hover{color:var(--t)}
+.code{display:grid;grid-template-columns:repeat(4,1fr) 6px repeat(4,1fr);gap:6px;margin-bottom:10px}
+.code span{display:grid;place-items:center;height:62px;border-radius:12px;background:#ffffff14;font-size:26px;font-weight:700}.code i{height:1px}
+.rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:var(--a);color:#101114}.rang.booster{background:#b14cff}
+.note{margin:0;color:var(--d);font-size:14px}.note b{color:var(--t)}
+#vx-msg{margin:16px 0 0;font-size:14px}#vx-msg:empty{display:none}#vx-msg.erreur{color:#ff7a7a}
+@media(max-width:720px){main{grid-template-columns:1fr;min-height:0}.art{padding:32px 0 24px;gap:20px}.art svg{width:120px;height:120px}.corps{padding:28px 22px 32px}.code span{height:50px;font-size:20px;border-radius:9px}}
+@media(prefers-reduced-motion:reduce){.attente .anneau{animation:none}.anneau{transition:none}}
+`;
+
+const VX_CORPS = `<main id="vx">
+<div class="art"><svg viewBox="0 0 206 206" aria-hidden="true"><circle class="anneau" cx="103" cy="103" r="86"/><circle cx="103" cy="103" r="27" fill="#fff"/></svg>Un seul compte Visxeur</div>
+<div class="corps"><h1 id="vx-titre">Chargement…</h1><p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic.</p><div id="vx-contenu"></div><p id="vx-msg" role="status"></p></div>
+</main>
 <script>
 "use strict";
 var BOT_ID = "__BOT_ID__", ADRESSE = "__ADRESSE__";
 function $(s) { return document.querySelector(s); }
 function e(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-function msg(t, erreur) { $("#vx-msg").textContent = t || ""; $("#vx-msg").style.color = erreur ? "#ff6b6b" : ""; }
+function msg(t, erreur) { $("#vx-msg").textContent = t || ""; $("#vx-msg").className = erreur ? "erreur" : ""; }
 function api(chemin, corps) {
   return fetch(chemin, { method: corps === undefined ? "GET" : "POST", headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: corps === undefined ? undefined : JSON.stringify(corps), credentials: "same-origin" })
     .catch(function () { throw new Error("Pas de connexion internet."); })
     .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erreur || "Erreur"); return d; }); });
 }
-var q = new URLSearchParams(location.search);
-if (q.get("code")) { try { sessionStorage.setItem("vx_code", q.get("code")); } catch (err) {} }
+// Le code de l'appli survit à l'aller-retour chez Discord ou Google ; « via » non : jamais de boucle
+var q = new URLSearchParams(location.search), via = q.get("erreur") ? null : q.get("via"), fait = false;
+if (/^[A-Z2-9]{8}$/.test(q.get("code") || "")) { try { sessionStorage.setItem("vx_code", q.get("code")); } catch (err) {} }
 if (q.get("erreur")) msg(q.get("erreur"), true);
 if (q.get("code") || q.get("erreur")) history.replaceState(null, "", "/visxeur");
 function codeAppli() { try { return sessionStorage.getItem("vx_code"); } catch (err) { return null; } }
-var DISCORD_SVG = '<svg width="22" height="22"><use href="#discord"/></svg>';
+function oublier() { try { sessionStorage.removeItem("vx_code"); } catch (err) {} }
+var DISCORD_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 2.9l-.6 1.3a18.3 18.3 0 0 0-5.5 0l-.6-1.3a19.7 19.7 0 0 0-5 1.5C.5 9 -.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a13 13 0 0 1-1.9-1l.4-.3a14.2 14.2 0 0 0 12.2 0l.4.3a12.3 12.3 0 0 1-1.9 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>';
+var GOOGLE_SVG = '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65Z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>';
 function lienDiscord() {
   var aleat = "vx" + Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   try { sessionStorage.setItem("vx_etat", aleat); } catch (err) {}
   location.href = "https://discord.com/oauth2/authorize?client_id=" + BOT_ID + "&response_type=token&scope=identify&redirect_uri=" + encodeURIComponent(ADRESSE) + "&state=" + aleat;
 }
-function afficher(d) {
-  var c = $("#vx-contenu"), code = codeAppli(), h = "";
-  if (!d.connecte) {
-    $("#vx-sous").textContent = code ? "Connecte-toi pour activer l'appli Visxeur sur ton PC" : "Crée ton compte ou connecte-toi";
-    if (d.google) h += '<a class="btn btn-nacre btn-large" href="/visxeur/google">Continuer avec Google</a>';
-    h += '<a class="btn ' + (d.google ? "btn-discret" : "btn-nacre") + ' btn-large" id="vx-discord" href="#">' + DISCORD_SVG + "Continuer avec Discord</a>";
-    c.innerHTML = h;
-    $("#vx-discord").addEventListener("click", function (ev) { ev.preventDefault(); lienDiscord(); });
-    return;
-  }
-  $("#vx-sous").innerHTML = "Connecté : <b>" + e(d.nom) + "</b>" + (d.email ? " · " + e(d.email) : "");
-  h += '<p style="margin:0;font-weight:700">' + (d.ceo ? "CEO : accès complet ✓" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 3600000)) + " h ✓" : d.premium ? "Premium actif ✓" : "Basic : version gratuite") + "</p>";
-  if (code) h += '<button class="btn btn-nacre btn-large" id="vx-valider" type="button">Activer l’appli sur ce PC</button>';
-  if (!d.discord) h += '<a class="btn ' + (code ? "btn-discret" : "btn-nacre") + ' btn-large" id="vx-discord" href="#">' + DISCORD_SVG + "Lier mon Discord</a>";
-  else h += '<p style="margin:0;color:var(--doux)">Discord lié : ' + e(d.discord) + "</p>";
-  if (!d.premium) h += '<a class="btn btn-discret btn-large" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>';
-  h += '<button class="btn btn-discret" id="vx-sortir" type="button">Se déconnecter</button>';
-  c.innerHTML = h;
-  if ($("#vx-discord")) $("#vx-discord").addEventListener("click", function (ev) { ev.preventDefault(); lienDiscord(); });
-  if ($("#vx-valider")) $("#vx-valider").addEventListener("click", function () {
-    api("/visxeur/api/appareil/valider", { code: code }).then(function () {
-      try { sessionStorage.removeItem("vx_code"); } catch (err) {}
-      msg("C'est bon ! Retourne dans l'appli Visxeur, tu es connecté.");
-      charger();
-    }).catch(function (err) { msg(err.message, true); });
-  });
-  $("#vx-sortir").addEventListener("click", function () { api("/visxeur/api/deconnexion", {}).then(charger); });
+function montrer(etat, titre, sous, contenu) {
+  $("#vx").className = etat; $("#vx-titre").textContent = titre; $("#vx-sous").textContent = sous; $("#vx-contenu").innerHTML = contenu;
 }
+function afficher(d) {
+  var code = codeAppli();
+  if (fait) return montrer("ferme", "C'est bon, " + d.nom + " !", "L'appli est connectée. Tu peux fermer cette page et y retourner.", "");
+  if (!d.connecte) {
+    if (via === "discord") return lienDiscord();
+    if (via === "google" && d.google) { location.href = "/visxeur/google"; return; }
+    return montrer("", "Connecte-toi", code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
+      '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Continuer avec Discord</button>" +
+      (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : "") +
+      '<p class="note"><b>Nouveau compte : 2 h de Premium offertes.</b></p>');
+  }
+  var qui = '<button class="lien" data-a="sortir" type="button">Connecté : ' + e(d.nom) + ". Changer de compte</button>";
+  if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
+    '<div class="code" aria-label="Code ' + e(code) + '"><span>' + code.slice(0, 4).split("").map(e).join("</span><span>") + "</span><i></i><span>" + code.slice(4).split("").map(e).join("</span><span>") + "</span></div>" +
+    '<button class="b fort" data-a="valider" type="button">Oui, activer l’appli</button><button class="b" data-a="refuser" type="button">Non, ce n’est pas le même</button>' + qui);
+  var rang = d.ceo ? "CEO" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 60000)) + " min" : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
+  montrer("ferme", d.nom, d.discord ? "Discord lié : " + d.discord : "Discord pas encore lié : ton grade ne peut pas être reconnu.",
+    '<span class="rang ' + (d.premium ? "premium" : d.booster ? "booster" : "") + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
+    (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Lier mon Discord</button>") +
+    (d.premium ? "" : '<a class="b fort" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>') +
+    '<button class="b" data-a="sortir" type="button">Se déconnecter</button>');
+}
+var ACTIONS = {
+  discord: lienDiscord,
+  refuser: function () { oublier(); msg("Rien n'a été activé. Relance la connexion depuis l'appli."); charger(); },
+  valider: function () {
+    api("/visxeur/api/appareil/valider", { code: codeAppli() }).then(function () { oublier(); fait = true; msg(""); return charger(); }).catch(function (err) { msg(err.message, true); });
+  },
+  sortir: function () { via = null; api("/visxeur/api/deconnexion", {}).then(charger).catch(function (err) { msg(err.message, true); }); }
+};
+document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a](); });
 function charger() { return api("/visxeur/api/moi").then(afficher).catch(function (err) { msg(err.message, true); }); }
 var p = new URLSearchParams(location.hash.slice(1));
 if (p.get("state") && /^vx/.test(p.get("state"))) {
   history.replaceState(null, "", "/visxeur");
+  via = null;
   var attendu = null; try { attendu = sessionStorage.getItem("vx_etat"); } catch (err) {}
   if (p.get("error")) { msg("Connexion Discord annulée."); charger(); }
   else if (!attendu || attendu !== p.get("state")) { msg("Connexion expirée, réessaie.", true); charger(); }

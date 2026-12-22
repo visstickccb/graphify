@@ -1148,7 +1148,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         for (size_t i = 0; i < keys.size(); ++i)
         {
             if (keys[i] <= 0 || (int) i == capturing) continue;
-            const bool down = vx::keyDown(keys[i] & 0xffff);
+            const bool down = vx::keyDown(keys[i]);
             if (down && !held[i]) trigger((int) i);
             held[i] = down;
         }
@@ -1465,7 +1465,7 @@ MainComponent::MainComponent()
     account = std::make_unique<vx::Account>(*props);
     account->sendCrash("audio");
     account->onChange = [this] { applyAccount(); };
-    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
@@ -1704,35 +1704,19 @@ void MainComponent::applyAccount()
     accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
 
+// The account window, under the title bar so the app can still be moved while the browser is open
 void MainComponent::accountMenu()
 {
-    juce::PopupMenu m;
-    m.setLookAndFeel(&ui::theme());
-    if (!account->connected())
-    {
-        m.addItem(1, tx("Se connecter / créer un compte (Google ou Discord)"), !account->busy());
-        m.addItem(4, tx("Passer Premium sur le Discord"));
-    }
-    else
-    {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Gratuit")));
-        m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
-        if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
-        m.addItem(3, tx("Actualiser le statut Premium"));
-        m.addSeparator();
-        m.addItem(5, tx("Se déconnecter"));
-    }
-    juce::Component::SafePointer<MainComponent> self(this);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&accountBtn), [self](int r)
-    {
-        if (self == nullptr) return;
-        auto& a = *self->account;
-        if (r == 1) a.login();
-        if (r == 2) juce::URL(a.accountUrl()).launchInDefaultBrowser();
-        if (r == 3) a.refresh();
-        if (r == 4) juce::URL(a.inviteUrl()).launchInDefaultBrowser();
-        if (r == 5) a.logout();
-    });
+    auto shut = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->sheet = nullptr; }); };
+    if (sheet != nullptr) { shut(); return; }
+    using S = ui::AccountSheet;
+    sheet = std::make_unique<S>(*account, true, std::vector<S::Perk> {
+          { tx("Mixeur, voix Grave, 3 sons à la soundboard"), S::basic }, { tx("Voix UHQ, compresseur, 5 sons"), S::booster },
+          { tx("Toutes les voix, sons illimités, forum"), S::premium } });
+    sheet->onClose = shut;
+    addAndMakeVisible(*sheet);
+    resized();
+    sheet->grabKeyboardFocus();
 }
 
 void MainComponent::askPremium(const juce::String& why)
@@ -1746,7 +1730,7 @@ void MainComponent::askPremium(const juce::String& why)
            {
                if (r != 1) return;
                if (connected) juce::URL(account->inviteUrl()).launchInDefaultBrowser();
-               else account->login();
+               else accountMenu();
            });
 }
 
@@ -2250,6 +2234,7 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth();
+    if (sheet != nullptr) sheet->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     for (size_t i = 0; i < nav.size(); ++i) nav[i]->setBounds(4, 72 + (int) i * 74, kRail - 8, 60);
     brand.setBounds(kRail + 24, 0, 160, kHeader);
     closeBtn.setBounds(w - 46, 0, 46, 34);
@@ -2369,7 +2354,7 @@ void MainComponent::timerCallback()
 {
     watchCable();
     boardPage->pollKeys();
-    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && vx::keyDown(muteKey & 0xffff));
+    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && vx::keyDown(muteKey));
     ++ticks;
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back

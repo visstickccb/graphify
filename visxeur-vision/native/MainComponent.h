@@ -6,6 +6,7 @@
 #include "Glass.h"
 #include "Forum.h"
 #include "Account.h"
+#include "AccountSheet.h"
 #include "Clips.h"
 #include "CrossPage.h"
 
@@ -20,6 +21,7 @@ struct NavButton;
 struct ResolutionPage;
 struct PerformancePage;
 struct ClipsPage;
+struct MacrosPage;
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
@@ -118,6 +120,7 @@ private:
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
     std::unique_ptr<ui::PerformancePage> performancePage;
     std::unique_ptr<ui::ClipsPage> clipsPage;
+    std::unique_ptr<ui::MacrosPage> macrosPage;
     std::unique_ptr<CrossPage> cross;
     vv::Recorder recorder;
     vv::ClipSettings recording;        // what the recorder was started with
@@ -141,6 +144,8 @@ private:
     juce::ComponentDragger dragger;
     bool dragging = false, maximised = false;
     juce::Rectangle<int> restoreBounds;
+
+    std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

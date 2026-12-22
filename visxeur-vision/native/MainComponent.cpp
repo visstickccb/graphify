@@ -4,6 +4,7 @@
 #include "Screens.h"
 #include "PerformancePage.h"
 #include "ClipsPage.h"
+#include "MacrosPage.h"
 
 namespace ui
 {
@@ -730,9 +731,17 @@ MainComponent::MainComponent()
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     addChildComponent(*clipsPage);
+    macrosPage = std::make_unique<ui::MacrosPage>(*props);
+    macrosPage->onRisk = [this](std::function<void()> go)
+    {
+        dialog(tx("Tu peux te faire bannir"),
+               tx("Des jeux comme Rust, Valorant ou CS2 traitent les macros comme de la triche. VX Optic les coupe dans ces jeux pour protéger ton compte. Si tu continues, c'est à tes risques."),
+               { "Garder la protection", "Activer quand même" }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
+    };
+    addChildComponent(*macrosPage);
     const std::tuple<const char*, juce::String, int> bar[] {
         { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
-        { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
+        { "bolt", "Macros", 7 }, { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
     for (auto& [icon, label, index] : bar)
     {
         nav.push_back(std::make_unique<ui::NavButton>(icon, label));
@@ -746,7 +755,7 @@ MainComponent::MainComponent()
     account = std::make_unique<vx::Account>(*props);
     account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
-    account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
     cross = CrossPage::create(*account);
     addChildComponent(cross->component());
     ui::momentary(accountBtn);
@@ -1102,7 +1111,7 @@ void MainComponent::shareClip(const juce::File& f)
     if (!account->connected())
     {
         dialog("Partager un clip", tx("Connecte-toi pour partager tes clips. C'est gratuit."), { "Se connecter", "Annuler" },
-               [this](int r, const juce::StringArray&) { if (r == 1) account->login(); });
+               [this](int r, const juce::StringArray&) { if (r == 1) accountMenu(); });
         return;
     }
     dialog("Partager ce clip ?",
@@ -1184,7 +1193,7 @@ void MainComponent::reviewPanel()
     if (!account->connected())
     {
         dialog("Votre avis compte", tx("Connecte-toi avec ton compte Visxeur pour noter VX Optic : un avis par personne et par jour."), { "Se connecter", "Plus tard" },
-               [this](int r, const juce::StringArray&) { if (r == 1) account->login(); });
+               [this](int r, const juce::StringArray&) { if (r == 1) accountMenu(); });
         return;
     }
     auto panel = std::make_unique<ui::ReviewPanel>();
@@ -1387,6 +1396,7 @@ void MainComponent::selectTab(int index)
     cross->component().setVisible(index == 5);
     clipsPage->setVisible(index == 6);
     if (index == 6) { clipsPage->refresh(); updateRecorder(); }
+    macrosPage->setVisible(index == 7);
     resolutionPage->setVisible(index == 3);
     if (index == 3) resolutionPage->refresh();
     keysPage->setVisible(index == 2);
@@ -1415,34 +1425,19 @@ void MainComponent::applyAccount()
                                                : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
 
+// The account window, under the title bar so the app can still be moved while the browser is open
 void MainComponent::accountMenu()
 {
-    juce::PopupMenu m;
-    if (!account->connected())
-    {
-        m.addItem(1, tx("Se connecter / créer un compte (Google ou Discord)"), !account->busy());
-        m.addItem(4, tx("Passer Premium sur le Discord"));
-    }
-    else
-    {
-        m.addSectionHeader(account->displayName() + (account->ceo() ? tx(" · CEO, accès complet") : account->premium() ? tx(" · Premium ✓") : account->booster() ? tx(" · Booster ✓") : tx(" · Basic")));
-        m.addItem(2, tx("Mon compte (lier Discord, Google)…"));
-        if (!account->premium()) m.addItem(4, tx("Passer Premium sur le Discord"));
-        m.addItem(3, tx("Actualiser le statut Premium"));
-        m.addSeparator();
-        m.addItem(5, tx("Se déconnecter"));
-    }
-    juce::Component::SafePointer<MainComponent> self(this);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&accountBtn), [self](int r)
-    {
-        if (self == nullptr) return;
-        auto& a = *self->account;
-        if (r == 1) a.login();
-        if (r == 2) juce::URL(a.accountUrl()).launchInDefaultBrowser();
-        if (r == 3) a.refresh();
-        if (r == 4) juce::URL(a.inviteUrl()).launchInDefaultBrowser();
-        if (r == 5) a.logout();
-    });
+    auto shut = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->sheet = nullptr; }); };
+    if (sheet != nullptr) { shut(); return; }
+    using S = ui::AccountSheet;
+    sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
+          { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
+          { tx("Tous les réglages à fond, profils nuit et par jeu, forum"), S::premium } });
+    sheet->onClose = shut;
+    addAndMakeVisible(*sheet);
+    resized();
+    sheet->grabKeyboardFocus();
 }
 
 void MainComponent::askPremium(const juce::String& why)
@@ -1456,7 +1451,7 @@ void MainComponent::askPremium(const juce::String& why)
            {
                if (r != 1) return;
                if (connected) juce::URL(account->inviteUrl()).launchInDefaultBrowser();
-               else account->login();
+               else accountMenu();
            });
 }
 
@@ -1552,6 +1547,7 @@ void MainComponent::paint(juce::Graphics& g)
 void MainComponent::resized()
 {
     const int w = getWidth(), h = getHeight();
+    if (sheet != nullptr) sheet->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);
@@ -1564,7 +1560,7 @@ void MainComponent::resized()
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
-                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), &cross->component() }) page->setBounds(body);
+                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) macrosPage.get(), &cross->component() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
@@ -1847,7 +1843,7 @@ void MainComponent::pollKeys()
     {
         const auto k = juce::KeyPress::createFromDescription(desc);
         const auto m = k.getModifiers();
-        const bool down = vv::keyPressed(k.getKeyCode() & 0xffff) && m.isCtrlDown() == vv::keyHeld(0x11)
+        const bool down = vv::keyPressed(vv::vkOf(k.getKeyCode())) && m.isCtrlDown() == vv::keyHeld(0x11)
                           && m.isAltDown() == vv::keyHeld(0x12) && m.isShiftDown() == vv::keyHeld(0x10);
         const bool was = std::exchange(keyHeld[id], down);
         if (!down || was) continue;

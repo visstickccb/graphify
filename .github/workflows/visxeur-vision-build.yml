@@ -10,6 +10,8 @@ on:
       - "banana-mixer/native/Glass.h"
       - "banana-mixer/native/Forum.h"
       - "banana-mixer/native/Account.h"
+      - "banana-mixer/native/AccountSheet.h"
+      - "banana-mixer/native/Icons.h"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:
@@ -45,6 +47,15 @@ jobs:
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "clip test: no answer" }
           Get-Content clip-test.txt
           if ($p.ExitCode -ne 0) { throw "clip test failed" }
+      # A real F6 pressed on this machine: the macro must answer with real key presses
+      - name: Macro test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--macro-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "macro test: no answer" }
+          Get-Content macro-test.txt
+          if ($p.ExitCode -ne 0) { throw "macro test failed" }
       - name: Keep the exe
         shell: pwsh
         run: |

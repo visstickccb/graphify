@@ -1,4 +1,5 @@
 #include "Platform.h"
+#include <cctype>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -106,7 +107,14 @@ bool vx::setDefaultDevice(const std::string& name, bool input)
 }
 
 // Asked 30 times a second, so a tap shorter than one poll also counts (low bit = pressed since last call)
-bool vx::keyDown(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
+// code: JUCE's, which names a key by its symbol: on a French keyboard the top row is & é ", Windows knows it by its digits
+bool vx::keyDown(int code)
+{
+    int vk = code & 0xffff;
+    if (code > 0x20 && code < 0x10000 && !(code < 0x80 && std::isalnum(code)))
+        if (const auto s = VkKeyScanW((WCHAR) code); s != -1) vk = s & 0xff;
+    return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0;
+}
 
 #else
 std::string vx::defaultDeviceName(bool) { return {}; }

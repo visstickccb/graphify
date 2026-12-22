@@ -36,6 +36,11 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "up", "M12 19.5V5M6 11L12 5L18 11" },
         { "play", "M8 5.5L18.5 12L8 18.5Z" },
         { "plus", "M12 5V19M5 12H19" },
+        { "right", "M4.5 12H19M13 6L19 12L13 18" },
+        { "check", "M5 12.5L10 17.5L19.5 7" },
+        { "close", "M6 6L18 18M18 6L6 18" },
+        { "bin", "M5 7H19M9 7V4.5H15V7M6.5 7L7.5 19.5H16.5L17.5 7M10.5 10.5V16M13.5 10.5V16" },
+        { "bolt", "M13 3L5 13.5H11L10 21L19 10H13Z" },
     };
     auto it = cache.find(id);
     if (it == cache.end()) it = cache.emplace(id, svg.count(id) ? juce::Drawable::parseSVGPath(svg.at(id)) : juce::Path()).first;

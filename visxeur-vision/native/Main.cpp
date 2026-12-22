@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
+#include "Macros.h"
 
 class VisionApplication : public juce::JUCEApplication
 {
@@ -17,6 +18,14 @@ public:
             const auto error = vv::clipSelfTest(dir.getChildFile("clip-test.mp4"));
             dir.getChildFile("clip-test.txt").replaceWithText(error.isEmpty() ? "ok" : error);
             setApplicationReturnValue(error.isEmpty() ? 0 : 1);
+            quit();
+            return;
+        }
+        if (commandLine.contains("--macro-test"))  // the build machine too: a real key in, the macro's real keys out
+        {
+            const auto report = vv::MacroRunner::selfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("macro-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
             quit();
             return;
         }

@@ -22,6 +22,21 @@ public:
         boosterFlag = props.getBoolValue("vxBooster", false);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
+       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic, booster or premium
+        if (const auto fake = juce::SystemStats::getEnvironmentVariable("VX_FAKE_ACCOUNT", {}); fake.isNotEmpty())
+        {
+            loggingIn = fake == "wait";
+            deviceCode = loggingIn ? "K7QM42XH" : "";
+            deviceEnd = juce::Time::currentTimeMillis() + 581000;
+            token = loggingIn ? "" : "fake";
+            name = "Visstick";
+            discord = fake == "basic" ? "" : "visstick";
+            prem = fake == "premium";
+            boosterFlag = fake == "booster";
+            answered = true;
+            return;
+        }
+       #endif
         if (token.isNotEmpty()) refresh();
         startTimer(10 * 60 * 1000);
     }
@@ -40,6 +55,12 @@ public:
     bool ceo() const { return connected() && ceoFlag; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
     bool busy() const { return loggingIn; }
+    bool known() const { return answered; }            // the site has answered since the app started
+    juce::int64 trialLeft() const { return trialEnd == 0 ? 0 : juce::jmax((juce::int64) 0, trialEnd - juce::Time::currentTimeMillis()); }
+    juce::String code() const { return deviceCode; }  // while signing in: the code the page shows too
+    int codeSeconds() const { return (int) juce::jmax((juce::int64) 0, (deviceEnd - juce::Time::currentTimeMillis()) / 1000); }
+    void reopen() const { if (deviceLink.isNotEmpty()) juce::URL(deviceLink).launchInDefaultBrowser(); }
+    void cancelLogin() { cancelled = true; wake.signal(); }
     juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
     juce::String discordName() const { return discord; }
     juce::String inviteUrl() const { return invite; }
@@ -48,30 +69,39 @@ public:
     std::function<void()> onChange;                       // message thread
     std::function<void(const juce::String&)> onMessage;  // message thread, for errors and hints
 
-    void login()
+    // via: "discord" or "google", so the page goes straight there
+    void login(const juce::String& via = {})
     {
         if (loggingIn) return;
         loggingIn = true;
+        cancelled = false;
         changed();
-        pool.addJob([this]
+        pool.addJob([this, via]
         {
             int st = 0;
             const auto r = http("/visxeur/api/appareil", true, {}, st);
-            const auto code = r["code"].toString(), link = r["lien"].toString();
+            const auto code = r["code"].toString(), link = r["lien"].toString() + (via.isNotEmpty() ? "&via=" + via : juce::String());
             if (code.isEmpty() || !link.startsWith(site))
-                return post([](Account& a) { a.loggingIn = false; a.changed(); a.say(juce::String::fromUTF8("Site Visxeur injoignable, vérifie ta connexion.")); });
-            post([link](Account&) { juce::URL(link).launchInDefaultBrowser(); });
+                return post([](Account& a) { a.loginOver(); a.say(juce::String::fromUTF8("Site Visxeur injoignable, vérifie ta connexion.")); });
+            post([link, code](Account& a)
+            {
+                a.deviceCode = code;
+                a.deviceLink = link;
+                a.deviceEnd = juce::Time::currentTimeMillis() + 10 * 60 * 1000;
+                a.reopen();
+            });
             for (int i = 0; i < 300 && !quit; ++i)  // the code lives 10 minutes
             {
                 wake.wait(2000);
                 if (quit) return;
+                if (cancelled) return post([](Account& a) { a.loginOver(); });
                 const auto p = http("/visxeur/api/appareil/" + code, false, {}, st);
                 const auto t = p["jeton"].toString();
                 if (t.length() == 64 && t.containsOnly("0123456789abcdef"))
-                    return post([t](Account& a) { a.loggingIn = false; a.setToken(t); a.refresh(); });
+                    return post([t](Account& a) { a.setToken(t); a.loginOver(); a.refresh(); });
                 if (st == 404) break;
             }
-            post([](Account& a) { a.loggingIn = false; a.changed(); a.say(juce::String::fromUTF8("Connexion expirée : relance-la depuis le bouton compte.")); });
+            post([](Account& a) { a.loginOver(); a.say(juce::String::fromUTF8("Connexion expirée : relance-la.")); });
         });
     }
 
@@ -104,6 +134,7 @@ public:
                     return;
                 }
                 if (st != 200 || !r.isObject()) return;  // offline: keep the last known state
+                a.answered = true;
                 a.name = r["nom"].toString();
                 a.discord = r["discord"].toString();
                 a.prem = (bool) r["premium"];
@@ -215,6 +246,7 @@ private:
     }
 
     void setToken(const juce::String& t) { token = t; save(); }
+    void loginOver() { loggingIn = false; deviceCode = deviceLink = {}; changed(); }
     void save()
     {
         props.setValue("vxToken", token);
@@ -231,10 +263,11 @@ private:
 
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
-    juce::String token, name, discord, invite;
-    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false;
+    juce::String token, name, discord, invite, deviceCode, deviceLink;
+    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false, answered = false;
+    juce::int64 deviceEnd = 0;
     juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none
-    std::atomic<bool> quit { false };
+    std::atomic<bool> quit { false }, cancelled { false };
     juce::WaitableEvent wake;
     juce::WeakReference<Account> self { this };
     juce::ThreadPool pool { 2 };  // last member: destroyed (and joined) first

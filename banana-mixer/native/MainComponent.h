@@ -4,6 +4,7 @@
 #include "Dsp.h"
 #include "Soundboard.h"
 #include "Account.h"
+#include "AccountSheet.h"
 #include "Theme.h"
 #include "Glass.h"
 #include "Forum.h"
@@ -118,6 +119,8 @@ private:
     bool pcAuto = true;  // put the PC's sound back on the headphones when Windows sends it into CABLE  // > 0 while waiting for "CABLE Input" to appear after the installer ran
     std::atomic<bool> cableBusy { false };
     juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
+
+    std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
