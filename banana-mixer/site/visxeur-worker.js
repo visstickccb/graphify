@@ -570,7 +570,7 @@ function vxTelecharger(env) {
     '<header><b>Visxeur</b><nav><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
-    '<p class="pied">2 h de Premium offertes à la création du compte. Ensuite, Premium vient du rôle Premium sur le Discord Visstick.</p></main>' +
+    '<p class="pied">2 h de Premium offertes à la création du compte. Ensuite, Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
     "<script>" + VX_JS_DL + "</script></body></html>";
 }
 
