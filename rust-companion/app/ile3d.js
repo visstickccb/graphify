@@ -374,6 +374,8 @@ export async function creerIle(canvas, carte, { relief, leger = false, calme = f
     alt, taille, cam, eau: niveauEau, eveil, pointer, tracer: (nom, l, o) => { tracer(nom, l, o); demander(); }, rgb,
     get mode() { return cam.mode; }, get pret() { return !vol; }, get heure() { return heure; }, get cap() { return ((V.az * 180 / Math.PI) % 360 + 360) % 360; }, get oeil() { return oeil; }, get vue() { return V; },
     get climat() { return mat[caseMat(oeil[0], oeil[2]) * 4 + 3] & 7; },
+    // Lue juste après le dessin : ensuite le navigateur vide l'image.
+    photo() { dessiner(); return new Promise(ok => canvas.toBlob(ok, 'image/webp', .82)); },
     lumiere(x) { heure = x; L = lumiere(x); ombresAJour = false; demander(); },
     vitesse(x) { vite = x; }, grille(on) { grilleVue = on ? 1 : 0; demander(); },
     metro(on) { rayonXBut = on ? 1 : 0; traits.metro.vu = !!on; if (calme) rayonX = rayonXBut; eveil(on ? 9000 : 1200); },

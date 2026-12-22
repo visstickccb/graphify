@@ -1,6 +1,6 @@
 import { html, render, useEffect, useMemo, useRef, useState, Icone, Objet, Annonces, Btn, annoncer } from './ui.js';
 import { charger, chercher, D } from './donnees.js';
-import { serveurActif, useEtat, vu } from './etat.js';
+import { reprendre, serveurActif, useEtat, vu } from './etat.js';
 import { rafraichir } from './serveur.js';
 import { surveiller } from './suivi.js';
 import { brancher, COULEURS, ecouter, joueur, liste, S, useEscouade } from './escouade.js';
@@ -47,7 +47,7 @@ function Presents() {
 
 function Appli() {
   const e = useEtat(); useEscouade();
-  const [r, setR] = useState(route()), [Vue, setVue] = useState(null), [menu, setMenu] = useState(false), [cherche, setCherche] = useState(false), [erreur, setErreur] = useState(null);
+  const [r, setR] = useState(route()), [vue, setVue] = useState(null), garde = useRef(''), [menu, setMenu] = useState(false), [cherche, setCherche] = useState(false), [erreur, setErreur] = useState(null);
   const s = serveurActif();
   useEffect(() => {
     const f = () => { setR(route()); setMenu(false); setCherche(false); };
@@ -59,7 +59,7 @@ function Appli() {
     const p = TOUS.some(o => o.id === r.p) ? r.p : '';
     setErreur(null);
     let vivant = true;
-    chargerPage(p).then(m => { if (!vivant) return; setVue(() => m.default); document.title = `${p ? TOUS.find(o => o.id === p).nom + ' · ' : ''}Rust Companion`; if (p && p !== 'sources') vu('outil', p); }, () => vivant && setErreur(p));
+    chargerPage(p).then(m => { if (!vivant) return; setVue({ V: m.default, p: r.p }); document.title = `${p ? TOUS.find(o => o.id === p).nom + ' · ' : ''}VX Roam`; if (p && p !== 'sources') vu('outil', p); }, () => vivant && setErreur(p));
     return () => { vivant = false; };
   }, [r.p]);
   useEffect(() => { scrollTo(0, 0); }, [r.p, r.id]);
@@ -72,21 +72,24 @@ function Appli() {
   }, [s?.id]);
   useEffect(() => { surveiller(); const f = () => document.hidden || surveiller(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [[...e.minuteries, ...liste('t')].map(m => m.fin).join()]);
   useEffect(() => { brancher(); return ecouter(m => { if (m.t !== 'ping' || m.q === S.moi) return; son.signal(); annoncer(`${joueur(m.q).nom} signale ${m.n ? `la case ${m.n}` : 'un endroit'} sur la carte`); }); }, []);
+  // La page affichée garde son adresse tant que la suivante n'est pas chargée.
+  if (vue?.p === r.p) garde.current = r.id;
   const lien = o => html`<a class="nav" key=${o.id} href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} />${o.nom}</a>`;
   return html`<div class="app">
     ${menu && html`<div class="voile" onClick=${() => setMenu(false)}></div>`}
-    <nav class=${`cote ${menu ? 'ouvert' : ''}`} aria-label="Navigation"><a class="marque" href="#/"><img src=${new URL('./logo.svg', import.meta.url)} alt="" />Rust Companion</a>
+    <nav class=${`cote ${menu ? 'ouvert' : ''}`} aria-label="Navigation"><a class="marque" href="#/"><img src=${new URL('./logo.svg', import.meta.url)} alt="" />VX Roam</a>
       ${MENU.map(([g, l]) => html`<h2>${g}</h2>${l.map(lien)}`)}<div style="flex:1;min-height:14px"></div>${lien(TOUS.at(-1))}</nav>
     <div class="corps">
       <header class="haut"><button type="button" class="ouvrir-recherche" onClick=${() => setCherche(true)}><${Icone} n="recherche" t="18" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>${e.escouade.code && html`<${Presents} />`}
         <a class="puce-serveur" href="#/serveurs"><span class=${`point ${s ? (s.statut === 'online' ? 'on' : s.manuel ? '' : 'off') : ''}`}></span><span>${s ? s.nom : 'Choisir un serveur'}</span></a></header>
-      <main id="contenu" tabindex="-1">${erreur !== null ? html`<div class="page"><div class="vide"><${Icone} n="alerte" t="28" /><b>Cette page n'a pas pu se charger</b><div>Vérifie ta connexion, puis réessaie.</div><${Btn} onClick=${() => location.reload()}>Recharger<//></div></div>` : Vue && html`<${Vue} key=${r.p} id=${r.id} />`}</main>
+      <main id="contenu" tabindex="-1">${erreur !== null ? html`<div class="page"><div class="vide"><${Icone} n="alerte" t="28" /><b>Cette page n'a pas pu se charger</b><div>Vérifie ta connexion, puis réessaie.</div><${Btn} onClick=${() => location.reload()}>Recharger<//></div></div>` : vue && html`<${vue.V} key=${vue.p} id=${garde.current} />`}</main>
     </div>
     <nav class="basse" aria-label="Raccourcis">${['', 'carte', 'escouade', 'wiki'].map(id => OUTILS.find(o => o.id === id)).map(o => html`<a href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} t="22" />${o.nom}</a>`)}<button type="button" onClick=${() => setMenu(true)}><${Icone} n="menu" t="22" />Menu</button></nav>
     ${cherche && html`<${Palette} fermer=${() => setCherche(false)} />`}<${Annonces} />
   </div>`;
 }
 
+reprendre();
 const racine = document.getElementById('app');
 charger(OUTILS.filter(o => o.id)).then(() => { racine.textContent = ''; render(html`<${Appli} />`, racine); }, e => { racine.innerHTML = '<div class="demarrage"><div class="vide"><b>Les données n\'ont pas pu se charger</b><div>Vérifie ta connexion, puis recharge la page.</div></div></div>'; console.error(e); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});

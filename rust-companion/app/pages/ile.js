@@ -11,7 +11,7 @@ const heureTexte = h => `${Math.floor(h)} h ${String(Math.round(h % 1 * 60) % 60
 const RANG = { ping: 10, moi: 9, choix: 8, grand: 6, sur: 5, moyen: 4, mer: 3, carriere: 2, route: 2, tunnel: 1, grotte: 0, nature: 0 };
 
 /* L'île en 3D. etiquettes : [{ cle, x, z, nom, ic, k (famille, « moi » ou « choix »), c, n, clic }]. */
-export default function Ile({ c, relief, depart, bases, etiquettes, choisi, trajet, curseur, marges, calque, metro, quadrillage, surClic, surPos, surMode, surPanne, api }) {
+export default function Ile({ c, relief, depart, bases, etiquettes, choisi, trajet, curseur, marges, calque, metro, quadrillage, surClic, surPos, surMode, surPanne, surPhoto, api }) {
   const toile = useRef(), couche = useRef(), rose = useRef(), infos = useRef(), ile = useRef(), marques = useRef([]), clic = useRef(), amis = useRef(new Map()), foule = useRef();
   const [pret, setPret] = useState(false), [mode, setMode] = useState('survol'), [heure, setHeure] = useState(9.5), [vite, setVite] = useState(1), tactile = veut('(pointer: coarse)');
   clic.current = surClic;
@@ -58,7 +58,7 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
         let a = amis.current.get(q); if (!a) { const el = document.createElement('div'); el.className = 'ami'; el.append(document.createElement('b')); foule.current.append(el); amis.current.set(q, a = { el }); }
         Object.assign(a, { x: v.x, y: Math.max(0, i.alt(v.x, v.z)) + 1, z: v.z }); a.el.style.setProperty('--c', v.c); a.el.firstChild.textContent = v.nom; placerAmis(i, true);
       };
-      depart ? i.marcher(depart.x, depart.z) : i.entree();
+      depart ? i.marcher(depart.x, depart.z) : i.entree(() => i.photo().then(b => b && surPhoto(b)));
     }, x => vivant && surPanne(x.message));
     const esc = e => { if (e.key === 'Escape' && ile.current?.mode === 'marche' && !document.pointerLockElement) { e.stopPropagation(); ile.current.survoler(); } };
     addEventListener('keydown', esc, true);

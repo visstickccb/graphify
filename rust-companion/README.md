@@ -1,9 +1,9 @@
-# Rust Companion
+# VX Roam
 
-Appli web (PC et téléphone, installable, utilisable hors ligne) pour les joueurs de Rust : carte du serveur, raid, entretien, fabrication, recyclage, farm, électricité, builds en 3D, wiki, monuments, événements, commandes.
+Appli web (PC et téléphone, installable, utilisable hors ligne) pour les joueurs de Rust : carte du serveur en 3D, escouade en direct, atelier de base et simulation de raid, entretien, fabrication, recyclage, farm, électricité, builds, wiki, monuments, événements, commandes.
 
 - `app/` : l'appli, sans étape de compilation. `app/data/*.json` : toutes les données du jeu, avec leur source et leur date dans `sources.json`.
-- `worker.js` : le Worker Cloudflare qui sert l'appli et relaie Steam (ou BattleMetrics), RustMaps et le flux officiel des mises à jour.
+- `worker.js` : le Worker Cloudflare qui sert l'appli et relaie Steam (ou BattleMetrics), RustMaps et le flux officiel des mises à jour. Il tient aussi les escouades : une par objet durable `Escouade`, effacée 14 jours après sa dernière modification.
 - `outils/` : génération des données. `tests/` : vérifications.
 
 ```sh
@@ -20,7 +20,7 @@ for t in tests/*.mjs; do node $t; done                 # tests
 
 ## Mettre en ligne
 
-Le site est le Worker Cloudflare `rust-companion` (espace KV `rust-companion-fichiers`). Rien ne se recopie à la main, tout vient du commit poussé sur GitHub :
+Le site est le Worker Cloudflare `vx-roam` (espace KV `rust-companion-fichiers`, l'ancien nom de l'appli, comme ce dossier). L'ancienne adresse, le Worker `rust-companion`, ne sert plus que `outils/ancien.js` : elle renvoie vers la nouvelle avec les données du joueur. Rien ne se recopie à la main, tout vient du commit poussé sur GitHub :
 
 1. Pousser le commit, écrire son identifiant complet dans KV, clé `voulu`, et remettre le réveil `* * * * *` du Worker.
 2. Quand la clé `actif` vaut ce commit (un quart d'heure au plus, le temps que le réveil démarre), lancer `outils/assets.js` avec l'outil Cloudflare : il met le code à jour, sert les fichiers en direct, sans limite de visites, et coupe le réveil.

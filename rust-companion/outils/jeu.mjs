@@ -143,7 +143,7 @@ export const SOURCES = {
   armures: o('Wiki officiel de Rust', 'officiel', WIKI, 'https://wiki.facepunch.com/rust/', 'Protection de chaque pièce, sans insert ni usure.'),
   monuments: o('Guides de joueurs recoupés', 'communautaire', '2026-12-21', 'https://beancan.gg/wiki/guides/keycards-and-puzzles', "Énigmes, caisses et radiation, recoupées entre plusieurs guides. Les règles de remise à zéro sont officielles. La difficulté est notre estimation, d'après les gardes, la radiation et les cartes demandées."),
   commandes: o('Wiki officiel, commandes utiles', 'officiel', '2026-12-21', 'https://wiki.facepunch.com/rust/useful_commands', 'Commandes du jeu lui-même.'),
-  builds: o('Plans de Rust Companion', 'calcul', VERSION.date, null, 'Bases dessinées pour cette appli. Coût, entretien et raid sont recalculés avec les données ci-dessus.'),
+  builds: o('Plans de VX Roam', 'calcul', VERSION.date, null, 'Bases dessinées pour cette appli. Coût, entretien et raid sont recalculés avec les données ci-dessus.'),
 };
 export const MANQUES = [
   "Vitesse à pied et du minicoptère : aucune source officielle. Les temps de trajet sont des estimations, à vol d'oiseau.",

@@ -163,7 +163,11 @@ function Raid({ b, vue, R }) {
     for (let tour = 0; tour < 200; tour++) {
       const s = A.current.suite(permis, portes);
       if (!s) { noter({ joue: false, fini: b.p.some(p => p.t === 'tc') ? 'rien' : 'sanstc' }); return; }
-      if (!s.coups.length) { const c = centre(s.tc); vue.current.marquer(s.tc, VERT, .5); vue.current.cadrer(c, 9); for (let k = 0; k < 24; k++) vue.current.fumer(c, { v: [Math.random() * 3 - 1.5, 3 + Math.random() * 2, Math.random() * 3 - 1.5], vie: 1.1, t0: .09, t1: .03, a: 1, c: [1.4, 2.6, .5], feu: 1, monte: -4 }); noter({ joue: false, fini: 'ok' }); return; }
+      if (!s.coups.length) {
+        // L'armoire vue du milieu de sa pièce, sans le toit.
+        const c = centre(s.tc), W = vue.current, g = K.milieu(b.cellules[b.p[s.tc].r[0]]); W.marquer(s.tc, VERT, .5); W.cadrer(c, 10); W.montrer({ niv: b.p[s.tc].niv }); setCoupe(true); W.v.haut = .95; if (Math.hypot(g[0] - c[0], g[1] + c[2]) > .2) W.v.tour = plusPres(W.v.tour, Math.atan2(g[0] - c[0], -g[1] - c[2])); for (let k = 0; k < 24; k++) vue.current.fumer(c, { v: [Math.random() * 3 - 1.5, 3 + Math.random() * 2, Math.random() * 3 - 1.5], vie: 1.1, t0: .09, t1: .03, a: 1, c: [1.4, 2.6, .5], feu: 1, monte: -4 });
+        noter({ joue: false, fini: 'ok' }); return;
+      }
       const i = s.coups[0].i, pas = s.pas.find(p => p.i === i), de = poste(pas); cadrer(pas, de); vue.current.marquer(i, ROUGE, .3); await attendre(650); if (j !== jeton.current) return; vue.current.marquer(null);
       // Les balles explosives se comptent par centaines : on les tire par rafales.
       const liste = s.coups.filter(c => c.i === i), lot = Math.ceil(liste.filter(c => TIR[c.x][0] === 'balle').length / 24);
@@ -171,6 +175,7 @@ function Raid({ b, vue, R }) {
       await attendre(420); if (j !== jeton.current) return;
     }
   };
+  const relancer = portes => { if (etat.fini === 'ok') recommencer(); attaquer(portes); };
   R.raid = {
     survol(x, y) { const W = vue.current; if (etat.joue) return; const o = x === null ? null : W.viser(x, y); W.marquer(o && A.current.S[o.i] ? o.i : null, ROUGE, .3); toile(o); if (o && A.current.S[o.i]) montrerVie(o.i); else if (barre.current) barre.current.hidden = true; },
     clic(x, y, bouton) { if (bouton || etat.joue) return; const W = vue.current, o = W.viser(x, y); if (!o || !A.current.S[o.i]) return; const c = W.rayon(x, y).o, L = Math.hypot(...o.p.map((q, k) => q - c[k])), f = Math.max(0, 1 - 13 / L), de = o.p.map((q, k) => c[k] + (q - c[k]) * f); de[1] = Math.max(.8, de[1] - 1.2); coup(o.i, arme, de, o.p, jeton.current); },
@@ -179,7 +184,7 @@ function Raid({ b, vue, R }) {
   const total = Object.entries(etat.depense).reduce((t, [x, n]) => t + n * soufre[x], 0), pause = () => { jeton.current++; noter({ joue: false }); };
   return html`<div class="pv" ref=${barre} hidden><b></b><span><i></i></span><small></small></div>
     <aside class="volet gauche palette-pieces"><h2>Raider cette base</h2><p class="petit doux">Vrais points de vie, vrais dégâts. Laisse l'appli attaquer au moins cher, ou tire toi-même.</p>
-      ${etat.joue ? html`<${Btn} k="p" i="arret" onClick=${pause}>Arrêter<//>` : html`<div class="pile" style="gap:8px"><${Btn} k="p" i="lecture" onClick=${() => attaquer(false)}>${etat.casse ? 'Finir au moins cher' : 'Attaquer au moins cher'}<//><${Btn} i="lecture" onClick=${() => attaquer(true)}>Par les portes<//></div>`}
+      ${etat.joue ? html`<${Btn} k="p" i="arret" onClick=${pause}>Arrêter<//>` : html`<div class="pile" style="gap:8px"><${Btn} k="p" i="lecture" onClick=${() => relancer(false)}>${etat.fini === 'ok' ? 'Rejouer au moins cher' : etat.casse ? 'Finir au moins cher' : 'Attaquer au moins cher'}<//><${Btn} i="lecture" onClick=${() => relancer(true)}>Par les portes<//></div>`}
       <div class="rangee ecart"><${Choix} label="Vitesse" v=${vite} set=${setVite} options=${[[1, '×1'], [2, '×2'], [5, '×5']]} /><${Btn} k="i" i=${muet ? 'muet' : 'sonore'} aria-label=${muet ? 'Remettre le son' : 'Couper le son'} aria-pressed=${muet} onClick=${() => setMuet(!muet)} /></div>
       <h3>Tirer toi-même</h3><div class="tuiles">${D.explosifs.map(x => html`<button type="button" class="tuile" key=${x.id} aria-pressed=${arme === x.id} onClick=${() => setArme(x.id)}><${Objet} id=${x.id} t="38" /><small>${Maj(x.court)}</small></button>`)}</div><p class="petit doux">Choisis un explosif, puis clique sur une pièce de la base.</p>
       <h3>L'attaque peut utiliser</h3><div class="puces">${D.explosifs.map(x => html`<button type="button" key=${x.id} aria-pressed=${permis.includes(x.id)} onClick=${() => setPermis(permis.includes(x.id) ? permis.filter(y => y !== x.id) : [...permis, x.id])}>${Maj(x.court)}</button>`)}</div></aside>

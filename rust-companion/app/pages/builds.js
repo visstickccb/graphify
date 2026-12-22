@@ -48,7 +48,7 @@ function Vignette({ b }) {
 function Fiche({ id }) {
   useEtat();
   const b = D.builds.find(x => x.id === id), [etape, setEtape] = useState(b ? b.etapes.length - 1 : 0), [guide, setGuide] = useState(false);
-  useEffect(() => { if (b) { vu('build', id); document.title = `${b.nom} · Rust Companion`; } }, [id]);
+  useEffect(() => { if (b) { vu('build', id); document.title = `${b.nom} · VX Roam`; } }, [id]);
   const infos = useMemo(() => b && ({ cout: coutPlan(b.compte), ...cheminsRaid(b) }), [id]);
   if (!b) return html`<${Page} titre="Plan introuvable"><${Lien} href="#/builds">Retour aux builds<//><//>`;
   const { tout, portes, cout } = infos, upk = entretien(lignesEntretien(b.compte), { joueurs: b.joueurs[1], echelle: taux().entretien });

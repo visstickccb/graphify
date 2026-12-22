@@ -85,4 +85,8 @@ assert.equal((await va(`/v/${C}/../voulu`)).s, 302); assert.equal((await va(`/v/
 assert.ok(kv.has(`${C}/worker.js`)); for (const f of ['app/f0.js', 'worker.js']) assert.ok(vus.includes(`https://raw.githubusercontent.com/visstickccb/graphify/${C}/rust-companion/${f}`), f); assert.ok(JSON.parse(readFileSync(new URL('../app/fichiers.json', import.meta.url))).includes('fichiers.json'), 'le mode hors ligne lit cette liste');
 kv.set('voulu', '../../autre'); await installer(env); assert.equal(kv.get('actif'), C);
 globalThis.fetch = vrai;
+// L'ancienne adresse renvoie vers la nouvelle et remplace l'ancien service worker. « new Function » relit les scripts sans les lancer.
+const ancien = (await import('../outils/ancien.js')).default, lu = async p => (await ancien.fetch({ url: 'https://ancien.test' + p })).text();
+assert.match(await lu('/carte'), /location\.replace\('https:\/\/vx-roam\./); new Function((await lu('/')).match(/<script>([^]*)<\/script>/)[1]);
+assert.match(await lu('/sw.js'), /unregister/); new Function(await lu('/sw.js'));
 console.log('worker ok');

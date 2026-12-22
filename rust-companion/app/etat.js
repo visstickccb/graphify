@@ -1,8 +1,8 @@
 // Ce que l'appli retient sur l'appareil : serveurs, marqueurs, favoris, réglages.
 import { useEffect, useReducer } from './lib/preact.js';
 
-const CLE = 'rust-companion';
-export const BLOCS = ['serveur', 'outils', 'minuteries', 'monuments', 'builds', 'recents', 'jeu'];
+const CLE = 'vx-roam';
+export const BLOCS = ['serveur', 'decouvrir', 'outils', 'minuteries', 'monuments', 'builds', 'recents', 'jeu'];
 const DEFAUT = () => ({
   v: 1, serveurs: [], actif: null, marqueurs: {}, favoris: { objets: [], builds: [], outils: [] }, bases: [], escouade: { code: null, nom: '', c: 0 }, recents: [], usage: {},
   accueil: { ordre: BLOCS, caches: [] }, raid: { chemin: [], prix: {}, exclus: ['grenade.beancan'], devise: 'soufre' }, base: { plan: {}, joueurs: 1, stock: {} }, circuit: [], farm: [], checklist: { coches: {}, ajouts: [] }, minuteries: [], carte: { style: 'nuit', caches: ['nature'] },
@@ -38,8 +38,15 @@ export const basculerFavori = (type, id) => maj(s => { const l = s.favoris[type]
 export const sauvegarde = () => JSON.stringify(e);
 export function restaurer(texte) {
   const s = JSON.parse(texte);
-  if (!s || s.v !== 1 || !Array.isArray(s.serveurs)) throw new Error("Ce fichier n'est pas une sauvegarde Rust Companion");
+  if (!s || s.v !== 1 || !Array.isArray(s.serveurs)) throw new Error("Ce fichier n'est pas une sauvegarde VX Roam");
   maj(() => { e = { ...DEFAUT(), ...s }; });
+}
+
+// L'ancienne adresse de l'appli renvoie ici avec les données gardées là-bas. Jamais par-dessus celles d'ici.
+export function reprendre() {
+  const r = location.hash.match(/^#reprise=([\w-]+)(.*)$/); if (!r) return;
+  try { if (document.referrer.startsWith('https://rust-companion.visstickcb.workers.dev/') && !localStorage.getItem(CLE)) restaurer(new TextDecoder().decode(Uint8Array.from(atob(r[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); } catch { /* données illisibles : on repart de zéro */ }
+  history.replaceState(null, '', '/#' + r[2].replace(/^#/, ''));
 }
 
 /* Les cartes importées pèsent quelques Mo : elles vont dans IndexedDB. */
@@ -51,4 +58,4 @@ const base = () => new Promise((ok, ko) => {
 const tx = async (mode, fn) => { const b = await base(); try { return await new Promise((ok, ko) => { const t = b.transaction('cartes', mode), q = fn(t.objectStore('cartes')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => ko(t.error); }); } finally { b.close(); } };
 export const lireCarteGardee = id => tx('readonly', s => s.get(id)).catch(() => null);
 export const garderCarte = (id, c) => tx('readwrite', s => s.put(c, id)).catch(() => {});
-export const oublierCarte = id => tx('readwrite', s => s.delete(id)).catch(() => {});
+export const oublierCarte = id => tx('readwrite', s => { s.delete(id); s.delete(id + ':photo'); }).catch(() => {});

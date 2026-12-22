@@ -24,7 +24,7 @@ function Liste() {
 function Fiche({ id }) {
   useEtat();
   const o = D.objets.get(id);
-  useEffect(() => { if (o) { vu('objet', id); document.title = `${o.nom} · Rust Companion`; } }, [id]);
+  useEffect(() => { if (o) { vu('objet', id); document.title = `${o.nom} · VX Roam`; } }, [id]);
   const cherche = fn => D.listeObjets.map(x => x.id).filter(x => fn(D.objets.get(x)));
   const [usages, va] = useMemo(() => [cherche(x => x.fab?.i[id]), cherche(x => x.avec?.includes(id))], [id]);
   if (!o) return html`<${Page} titre="Objet introuvable"><${Lien} href="#/wiki">Retour au wiki<//><//>`;

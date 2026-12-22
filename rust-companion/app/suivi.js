@@ -27,7 +27,7 @@ export function surveiller() {
 function sonner(nom) {
   annoncer(`${nom} : c'est terminé`);
   try { const a = new AudioContext(), g = a.createGain(); g.connect(a.destination); g.gain.value = .18; [0, .22, .44].forEach((t, i) => { const o = a.createOscillator(); o.frequency.value = [660, 660, 990][i]; o.connect(g); o.start(a.currentTime + t); o.stop(a.currentTime + t + .14); }); setTimeout(() => a.close(), 1500); } catch { /* pas de sortie audio */ }
-  if ('Notification' in self && Notification.permission === 'granted') navigator.serviceWorker?.getRegistration().then(r => r ? r.showNotification('Rust Companion', { body: `${nom} : c'est terminé`, icon: new URL('./logo-192.png', import.meta.url).href }) : new Notification('Rust Companion', { body: `${nom} : c'est terminé` })).catch(() => {});
+  if ('Notification' in self && Notification.permission === 'granted') navigator.serviceWorker?.getRegistration().then(r => r ? r.showNotification('VX Roam', { body: `${nom} : c'est terminé`, icon: new URL('./logo-192.png', import.meta.url).href }) : new Notification('VX Roam', { body: `${nom} : c'est terminé` })).catch(() => {});
 }
 
 export function lancerMinuterie(nom, secondes) {

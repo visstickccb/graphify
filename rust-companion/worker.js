@@ -1,4 +1,4 @@
-// Worker Cloudflare « rust-companion » : sert l'appli depuis KV, relaie les infos de serveurs et héberge les escouades en direct. Aucun compte, aucune adresse IP gardée.
+// Worker Cloudflare « vx-roam » : sert l'appli depuis KV, relaie les infos de serveurs et héberge les escouades en direct. Aucun compte, aucune adresse IP gardée.
 // Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là. Ensuite outils/assets.js.
 const DEPOT = 'https://raw.githubusercontent.com/visstickccb/graphify';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
@@ -34,7 +34,7 @@ async function fichier(u, env) {
     return f ? new Response(f, { headers: { 'content-type': TYPES[ext(v[2])] || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable', ...SECURITE } }) : json({ erreur: 'Fichier introuvable' }, 404);
   }
   const nom = { '/': 'index.html', '/sw.js': 'sw.js', '/manifest.webmanifest': 'manifest.webmanifest' }[u.pathname], actif = await env.FICHIERS.get('actif', { cacheTtl: 60 });
-  if (!actif) return new Response('Rust Companion arrive dans une minute.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
+  if (!actif) return new Response('VX Roam arrive dans une minute.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
   if (!nom) return Response.redirect(new URL('/', u), 302);
   // Les adresses relatives de ces trois fichiers pointent vers la version active : le reste peut être gardé en cache pour toujours.
   const t = (await env.FICHIERS.get(`${actif}/${nom}`, { cacheTtl: 300 })).replaceAll('"./', `"/v/${actif}/`);
@@ -72,7 +72,7 @@ async function lire(url, secondes, ctx, entetes = {}, secret = '') {
   const cle = new Request(url), c = globalThis.caches?.default, deja = await c?.match(cle);
   if (deja) return deja;
   let r;
-  try { r = await fetch(url + secret, { headers: { 'user-agent': 'rust-companion', ...entetes }, signal: AbortSignal.timeout(9000) }); } catch { throw new Erreur(504, 'Le service ne répond pas. Réessaie dans une minute.'); }
+  try { r = await fetch(url + secret, { headers: { 'user-agent': 'vx-roam', ...entetes }, signal: AbortSignal.timeout(9000) }); } catch { throw new Erreur(504, 'Le service ne répond pas. Réessaie dans une minute.'); }
   if (r.status === 429) throw new Erreur(429, 'Trop de demandes en même temps. Réessaie dans une minute.');
   if (r.status === 401 || r.status === 403) throw new Erreur(502, 'Ce service refuse la clé du site : son propriétaire doit la vérifier.');
   if (r.status === 409) throw new Erreur(409, 'RustMaps dessine cette carte en ce moment. Réessaie dans quelques minutes.');

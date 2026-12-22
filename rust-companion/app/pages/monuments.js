@@ -28,7 +28,7 @@ function Cartes() {
 function Fiche({ id }) {
   useEtat();
   const m = D.monuments.get(id), s = serveurActif(), [lieux, setLieux] = useState(null);
-  useEffect(() => { if (!m) return; vu('monument', id); document.title = `${m.nom} · Rust Companion`; lireCarteGardee(s?.id || 'libre').then(c => setLieux(c && c.lieux.filter(([p]) => (typeof p === 'string' ? p : D.prefabs[p]?.[0]) === id).map(([, x, z]) => grille(x, z, c.taille)))); }, [id, s?.id]);
+  useEffect(() => { if (!m) return; vu('monument', id); document.title = `${m.nom} · VX Roam`; lireCarteGardee(s?.id || 'libre').then(c => setLieux(c && c.lieux.filter(([p]) => (typeof p === 'string' ? p : D.prefabs[p]?.[0]) === id).map(([, x, z]) => grille(x, z, c.taille)))); }, [id, s?.id]);
   if (!m) return html`<${Page} titre="Monument introuvable"><${Lien} href="#/monuments">Retour aux monuments<//><//>`;
   return html`<div class="page fiche"><a class="retour" href="#/monuments"><${Icone} n="chevron" t="18" />Monuments</a>
     <header class="tete"><div><h1>${m.nom}</h1><p>${m.en !== m.nom ? `${m.en}. ` : ''}${m.resume || ''}</p></div><div class="actions">${lieux?.length > 0 && html`<${Lien} i="carte" href="#/carte">${lieux.length > 1 ? `${lieux.length} sur ta carte : ` : 'Sur ta carte : '}${lieux.slice(0, 4).join(', ')}<//>`}</div></header>

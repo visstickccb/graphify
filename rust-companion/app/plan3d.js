@@ -262,8 +262,8 @@ export function creerVue(canvas, { photo } = {}) {
     // Étage ou étape visible : l'ombre doit suivre.
     montrer(o) { if (Object.entries(o).some(([k, x]) => v[k] !== x)) { Object.assign(v, o); ombreSale = true; demander(); } },
     marges(...m) { if (m.some((x, i) => Math.abs(x - bords[i]) > 1)) { bords = m; demander(); } },
-    // Regarde le point p depuis m mètres.
-    cadrer(p, m) { v.x = p[0] - centre[0]; v.y = p[1] - centre[1]; v.z = p[2] - centre[2]; v.zoom = distance(1 / Math.tan(.36), canvas.clientWidth / canvas.clientHeight) / m; demander(); },
+    // Regarde le point p depuis m mètres, plus loin sur un écran étroit.
+    cadrer(p, m) { m *= Math.max(1, .8 * canvas.clientHeight / canvas.clientWidth); v.x = p[0] - centre[0]; v.y = p[1] - centre[1]; v.z = p[2] - centre[2]; v.zoom = distance(1 / Math.tan(.36), canvas.clientWidth / canvas.clientHeight) / m; demander(); },
     rayon,
     // Pièce sous le pointeur : { i, p: point touché }, ou null.
     viser(px, py) {
