@@ -2,12 +2,13 @@ import { html, useEffect, useMemo, useRef, useState, Icone, Btn, Lien, Choix, Ch
 import { D } from '../donnees.js';
 import { garderCarte, lireCarteGardee, maj, serveurActif, useEtat, vu } from '../etat.js';
 import { CASE, grille, lettre, longueur } from '../calculs.js';
-import { carteRustMaps, prendre } from '../serveur.js';
+import { ajouter, carteRustMaps, prendre } from '../serveur.js';
 import { deballer } from '../carte-relief.js';
 import { itineraire, ouConstruire, terrain } from '../terrain.js';
 import Ile from './ile.js';
 import { FichePoint, FicheSpot, imageChaleur, imageVision, PanneauOu, PanneauTrajet, PlanPose, Vision } from './carte-outils.js';
-import { emprise } from '../construire.js';
+import { depuisLien, emprise, versLien } from '../construire.js';
+import { COULEURS, ecouter, enEscouade, joueur, liste, mettre, pointer, S, signaler, surCarte, useEscouade } from '../escouade.js';
 import ICONES from '../icones.js';
 
 export const TYPES = { base: ['Ma base', 'base', '#b9f34a'], ennemi: ['Base ennemie', 'ennemi', '#f0684f'], farm: ['Zone de farm', 'minerai', '#f0a53a'], danger: ['Zone à éviter', 'danger', '#e08bd0'], rdv: ['Point de rendez-vous', 'rdv', '#6db1f0'], cachette: ['Cachette ou dépôt', 'cachette', '#d9d2b8'] };
@@ -77,6 +78,14 @@ function Importer({ s, lancer, poser, fermer }) {
 const analyses = new WeakMap();
 const analyser = c => { let p = analyses.get(c); if (!p) analyses.set(c, p = deballer(c.relief).then(relief => ({ relief, T: terrain(relief, c.traces) }))); return p; };
 
+// Les plans de base reçus de l'escouade arrivent en code court : on les déplie une seule fois.
+const plans = {};
+function usePlans(codes) {
+  const [, f] = useState(0);
+  useEffect(() => { for (const c of codes) if (!(c in plans)) { plans[c] = null; depuisLien(c).then(b => { plans[c] = b; f(n => n + 1); }, () => {}); } }, [codes.join()]);
+}
+const codeDe = async b => { const c = await versLien(b); if (c.length <= 4800) return c; annoncer('Ce plan est trop gros pour être partagé : seul le marqueur part', 'ko'); };
+
 /* ---------- La vue ---------- */
 export default function Carte() {
   const e = useEtat(), s = serveurActif(), cle = s?.id || 'libre';
@@ -103,13 +112,20 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
   const boite = useRef(), m = useRef(), reperes = useRef(new Map()), ile = useRef();
   const [pret, setPret] = useState(false), [sel, setSel] = useState(null), [mode, setMode] = useState(/\?base=./.test(location.hash) ? 'poser' : null), [pts, setPts] = useState([]), [pos, setPos] = useState(''), [zone, setZone] = useState(''), [accent, setAccent] = useState('');
   const [panneau, setPanneau] = useState(() => innerWidth > 1100 ? 'calques' : null), [A, setA] = useState(null), [panne, setPanne] = useState(false), [marche, setMarche] = useState(false), [depart, setDepart] = useState(null);
-  const [ou, setOu] = useState({ style: 'discret', cote: 12, biome: null }), [spots, setSpots] = useState(null), [tr, setTr] = useState({ a: null, b: null, routes: 'libre', monuments: true, vehicule: false }), [curseur, setCurseur] = useState(null), [suit, setSuit] = useState(false), [vis, setVis] = useState(null), [calque, setCalque] = useState(null);
-  const style = e.carte.style, caches = e.carte.caches, mes = e.marqueurs[cle] || [], D2 = c.taille / 2, T = A?.T;
+  const [ou, setOu] = useState({ style: 'discret', cote: 12, biome: null }), [spots, setSpots] = useState(null), [tr, setTr] = useState({ a: null, b: null, routes: 'libre', monuments: true, vehicule: false }), [curseur, setCurseur] = useState(null), [suit, setSuit] = useState(false), [vis, setVis] = useState(null), [calque, setCalque] = useState(null), [pings, setPings] = useState([]);
+  const equipe = useEscouade(), direct = enEscouade(), salon = s ? cle : `libre-${c.taille}-${c.lieux.length}`, miens = e.marqueurs[cle] || [], partages = direct ? liste('m').filter(x => x.k === salon).map(x => ({ ...x, id: x.cle, equipe: true })) : [];
+  const style = e.carte.style, caches = e.carte.caches, mes = [...miens, ...partages], D2 = c.taille / 2, T = A?.T;
   const trois = !!c.relief && !panne && (e.carte.vue || (souris() ? '3d' : 'plan')) === '3d', metro = !!e.carte.metro && !!c.metro?.voies.length;
   const lieux = useMemo(() => c.lieux.map(([id, x, z], i) => { const slug = typeof id === 'string' ? id : D.prefabs[id]?.[0], fam = D.monuments.get(slug)?.famille || D.prefabs[id]?.[1] || 'nature'; return { i, x, z, slug, fam, m: D.monuments.get(slug), nom: D.monuments.get(slug)?.nom || D.prefabs[id]?.[2] || 'Lieu naturel' }; }), [c]);
   const compte = useMemo(() => lieux.reduce((r, l) => (r[l.fam] = (r[l.fam] || 0) + 1, r), {}), [lieux]);
   const basculer = k => maj(x => { x.carte.caches = caches.includes(k) ? caches.filter(y => y !== k) : [...caches, k]; });
-  const changerMarqueur = (id, v) => maj(x => { const l = x.marqueurs[cle], i = l.findIndex(y => y.id === id); l[i] = { ...l[i], ...v }; });
+  const changerMarqueur = async (id, v) => {
+    if (!S.doc[id]) return maj(x => { const l = x.marqueurs[cle], i = l.findIndex(y => y.id === id); l[i] = { ...l[i], ...v }; });
+    const b = e.bases.find(y => y.id === v.b); mettre(id, { ...S.doc[id], ...v, ...(b && { b: await codeDe(b) }) });
+  };
+  const retirerMarqueur = id => S.doc[id] ? mettre(id, null) : maj(x => { x.marqueurs[cle] = (x.marqueurs[cle] || []).filter(y => y.id !== id); });
+  // Un marqueur donné à l'escouade quitte mes marqueurs à moi : il n'existe qu'une fois.
+  const donner = async x => { const { id, b, ...v } = x, p = e.bases.find(y => y.id === b); mettre('m:' + id, { ...v, k: salon, n: v.n || (v.t === 'base' ? `Base de ${e.escouade.nom || 'Joueur'}` : ''), b: p && await codeDe(p) }); retirerMarqueur(id); setSel({ type: 'moi', id: 'm:' + id }); };
   const etroit = () => innerWidth <= 820;
   // Le panneau ouvert ne doit pas cacher l'ouest de la carte.
   const tout = [[-D2, -D2], [D2, D2]], marge = animer => ({ animate: animer, duration: .5, paddingTopLeft: [panneau && innerWidth > 1000 ? 300 : 0, innerWidth > 1000 ? 0 : 50] });
@@ -117,20 +133,25 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
   const degager = () => { const pris = []; for (const b of new Set(['.moi b', '.lieu.choisi b', '.lieu.grand b'].flatMap(q => [...boite.current?.querySelectorAll(q) || []]))) { b.classList.remove('masque'); const r = b.getBoundingClientRect(); if (pris.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) b.classList.add('masque'); else pris.push(r); } };
   // Une base de l'atelier attend d'être posée : #/carte?base=…
   const [aPoser, setAPoser] = useState(() => { const id = location.hash.split('?base=')[1]; return e.bases.find(b => b.id === id && emprise(b)) || null; });
-  const poserMarqueur = (x, z, t) => { const n = { id: crypto.randomUUID(), t: t || (mes.some(y => y.t === 'base') ? 'ennemi' : 'base'), x: Math.round(x), z: Math.round(z), n: '', c: '', ...(aPoser && { t: 'base', n: aPoser.nom, b: aPoser.id, r: 0 }) }; if (aPoser) { setAPoser(null); voirBase(x, z); } maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); setMode(null); };
+  const poserMarqueur = async (x, z, t) => { const n = { id: crypto.randomUUID(), t: t || (miens.some(y => y.t === 'base') || partages.some(y => y.t === 'base' && y.q === e.escouade.nom) ? 'ennemi' : 'base'), x: Math.round(x), z: Math.round(z), n: '', c: '', ...(aPoser && { t: 'base', n: aPoser.nom, b: aPoser.id, r: 0 }) }; if (aPoser) { setAPoser(null); voirBase(x, z); } setMode(null); if (direct) return donner(n); maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); };
+  const signalerIci = (x, z) => { setMode(null); if (!direct || !signaler(salon, x, z, grille(x, z, c.taille) || '')) annoncer(direct ? 'Reconnexion à ton escouade, réessaie dans un instant' : 'Rejoins une escouade pour signaler un endroit', 'ko'); };
   const voirBase = (x, z) => ile.current?.survoler({ x, z, d: 46, inc: .42 });
-  const poseesCle = JSON.stringify(mes.filter(x => x.b).map(x => [x.b, x.x, x.z, x.r, e.bases.find(b => b.id === x.b)?.date])), posees = useMemo(() => mes.flatMap(x => { const b = x.b && e.bases.find(y => y.id === x.b); return b && emprise(b) ? [{ b, x: x.x, z: x.z, r: (x.r || 0) * Math.PI / 180 }] : []; }), [poseesCle]);
+  usePlans(partages.flatMap(x => x.b || []));
+  const planDe = x => x.b && (x.equipe ? plans[x.b] : e.bases.find(b => b.id === x.b));
+  const poseesCle = JSON.stringify(mes.filter(x => x.b).map(x => [x.id, x.b, x.x, x.z, x.r, planDe(x)?.date, !!planDe(x)])), posees = useMemo(() => mes.flatMap(x => { const b = planDe(x); return b && emprise(b) ? [{ b, x: x.x, z: x.z, r: (x.r || 0) * Math.PI / 180 }] : []; }), [poseesCle]);
+  const ailleurs = direct && liste('s').find(x => x.id !== s?.id);
   const mesBases = mes.filter(x => x.t === 'base'), pres = o => mesBases.map(b => ({ b, d: Math.hypot(b.x - o.x, b.z - o.z) })).sort((a, b) => a.d - b.d)[0];
 
   // Un clic veut dire la même chose sur le plan et en 3D. nom : quand il tombe sur un lieu ou un marqueur.
   const clicRef = useRef(); clicRef.current = (x, z, cible, nom) => {
     if (mode === 'mesure') setPts(p => [...p, [x, z]]);
     else if (mode === 'poser') poserMarqueur(x, z);
+    else if (mode === 'ping') signalerIci(x, z);
     else if (panneau === 'trajet') setTr(t => ({ ...t, [t.a ? 'b' : 'a']: { x, z, nom } }));
     else if (cible) setSel(cible);
     else setSel(T && !(sel && etroit()) ? { type: 'point', x, z } : null);
   };
-  const poserRef = useRef(); poserRef.current = poserMarqueur;
+  const poserRef = useRef(), signalRef = useRef(); poserRef.current = poserMarqueur; signalRef.current = signalerIci;
 
   useEffect(() => { let v = true; if (c.relief) analyser(c).then(a => v && setA(a), () => v && setPanne(true)); return () => { v = false; }; }, []);
   useEffect(() => {
@@ -143,8 +164,10 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
       k.createPane('zones').style.zIndex = 250;
       const niveau = () => { const z = k.getZoom(), d = boite.current; if (!d) return; d.dataset.z = z >= -.75 ? 'pres' : z >= -1.75 ? 'moyen' : 'loin'; d.classList.toggle('mini', z < -2.8); };
       k.on('zoomend', () => { niveau(); degager(); }); niveau();
-      k.on('mousemove', ev => setPos(`${grille(ev.latlng.lng, ev.latlng.lat, c.taille) || 'Hors carte'}`));
-      k.on('click', ev => clicRef.current(ev.latlng.lng, ev.latlng.lat));
+      k.on('mousemove', ev => { setPos(`${grille(ev.latlng.lng, ev.latlng.lat, c.taille) || 'Hors carte'}`); pointer(salon, ev.latlng.lng, ev.latlng.lat); });
+      k.on('click', ev => (ev.originalEvent.altKey ? signalRef : clicRef).current(ev.latlng.lng, ev.latlng.lat));
+      boite.current.addEventListener('mousedown', ev => ev.button === 1 && ev.preventDefault());
+      boite.current.addEventListener('auxclick', ev => { if (ev.button === 1) { const p = k.mouseEventToLatLng(ev); signalRef.current(p.lng, p.lat); } });
       k.on('contextmenu', ev => poserRef.current(ev.latlng.lng, ev.latlng.lat));
       setPret(true);
     }, x => annoncer(x.message, 'ko'));
@@ -257,9 +280,35 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
       ...(caches.includes('moi') ? [] : mes.map(x => ({ cle: 'm' + x.id, x: x.x, z: x.z, nom: x.n || TYPES[x.t][0], ic: TYPES[x.t][1], k: 'moi', c: TYPES[x.t][2], pose: !!x.b, clic: () => clicRef.current(x.x, x.z, { type: 'moi', id: x.id }, x.n || TYPES[x.t][0]) }))),
       ...(spots?.lieux || []).map((o, i) => ({ cle: 's' + i, x: o.x, z: o.z, num: i + 1, nom: grille(o.x, o.z, c.taille), n: `${o.note} sur 100`, k: 'choix', c: '#b9f34a', clic: () => clicRef.current(o.x, o.z, { type: 'spot', i }, `Endroit ${i + 1}`) })),
       ...[[tr.a, 'Départ'], [tr.b, 'Arrivée']].filter(([p]) => p).map(([p, t]) => ({ cle: t, x: p.x, z: p.z, nom: p.nom || t, n: p.nom ? t : '', ic: 'rdv', k: 'choix', c: '#ffffff', clic: () => {} })),
+      ...pings.map(p => ({ cle: 'p' + p.id, x: p.x, z: p.z, nom: p.nom, n: p.n, ic: 'signal', k: 'ping', c: p.c, clic: () => {} })),
       ...(point ? [point] : [])];
-  }, [trois, lieux, JSON.stringify(mes), caches.join(), accent, spots, tr.a, tr.b, sel?.type === 'point' && sel]);
+  }, [pings, trois, lieux, JSON.stringify(mes), caches.join(), accent, spots, tr.a, tr.b, sel?.type === 'point' && sel]);
   const cleChoisie = sel && { lieu: 'l' + sel.i, moi: 'm' + sel.id, spot: 's' + sel.i, point: 'point' }[sel.type];
+
+  // En direct : où pointent les autres, et ce qu'ils signalent.
+  useEffect(() => { surCarte(salon); return () => surCarte(''); }, []);
+  useEffect(() => ecouter(p => {
+    if (p.t !== 'ping' || p.k !== salon) return;
+    const g = joueur(p.q), id = crypto.randomUUID(); setPings(l => [...l.slice(-9), { id, x: p.x, z: p.z, n: p.n, nom: g.nom, c: COULEURS[g.c] }]); setTimeout(() => setPings(l => l.filter(y => y.id !== id)), 9000);
+  }), []);
+  useEffect(() => {
+    if (!pret || trois || !pings.length) return;
+    const L = window.L, g = L.layerGroup().addTo(m.current);
+    for (const p of pings) { const el = L.marker([p.z, p.x], { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: 'onde', iconSize: [0, 0], html: '<b></b>' }) }).addTo(g).getElement(); el.style.setProperty('--c', p.c); el.querySelector('b').textContent = p.nom; }
+    return () => g.remove();
+  }, [pret, trois, pings]);
+  useEffect(() => {
+    if (!pret || !direct) return;
+    const L = window.L, la = new Map();
+    const placer = v => {
+      if (v.t === 'ping' || v.k !== salon) return;
+      const g = joueur(v.q), c = COULEURS[g.c]; if (trois) return ile.current?.ami?.(v.q, { x: v.x, z: v.z, nom: g.nom, c });
+      if (la.has(v.q)) return la.get(v.q).setLatLng([v.z, v.x]);
+      const k = L.marker([v.z, v.x], { interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'ami', iconSize: [0, 0], html: '<b></b>' }) }).addTo(m.current), el = k.getElement(); el.style.setProperty('--c', c); el.querySelector('b').textContent = g.nom; la.set(v.q, k);
+    };
+    S.vus.forEach(placer);
+    const fin = ecouter(placer); return () => { fin(); la.forEach(k => k.remove()); ile.current?.ami?.(); };
+  }, [pret, direct, trois, equipe.gens.map(g => g.id + g.k + g.nom + g.c).join()]);
 
   const dist = longueur(pts), l = sel?.type === 'lieu' ? lieux[sel.i] : null, moi = sel?.type === 'moi' ? mes.find(x => x.id === sel.id) : null, spot = sel?.type === 'spot' ? spots?.lieux[sel.i] : null;
   const voir = (k, nom, coul, n) => html`<label class="case" key=${k}><input type="checkbox" checked=${!caches.includes(k)} onChange=${() => basculer(k)} /><span>${nom}</span>${n != null ? html`<small>${n}</small>` : html`<i class="trait" style=${`background:${coul}`}></i>`}</label>`;
@@ -267,17 +316,17 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
 
   return html`<div class=${`plan ${mode || ''} ${marche ? 'a-pied' : ''}`}><h1 class="cache">Carte</h1>
     <div class="fond" ref=${boite} aria-label="Carte interactive" style=${trois ? 'visibility:hidden' : ''}></div>
-    ${trois && A && html`<${Ile} c=${c} relief=${A.relief} depart=${depart} bases=${posees} etiquettes=${etiquettes} choisi=${cleChoisie} trajet=${itin?.trajet || (pts.length > 1 && T ? pts.map(([x, z]) => [x, Math.max(0, T.alt(x, z)) + 2, z]) : null)} curseur=${curseur} marges=${etroit() ? [0, 0, panneau || sel ? innerHeight * .4 : 0] : [panneau ? 296 : 0, sel ? 332 : 0, 0]} calque=${calque} metro=${metro} quadrillage=${!caches.includes('grille')} surClic=${(p, droit) => droit ? poserMarqueur(p.x, p.z) : clicRef.current(p.x, p.z)} surPos=${setPos} surMode=${x => { setMarche(x === 'marche'); if (x !== 'marche') setDepart(null); }} surPanne=${t => { setPanne(true); annoncer(t, 'ko'); }} api=${ile} />`}
+    ${trois && A && html`<${Ile} c=${c} relief=${A.relief} depart=${depart} bases=${posees} etiquettes=${etiquettes} choisi=${cleChoisie} trajet=${itin?.trajet || (pts.length > 1 && T ? pts.map(([x, z]) => [x, Math.max(0, T.alt(x, z)) + 2, z]) : null)} curseur=${curseur} marges=${etroit() ? [0, 0, panneau || sel ? innerHeight * .4 : 0] : [panneau ? 296 : 0, sel ? 332 : 0, 0]} calque=${calque} metro=${metro} quadrillage=${!caches.includes('grille')} surClic=${(p, bouton) => (bouton === 2 ? poserRef : bouton ? signalRef : clicRef).current(p.x, p.z)} surPos=${(t, p) => { setPos(t); p && pointer(salon, p.x, p.z); }} surMode=${x => { setMarche(x === 'marche'); if (x !== 'marche') setDepart(null); }} surPanne=${t => { setPanne(true); annoncer(t, 'ko'); }} api=${ile} />`}
     ${trois && !A && html`<div class="ile"><div class="demarrage"><b>Lecture du relief…</b></div></div>`}
     <div class="barre-carte"><${Btn} i="calques" k=${panneau === 'calques' ? 'on' : ''} aria-expanded=${panneau === 'calques'} onClick=${() => ouvrir('calques')}>Calques<//><div class="trouver"><${Chercher} label="Aller à un lieu" placeholder="Aller à un lieu" liste=${cherche} onChoix=${choisir} image=${() => html`<${Icone} n="cible" t="18" />`} /></div>
       ${outil('lieux', 'base', 'Où construire')}${outil('trajet', 'trajet', 'Itinéraire')}
-      <${Btn} i="plus" k=${mode === 'poser' ? 'on' : ''} aria-pressed=${mode === 'poser'} onClick=${() => { setMode(mode === 'poser' ? null : 'poser'); setPts([]); }}>Marqueur<//><${Btn} i="regle" k=${mode === 'mesure' ? 'on' : ''} aria-pressed=${mode === 'mesure'} onClick=${() => { setMode(mode === 'mesure' ? null : 'mesure'); setPts([]); setSel(null); }}>Mesurer<//></div>
+      <${Btn} i="plus" k=${mode === 'poser' ? 'on' : ''} aria-pressed=${mode === 'poser'} onClick=${() => { setMode(mode === 'poser' ? null : 'poser'); setPts([]); }}>Marqueur<//><${Btn} i="regle" k=${mode === 'mesure' ? 'on' : ''} aria-pressed=${mode === 'mesure'} onClick=${() => { setMode(mode === 'mesure' ? null : 'mesure'); setPts([]); setSel(null); }}>Mesurer<//>${direct && html`<${Btn} i="signal" k=${mode === 'ping' ? 'on' : ''} aria-pressed=${mode === 'ping'} title="Clic molette, ou Alt et clic" onClick=${() => { setMode(mode === 'ping' ? null : 'ping'); setPts([]); }}>Signaler<//>`}</div>
     ${panneau === 'calques' && html`<aside class="volet gauche"><header><div><h2>${c.exemple ? "Carte d'exemple" : s?.nom || c.nom}</h2><small>${nb(c.taille)} m${c.exemple ? ', serveur officiel, octobre 2026' : s?.graine ? `, graine ${s.graine}` : ''}</small></div><button type="button" class="fav" aria-label="Fermer les calques" onClick=${() => setPanneau(null)}><${Icone} n="croix" /></button></header>
       <div class="rangee">${!trois && html`<${Choix} label="Style" v=${style} set=${v => maj(x => { x.carte.style = v; })} options=${[['nuit', 'Relief'], ['jeu', 'Comme en jeu']]} />`}<${Btn} k="n s" onClick=${changer}>Changer de carte<//></div>
       ${lieux.length > 0 && html`<h3>Mettre en avant</h3><div class="puces">${ACCENTS.map(([k, t]) => html`<button type="button" aria-pressed=${accent === k} onClick=${() => setAccent(k)}>${t}</button>`)}</div><h3>Lieux</h3>${Object.entries(FAMILLES).filter(([k]) => compte[k]).map(([k, [nom]]) => voir(k, nom, null, compte[k]))}`}
       <h3>Terrain</h3>${Object.entries(TERRAIN).filter(([k]) => k === 'grille' || !trois && c.traces[k]?.length).map(([k, [nom, coul]]) => voir(k, nom, coul))}${c.metro?.voies.length > 0 && html`<label class="case"><input type="checkbox" checked=${metro} onChange=${() => maj(x => { x.carte.metro = !metro; })} /><span>Métro sous l'île</span><small>${c.metro.gares.length} stations</small></label>`}
       ${Object.keys(c.zones).length > 0 && html`<h3>Zones</h3><div class="puces">${ZONES.map(([k, t]) => html`<button type="button" aria-pressed=${zone === k} onClick=${() => setZone(k)}>${t}</button>`)}</div>${zone && html`<ul class="legende">${LEGENDE[zone].map(([t, k]) => html`<li><i style=${`background:${k}`}></i>${t}</li>`)}</ul>${zone === 'butin' && html`<p class="petit doux">Le jeu place les monuments et le butin selon ces paliers : plus le chiffre monte, plus la zone est riche et risquée.</p>`}`}`}
-      <h3>Mes marqueurs</h3>${mes.length ? html`${voir('moi', 'Afficher', null, mes.length)}<ul class="mes">${mes.map(x => html`<li><button type="button" onClick=${() => choisir('m' + x.id)}><i style=${`background:${TYPES[x.t][2]}`}></i>${x.n || TYPES[x.t][0]}<small>${grille(x.x, x.z, c.taille)}</small></button></li>`)}</ul><${Btn} k="s" i="partager" onClick=${() => copier(`${location.origin}${location.pathname}#/carte?m=${coder(mes.map(({ t, x, z, n, c }) => ({ t, x, z, n, c })))}`, 'Lien copié : envoie-le à ton équipe')}>Partager avec mon équipe<//>` : html`<p class="petit doux">Clic droit sur la carte, ou le bouton Marqueur, pour noter ta base, un ennemi ou une cachette.</p>`}
+      <h3>Mes marqueurs</h3>${mes.length ? html`${voir('moi', 'Afficher', null, mes.length)}<ul class="mes">${mes.map(x => html`<li><button type="button" onClick=${() => choisir('m' + x.id)}><i style=${`background:${TYPES[x.t][2]}`}></i>${x.n || TYPES[x.t][0]}<small>${grille(x.x, x.z, c.taille)}</small></button></li>`)}</ul><${Btn} k="s" i="partager" onClick=${() => copier(`${location.origin}${location.pathname}#/carte?m=${coder(miens.map(({ t, x, z, n, c }) => ({ t, x, z, n, c })))}`, 'Lien copié : envoie-le à ton équipe')}>Partager en copie<//>${direct ? miens.length > 0 && html`<${Btn} k="s" i="escouade" onClick=${async () => { for (const x of miens) await donner(x); setSel(null); annoncer("Tes marqueurs sont chez toute l'escouade"); }}>Tout donner à l'escouade<//>` : html`<${Lien} k="n s" i="escouade" href="#/escouade">Partager en direct<//>`}` : html`<p class="petit doux">Clic droit sur la carte, ou le bouton Marqueur, pour noter ta base, un ennemi ou une cachette.</p>`}
       ${trois && html`<p class="petit doux">Relief, routes, rochers et pylônes sont à leur vraie place. Les arbres sont placés au hasard dans les vraies forêts, et les bâtiments des monuments ne sont pas dans le fichier de carte.</p>`}</aside>`}
     ${panneau === 'lieux' && html`<${PanneauOu} ou=${ou} setOu=${setOu} spots=${spots} choisi=${sel?.type === 'spot' ? sel.i : null} choisir=${choisirSpot} taille=${c.taille} fermer=${fermer} />`}
     ${panneau === 'trajet' && html`<${PanneauTrajet} tr=${tr} setTr=${setTr} itin=${itin} liste=${cherche} taille=${c.taille} suivre=${trois && suivre} suit=${suit} survol=${setCurseur} fermer=${fermer} />`}
@@ -287,15 +336,18 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
     ${moi && html`<aside class="volet droite" key=${moi.id}><header><div><h2>${moi.n || TYPES[moi.t][0]}</h2><small>Case ${grille(moi.x, moi.z, c.taille)}</small></div><button type="button" class="fav" aria-label="Fermer" onClick=${() => setSel(null)}><${Icone} n="croix" /></button></header>
       <${Champ} label="Nom"><input type="text" maxlength="60" value=${moi.n} placeholder=${TYPES[moi.t][0]} onInput=${x => changerMarqueur(moi.id, { n: x.target.value })} /><//><${Champ} label="Type"><select value=${moi.t} onChange=${x => changerMarqueur(moi.id, { t: x.target.value })}>${Object.entries(TYPES).map(([k, [t]]) => html`<option value=${k} selected=${moi.t === k}>${t}</option>`)}</select><//>
       <${Champ} label="Note"><textarea rows="3" maxlength="400" value=${moi.c} placeholder="Code, heure, contenu…" onInput=${x => changerMarqueur(moi.id, { c: x.target.value })}></textarea><//>
-      ${moi.t === 'base' && (e.bases.length > 0 || moi.b) && html`<${PlanPose} o=${moi} alt=${ile.current?.alt || T?.alt} trois=${trois} set=${v => changerMarqueur(moi.id, v)} voir=${() => voirBase(moi.x, moi.z)} />`}
+      ${moi.t === 'base' && (e.bases.length > 0 || moi.b) && html`<${PlanPose} o=${moi} plan=${planDe(moi)} alt=${ile.current?.alt || T?.alt} trois=${trois} set=${v => changerMarqueur(moi.id, v)} voir=${() => voirBase(moi.x, moi.z)} />`}
       ${moi.t !== 'base' && pres(moi) && html`<p class="petit doux">À ${nb(pres(moi).d)} m de ${pres(moi).b.n || 'ta base'}</p>`}
+      ${moi.equipe ? html`<p class="petit doux">Posé par ${moi.q || 'un coéquipier'}, visible par toute l'escouade.</p>` : direct && html`<${Btn} k="s" i="escouade" onClick=${() => donner(moi)}>Donner à l'escouade<//>`}
       ${actions({ ...moi, nom: moi.n || TYPES[moi.t][0] })}${T && html`<${Vision} T=${T} x=${moi.x} z=${moi.z} vis=${vis} setVis=${setVis} />`}
-      <${Btn} k="danger" i="corbeille" onClick=${() => { maj(x => { x.marqueurs[cle] = mes.filter(y => y.id !== moi.id); }); setSel(null); }}>Supprimer<//></aside>`}
+      <${Btn} k="danger" i="corbeille" onClick=${() => { retirerMarqueur(moi.id); setSel(null); }}>Supprimer<//></aside>`}
     ${sel?.type === 'point' && T && html`<${FichePoint} T=${T} p=${sel} taille=${c.taille} base=${pres(sel)} vis=${vis} setVis=${setVis} actions=${actions(sel, html`<${Btn} k="s" i="plus" onClick=${() => poserMarqueur(sel.x, sel.z)}>Marqueur<//>`)} fermer=${() => setSel(null)} />`}
     ${spot && html`<${FicheSpot} T=${T} o=${spot} rang=${sel.i + 1} taille=${c.taille} vis=${vis} setVis=${setVis} actions=${actions({ ...spot, nom: `Endroit ${sel.i + 1}` }, html`<${Btn} k="p s" i="base" onClick=${() => { poserMarqueur(spot.x, spot.z, 'base'); annoncer('Base ajoutée à tes marqueurs'); }}>Ma base ici<//>`)} fermer=${() => setSel(null)} />`}
     ${mode === 'poser' && html`<div class="bandeau">${aPoser ? `Clique là où tu veux poser « ${aPoser.nom} ».` : 'Clique sur la carte pour poser ton marqueur.'}<${Btn} k="n s" onClick=${() => { setMode(null); setAPoser(null); }}>Annuler<//></div>`}
+    ${mode === 'ping' && html`<div class="bandeau">Clique sur l'endroit à montrer à ton escouade.<${Btn} k="n s" onClick=${() => setMode(null)}>Annuler<//></div>`}
+    ${ailleurs && !mode && !recus && !perimee && html`<div class="bandeau"><span>Ton escouade est sur ${ailleurs.nom}, tu regardes une autre carte.</span><${Btn} k="p s" onClick=${() => { const { q, cle: _, ...v } = ailleurs; ajouter(v); }}>La rejoindre<//></div>`}
     ${mode === 'mesure' && html`<div class="bandeau mesure">${pts.length < 2 ? 'Clique sur la carte pour tracer ton trajet.' : html`<b class="gros">${nb(dist)}<small>m</small></b><ul>${D.jeu.vitesses.map(v => html`<li key=${v.id}><span>${v.nom}</span><b>${duree(dist / v.ms)}</b></li>`)}</ul>`}<div class="rangee">${pts.length > 0 && html`<${Btn} k="s" onClick=${() => setPts(pts.slice(0, -1))}>Annuler le dernier<//>`}<${Btn} k="n s" onClick=${() => { setMode(null); setPts([]); }}>Terminer<//></div></div>`}
-    ${(perimee || plate) && !vuWipe && !mode && !recus && html`<div class="bandeau"><span>${perimee ? "Ce serveur a wipé : cette carte n'est plus la bonne." : 'Cette carte a été gardée avant la 3D. Recharge-la pour voir ton île en relief.'}</span><${Btn} k="p s" onClick=${changer}>${perimee ? 'Charger la nouvelle' : 'Recharger'}<//>${perimee && mes.length > 0 && html`<${Btn} k="s" onClick=${() => { maj(x => { x.marqueurs[cle] = []; }); setSel(null); }}>Effacer mes marqueurs<//>`}<${Btn} k="n s" onClick=${() => setVuWipe(true)}>Plus tard<//></div>`}
+    ${(perimee || plate) && !vuWipe && !mode && !recus && html`<div class="bandeau"><span>${perimee ? "Ce serveur a wipé : cette carte n'est plus la bonne." : 'Cette carte a été gardée avant la 3D. Recharge-la pour voir ton île en relief.'}</span><${Btn} k="p s" onClick=${changer}>${perimee ? 'Charger la nouvelle' : 'Recharger'}<//>${perimee && mes.length > 0 && html`<${Btn} k="s" onClick=${() => { for (const x of mes) retirerMarqueur(x.id); setSel(null); }}>Effacer les marqueurs<//>`}<${Btn} k="n s" onClick=${() => setVuWipe(true)}>Plus tard<//></div>`}
     ${recus && html`<div class="bandeau"><span>${recus.length ? `${recus.length} marqueur${recus.length > 1 ? 's' : ''} partagé${recus.length > 1 ? 's' : ''} par ton équipe` : 'Ce lien ne contient aucun marqueur valable'}</span>${recus.length > 0 && html`<${Btn} k="p s" onClick=${() => finRecus(true)}>Ajouter<//>`}<${Btn} k="n s" onClick=${() => finRecus(false)}>${recus.length ? 'Ignorer' : 'Fermer'}<//></div>`}
     ${!marche && html`<div class="coord">${pos || `${nb(c.taille)} m`}</div>`}
     ${c.relief && !marche && html`<div class="vues"><${Choix} label="Vue" v=${trois ? '3d' : 'plan'} set=${v => { setPanne(false); setDepart(null); vue(v); }} options=${[['plan', 'Plan'], ['3d', '3D']]} /></div>`}

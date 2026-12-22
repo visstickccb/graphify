@@ -360,7 +360,7 @@ export async function creerIle(canvas, carte, { relief, leger = false, calme = f
     else geste?.tourne ? tourner(dx, dy) : glisser(dx, dy);
     limiter(but); eveil();
   });
-  const lever = e => { if (e.pointerId === mancheId) { mancheId = null; manche[0] = manche[1] = 0; } const seul = doigts.size === 1; doigts.delete(e.pointerId); if (e.type === 'pointerup' && seul && geste && geste.bouge < 6 && !vol && document.pointerLockElement !== canvas && !enMarche()) { const p = pointer(e.offsetX, e.offsetY); surClic(p, geste.bouton === 2, e.offsetX, e.offsetY); } if (!doigts.size) geste = null; };
+  const lever = e => { if (e.pointerId === mancheId) { mancheId = null; manche[0] = manche[1] = 0; } const seul = doigts.size === 1; doigts.delete(e.pointerId); if (e.type === 'pointerup' && seul && geste && geste.bouge < 6 && !vol && document.pointerLockElement !== canvas && !enMarche()) { const p = pointer(e.offsetX, e.offsetY); surClic(p, e.altKey ? 1 : geste.bouton); } if (!doigts.size) geste = null; };
   sur(canvas, 'pointerup', lever); sur(canvas, 'pointercancel', lever); sur(canvas, 'contextmenu', e => e.preventDefault());
   sur(canvas, 'wheel', e => { e.preventDefault(); arreter(); if (vol || cam.mode === 'marche') return; const s = Math.exp(borne(e.deltaY * (e.deltaMode ? 30 : 1), -300, 300) * .0013), p = pointer(e.offsetX, e.offsetY); if (p) { but.x += (p.x - but.x) * (1 - s); but.z += (p.z - but.z) * (1 - s); } but.d *= s; limiter(but); eveil(); }, { passive: false });
   const ECRIT = /INPUT|TEXTAREA|SELECT/, UTILES = /^(Key[WASDQE]|Arrow|Shift|Space|Page)/;

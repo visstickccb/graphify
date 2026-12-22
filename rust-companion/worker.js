@@ -1,10 +1,10 @@
-// Worker Cloudflare « rust-companion » : sert l'appli depuis KV et relaie les infos de serveurs. Aucun compte, aucune donnée de joueur gardée.
+// Worker Cloudflare « rust-companion » : sert l'appli depuis KV, relaie les infos de serveurs et héberge les escouades en direct. Aucun compte, aucune adresse IP gardée.
 // Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là. Ensuite outils/assets.js.
 const DEPOT = 'https://raw.githubusercontent.com/visstickccb/graphify';
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
 // connect-src https: est nécessaire : un joueur peut charger la carte de son serveur depuis n'importe quel hébergeur.
 const SECURITE = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://files.facepunch.com; connect-src 'self' https:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://files.facepunch.com; connect-src 'self' https: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()', 'strict-transport-security': 'max-age=31536000',
 };
 class Erreur extends Error { constructor(statut, texte) { super(texte); this.statut = statut; } }
@@ -12,7 +12,12 @@ const json = (d, statut = 200, cache = 0) => new Response(JSON.stringify(d), { s
 
 export default {
   async fetch(req, env, ctx) {
-    const u = new URL(req.url);
+    const u = new URL(req.url), salle = u.pathname.match(/^\/api\/escouade\/([A-HJ-NP-Z2-9]{8})$/);
+    if (salle) {
+      if (req.headers.get('upgrade') !== 'websocket') return json({ erreur: 'Cette adresse sert au direct.' }, 426);
+      if (req.headers.get('origin') !== u.origin) return json({ erreur: 'Origine refusée' }, 403);
+      return env.ESCOUADES.get(env.ESCOUADES.idFromName(salle[1])).fetch(req);
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json({ erreur: 'Méthode refusée' }, 405);
     try { return u.pathname.startsWith('/api/') ? await api(u, env, ctx) : await fichier(u, env); }
     catch (e) { if (!(e instanceof Erreur)) console.error(e.stack || e); return json({ erreur: e instanceof Erreur ? e.message : 'Une erreur est survenue. Réessaie dans une minute.' }, e.statut || 500); }
@@ -159,4 +164,52 @@ async function version(ctx) {
   const c = k => i?.match(new RegExp(`<${k}>([\\s\\S]*?)</${k}>`))?.[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
   if (!c('title')) throw new Erreur(502, 'Flux officiel illisible.');
   return { titre: c('title').slice(0, 120), url: c('link'), date: (date(c('pubDate')) || '').slice(0, 10) };
+}
+
+/* ---------- Escouade : une salle par code, en direct ---------- */
+// Un tableau partagé « clé → valeur ». La salle s'efface après 14 jours sans changement.
+const SALLE = { gens: 12, cles: 400, message: 6000, vie: 14 * 864e5 }, CLE = /^[a-z]:[\w-]{1,40}$/;
+export class Escouade {
+  constructor(ctx) {
+    this.ctx = ctx; this.debit = new WeakMap(); this.reveil = 0;
+    // Le « p » de présence reçoit sa réponse sans réveiller la salle.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'p'));
+    ctx.blockConcurrencyWhile(async () => { this.doc = await ctx.storage.list(); });
+  }
+  gens(sauf) { return this.ctx.getWebSockets().filter(w => w !== sauf).map(w => w.deserializeAttachment()).sort((a, b) => a.a - b.a); }
+  dire(x, sauf) { const s = JSON.stringify(x); for (const w of this.ctx.getWebSockets()) if (w !== sauf) try { w.send(s); } catch { /* déjà parti */ } }
+  async fetch(req) {
+    const [client, ws] = Object.values(new WebSocketPair()), neuf = new URL(req.url).searchParams.has('neuf'), la = this.doc.has('salle');
+    // Un navigateur ne lit pas le refus d'une connexion : on l'accepte, puis on la ferme avec la raison.
+    const refus = neuf && la ? 4009 : !neuf && !la ? 4004 : this.ctx.getWebSockets().length >= SALLE.gens ? 4001 : 0;
+    if (refus) { ws.accept(); ws.close(refus); return new Response(null, { status: 101, webSocket: client }); }
+    this.ctx.acceptWebSocket(ws);
+    const moi = crypto.randomUUID().slice(0, 8); ws.serializeAttachment({ id: moi, nom: 'Joueur', c: 0, a: Date.now() });
+    if (!la) this.ecrire('salle', Date.now());
+    const doc = Object.fromEntries(this.doc); delete doc.salle; ws.send(JSON.stringify({ t: 'tout', moi, h: Date.now(), doc, gens: this.gens() }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  ecrire(k, v) {
+    if (v === null) { this.doc.delete(k); this.ctx.storage.delete(k); } else { this.doc.set(k, v); this.ctx.storage.put(k, v); }
+    if (Date.now() - this.reveil > 36e5) { this.reveil = Date.now(); this.ctx.storage.setAlarm(this.reveil + SALLE.vie); }
+  }
+  webSocketMessage(ws, brut) {
+    // 15 messages par seconde en moyenne, 40 d'un coup : au-delà, on ignore.
+    const la = Date.now(), d = this.debit.get(ws) || { n: 40, t: la }; d.n = Math.min(40, d.n + (la - d.t) * .015); d.t = la; this.debit.set(ws, d);
+    if (d.n < 1 || typeof brut !== 'string' || brut.length > SALLE.message) return; d.n--;
+    let m; try { m = JSON.parse(brut); } catch { return; }
+    const moi = ws.deserializeAttachment(), q = moi.id;
+    if (m?.t === 'moi') { ws.serializeAttachment({ ...moi, nom: String(m.nom || '').trim().slice(0, 20) || 'Joueur', c: Math.abs(m.c | 0) % 8, k: String(m.k || '').slice(0, 60) }); this.dire({ t: 'gens', gens: this.gens() }); }
+    else if (m?.t === 'met' && CLE.test(m.k) && (m.v === null || m.v && typeof m.v === 'object' && !Array.isArray(m.v))) {
+      if (m.v && !this.doc.has(m.k) && this.doc.size > SALLE.cles) return ws.send('{"t":"plein"}');
+      this.ecrire(m.k, m.v); this.dire({ t: 'met', k: m.k, v: m.v, q }, ws);
+    } else if (m?.t === 'plus' && CLE.test(m.k) && Number.isFinite(m.n)) {
+      // L'addition se fait ici : deux joueurs qui déposent en même temps comptent tous les deux.
+      const v = this.doc.get(m.k); if (!Number.isFinite(v?.fait)) return;
+      const x = { ...v, fait: Math.max(0, v.fait + m.n) }; this.ecrire(m.k, x); this.dire({ t: 'met', k: m.k, v: x, q });
+    } else if ((m?.t === 'vu' || m?.t === 'ping') && [m.x, m.z].every(Number.isFinite)) this.dire({ t: m.t, q, k: String(m.k || '').slice(0, 60), n: String(m.n || '').slice(0, 8), x: Math.round(m.x), z: Math.round(m.z) }, m.t === 'vu' ? ws : null);
+  }
+  webSocketClose(ws) { this.dire({ t: 'gens', gens: this.gens(ws) }, ws); }
+  webSocketError(ws) { this.webSocketClose(ws); }
+  async alarm() { if (this.ctx.getWebSockets().length) return this.ctx.storage.setAlarm(Date.now() + SALLE.vie); await this.ctx.storage.deleteAll(); this.doc = new Map(); }
 }

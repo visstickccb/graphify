@@ -3,11 +3,15 @@ import { D } from '../donnees.js';
 import { maj, useEtat } from '../etat.js';
 import { wipeForce } from '../calculs.js';
 import { lancerMinuterie } from '../suivi.js';
+import { mettre, S } from '../escouade.js';
 
-export function Minuteries() {
-  const e = useEtat(), [, tic] = useState(0);
-  useEffect(() => { if (!e.minuteries.length) return; const t = setInterval(() => tic(x => x + 1), 1000); return () => clearInterval(t); }, [e.minuteries.length]);
-  return html`<ul class="minuteries">${[...e.minuteries].sort((a, b) => a.fin - b.fin).map(m => { const r = Math.max(0, (m.fin - Date.now()) / 1000); return html`<li key=${m.id} class=${r ? '' : 'finie'}><div class="mil"><span>${m.nom}</span><div class="jauge"><i style=${`width:${100 - r / m.duree * 100}%`}></i></div></div><b class="gros">${r ? chrono(r) : 'Terminé'}</b>${!r && html`<${Btn} k="s" onClick=${() => maj(x => { const y = x.minuteries.find(z => z.id === m.id); y.fin = Date.now() + y.duree * 1000; y.dit = false; })}>Relancer<//>`}<${Btn} k="n s i" i="croix" aria-label=${`Supprimer la minuterie ${m.nom}`} onClick=${() => maj(x => { x.minuteries = x.minuteries.filter(z => z.id !== m.id); })} /></li>`; })}</ul>`;
+// liste : celles de l'escouade, sinon les miennes.
+export function Minuteries({ liste }) {
+  const e = useEtat(), [, tic] = useState(0), l = liste ? liste.map(m => ({ ...m, id: m.cle, fin: m.fin - S.ecart })) : e.minuteries;
+  const relancer = m => liste ? mettre(m.cle, { ...m, fin: Date.now() + S.ecart + m.duree * 1000 }) : maj(x => { const y = x.minuteries.find(z => z.id === m.id); y.fin = Date.now() + y.duree * 1000; y.dit = false; });
+  const oter = m => liste ? mettre(m.cle, null) : maj(x => { x.minuteries = x.minuteries.filter(z => z.id !== m.id); });
+  useEffect(() => { if (!l.length) return; const t = setInterval(() => tic(x => x + 1), 1000); return () => clearInterval(t); }, [l.length]);
+  return html`<ul class="minuteries">${[...l].sort((a, b) => a.fin - b.fin).map(m => { const r = Math.max(0, (m.fin - Date.now()) / 1000); return html`<li key=${m.id} class=${r ? '' : 'finie'}><div class="mil"><span>${m.nom}${liste && m.q && html`<small class="doux"> par ${m.q}</small>`}</span><div class="jauge"><i style=${`width:${100 - r / m.duree * 100}%`}></i></div></div><b class="gros">${r ? chrono(r) : 'Terminé'}</b>${!r && html`<${Btn} k="s" onClick=${() => relancer(m)}>Relancer<//>`}<${Btn} k="n s i" i="croix" aria-label=${`Supprimer la minuterie ${m.nom}`} onClick=${() => oter(m)} /></li>`; })}</ul>`;
 }
 const chrono = s => { s = Math.ceil(s); const h = Math.floor(s / 3600), z = n => String(n).padStart(2, '0'); return s >= 86400 ? duree(s) : `${h ? h + ':' : ''}${h ? z(Math.floor(s % 3600 / 60)) : Math.floor(s / 60)}:${z(s % 60)}`; };
 

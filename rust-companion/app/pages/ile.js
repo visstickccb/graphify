@@ -8,11 +8,11 @@ import ICONES from '../icones.js';
 
 const veut = q => matchMedia(q).matches, PX = 4.2, ROSE = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SO', 270: 'O', 315: 'NO' };
 const heureTexte = h => `${Math.floor(h)} h ${String(Math.round(h % 1 * 60) % 60).padStart(2, '0')}`;
-const RANG = { moi: 9, choix: 8, grand: 6, sur: 5, moyen: 4, mer: 3, carriere: 2, route: 2, tunnel: 1, grotte: 0, nature: 0 };
+const RANG = { ping: 10, moi: 9, choix: 8, grand: 6, sur: 5, moyen: 4, mer: 3, carriere: 2, route: 2, tunnel: 1, grotte: 0, nature: 0 };
 
 /* L'île en 3D. etiquettes : [{ cle, x, z, nom, ic, k (famille, « moi » ou « choix »), c, n, clic }]. */
 export default function Ile({ c, relief, depart, bases, etiquettes, choisi, trajet, curseur, marges, calque, metro, quadrillage, surClic, surPos, surMode, surPanne, api }) {
-  const toile = useRef(), couche = useRef(), rose = useRef(), infos = useRef(), ile = useRef(), marques = useRef([]), clic = useRef();
+  const toile = useRef(), couche = useRef(), rose = useRef(), infos = useRef(), ile = useRef(), marques = useRef([]), clic = useRef(), amis = useRef(new Map()), foule = useRef();
   const [pret, setPret] = useState(false), [mode, setMode] = useState('survol'), [heure, setHeure] = useState(9.5), [vite, setVite] = useState(1), tactile = veut('(pointer: coarse)');
   clic.current = surClic;
 
@@ -32,7 +32,7 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
     }
     for (const [, m] of vus.sort((a, b) => b[0] - a[0])) {
       const l = m.l / 2 + 4, [x, y] = m.p;
-      if (i.cache(m.x, m.y + (marche ? 16 : 44), m.z) && m.k !== 'moi' || pris.some(q => Math.abs(q[0] - x) < q[2] + l && Math.abs(q[1] - y) < 40)) { m.p = null; continue; }
+      if (i.cache(m.x, m.y + (marche ? 16 : 44), m.z) && (RANG[m.k] ?? 0) < 9 || pris.some(q => Math.abs(q[0] - x) < q[2] + l && Math.abs(q[1] - y) < 40)) { m.p = null; continue; }
       pris.push([x, y, l]);
     }
     for (const m of marques.current) {
@@ -42,14 +42,22 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
       if (marche !== m.marche || marche && Math.abs((m.dit || 0) - m.d) > 5) { m.petit.textContent = marche ? (m.d < 995 ? `${Math.round(m.d / 5) * 5} m` : `${nb(m.d / 1000, 1)} km`) : m.n || ''; m.marche = marche; m.dit = m.d; m.l = m.el.offsetWidth; }
     }
   };
+  // Les pointeurs des coéquipiers glissent tout seuls : inutile de redessiner l'île pour eux.
+  const placerAmis = (i, doux) => { for (const a of amis.current.values()) { const p = i.projeter(a.x, a.y, a.z); a.el.style.transition = doux ? 'transform 340ms linear' : 'none'; a.el.classList.toggle('hors', !p); if (p) a.el.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`; } };
   const choisiRef = useRef(); choisiRef.current = choisi;
 
   useEffect(() => {
     let vivant = true;
-    creerIle(toile.current, c, { relief, leger: tactile || navigator.deviceMemory < 4, calme: veut('(prefers-reduced-motion: reduce)'), surVue: placer, surClic: (p, droit) => p && clic.current(p, droit), surPanne: () => surPanne('La 3D s’est arrêtée : la carte graphique était trop occupée.') }).then(i => {
+    creerIle(toile.current, c, { relief, leger: tactile || navigator.deviceMemory < 4, calme: veut('(prefers-reduced-motion: reduce)'), surVue: i => { placer(i); placerAmis(i); }, surClic: (p, bouton) => p && clic.current(p, bouton), surPanne: () => surPanne('La 3D s’est arrêtée : la carte graphique était trop occupée.') }).then(i => {
       if (!vivant) return i.detruire();
       ile.current = i; api.current = i; i.lumiere(heure); setPret(true);
       const { marcher, survoler } = i; i.marcher = (...a) => { setMode('marche'); surMode('marche'); marcher(...a); }; i.survoler = (...a) => { setMode('survol'); surMode('survol'); survoler(...a); };
+      // v : { x, z, nom, c }. Sans rien, tout le monde s'en va.
+      i.ami = (q, v) => {
+        if (!q) { amis.current.clear(); foule.current.textContent = ''; return; }
+        let a = amis.current.get(q); if (!a) { const el = document.createElement('div'); el.className = 'ami'; el.append(document.createElement('b')); foule.current.append(el); amis.current.set(q, a = { el }); }
+        Object.assign(a, { x: v.x, y: Math.max(0, i.alt(v.x, v.z)) + 1, z: v.z }); a.el.style.setProperty('--c', v.c); a.el.firstChild.textContent = v.nom; placerAmis(i, true);
+      };
       depart ? i.marcher(depart.x, depart.z) : i.entree();
     }, x => vivant && surPanne(x.message));
     const esc = e => { if (e.key === 'Escape' && ile.current?.mode === 'marche' && !document.pointerLockElement) { e.stopPropagation(); ile.current.survoler(); } };
@@ -70,7 +78,7 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
     });
     for (const m of marques.current) m.l = m.el.offsetWidth;
     // Un faisceau se voit de loin, même derrière une colline.
-    i.tracer('faisceaux', marques.current.filter(m => m.k === 'moi' || m.k === 'choix').map(m => [[m.x, m.y - 2, m.z], [m.x, m.y + (m.k === 'moi' ? 240 : 170), m.z], [m.pose ? .35 : 2.6, 1.6, -1], i.rgb(m.c, .95)]), { dessous: .3 });
+    i.tracer('faisceaux', marques.current.filter(m => m.k === 'moi' || m.k === 'choix' || m.k === 'ping').map(m => [[m.x, m.y - 2, m.z], [m.x, m.y + (m.k === 'moi' ? 240 : 170), m.z], [m.pose ? .35 : 2.6, 1.6, -1], i.rgb(m.c, .95)]), { dessous: .3 });
   }, [pret, etiquettes]);
   useEffect(() => { for (const m of marques.current) m.el.classList.toggle('choisi', m.cle === choisi); pret && ile.current.dessiner(); }, [pret, choisi, etiquettes]);
   useEffect(() => { if (!pret) return; const i = ile.current, v = i.rgb('#b9f34a'); i.tracer('trajet', (trajet || []).slice(1).map((p, q) => [[trajet[q][0], trajet[q][1] + 1.3, trajet[q][2]], [p[0], p[1] + 1.3, p[2]], [2.4, 2, 0], v]), { dessous: .28 }); }, [pret, trajet]);
@@ -87,10 +95,10 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
   useEffect(() => { pret && ile.current.lumiere(heure); }, [pret, heure]);
   useEffect(() => { pret && ile.current.vitesse(vite); }, [pret, vite]);
 
-  const bouger = e => { if (!ile.current || mode === 'marche' || e.buttons) return; const p = ile.current.pointer(e.offsetX, e.offsetY); surPos(p ? `${grille(p.x, p.z, c.taille) || ''}, ${nb(p.y)} m` : ''); };
+  const bouger = e => { if (!ile.current || mode === 'marche' || e.buttons) return; const p = ile.current.pointer(e.offsetX, e.offsetY); surPos(p ? `${grille(p.x, p.z, c.taille) || ''}, ${nb(p.y)} m` : '', p); };
   return html`<div class=${`ile ${mode}`}>
     <canvas ref=${toile} tabindex="0" aria-label="Île du serveur en 3D. Flèches pour se déplacer, A et E pour tourner." onPointerMove=${bouger}></canvas>
-    <div class="etiqs" ref=${couche}></div>
+    <div class="etiqs" ref=${couche}></div><div class="etiqs" ref=${foule}></div>
     ${!pret && html`<div class="demarrage"><b>Construction de l'île…</b></div>`}
     <div class="boussole" aria-hidden="true"><div ref=${rose}>${[...Array(97)].map((_, i) => { const a = (i * 7.5 + 180) % 360, r = ROSE[a]; return html`<span key=${i} class=${r ? 'fort' : ''} style=${`left:${i * 7.5 * PX}px`}>${r || (a % 15 ? '' : a)}</span>`; })}</div></div>
     ${mode === 'marche' && html`<div class="marche-infos"><span ref=${infos}></span>${!tactile && html`<small>Clique pour regarder autour. Z Q S D pour marcher, Maj pour courir, Espace pour sauter.</small>`}<div class="rangee"><div class="puces">${[[1, 'Vitesse du jeu'], [5, 'Rapide']].map(([v, t]) => html`<button type="button" aria-pressed=${vite === v} onClick=${() => setVite(v)}>${t}</button>`)}</div><${Btn} k="p s" onClick=${() => ile.current.survoler()}>Reprendre de la hauteur<//></div></div>`}

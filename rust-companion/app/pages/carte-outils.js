@@ -81,10 +81,11 @@ export function FicheSpot({ T, o, rang, taille, vis, setVis, actions, fermer }) 
 }
 
 // Une base de l'atelier posée sur ce marqueur, tournée et comparée au terrain.
-export function PlanPose({ o, alt, trois, set, voir }) {
-  const { bases } = useEtat(), b = bases.find(x => x.id === o.b), a = b && emprise(b) && alt && assise(b, alt, o.x, o.z, (o.r || 0) * Math.PI / 180), h = a && a.haut - a.bas;
-  return html`<${Champ} label="Plan de l'atelier"><select value=${b ? o.b : ''} onChange=${e => set({ b: e.target.value || undefined })}><option value="" selected=${!b}>Aucun</option>${bases.map(x => html`<option value=${x.id} key=${x.id} selected=${x.id === o.b}>${x.nom}</option>`)}</select><//>
+// plan : la base posée, à moi ou reçue de l'escouade (dans ce cas o.b est son code).
+export function PlanPose({ o, plan: b, alt, trois, set, voir }) {
+  const { bases } = useEtat(), recu = o.equipe && !!o.b, a = b && emprise(b) && alt && assise(b, alt, o.x, o.z, (o.r || 0) * Math.PI / 180), h = a && a.haut - a.bas;
+  return html`<${Champ} label="Plan de l'atelier"><select value=${b || recu ? o.b : ''} onChange=${e => e.target.value !== o.b && set({ b: e.target.value || undefined })}><option value="" selected=${!b && !recu}>Aucun</option>${recu && html`<option value=${o.b} selected>${b ? b.nom : 'Plan reçu'}</option>`}${bases.map(x => html`<option value=${x.id} key=${x.id} selected=${x.id === o.b}>${x.nom}</option>`)}</select><//>
     ${b && html`<${Champ} label=${`Orientation : ${o.r || 0}°`}><input type="range" min="0" max="345" step="15" value=${o.r || 0} onInput=${e => set({ r: +e.target.value })} /><//>
       ${a && html`<ul class="resume"><li><span>Dénivelé sous la base</span><b class=${h > 2.5 ? 'att' : ''}>${nb(h, 1)} m${h < .8 ? ', presque plat' : h > 2.5 ? ', trop en pente' : ''}</b></li></ul>`}
-      <div class="actions-fiche">${trois && html`<${Btn} k="s" i="oeil" onClick=${voir}>Voir de près<//>`}<${Lien} k="s" i="atelier" href=${`#/atelier/${b.id}`}>Atelier<//></div>`}`;
+      <div class="actions-fiche">${trois && html`<${Btn} k="s" i="oeil" onClick=${voir}>Voir de près<//>`}<${Lien} k="s" i="atelier" href=${recu ? `#/atelier/lien?b=${o.b}` : `#/atelier/${b.id}`}>${recu ? 'Copier dans mon atelier' : 'Atelier'}<//></div>`}`;
 }

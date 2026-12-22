@@ -3,9 +3,11 @@ import { charger, chercher, D } from './donnees.js';
 import { serveurActif, useEtat, vu } from './etat.js';
 import { rafraichir } from './serveur.js';
 import { surveiller } from './suivi.js';
+import { brancher, COULEURS, ecouter, joueur, liste, S, useEscouade } from './escouade.js';
+import { son } from './son.js';
 
 export const MENU = [
-  ['Jouer', [{ id: '', nom: 'Accueil', ic: 'accueil' }, { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur 3d relief métro où construire itinéraire' }, { id: 'atelier', nom: 'Atelier', ic: 'atelier', alias: 'construire base 3d créateur plan simuler raid fondation' }, { id: 'serveurs', nom: 'Serveurs', ic: 'serveur', alias: 'wipe favoris battlemetrics' }]],
+  ['Jouer', [{ id: '', nom: 'Accueil', ic: 'accueil' }, { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur 3d relief métro où construire itinéraire' }, { id: 'atelier', nom: 'Atelier', ic: 'atelier', alias: 'construire base 3d créateur plan simuler raid fondation' }, { id: 'escouade', nom: 'Escouade', ic: 'escouade', alias: 'équipe amis clan code partager direct coéquipiers signaler' }, { id: 'serveurs', nom: 'Serveurs', ic: 'serveur', alias: 'wipe favoris battlemetrics' }]],
   ['Calculer', [
     { id: 'raid', nom: 'Raid', ic: 'raid', alias: 'c4 roquette satchel explosif coût' }, { id: 'fabrication', nom: 'Fabrication', ic: 'fabrication', alias: 'craft temps composants' },
     { id: 'recyclage', nom: 'Recyclage', ic: 'recyclage', alias: 'recycleur scrap ferraille' }, { id: 'entretien', nom: 'Entretien et decay', ic: 'entretien', alias: 'upkeep tc armoire dégradation tool cupboard' },
@@ -37,8 +39,14 @@ function Palette({ fermer }) {
     <ul role="listbox">${r.map((x, k) => html`<li role="option" key=${x.type + x.id} aria-selected=${k === i} onPointerMove=${() => k !== i && setI(k)}><a href=${x.lien} tabindex="-1" onClick=${fermer}><span class="cadre">${x.objet ? html`<${Objet} id=${x.id} t="32" />` : html`<${Icone} n=${x.ic} />`}</span>${x.nom}<small>${x.type}</small></a></li>`)}${!r.length && html`<li class="doux" style="padding:14px">Aucun résultat pour « ${q} »</li>`}</ul></dialog>`;
 }
 
+// Qui est là, en direct, sur toutes les pages.
+function Presents() {
+  const { gens, lien } = useEscouade();
+  return html`<a class=${`presents ${lien}`} href="#/escouade" aria-label=${lien === 'direct' ? `Escouade : ${gens.map(g => g.nom).join(', ')}` : 'Escouade, connexion en cours'}>${gens.slice(0, 4).map(g => html`<span key=${g.id} style=${`--c:${COULEURS[g.c]}`}>${[...g.nom][0]?.toUpperCase()}</span>`)}${gens.length > 4 && html`<b>+${gens.length - 4}</b>`}${lien !== 'direct' && html`<i></i>`}</a>`;
+}
+
 function Appli() {
-  const e = useEtat();
+  const e = useEtat(); useEscouade();
   const [r, setR] = useState(route()), [Vue, setVue] = useState(null), [menu, setMenu] = useState(false), [cherche, setCherche] = useState(false), [erreur, setErreur] = useState(null);
   const s = serveurActif();
   useEffect(() => {
@@ -62,18 +70,19 @@ function Appli() {
     f(); const t = setInterval(f, 60000);
     return () => clearInterval(t);
   }, [s?.id]);
-  useEffect(() => { surveiller(); const f = () => document.hidden || surveiller(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [e.minuteries.map(m => m.fin).join()]);
+  useEffect(() => { surveiller(); const f = () => document.hidden || surveiller(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [[...e.minuteries, ...liste('t')].map(m => m.fin).join()]);
+  useEffect(() => { brancher(); return ecouter(m => { if (m.t !== 'ping' || m.q === S.moi) return; son.signal(); annoncer(`${joueur(m.q).nom} signale ${m.n ? `la case ${m.n}` : 'un endroit'} sur la carte`); }); }, []);
   const lien = o => html`<a class="nav" key=${o.id} href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} />${o.nom}</a>`;
   return html`<div class="app">
     ${menu && html`<div class="voile" onClick=${() => setMenu(false)}></div>`}
     <nav class=${`cote ${menu ? 'ouvert' : ''}`} aria-label="Navigation"><a class="marque" href="#/"><img src=${new URL('./logo.svg', import.meta.url)} alt="" />Rust Companion</a>
       ${MENU.map(([g, l]) => html`<h2>${g}</h2>${l.map(lien)}`)}<div style="flex:1;min-height:14px"></div>${lien(TOUS.at(-1))}</nav>
     <div class="corps">
-      <header class="haut"><button type="button" class="ouvrir-recherche" onClick=${() => setCherche(true)}><${Icone} n="recherche" t="18" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>
+      <header class="haut"><button type="button" class="ouvrir-recherche" onClick=${() => setCherche(true)}><${Icone} n="recherche" t="18" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>${e.escouade.code && html`<${Presents} />`}
         <a class="puce-serveur" href="#/serveurs"><span class=${`point ${s ? (s.statut === 'online' ? 'on' : s.manuel ? '' : 'off') : ''}`}></span><span>${s ? s.nom : 'Choisir un serveur'}</span></a></header>
       <main id="contenu" tabindex="-1">${erreur !== null ? html`<div class="page"><div class="vide"><${Icone} n="alerte" t="28" /><b>Cette page n'a pas pu se charger</b><div>Vérifie ta connexion, puis réessaie.</div><${Btn} onClick=${() => location.reload()}>Recharger<//></div></div>` : Vue && html`<${Vue} key=${r.p} id=${r.id} />`}</main>
     </div>
-    <nav class="basse" aria-label="Raccourcis">${[OUTILS[0], OUTILS[1], OUTILS[3], OUTILS.find(o => o.id === 'wiki')].map(o => html`<a href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} t="22" />${o.nom}</a>`)}<button type="button" onClick=${() => setMenu(true)}><${Icone} n="menu" t="22" />Menu</button></nav>
+    <nav class="basse" aria-label="Raccourcis">${['', 'carte', 'escouade', 'wiki'].map(id => OUTILS.find(o => o.id === id)).map(o => html`<a href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} t="22" />${o.nom}</a>`)}<button type="button" onClick=${() => setMenu(true)}><${Icone} n="menu" t="22" />Menu</button></nav>
     ${cherche && html`<${Palette} fermer=${() => setCherche(false)} />`}<${Annonces} />
   </div>`;
 }

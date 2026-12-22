@@ -3,6 +3,7 @@ import { etat, maj } from './etat.js';
 import { annoncer } from './ui.js';
 import { D } from './donnees.js';
 import { fois, plafond, somme } from './calculs.js';
+import { liste, S } from './escouade.js';
 
 export function ajouterAuFarm(tas) {
   maj(e => { for (const [id, n] of Object.entries(tas)) { const l = e.farm.find(x => x.id === id); if (l) l.but += plafond(n); else e.farm.push({ id, but: plafond(n), fait: 0 }); } });
@@ -11,11 +12,15 @@ export function ajouterAuFarm(tas) {
 
 // Sonne quand une minuterie finit, quelle que soit la page ouverte. On n'attend que la prochaine : rien ne tourne entre-temps.
 let attente;
+const dites = new Set();
 export function surveiller() {
   clearTimeout(attente);
+  // Celles de l'escouade : on ne sonne pas pour une minuterie finie pendant que l'appli était fermée.
+  const equipe = liste('t').map(m => ({ ...m, fin: m.fin - S.ecart })).filter(m => !dites.has(m.cle + m.fin));
+  for (const m of equipe) if (m.fin <= Date.now()) { dites.add(m.cle + m.fin); if (Date.now() - m.fin < 15e3) sonner(m.nom); }
   const finies = etat().minuteries.filter(m => !m.dit && m.fin <= Date.now());
   if (finies.length) { maj(e => { for (const m of e.minuteries) if (m.fin <= Date.now()) m.dit = true; }); for (const m of finies) sonner(m.nom); }
-  const l = etat().minuteries.filter(m => !m.dit);
+  const l = [...etat().minuteries.filter(m => !m.dit), ...equipe.filter(m => m.fin > Date.now())];
   // setTimeout déborde après 24 jours : on revérifie au plus tard dans l'heure.
   if (l.length) attente = setTimeout(surveiller, Math.min(3600e3, Math.min(...l.map(m => m.fin)) - Date.now() + 50));
 }

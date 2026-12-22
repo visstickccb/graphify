@@ -15,4 +15,5 @@ son.casse = () => { if (!pret()) return; bruit(.16, .5, 300, 3200, 'bandpass'); 
 son.bip = () => { if (pret()) note(.07, .07, 1850, 1850, 'square'); };
 son.tir = () => { if (pret()) bruit(.13, .16, 400, 4200); };
 son.depart = () => { if (pret()) bruit(.16, .5, 260, 1900, 'bandpass'); };
+son.signal = () => { if (pret()) { note(.1, .16, 880, 880); setTimeout(() => note(.1, .26, 1320, 1320), 110); } };
 son.pose = () => { if (pret()) { bruit(.09, .09, 200, 1100); note(.09, .07, 190, 110); } };
