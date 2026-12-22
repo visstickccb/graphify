@@ -1433,6 +1433,8 @@ constexpr int kHeader = 56, kRail = 92;
 
 // ---------------------------------------------------------------- MainComponent
 
+static bool sharedBool(const juce::String& key);
+
 MainComponent::MainComponent()
 {
     setOpaque(true);
@@ -1467,6 +1469,27 @@ MainComponent::MainComponent()
     account->sendCrash("audio");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
+    // The mixer's values and the mute key; not what belongs to this PC (devices, sounds, keys of the sounds)
+    juce::StringArray kept { "muteKey" };
+    for (auto& [k, a] : floatParams(mixer, board.gainDb)) kept.add(k);
+    for (auto& [k, a] : boolParams(mixer)) if (sharedBool(k)) kept.add(k);
+    backup = std::make_unique<vx::Backup>(*account, "audio", std::vector<vx::Backup::Source> { { props.get(), [kept](const juce::String& k) { return kept.contains(k); } } });
+    backup->beforeSave = [this] { saveSettings(); };
+    backup->onFound = [this](juce::Time t, std::function<void(bool)> answer)
+    {
+        dialog(tx("Tes réglages t'attendent"), tx("Ton compte garde ceux de ton autre PC, du ") + t.formatted(tx("%d/%m à %Hh%M")) + tx(" : volumes, égaliseur, antibruit, compresseur et voix. Les mettre ici ?"),
+               { tx("Les récupérer"), tx("Garder ceux d'ici") }, [answer](int r, const juce::StringArray&) { if (r > 0) answer(r == 1); });  // closed without an answer: asked again next time
+    };
+    backup->onRestore = [this]
+    {
+        juce::MessageManager::callAsync([w = juce::Component::SafePointer<juce::DocumentWindow>(findParentComponentOfClass<juce::DocumentWindow>())]
+        {
+            if (w == nullptr) return;
+            w->clearContentComponent();
+            vx::Backup::putBack();
+            w->setContentOwned(new MainComponent(), false);
+        });
+    };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
@@ -1712,7 +1735,7 @@ void MainComponent::accountMenu()
     if (sheet != nullptr) { shut(); return; }
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, true, std::vector<S::Perk> {
-          { tx("Mixeur, voix Grave, 3 sons à la soundboard"), S::basic }, { tx("Voix UHQ, compresseur, 5 sons"), S::booster },
+          { tx("Mixeur, voix Grave, 3 sons à la soundboard"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Voix UHQ, compresseur, 5 sons"), S::booster },
           { tx("Toutes les voix, sons illimités, forum"), S::premium } });
     sheet->onClose = shut;
     addAndMakeVisible(*sheet);
@@ -2068,6 +2091,7 @@ MainComponent::~MainComponent()
             && mic.isNotEmpty() && !mic.containsIgnoreCase("CABLE"))
             vx::setDefaultDevice(mic.toStdString(), true);
     }
+    backup = nullptr;
     account = nullptr;
     saveSettings();
     monitor.close();

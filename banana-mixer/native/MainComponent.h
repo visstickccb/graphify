@@ -5,6 +5,7 @@
 #include "Soundboard.h"
 #include "Account.h"
 #include "AccountSheet.h"
+#include "Backup.h"
 #include "Theme.h"
 #include "Glass.h"
 #include "Forum.h"
@@ -80,6 +81,7 @@ private:
     vx::MonitorOut monitor;
     std::unique_ptr<juce::PropertiesFile> props;
     std::unique_ptr<vx::Account> account;
+    std::unique_ptr<vx::Backup> backup;
 
     std::atomic<bool> mainIsMonitor { false };  // no virtual cable: the output device is the headphones
     double rate = 48000.0;

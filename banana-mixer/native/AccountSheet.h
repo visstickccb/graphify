@@ -52,14 +52,27 @@ struct AccountSheet : juce::Component, private juce::Timer
         sub.setMinimumHorizontalScale(1.0f);
         discordBtn.onClick = [this] { error = {}; account.login("discord"); };
         googleBtn.onClick = [this] { error = {}; account.login("google"); };
-        main.onClick = [this] { if (account.busy()) account.reopen(); else juce::URL(account.inviteUrl()).launchInDefaultBrowser(); };
-        second.onClick = [this] { if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
+        main.onClick = [this] { if (inviting) copyLink(); else if (account.busy()) account.reopen(); else juce::URL(account.inviteUrl()).launchInDefaultBrowser(); };
+        second.onClick = [this] { if (inviting) invite(false); else if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
         out.onClick = [this] { account.logout(); };
         close.onClick = [this] { if (onClose) onClose(); };
         close.setTooltip("Fermer");
-        for (auto* b : { &main, &second, &out }) momentary(*b);
+        for (auto* b : { &main, &second, &out, &use }) momentary(*b);
         main.setToggleState(true, juce::dontSendNotification);
-        for (auto* c : std::initializer_list<juce::Component*> { &title, &sub, &discordBtn, &googleBtn, &main, &second, &out, &close }) addAndMakeVisible(c);
+        friends.onClick = [this] { invite(!inviting); };
+        use.onClick = [this] { useCode(); };
+        theirs.setFont(font(16.0f, true));
+        theirs.setIndents(14, 10);
+        theirs.setInputRestrictions(6, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz23456789");
+        theirs.setTextToShowWhenEmpty(tx("Le code d'un ami"), muted);
+        theirs.setColour(juce::TextEditor::backgroundColourId, juce::Colours::white.withAlpha(0.06f));
+        theirs.setColour(juce::TextEditor::outlineColourId, juce::Colours::white.withAlpha(0.16f));
+        theirs.setColour(juce::TextEditor::focusedOutlineColourId, cyan.withAlpha(0.8f));
+        theirs.setColour(juce::TextEditor::textColourId, text);
+        theirs.setColour(juce::CaretComponent::caretColourId, cyan);
+        theirs.onReturnKey = [this] { useCode(); };
+        theirs.onEscapeKey = [this] { if (onClose) onClose(); };
+        for (auto* c : std::initializer_list<juce::Component*> { &title, &sub, &discordBtn, &googleBtn, &main, &second, &out, &close, &friends, &theirs, &use }) addAndMakeVisible(c);
         setWantsKeyboardFocus(true);
         gap = account.connected() ? 0.0f : kGap;
         account.refresh();
@@ -93,6 +106,7 @@ struct AccountSheet : juce::Component, private juce::Timer
             paintArt(g, art().toFloat());
         }
         if (account.busy()) paintCode(g);
+        else if (inviting) paintInvite(g);
         else if (account.connected()) paintMe(g);
         else paintNotes(g);
     }
@@ -102,7 +116,8 @@ struct AccountSheet : juce::Component, private juce::Timer
         auto r = body();
         close.setBounds(panel().getRight() - 48, panel().getY() + 14, 34, 34);
         const int s = state();
-        const bool in = s == 3;
+        const bool in = s == 3 && !inviting;
+        friends.setBounds(art().reduced(22, 20).removeFromBottom(46));
         r.removeFromTop(in ? 4 : s == 0 && !account.google() ? 76 : 42);
         title.setBounds(in ? r.removeFromTop(38).withTrimmedLeft(82) : r.removeFromTop(38));
         sub.setBounds((in ? r.removeFromTop(30).withTrimmedLeft(82) : r.removeFromTop(48)).expanded(0, 2));
@@ -114,11 +129,14 @@ struct AccountSheet : juce::Component, private juce::Timer
         if (main.isVisible()) { main.setBounds(low.removeFromLeft(146).expanded(3, 0)); low.removeFromLeft(8); }
         second.setBounds(low.removeFromLeft(account.busy() ? 110 : 146).expanded(3, 0));
         out.setBounds(low.removeFromRight(124).expanded(3, 0));
+        auto line = content.withTrimmedTop(142).removeFromTop(44);
+        use.setBounds(line.removeFromRight(110).expanded(3, 0));
+        theirs.setBounds(line.withTrimmedRight(8));
     }
 
 private:
     static constexpr float kGap = 0.92f;  // the logo's opening, radians
-    juce::Rectangle<int> panel() const { return getLocalBounds().withSizeKeepingCentre(820, 486).translated(0, -12); }
+    juce::Rectangle<int> panel() const { return getLocalBounds().withSizeKeepingCentre(820, 506).translated(0, -12); }
     juce::Rectangle<int> art() const { return panel().removeFromLeft(300); }
     juce::Rectangle<int> body() const { return panel().withTrimmedLeft(300).reduced(40, 34); }
 
@@ -144,17 +162,23 @@ private:
     void refresh()
     {
         const int s = state();
-        title.setText(s == 3 ? account.displayName() : s == 0 ? "Connecte-toi" : "Valide dans ton navigateur", juce::dontSendNotification);
-        sub.setText(s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
+        if (s != 3) inviting = false;
+        friends.setVisible(s == 3);
+        friends.setButtonText(inviting ? "Mon compte" : "Inviter un ami");
+        theirs.setVisible(inviting && (bool) code["saisir"]);
+        use.setVisible(theirs.isVisible());
+        title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? "Connecte-toi" : "Valide dans ton navigateur", juce::dontSendNotification);
+        sub.setText(inviting ? tx("Envoie-lui ton lien. Dès qu'il crée son compte, vous gagnez tous les deux 24 h de Premium.")
+                    : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
                     : s == 0 ? tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio.")
                              : tx("Vérifie que la page affiche bien ce code, puis clique sur Activer."), juce::dontSendNotification);
         discordBtn.setVisible(s == 0);
         googleBtn.setVisible(s == 0 && account.google());
-        main.setVisible(s == 2 || (s == 3 && !account.premium()));
-        main.setButtonText(s == 2 ? "Rouvrir la page" : "Passer Premium");
+        main.setVisible(inviting ? code.isObject() : s == 2 || (s == 3 && !account.premium()));
+        main.setButtonText(inviting ? "Copier le lien" : s == 2 ? "Rouvrir la page" : "Passer Premium");
         second.setVisible(s != 0);
-        second.setButtonText(s == 3 ? (account.known() && account.discordName().isEmpty() ? "Lier mon Discord" : tx("Gérer mon compte")) : "Annuler");
-        out.setVisible(s == 3);
+        second.setButtonText(inviting ? "Retour" : s == 3 ? (account.known() && account.discordName().isEmpty() ? "Lier mon Discord" : tx("Gérer mon compte")) : "Annuler");
+        out.setVisible(s == 3 && !inviting);
         resized();
         repaint();
     }
@@ -176,7 +200,53 @@ private:
         else g.fillEllipse(c.x - 27.0f, c.y - 27.0f, 54.0f, 54.0f);
         g.setColour(dark);
         g.setFont(font(17.0f, true));
-        g.drawText("Un seul compte Visxeur", r.removeFromBottom(74.0f).removeFromTop(24.0f), juce::Justification::centred, false);
+        g.drawText("Un seul compte Visxeur", r.removeFromBottom(friends.isVisible() ? 106.0f : 74.0f).removeFromTop(24.0f), juce::Justification::centred, false);
+    }
+
+    // Invite a friend: my code, my link, and the box for a friend's code on a new account
+    void invite(bool open)
+    {
+        inviting = open;
+        note_ = {};
+        if (open)
+            account.call("/visxeur/api/parrainage", {}, [self = juce::Component::SafePointer<AccountSheet>(this)](int st, juce::var r)
+            {
+                if (self == nullptr) return;
+                if (st == 200) self->code = r;
+                else self->answer(tx("Site Visxeur injoignable, vérifie ta connexion."), true);
+                self->refresh();
+            });
+        refresh();
+    }
+    void answer(const juce::String& t, bool isBad) { note_ = t; bad = isBad; repaint(); }
+    void copyLink()
+    {
+        juce::SystemClipboard::copyTextToClipboard(code["lien"].toString());
+        answer(tx("Lien copié : colle-le à ton ami."), false);
+    }
+    void useCode()
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty("code", theirs.getText());
+        account.call("/visxeur/api/parrainage", juce::var(o), [self = juce::Component::SafePointer<AccountSheet>(this)](int st, juce::var r)
+        {
+            if (self == nullptr) return;
+            const auto e = r["erreur"].toString();
+            if (st == 200) { self->invite(true); self->account.refresh(); }
+            self->answer(st == 200 ? tx("24 h de Premium offertes, à toi et à ton ami !") : e.isNotEmpty() ? e : tx("Site Visxeur injoignable, vérifie ta connexion."), st != 200);
+        });
+    }
+
+    void paintInvite(juce::Graphics& g)
+    {
+        auto r = content.toFloat();
+        cells(g, r.removeFromTop(66.0f), code["code"].toString(), 6);
+        r.removeFromTop(14.0f);
+        const int n = (int) code["invites"];
+        g.setColour(muted);
+        g.setFont(font(13.5f));
+        g.drawText(n == 0 ? tx("Ton code, à donner à qui tu veux") : juce::String(n) + (n > 1 ? tx(" amis invités") : tx(" ami invité")), r.removeFromTop(24.0f), juce::Justification::centredLeft, false);
+        if (note_.isNotEmpty()) note(g, content.toFloat().withTrimmedTop(196.0f).removeFromTop(26.0f), bad ? "close" : "check", note_, bad ? hot : cyan);
     }
 
     void note(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& icon, const juce::String& t, juce::Colour c)
@@ -200,20 +270,9 @@ private:
     {
         auto r = content.toFloat();
         auto row = r.removeFromTop(66.0f);
-        const auto code = account.code();
-        const float gapX = 6.0f, middle = 18.0f, w = (row.getWidth() - 6.0f * gapX - middle) / 8.0f;
-        for (int i = 0; i < 8; ++i)
-        {
-            const auto cell = juce::Rectangle<float>(row.getX() + (float) i * (w + gapX) + (i > 3 ? middle - gapX : 0.0f), row.getY(), w, row.getHeight());
-            // While the site has not answered yet, a light runs through the empty cells
-            const float glow_ = code.isEmpty() ? 0.05f + 0.1f * juce::jmax(0.0f, 1.0f - std::abs((float) ((frame / 2) % 12) - (float) i) / 2.5f) : 0.08f;
-            g.setColour(juce::Colours::white.withAlpha(glow_));
-            g.fillRoundedRectangle(cell, 12.0f);
-            g.setColour(text);
-            g.setFont(font(28.0f, true));
-            g.drawText(code.substring(i, i + 1), cell, juce::Justification::centred, false);
-        }
-        if (code.isEmpty()) { if (isShowing()) repaint(row.toNearestInt()); return; }
+        const auto shown_ = account.code();
+        cells(g, row, shown_, 8);
+        if (shown_.isEmpty()) { if (isShowing()) repaint(row.toNearestInt()); return; }
         r.removeFromTop(22.0f);
         const int s = account.codeSeconds();
         const auto bar = r.removeFromTop(4.0f);
@@ -224,6 +283,23 @@ private:
         g.setColour(muted);
         g.setFont(font(13.0f));
         g.drawText("Valable encore " + juce::String(s / 60) + " min " + juce::String(s % 60).paddedLeft('0', 2), r.removeFromTop(34.0f), juce::Justification::centredLeft, false);
+    }
+
+    // A code, one letter per cell, in two halves
+    void cells(juce::Graphics& g, juce::Rectangle<float> row, const juce::String& code_, int n)
+    {
+        const float gapX = 6.0f, middle = 18.0f, w = (row.getWidth() - (float) (n - 2) * gapX - middle) / (float) n;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto cell = juce::Rectangle<float>(row.getX() + (float) i * (w + gapX) + (i >= n / 2 ? middle - gapX : 0.0f), row.getY(), w, row.getHeight());
+            // While the site has not answered yet, a light runs through the empty cells
+            const float glow_ = code_.isEmpty() ? 0.05f + 0.1f * juce::jmax(0.0f, 1.0f - std::abs((float) ((frame / 2) % 12) - (float) i) / 2.5f) : 0.08f;
+            g.setColour(juce::Colours::white.withAlpha(glow_));
+            g.fillRoundedRectangle(cell, 12.0f);
+            g.setColour(text);
+            g.setFont(font(28.0f, true));
+            g.drawText(code_.substring(i, i + 1), cell, juce::Justification::centred, false);
+        }
     }
 
     void paintMe(juce::Graphics& g)
@@ -244,7 +320,7 @@ private:
         auto r = content.toFloat();
         r.removeFromTop(8.0f);
         const auto left = account.trialLeft() / 60000;
-        const auto label = account.grade() == "ceo" || account.grade() == "staff" ? grade.name + ", tout est ouvert" : left > 0 && rank == premium ? "Essai Premium : encore " + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
+        const auto label = account.grade() == "ceo" || account.grade() == "staff" ? grade.name + ", tout est ouvert" : left > 0 && rank == premium ? "Premium offert : encore " + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
                          : grade.name;
         auto pillBox = r.removeFromTop(30.0f);
         pillBox = pillBox.withWidth(juce::GlyphArrangement::getStringWidth(font(13.5f, true), label) + 30.0f);
@@ -289,6 +365,24 @@ private:
             drawIcon(g, "close", getLocalBounds().toFloat().reduced(8.0f), over ? ui::text : muted);
         }
     } close;
+    // On the logo's own colour, so dark
+    struct Friends : juce::Button
+    {
+        Friends() : juce::Button({}) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+        void paintButton(juce::Graphics& g, bool over, bool down) override
+        {
+            g.setColour(dark.withAlpha(down ? 0.8f : over ? 0.9f : 1.0f));
+            g.fillRoundedRectangle(getLocalBounds().toFloat(), 13.0f);
+            g.setColour(juce::Colours::white);
+            g.setFont(font(15.0f, true));
+            g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centred, false);
+        }
+    } friends;
+    juce::TextEditor theirs;
+    Pill use { "Valider", Pill::Look::plain };
+    bool inviting = false, bad = false;
+    juce::var code;       // what the site says of my code
+    juce::String note_;   // the last answer, in the invite page
     juce::Rectangle<int> content;
     juce::String shown, error;
     float gap = kGap, turn = 0.0f;

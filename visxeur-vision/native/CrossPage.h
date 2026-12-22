@@ -11,4 +11,5 @@ struct CrossPage
     virtual void accountChanged() = 0;
     virtual void setActive(bool on) = 0;
     virtual bool isOn() const = 0;
+    virtual juce::PropertiesFile& settings() = 0;
 };

@@ -7,6 +7,7 @@
 #include "Forum.h"
 #include "Account.h"
 #include "AccountSheet.h"
+#include "Backup.h"
 #include "Clips.h"
 #include "CrossPage.h"
 #include "Wheel.h"
@@ -75,10 +76,11 @@ private:
     void scale(const juce::String& device);
     void reviewPanel();
     void updateRecorder();
-    void saveClip();
+    void saveClip(bool alone = false);
     void renameClip(const juce::File& f);
     void shareClip(const juce::File& f);
     void makeReel(const juce::File& f, bool vertical);
+    void editClip(const juce::File& f);
     void sendClip(const juce::File& f, const juce::String& title);
     bool sending = false;
     void addMenu();
@@ -153,8 +155,10 @@ private:
     std::unique_ptr<ui::ClipsPage> clipsPage;
     std::unique_ptr<ui::MacrosPage> macrosPage;
     std::unique_ptr<CrossPage> cross;
+    std::unique_ptr<vx::Backup> backup;  // after the two above: it reads both
     vv::Recorder recorder;
     vv::Eye eye { recorder };
+    juce::uint32 autoAt = 0, autoFree = 0;  // clip that saves itself: when (0: nothing heard), and not again before
     vv::ClipSettings recording { 0 };  // what the recorder was started with; 0 s: not started
     juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
     std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last

@@ -795,6 +795,7 @@ MainComponent::MainComponent()
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
+    clipsPage->onEdit = [this](const juce::File& f) { editClip(f); };
     addChildComponent(*clipsPage);
     macrosPage = std::make_unique<ui::MacrosPage>(*props);
     macrosPage->onRisk = [this](std::function<void()> go)
@@ -829,6 +830,26 @@ MainComponent::MainComponent()
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
     cross = CrossPage::create(*account, ui::still);
     addChildComponent(cross->component());
+    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown" };
+    auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
+    backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
+    backup->beforeSave = [this] { save(); cross->settings(); };
+    backup->onFound = [this](juce::Time t, std::function<void(bool)> answer)
+    {
+        dialog(tx("Tes réglages t'attendent"), tx("Ton compte garde ceux de ton autre PC, du ") + t.formatted(tx("%d/%m à %Hh%M")) + tx(" : profils, réticule, touches, macros et clips. Les mettre ici ?"),
+               { tx("Les récupérer"), tx("Garder ceux d'ici") }, [answer](int r, const juce::StringArray&) { if (r > 0) answer(r == 1); });  // closed without an answer: asked again next time
+    };
+    backup->onRestore = [this]
+    {
+        props->setValue("resumeOn", active);
+        juce::MessageManager::callAsync([w = juce::Component::SafePointer<juce::DocumentWindow>(findParentComponentOfClass<juce::DocumentWindow>())]
+        {
+            if (w == nullptr) return;
+            w->clearContentComponent();
+            vx::Backup::putBack();
+            w->setContentOwned(new MainComponent(), false);
+        });
+    };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
     addAndMakeVisible(accountBtn);
@@ -1306,6 +1327,10 @@ void MainComponent::updateRecorder()
     }
     const bool wait = p.gameOnly.getToggleState() && vv::fullScreenGame().isEmpty();
     recorder.setPaused(wait);
+    // A shout or a fight: five more seconds, then the clip is kept; the next one starts where it ends
+    const auto now = juce::Time::getMillisecondCounter();
+    if (recorder.heard() && autoAt == 0 && now >= autoFree) autoAt = now + 5000;
+    if (autoAt != 0 && now >= autoAt) saveClip(true);
     p.save.setEnabled(recorder.isRunning());
     p.save.setButtonText(key().isEmpty() ? juce::String("Sauver le clip") : "Sauver le clip  (" + key() + ")");
     if (recorderFailed.isNotEmpty()) p.say(recorderFailed, true);
@@ -1314,14 +1339,17 @@ void MainComponent::updateRecorder()
                + (recorder.encoder().isNotEmpty() ? tx("  ·  puce vidéo de la carte") : juce::String()), false);
 }
 
-void MainComponent::saveClip()
+void MainComponent::saveClip(bool alone)
 {
     if (!recorder.isRunning()) return;
+    autoAt = 0;
+    autoFree = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax(1, recording.seconds - 5) * 1000;
     juce::Component::SafePointer<MainComponent> self(this);
-    recorder.save(ui::ClipsPage::newFile(), [self](bool ok)
+    recorder.save(ui::ClipsPage::newFile(alone), [self, alone](bool ok)
     {
-        if (self == nullptr) return;
-        self->tell("clip", ok ? tx("Clip sauvé") : tx("Rien à sauver pour l'instant"));
+        if (self == nullptr || (alone && !ok)) return;
+        if (alone) ui::ClipsPage::tidy();
+        self->tell("clip", ok ? (alone ? tx("Gros moment : clip sauvé") : tx("Clip sauvé")) : tx("Rien à sauver pour l'instant"));
         if (ok) vv::savedSound();
         else if (self->isShowing()) self->dialog("Clip", tx("Rien à enregistrer pour l'instant : joue quelques secondes d'abord. Si ça continue, vérifie la place sur ton disque."), { "OK" });
         if (self->tab == 6) self->clipsPage->refresh();
@@ -1371,7 +1399,7 @@ void MainComponent::makeReel(const juce::File& f, bool vertical)
     how.automatic = vision->on.getToggleState() || how.look == vv::defaults();
     how.force = reach();
     if (vertical) for (int i = 0; i <= 12; ++i) how.marks.push_back(ui::reelMark((float) i / 12.0f));
-    clipsPage->make(f, std::move(how), [this, vertical](const juce::File& made)
+    clipsPage->make(f, std::move(how), vv::filterClip, vertical ? ui::ClipTile::kReel : ui::ClipTile::kFiltered, [this, vertical](const juce::File& made)
     {
         if (made == juce::File())
         {
@@ -1384,6 +1412,28 @@ void MainComponent::makeReel(const juce::File& f, bool vertical)
                vertical ? tx("En haut le jeu sans filtre, en bas avec. Elle est à côté de tes clips, au format vertical : il n'y a plus qu'à la poster.") : tx("Elle est à côté de tes clips, avec le filtre dans l'image."),
                { "Regarder", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
     });
+}
+
+void MainComponent::editClip(const juce::File& f)
+{
+    if (clipsPage->isMaking()) { dialog(tx("Vidéo en cours"), tx("Une vidéo est déjà en préparation, attends la fin."), { "OK" }); return; }
+    const auto look = effective();
+    auto e = std::make_unique<ui::ClipEditor>(f, look == vv::defaults() ? nullptr : std::make_shared<const vv::Table>(vv::matrix(look), vv::ramp(look)));
+    juce::Component::SafePointer<MainComponent> self(this);
+    auto close = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->clipsPage->edit({}); }); };  // not from inside its own button
+    e->onClose = close;
+    e->onMake = [this, f, close](const vv::Edit& how)
+    {
+        close();
+        clipsPage->make(f, how, vv::editClip, ui::ClipTile::kEdited, [this](const juce::File& made)
+        {
+            const bool ok = made != juce::File();
+            tell("clip", ok ? tx("Ta vidéo est prête") : tx("La vidéo n'a pas pu être faite"));
+            if (ok) dialog(tx("Ta vidéo est prête"), tx("Elle est à côté de tes clips. Le clip d'origine n'a pas bougé."), { "Regarder", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
+            else dialog("Clips", tx("Cette vidéo n'a pas pu être faite. Vérifie que le clip se lit bien et qu'il reste de la place sur ton disque."), { "OK" });
+        });
+    };
+    clipsPage->edit(std::move(e));
 }
 
 void MainComponent::sendClip(const juce::File& f, const juce::String& title)
@@ -1714,7 +1764,7 @@ void MainComponent::accountMenu()
     if (sheet != nullptr) { shut(); return; }
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
-          { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
+          { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
           { tx("Tous les réglages à fond, profils nuit et par jeu, forum"), S::premium } });
     sheet->onClose = shut;
     appear(*sheet);

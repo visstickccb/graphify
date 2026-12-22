@@ -84,6 +84,55 @@ inline void draw(const Nv12& s, const Pane& p, uint8_t* out, int width, int heig
     }
 }
 
+// The picture as the screen wants it (blue, green, red), for the editor
+inline void toBgr(const Nv12& s, const Table* filter, uint8_t* out, int pitch, int step)
+{
+    for (int y = 0; y < s.h; ++y)
+        for (int x = 0; x < s.w; ++x)
+        {
+            const auto* c = s.uv + (size_t) (y / 2) * (size_t) s.pitch + (x & ~1);
+            const int l = 298 * (s.y[(size_t) y * (size_t) s.pitch + (size_t) x] - 16) + 128, U = c[0] - 128, V = c[1] - 128;
+            const int R = byte((l + 459 * V) >> 8), G = byte((l - 55 * U - 136 * V) >> 8), B = byte((l + 541 * U) >> 8);
+            auto* p = out + (size_t) y * (size_t) pitch + (size_t) x * (size_t) step;
+            p[0] = (uint8_t) (filter ? (*filter)(2, R, G, B) : B);
+            p[1] = (uint8_t) (filter ? (*filter)(1, R, G, B) : G);
+            p[2] = (uint8_t) (filter ? (*filter)(0, R, G, B) : R);
+        }
+}
+
+// The same picture very small, soft and darker (NV12, w x h): stretched over the whole video, it makes the blurred bands
+inline std::vector<uint8_t> haze(const Nv12& s, int w, int h)
+{
+    std::vector<uint8_t> out((size_t) (w * h * 3 / 2)), was;
+    const auto p = fill(0, 0, w, h, s.w, s.h, nullptr);
+    auto mean = [](float from, float size, int i, int n, int k, int most) { return std::clamp((int) (from + size * ((float) i + ((float) k + 0.5f) / 8) / (float) n), 0, most - 1); };
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            int sum[3] {};
+            for (int k = 0; k < 64; ++k)
+            {
+                const int sx = mean(p.left, p.wide, x, w, k & 7, s.w), sy = mean(p.top, p.tall, y, h, k >> 3, s.h);
+                const auto* c = s.uv + (size_t) (sy / 2) * (size_t) s.pitch + (sx & ~1);
+                sum[0] += s.y[(size_t) sy * (size_t) s.pitch + (size_t) sx]; sum[1] += c[0]; sum[2] += c[1];
+            }
+            out[(size_t) (y * w + x)] = (uint8_t) (16 + (sum[0] / 64 - 16) / 2);
+            if (((x | y) & 1) == 0) for (int i = 0; i < 2; ++i) out[(size_t) (w * h + y / 2 * w + x + i)] = (uint8_t) (sum[1 + i] / 64);
+        }
+    for (int pass = 0; pass < 3; ++pass)
+    {
+        was = out;
+        for (int y = 1; y < h - 1; ++y)
+            for (int x = 1; x < w - 1; ++x)
+            {
+                int sum = 0;
+                for (int k = 0; k < 9; ++k) sum += was[(size_t) ((y + k / 3 - 1) * w + x + k % 3 - 1)];
+                out[(size_t) (y * w + x)] = (uint8_t) (sum / 9);
+            }
+    }
+    return out;
+}
+
 // A drawing with transparency (BGRA, premultiplied) laid on the picture; its size and its place in even numbers
 inline void stamp(const uint8_t* bgra, int pitch, int w, int h, uint8_t* out, int width, int height, int x0, int y0)
 {

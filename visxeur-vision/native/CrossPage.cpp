@@ -11,6 +11,7 @@ struct Page : CrossPage
     void accountChanged() override { main.applyAccount(); }
     void setActive(bool on) override { main.setActive(on); }
     bool isOn() const override { return main.isOn(); }
+    juce::PropertiesFile& settings() override { return main.settings(); }
     CrossMain main;
 };
 }

@@ -27,6 +27,7 @@ public:
     void applyAccount();
     void setActive(bool on);
     bool isOn() const { return display.isOn(); }
+    juce::PropertiesFile& settings() { save(); return *props; }
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;

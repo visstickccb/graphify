@@ -8,6 +8,8 @@
 #include "Reel.h"
 #include "Sight.h"
 #include "Chime.h"
+#include "Cut.h"
+#include <random>
 #include <tuple>
 #include <cassert>
 #include <cstdio>
@@ -278,6 +280,65 @@ int main()
         uint32_t size = 0;
         std::memcpy(&size, wav.data() + 40, 4);
         assert(wav.size() == 44 + size && size == all[1].size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0);
+    }
+
+    // A cut with a slowed part: lengths, and both ways of the time
+    {
+        const Cut whole { 2, 10 }, slow { 2, 10, 4, 6, 0.5 }, out { 2, 10, 1, 3, 0.25 }, away { 2, 10, 12, 14, 0.5 };
+        assert(whole.length() == 8 && slow.length() == 10 && out.length() == 11 && away.length() == 8);
+        assert(slow.source(0) == 2 && slow.source(2) == 4 && slow.source(4) == 5 && slow.source(6) == 6 && slow.source(10) == 10);
+        for (auto& c : { whole, slow, out, away })
+            for (double t = 0; t <= c.length(); t += 0.37) assert(std::abs(c.made(c.source(t)) - t) < 1e-9);
+        std::vector<int16_t> ramp_((size_t) kRate * 12 * 2);
+        for (size_t i = 0; i < ramp_.size() / 2; ++i) ramp_[i * 2] = ramp_[i * 2 + 1] = (int16_t) (i / 24);
+        const auto s = cutSound(ramp_, slow);
+        assert(s.size() == (size_t) kRate * 10 * 2 && s[0] == 4000);
+        assert(std::abs(s[(size_t) kRate * 4 * 2] - 10000) <= 1 && std::abs(s[(size_t) kRate * 8 * 2] - 16000) <= 1);
+        assert(cutSound({}, slow).size() == s.size() && peaks({}, 10).size() == 10);
+        std::vector<int16_t> beep((size_t) kRate * 2, 0);
+        beep[(size_t) kRate] = 16384;
+        const auto p = peaks(beep, 10);
+        assert(p[5] == 0.5f && p[4] == 0 && p[6] == 0);
+    }
+    // The blurred bands: half as bright, same colour, no edge; and the picture for the editor
+    {
+        std::vector<uint8_t> grey((size_t) (64 * 36 * 3 / 2), 128);
+        const Nv12 g { grey.data(), grey.data() + 64 * 36, 64, 64, 36 };
+        const auto h = haze(g, 18, 32);
+        assert(h.size() == 18 * 32 * 3 / 2);
+        for (size_t i = 0; i < h.size(); ++i) assert(h[i] == (i < 18 * 32 ? 72 : 128));
+        std::vector<uint8_t> bgr(64 * 36 * 3);
+        toBgr(g, nullptr, bgr.data(), 64 * 3, 3);
+        for (auto x : bgr) assert(x == 130);
+    }
+    // The clip that saves itself: neither talking, nor a knock, nor steady music; a shout and a gunfight, once each
+    {
+        std::mt19937 rnd(1);
+        std::normal_distribution<float> noise;
+        auto play = [&](Loud& l, float db, double seconds)
+        {
+            int hits = 0;
+            for (int k = 0; k < (int) std::lround(seconds * 100); ++k)
+            {
+                std::vector<int16_t> b((size_t) kRate / 50);
+                for (size_t i = 0; i < b.size(); i += 2) b[i] = b[i + 1] = (int16_t) std::clamp(noise(rnd) * std::pow(10.0f, db / 20) * 32768, -32767.0f, 32767.0f);
+                hits += l.feed(b);
+            }
+            return hits;
+        };
+        for (int level = 1; level <= 3; ++level)
+        {
+            auto voice = earFor(level, true), game = earFor(level, false);
+            int talk = 0;
+            for (int i = 0; i < 20; ++i) talk += play(voice, -32, 1.5) + play(voice, -70, 1);
+            assert(talk == 0 && play(voice, -10, 0.2) == 0 && play(voice, -70, 2) == 0);
+            assert(play(voice, -10, 0.7) == 1 && play(voice, -32, 5) == 0);
+            assert(play(game, -36, 20) == 0 && play(game, -12, 0.8) == 1 && play(game, -36, 5) == 0);
+            auto music = earFor(level, false);
+            assert(play(music, -14, 60) == 0);
+        }
+        auto calm = earFor(1, true), keen = earFor(3, true);
+        assert(play(calm, -30, 10) == 0 && play(keen, -30, 10) == 0 && play(calm, -20, 0.7) == 0 && play(keen, -20, 0.7) == 1);
     }
 
     std::puts("filter ok");
