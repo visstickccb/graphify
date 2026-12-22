@@ -1504,23 +1504,33 @@ static juce::String halves(const juce::File& mp4, int w, int h, std::vector<std:
     return {};
 }
 
-// The editor: a clip whose light says the time (one step more on each picture), cut, slowed, and read back
+// The editor: a clip whose light says the time, cut, slowed, and read back. Below, big steps that start again every 16 pictures: the encoder drops steps of one
 static juce::String editTest(const juce::File& dir, const juce::File& night)
 {
     const auto clip = dir.getChildFile("clip-time.mp4"), made = dir.getChildFile("clip-cut.mp4"), upright = dir.getChildFile("clip-upright.mp4");
     size_t n = 0;
     int64_t length = 0;
-    if (const auto e = makeClip(clip, 640, 360, 6, 6, true, [](BYTE* p, int i) { std::memset(p, 30 + i, 640 * 360); std::memset(p + 640 * 360, 128, 640 * 180); }, n, length); e.isNotEmpty()) return "time: " + e;
-    auto light = [](double t) { return 30 + t * 30; };
+    if (const auto e = makeClip(clip, 640, 360, 6, 6, true, [](BYTE* p, int i) { std::memset(p, 30 + i, 640 * 180); std::memset(p + 640 * 180, 30 + i % 16 * 12, 640 * 180); std::memset(p + 640 * 360, 128, 640 * 180); }, n, length); e.isNotEmpty()) return "time: " + e;
     Edit how;
     how.cut = { 1, 5, 2, 3, 0.5 };
     if (!editClip(clip, made, how)) return "cut";
     std::vector<std::pair<double, double>> seen;
     if (const auto e = halves(made, 640, 360, seen); e.isNotEmpty()) return "cut: " + e;
     if (std::abs((int) seen.size() - 150) > 1) return "cut: " + juce::String(seen.size()) + " pictures";
-    double worst = 0;
-    for (size_t i = 0; i < seen.size(); ++i) worst = std::max(worst, std::abs(seen[i].first - light(how.cut.source((double) i / 30))));
-    if (worst > 5) return "cut: " + juce::String(worst, 1) + " pictures away";
+    // How many pictures away from this second of the clip: told by the lower half, the upper one only says which sixteen
+    auto away = [](double top, double bottom, double t)
+    {
+        const int wanted = (int) std::floor(t * 30 + 1e-6);
+        return std::abs(top - 30 - wanted) > 14 ? 99 : (juce::roundToInt((bottom - 30) / 12) - wanted % 16 + 24) % 16 - 8;
+    };
+    int worst = 0;
+    for (size_t i = 0; i < seen.size(); ++i)
+    {
+        const double t = how.cut.source((double) i / 30);
+        const int k = std::abs(away(seen[i].first, seen[i].second, t));
+        worst = std::max(worst, k);
+        if (k > 1) return "cut: picture " + juce::String(i) + " should be " + juce::String(t * 30, 1) + ", light " + juce::String(seen[i].first, 1) + " and " + juce::String(seen[i].second, 1);
+    }
     const auto sound = readSound(made);
     auto pitch = [&](double from) { int up = 0; for (auto i = (size_t) (from * kRate) * 2; i + 2 < (size_t) ((from + 0.5) * kRate) * 2 && i + 2 < sound.size(); i += 2) up += sound[i] < 0 && sound[i + 2] >= 0; return up * 2; };
     const auto notes = juce::String(pitch(0.3)) + " / " + juce::String(pitch(1.7)) + " / " + juce::String(pitch(3.8)) + " Hz";
@@ -1562,20 +1572,22 @@ static juce::String editTest(const juce::File& dir, const juce::File& night)
     bool ready = false;
     watch(p, ready);
     if (!pump(10000, [&] { return ready; })) return "player";
-    auto level = [&] { return shown.getPixelAt(shown.getWidth() / 2, shown.getHeight() / 2).getGreen() * 219 / 255.0 + 16; };
+    auto level = [&](int quarter) { return shown.getPixelAt(shown.getWidth() / 2, shown.getHeight() * quarter / 4).getGreen() * 219 / 255.0 + 16; };
+    auto lateBy = [&](double t) { return std::abs(away(level(1), level(3), t)); };
     for (const double t : { 4.0, 1.5, 1.6, 0.2 })
     {
         count = 0;
         p.show(t);
-        if (!pump(5000, [&] { return count > 0; }) || std::abs(level() - light(t)) > 4) return "player at " + juce::String(t) + ": " + juce::String(level(), 1) + ", " + juce::String(count) + " pictures";
+        if (!pump(5000, [&] { return count > 0; }) || lateBy(t) > 1) return "player at " + juce::String(t) + ": " + juce::String(level(1), 1) + " and " + juce::String(level(3), 1) + ", " + juce::String(count) + " pictures";
     }
     const Cut cut { 1, 4, 1.5, 2, 0.5 };
     count = 0;
     p.play(0, cut);
     pump(2000, [] { return false; });
-    const double at = p.position(), late = std::abs(level() - light(cut.source(at)));
+    const double at = p.position();
+    const int late = lateBy(cut.source(at));
     p.stop();
-    const auto report = "cut " + juce::String(worst, 1) + ", sound " + notes + ", played " + juce::String(count) + " pictures in " + juce::String(at, 2) + " s, " + juce::String(late, 1) + " pictures late";
+    const auto report = "cut " + juce::String(worst) + " away, sound " + notes + ", played " + juce::String(count) + " pictures in " + juce::String(at, 2) + " s, " + juce::String(late) + " pictures late";
     dir.getChildFile("edit-test.txt").replaceWithText(report);
     if (count < 25 || at < 1.2 || at > 2.3 || late > 8) return "player: " + report;
     return {};
