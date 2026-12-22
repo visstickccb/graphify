@@ -133,7 +133,7 @@ const o = (nom, type, date, url, quoi) => ({ nom, type, date, url, quoi });
 export const SOURCES = {
   objets: o('Wiki officiel de Rust', 'officiel', WIKI, 'https://wiki.facepunch.com/rust/', 'Recettes, recyclage, protections, dégâts, effets et chances de butin de chaque objet. Les prix changés depuis sont corrigés avec les fichiers du jeu, relevés par rustly.com.'),
   serveurs: o('Fichier de carte et API des serveurs', 'serveur', VERSION.date, 'https://rust.facepunch.com/', 'Nom, joueurs et carte viennent du serveur choisi. La carte est lue dans le vrai fichier .map.'),
-  evenements: o('rust.wiki, page Événements', 'communautaire', '2026-12-21', 'https://rust.wiki/events', 'Fréquences par défaut du jeu : un serveur peut les changer.'),
+  evenements: o('rust.wiki, page Événements', 'communautaire', '2026-12-21', 'https://rust.wiki/events', 'Fréquences par défaut du jeu : un serveur peut les changer. Le wipe mensuel vient des annonces officielles de Facepunch, son heure des hébergeurs.'),
   raid: o('Tableaux de raid recoupés', 'communautaire', '2026-12-21', 'https://beancan.gg/wiki/raid', 'Facepunch ne publie pas de tableau complet. Chiffres recoupés entre rustly.com, beancan.gg et rustpotato.com, côté dur du mur.'),
   recyclage: o('Notes de mise à jour de Rust', 'officiel', '2026-08-06', 'https://rust.facepunch.com/news/power-trip', "Rendement et durée de chaque recycleur, appliqués aux quantités du wiki officiel."),
   entretien: o('Notes de mise à jour et prix des blocs', 'communautaire', '2026-12-21', 'https://rustpotato.com/wiki/building-blocks/', 'Decay, taxe de groupe et murs extérieurs : officiels. Prix des blocs et tranches de 10 à 33 % : recoupés entre plusieurs sites de joueurs.'),
