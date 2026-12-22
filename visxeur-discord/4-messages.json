@@ -4,8 +4,8 @@
   "/channels/1578930911041294438/messages/1578947060915376160",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -128,8 +128,8 @@
   "/channels/1578930911926550752/messages/1578947073040973904",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -175,8 +175,8 @@
   "/channels/1581094400451285182/messages/1581371789500747920",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },

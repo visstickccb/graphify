@@ -35,7 +35,7 @@ export const ordre = nouvelle => { let p = 0; return [S[0], [nouvelle, APPLIS[1]
 const id = n => [...S, APPLIS].flatMap(c => c[2]).find(c => c[1].endsWith('・' + n))[0], s = n => `<#${id(n)}>`;
 const t = content => ({ type: 10, content }), image = n => ({ type: 12, items: [{ media: { url: 'attachment://' + n + '.jpg' } }] }), ligne = { type: 14, divider: true, spacing: 2 }, vide = { type: 14, divider: false, spacing: 1 };
 const vignette = (texte, n) => ({ type: 9, components: [t(texte)], accessory: { type: 11, media: { url: 'attachment://' + n + '.png' } } }), boutons = (...l) => ({ type: 1, components: l.map(([label, url, emoji]) => ({ type: 2, style: 5, label, url, ...(emoji && { emoji: { name: emoji } }) })) });
-const message = (n, mid, images, ...c) => ['PATCH', `/channels/${id(n)}/messages/${mid}`, { flags: 32768, content: null, embeds: null, allowed_mentions: { parse: [] }, components: [{ type: 17, accent_color: 0x8ea6ff, components: c }] }, undefined, images.map(x => x + (x.startsWith('logo-') ? '.png' : '.jpg'))];
+const message = (n, mid, images, ...c) => ['PATCH', `/channels/${id(n)}/messages/${mid}`, { flags: 32768, content: '', embeds: [], allowed_mentions: { parse: [] }, components: [{ type: 17, accent_color: 0x8ea6ff, components: c }] }, undefined, images.map(x => x + (x.startsWith('logo-') ? '.png' : '.jpg'))];
 
 ecrire('4-messages', [
   message('bienvenue', '1578947060915376160', ['bienvenue', 'logo-optic', 'logo-audio', 'logo-vx'], image('bienvenue'),

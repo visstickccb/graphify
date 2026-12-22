@@ -4,8 +4,8 @@
   "/channels/1578930914132496491/messages/1578947077210374225",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -78,8 +78,8 @@
   "/channels/1578930915353305158/messages/1578947078976045147",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -134,8 +134,8 @@
   "/channels/1579076668742443088/messages/1579076676707684413",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -195,8 +195,8 @@
   "/channels/1578930917093806191/messages/1578947083132739615",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -233,8 +233,8 @@
   "/channels/1578930924823777320/messages/1578947085254922353",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
@@ -271,8 +271,8 @@
   "/channels/1578930925545463941/messages/1578947088316899329",
   {
    "flags": 32768,
-   "content": null,
-   "embeds": null,
+   "content": "",
+   "embeds": [],
    "allowed_mentions": {
     "parse": []
    },
