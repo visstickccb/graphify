@@ -57,6 +57,18 @@ private:
     juce::String watched;
 };
 
+// A clip made again with the filter in its pictures (the recorder saves the game as it is, without it)
+struct Reel
+{
+    bool vertical = true;             // 1080 x 1920 for TikTok, without the filter on top and with it below; else the clip's own format
+    Values look = defaults();         // the profile
+    bool automatic = false;           // Vision auto follows the light of the clip
+    float force = 0.5f;               // its force, 0..1
+    std::vector<juce::Image> marks;   // vertical: laid over the middle, from before the filter comes in to after
+    std::function<bool(float)> progress;  // 0..1, for each picture; false stops there
+};
+bool filterClip(const juce::File& from, const juce::File& to, const Reel& how);  // slow (about the clip's own length), not on the message thread
+
 // A lighter copy, at most maxBytes; slow (a few seconds), not on the message thread. seconds: the clip's length
 bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64 maxBytes, double& seconds, int maxHeight = 0);
 juce::Image videoThumbnail(const juce::File& file);  // Windows' own preview picture; slow, not on the message thread

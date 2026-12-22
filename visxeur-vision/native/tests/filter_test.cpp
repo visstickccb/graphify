@@ -5,6 +5,7 @@
 #include "Modes.h"
 #include "ClipBuffer.h"
 #include "Macro.h"
+#include "Reel.h"
 #include "Sight.h"
 #include <tuple>
 #include <cassert>
@@ -209,6 +210,47 @@ int main()
         assert(t.round(true).found >= t.round(false).found && (t.ideal() > 60 || t.round(true).found == 6));
         t.answer(true, 1);  // once over, nothing moves
         assert(t.phase() == SightTest::over && t.trial() == SightTest::kTotal);
+    }
+    // A clip's picture through the filter: the same colours as on the screen, the middle of it kept, the picture itself untouched without a filter
+    {
+        constexpr int w = 64, h = 36, W = 36, H = 64, pitch = 80;
+        std::vector<uint8_t> in((size_t) pitch * h * 3 / 2, 128), out((size_t) W * H * 3 / 2, 0);
+        auto fill709 = [&](int R, int G, int B)
+        {
+            for (int i = 0; i < pitch * h; ++i) in[(size_t) i] = (uint8_t) std::lround(16 + 0.18259f * R + 0.61423f * G + 0.06201f * B);
+            for (int i = 0; i < pitch * h / 4; ++i)
+            {
+                in[(size_t) (pitch * h + 2 * i)] = (uint8_t) std::lround(128 - 0.10064f * R - 0.33857f * G + 0.43922f * B);
+                in[(size_t) (pitch * h + 2 * i + 1)] = (uint8_t) std::lround(128 + 0.43922f * R - 0.39894f * G - 0.04027f * B);
+            }
+        };
+        const Nv12 pic { in.data(), in.data() + pitch * h, pitch, w, h };
+        Values v = presetValues(presets[7]);
+        v[saturation] = 40;
+        const Table t(matrix(v), ramp(v));
+        for (auto [R, G, B] : { std::array<int, 3> { 30, 34, 42 }, { 120, 90, 60 }, { 200, 210, 220 }, { 0, 0, 0 }, { 255, 255, 255 } })
+        {
+            fill709(R, G, B);
+            draw(pic, fill(0, 0, W, H / 2, w, h, nullptr), out.data(), W, H, 0, 20);  // in two goes, like two threads
+            draw(pic, fill(0, 0, W, H / 2, w, h, nullptr), out.data(), W, H, 20, H);
+            draw(pic, fill(0, H / 2, W, H / 2, w, h, &t), out.data(), W, H, 0, H);
+            assert(out[0] == in[0] && out[(size_t) (W * (H / 2) - 1)] == in[0] && out[(size_t) (W * H)] == in[(size_t) (pitch * h)]);
+            const size_t y = (size_t) (W * (H - 1) + 5), c = (size_t) (W * H + W * (H / 2 - 1) + 4);
+            const float Y = 1.16438f * ((float) out[y] - 16), U = (float) out[c] - 128, V = (float) out[c + 1] - 128;
+            const float got[] { Y + 1.79274f * V, Y - 0.21325f * U - 0.53291f * V, Y + 2.11240f * U };
+            for (int i = 0; i < 3; ++i) assert(std::abs(clamp01(got[i] / 255) * 255 - (float) t(i, R, G, B)) < 9);  // whole numbers all along, on a steep curve
+        }
+        assert(lightOf(pic).middle > 250);
+        // The middle is kept: a white column in the centre stays in the centre, one on the edge is cut off
+        std::fill(in.begin(), in.begin() + pitch * h, (uint8_t) 16);
+        for (int y = 0; y < h; ++y) in[(size_t) (y * pitch + 31)] = in[(size_t) (y * pitch + 32)] = in[(size_t) (y * pitch)] = 235;
+        draw(pic, fill(0, 0, W, H, w, h, nullptr), out.data(), W, H, 0, H);
+        assert(out[W / 2] > 200 && out[W / 2 - 1] > 200 && out[0] == 16 && out[W - 1] == 16);
+        // A drawing over it: solid, half and nothing
+        std::vector<uint8_t> ink(4 * 4 * 4, 0);
+        for (int i = 0; i < 4; ++i) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 4; ++b) ink[(size_t) (i * 16 + k * 4 + b)] = 255; }
+        stamp(ink.data(), 16, 4, 4, out.data(), W, H, 0, 0);
+        assert(out[0] == 235 && out[2] == 16 && out[(size_t) (W * H)] == 128 && out[(size_t) (W * H + 1)] == 128);
     }
     // The quick wheel: up, right, down, left, the edge between two slices, and a mouse that hardly moved
     assert(sliceAt(0, -50, 8, 45) == 0 && sliceAt(50, 0, 8, 45) == 2 && sliceAt(0, 50, 8, 45) == 4 && sliceAt(-50, 0, 8, 45) == 6 && sliceAt(-40, -40, 8, 45) == 7);

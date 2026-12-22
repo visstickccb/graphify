@@ -73,6 +73,7 @@ private:
     void saveClip();
     void renameClip(const juce::File& f);
     void shareClip(const juce::File& f);
+    void makeReel(const juce::File& f, bool vertical);
     void sendClip(const juce::File& f, const juce::String& title);
     bool sending = false;
     void addMenu();

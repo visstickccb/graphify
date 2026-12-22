@@ -1,6 +1,7 @@
 #pragma once
 #include "Clips.h"
 #include "Screens.h"
+#include "Wheel.h"
 
 namespace ui
 {
@@ -32,9 +33,38 @@ struct Choice : juce::Component
     std::vector<std::unique_ptr<Pill>> pills;
 };
 
+// Laid over the middle of a before / after video: what each half shows, and the app's eye that opens as the filter comes in (k: 0..1)
+inline juce::Image reelMark(float k)
+{
+    juce::Image img(juce::Image::ARGB, 1080, 300, true, juce::SoftwareImageType());
+    juce::Graphics g(img);
+    const auto m = img.getBounds().toFloat().getCentre();
+    g.setColour(juce::Colours::white);
+    g.fillRect(0.0f, m.y - 2.0f, 1080.0f, 4.0f);
+    const auto disc = juce::Rectangle<float>(132.0f, 132.0f).withCentre(m);
+    g.fillEllipse(disc.expanded(4.0f));
+    g.setColour(dark);
+    g.fillEllipse(disc);
+    drawEye(g, disc.reduced(27.0f), juce::jmap(k, -0.4f, 0.7f), muted.interpolatedWith(cyan, k));
+    auto pill = [&](const juce::String& t, float y, float w, juce::Colour back, juce::Colour ink, float alpha)
+    {
+        const auto r = juce::Rectangle<float>(w, 54.0f).withCentre({ m.x, y });
+        g.setColour(back.withMultipliedAlpha(alpha));
+        g.fillRoundedRectangle(r, 27.0f);
+        g.setColour(ink.withMultipliedAlpha(alpha));
+        g.setFont(font(26.0f, true));
+        g.drawText(t, r, juce::Justification::centred, false);
+    };
+    pill("SANS", m.y - 108.0f, 130.0f, dark.withAlpha(0.82f), text, 1.0f);
+    pill("AVEC VX OPTIC", m.y + 108.0f, 272.0f, cyan, dark, k);
+    return img;
+}
+
 struct ClipTile : juce::Component
 {
-    explicit ClipTile(const juce::File& f) : file(f) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    explicit ClipTile(const juce::File& f) : file(f), made(f.getFileName().contains(kReel) || f.getFileName().contains(kFiltered)) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    static constexpr const char *kReel = " - TikTok", *kFiltered = " - avec filtre";  // ends of the names of the videos made from a clip
+    juce::Rectangle<float> reelButton() const { return { (float) getWidth() - 124.0f, (float) getHeight() - 46.0f - 42.0f, 110.0f, 28.0f }; }
     void paint(juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
@@ -60,6 +90,22 @@ struct ClipTile : juce::Component
             g.setColour(juce::Colours::white);
             g.fillPath(p);
         }
+        if (done >= 0.0f)  // its video is being made
+        {
+            const auto bar = pic.reduced(12.0f).removeFromBottom(5.0f);
+            g.setColour(juce::Colours::black.withAlpha(0.6f));
+            g.fillRoundedRectangle(bar.expanded(3.0f), 5.5f);
+            g.setColour(cyan);
+            g.fillRoundedRectangle(bar.withWidth(juce::jmax(5.0f, bar.getWidth() * done)), 2.5f);
+        }
+        else if (over && !made)
+        {
+            g.setColour(overReel ? cyan : juce::Colours::white);
+            g.fillRoundedRectangle(reelButton(), 14.0f);
+            g.setColour(dark);
+            g.setFont(font(12.0f, true));
+            g.drawText(tx("Vidéo TikTok"), reelButton(), juce::Justification::centred, false);
+        }
         const auto t = r.reduced(10.0f, 5.0f);
         g.setColour(ui::text);
         g.setFont(font(13.0f, true));
@@ -69,12 +115,21 @@ struct ClipTile : juce::Component
         g.drawText(juce::File::descriptionOfSizeInBytes(file.getSize()) + tx("  ·  clic droit : partager, renommer"), t, juce::Justification::bottomLeft, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
-    void mouseExit(const juce::MouseEvent&) override { over = false; repaint(); }
-    void mouseUp(const juce::MouseEvent& e) override { if (getLocalBounds().contains(e.getPosition())) onPick(e.mods.isPopupMenu()); }
+    void mouseExit(const juce::MouseEvent&) override { over = overReel = false; repaint(); }
+    void mouseMove(const juce::MouseEvent& e) override { if (const bool in = reelButton().contains(e.position); in != std::exchange(overReel, in)) repaint(); }
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        if (!getLocalBounds().contains(e.getPosition())) return;
+        if (!e.mods.isPopupMenu() && !made && done < 0.0f && reelButton().contains(e.position)) onReel();
+        else onPick(e.mods.isPopupMenu());
+    }
     const juce::File file;
+    const bool made;  // already made from a clip
     juce::Image thumb;
-    bool over = false;
+    bool over = false, overReel = false;
+    float done = -1.0f;
     std::function<void(bool)> onPick;
+    std::function<void()> onReel;
 };
 
 // "Clips" tab: the recorder and its settings on the left, the saved clips on the right
@@ -116,7 +171,46 @@ struct ClipsPage : juce::Component
             addAndMakeVisible(c);
         show();
     }
-    ~ClipsPage() override { pool.removeAllJobs(true, 5000); }
+    ~ClipsPage() override
+    {
+        leaving = true;
+        maker.removeAllJobs(true, 10000);
+        pool.removeAllJobs(true, 5000);
+    }
+
+    // The filtered video of a clip, beside it, in the background; done: the new file, or none when it failed
+    bool isMaking() const { return making != juce::File(); }
+    void make(const juce::File& f, vv::Reel how, std::function<void(const juce::File&)> finished)
+    {
+        const auto to = f.getSiblingFile(f.getFileNameWithoutExtension() + (how.vertical ? ClipTile::kReel : ClipTile::kFiltered) + ".mp4").getNonexistentSibling();
+        making = f;
+        juce::Component::SafePointer<ClipsPage> self(this);
+        auto show = [self](float at)
+        {
+            if (self == nullptr) return;
+            self->made = at;
+            for (auto& t : self->tiles) if (t->file == self->making) { t->done = at; t->repaint(); }
+        };
+        show(0.0f);
+        maker.addJob([self, f, to, how, show, finished, last = -1, quit = &leaving]() mutable
+        {
+            how.progress = [&](float at)
+            {
+                if (const int now = (int) (at * 100.0f); now != std::exchange(last, now)) juce::MessageManager::callAsync([show, at] { show(at); });
+                return !*quit;
+            };
+            const bool ok = vv::filterClip(f, to, how);
+            if (*quit) return;
+            juce::MessageManager::callAsync([self, show, to, ok, finished]
+            {
+                if (self == nullptr) return;
+                show(-1.0f);
+                self->making = juce::File();
+                self->refresh();
+                finished(ok ? to : juce::File());
+            });
+        });
+    }
 
     static juce::File dir() { return juce::File::getSpecialLocation(juce::File::userMoviesDirectory).getChildFile("VX Optic"); }
     static juce::File newFile() { return dir().getNonexistentChildFile("Clip " + juce::Time::getCurrentTime().formatted("%Y-%m-%d %Hh%Mm%S"), ".mp4"); }
@@ -175,6 +269,8 @@ struct ClipsPage : juce::Component
         {
             auto t = std::make_unique<ClipTile>(f);
             t->onPick = [this, f](bool menu) { if (menu) options(f); else f.startAsProcess(); };
+            t->onReel = [this, f] { if (onReel) onReel(f, true); };
+            t->done = f == making ? made : -1.0f;
             if (const auto it = thumbs.find(f.getFullPathName()); it != thumbs.end()) t->thumb = it->second;
             else
             {
@@ -202,6 +298,11 @@ struct ClipsPage : juce::Component
     {
         juce::PopupMenu m;
         m.addItem(1, "Lire");
+        if (!ClipTile(f).made)
+        {
+            m.addItem(6, tx("Vidéo TikTok : sans / avec le filtre"));
+            m.addItem(7, "Copie avec le filtre");
+        }
         m.addItem(5, "Partager sur le forum");
         m.addItem(2, "Voir dans le dossier");
         m.addItem(3, "Renommer");
@@ -213,6 +314,7 @@ struct ClipsPage : juce::Component
             if (r == 1) f.startAsProcess();
             if (r == 2) f.revealToUser();
             if (r == 5 && self->onShare) self->onShare(f);
+            if ((r == 6 || r == 7) && self->onReel) self->onReel(f, r == 6);
             if (r == 3 && self->onRename) self->onRename(f);
             if (r == 4) { f.moveToTrash(); self->refresh(); }
         });
@@ -262,6 +364,7 @@ struct ClipsPage : juce::Component
     Pill save { "Sauver le clip", Pill::Look::grad };
     std::function<void()> onChange, onSave;
     std::function<void(const juce::File&)> onRename, onShare;
+    std::function<void(const juce::File&, bool vertical)> onReel;
 
 private:
     juce::PropertiesFile& props;
@@ -276,6 +379,9 @@ private:
     std::vector<std::unique_ptr<ClipTile>> tiles;
     std::map<juce::String, juce::Image> thumbs;
     juce::Rectangle<int> left, right;
-    juce::ThreadPool pool { 1 };
+    juce::File making;    // the clip whose video is being made, and how far it is
+    float made = -1.0f;
+    std::atomic<bool> leaving { false };
+    juce::ThreadPool pool { 1 }, maker { 1 };
 };
 }

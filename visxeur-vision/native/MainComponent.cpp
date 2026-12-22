@@ -734,6 +734,7 @@ MainComponent::MainComponent()
     clipsPage->onSave = [this] { saveClip(); };
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
+    clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
     addChildComponent(*clipsPage);
     macrosPage = std::make_unique<ui::MacrosPage>(*props);
     macrosPage->onRisk = [this](std::function<void()> go)
@@ -1243,6 +1244,31 @@ void MainComponent::shareClip(const juce::File& f)
                else sendClip(f, v[0].trim());
            },
            { { "Titre", f.getFileNameWithoutExtension().startsWith("Clip 20") ? juce::String() : f.getFileNameWithoutExtension() } });
+}
+
+// The clip through the filter in use now, or through Vision auto if there is nothing to see of it
+void MainComponent::makeReel(const juce::File& f, bool vertical)
+{
+    if (clipsPage->isMaking()) { dialog(tx("Vidéo en cours"), tx("Une vidéo est déjà en préparation, attends la fin."), { "OK" }); return; }
+    vv::Reel how;
+    how.vertical = vertical;
+    how.look = effective();
+    how.automatic = vision->on.getToggleState() || how.look == vv::defaults();
+    how.force = reach();
+    if (vertical) for (int i = 0; i <= 12; ++i) how.marks.push_back(ui::reelMark((float) i / 12.0f));
+    clipsPage->make(f, std::move(how), [this, vertical](const juce::File& made)
+    {
+        if (made == juce::File())
+        {
+            tell("clip", tx("La vidéo n'a pas pu être faite"));
+            dialog("Clips", tx("Cette vidéo n'a pas pu être faite. Vérifie que le clip se lit bien et qu'il reste de la place sur ton disque."), { "OK" });
+            return;
+        }
+        tell("clip", vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie avec le filtre est prête"));
+        dialog(vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie est prête"),
+               vertical ? tx("En haut le jeu sans filtre, en bas avec. Elle est à côté de tes clips, au format vertical : il n'y a plus qu'à la poster.") : tx("Elle est à côté de tes clips, avec le filtre dans l'image."),
+               { "Regarder", "Ouvrir le dossier", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); if (r == 2) made.revealToUser(); });
+    });
 }
 
 void MainComponent::sendClip(const juce::File& f, const juce::String& title)
@@ -2009,10 +2035,19 @@ void MainComponent::sliceMenu(int slice)
     juce::PopupMenu m;
     const auto all = deeds();
     for (int i = 0; i < (int) all.size(); ++i)
-        if (const auto& id = all[(size_t) i].id; id != "wheel" && id != "compare") m.addItem(i + 1, all[(size_t) i].name, true, slices[slice] == id);
+    {
+        const auto& d = all[(size_t) i];
+        if (d.id == "wheel" || d.id == "compare") continue;
+        juce::Image icon(juce::Image::ARGB, 40, 40, true);
+        {
+            juce::Graphics g(icon);
+            ui::drawDeed(g, d, icon.getBounds().toFloat().reduced(2.0f), d.colour);
+        }
+        m.addItem(i + 1, d.name, slices[slice] != d.id, false, icon);
+    }
     m.addSeparator();
     m.addItem(1000, "Laisser vide");
-    m.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [this, all, slice](int r)
+    m.showMenuAsync(juce::PopupMenu::Options().withMousePosition().withStandardItemHeight(32).withMinimumWidth(210), [this, all, slice](int r)
     {
         if (r == 0) return;
         while (slices.size() < ui::kSlices) slices.add({});
