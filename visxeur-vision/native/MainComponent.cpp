@@ -736,7 +736,7 @@ MainComponent::MainComponent()
     {
         dialog(tx("Tu peux te faire bannir"),
                tx("Des jeux comme Rust, Valorant ou CS2 traitent les macros comme de la triche. VX Optic les coupe dans ces jeux pour protéger ton compte. Si tu continues, c'est à tes risques."),
-               { "Garder la protection", "Activer quand même" }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
+               { "Garder la protection", tx("Activer quand même") }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
     };
     addChildComponent(*macrosPage);
     const std::tuple<const char*, juce::String, int> bar[] {
