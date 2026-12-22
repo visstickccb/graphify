@@ -32,6 +32,7 @@ juce::StringArray runningPrograms();
 void trimMemory();
 // What fills the screen now ("" when it is only the desktop or a normal window): changes when a game opens, closes or switches mode
 juce::String fullScreenGame();
+juce::String frontScreen();  // the screen of the window in front
 bool hdrOn(const juce::StringArray& devices);  // Windows may ignore the tone curve on an HDR screen
 // The graphics driver's own saturation for one screen (1 = untouched, up to 2): the driver's name, or nullptr when there is no
 // NVIDIA/AMD setting there or it did not hold. note: what the driver answered
@@ -79,8 +80,10 @@ public:
     explicit Display(juce::File savedRamps);
     ~Display() { off(); }
 
+    // The values of each screen to filter; the others are left alone. The colours are the same on all of them, the light may differ.
     // false: Windows refused a ramp (by default it only accepts ramps close to neutral), so a softer one is on
-    bool apply(const Values& v, const juce::StringArray& devices);
+    bool apply(const std::map<juce::String, Values>& wanted);
+    bool tone(const juce::String& device, const Values& v);  // the light only, on a screen already filtered: cheap, for a smooth change
     void off();
     // Puts our ramp back after a game, a sleep or a display change reset it. force: without trusting what Windows reads back
     // (a game can change the screen behind it), and the colours are redone too
@@ -89,12 +92,16 @@ public:
     // true: the graphics driver put our ramp on a screen left out too (one ramp for every screen of the card)
     bool linked() const { return linkedScreens; }
 
+    // true: the card has one light for all its screens (found out once two of them were given a different one)
+    bool shared() const { return oneLight; }
+
     // Who puts the saturation on: "NVIDIA", "AMD", "Windows", or "" (neutral, or impossible with a screen left out)
     juce::String colourBy() const { return by; }
 
     using Words = std::array<uint16_t, 768>;  // the WORD[3][256] of Get/SetDeviceGammaRamp
 
 private:
+    int put(const juce::String& device, const Values& v);
     void save();
     void colours();
     juce::File saved;
@@ -103,7 +110,7 @@ private:
     juce::String by, lastGame, written;  // written: ecrans.txt as it is on disk
     std::map<juce::String, float> driverBase;  // the driver's saturation before ours, per screen
     std::map<juce::String, Words> base, mine;
-    bool on = false, mag = false, linkedScreens = false;
+    bool on = false, mag = false, linkedScreens = false, oneLight = false;
 };
 
 // Lifts that limit: GdiIcmGammaRange = 256 in HKLM (asks for admin rights). Takes effect after a restart.

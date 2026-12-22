@@ -101,6 +101,13 @@ juce::String fullScreenGame()
          + juce::String((int) (s.bottom - s.top)) + (exclusive() ? " exclusif" : "");
 }
 
+juce::String frontScreen()
+{
+    MONITORINFOEXW mi {};
+    mi.cbSize = sizeof(mi);
+    return GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mi) ? juce::String(mi.szDevice) : juce::String();
+}
+
 bool hdrOn(const juce::StringArray& devices)
 {
     UINT32 np = 0, nm = 0;
@@ -376,8 +383,50 @@ Display::Display(juce::File savedRamps) : saved(std::move(savedRamps))
     saved.deleteFile();
 }
 
-bool Display::apply(const Values& v, const juce::StringArray& devices)
+// The strongest version of this curve Windows accepts, in fifths: 5 as asked, less when it is too far from neutral, 0 nothing
+int Display::put(const juce::String& d, const Values& v)
 {
+    const auto r = ramp(v);
+    const Words& b = base[d];
+    Words out, w;
+    for (int c = 0; c < 3; ++c)
+        for (int i = 0; i < 256; ++i)
+        {
+            const float p = r[(size_t) c][(size_t) i] * 255.0f;
+            const int j = juce::jmin(254, (int) p);
+            const float lo = b[(size_t) (c * 256 + j)], hi = b[(size_t) (c * 256 + j + 1)];
+            out[(size_t) (c * 256 + i)] = (uint16_t) juce::roundToInt(lo + (hi - lo) * (p - (float) j));
+        }
+    for (int k = 5; k > 0; --k)
+    {
+        for (size_t i = 0; i < w.size(); ++i) w[i] = (uint16_t) ((int) b[i] + ((int) out[i] - (int) b[i]) * k / 5);
+        if (gammaRamp(d, w, true)) { mine[d] = w; return k; }
+    }
+    return 0;
+}
+
+static bool differ(const Display::Words& a, const Display::Words& b, int by)
+{
+    for (size_t i = 0; i < a.size(); ++i)
+        if (std::abs((int) a[i] - (int) b[i]) > by) return true;
+    return false;
+}
+
+bool Display::tone(const juce::String& d, const Values& v)
+{
+    if (mine.count(d) == 0) return true;
+    const auto before = journal;
+    const bool whole = put(d, v) == 5;
+    journal = before;
+    for (auto& [o, w] : mine)
+        if (Words now; !oneLight && o != d && differ(w, mine[d], 4096) && gammaRamp(o, now, false) && differ(now, w, 2048) && !differ(now, mine[d], 2048)) oneLight = true;
+    return whole;
+}
+
+bool Display::apply(const std::map<juce::String, Values>& wanted)
+{
+    juce::StringArray devices;
+    for (auto& [d, v] : wanted) devices.add(d);
     journal = "Ecrans filtres : " + devices.joinIntoString(", ") + "\n";
     for (auto& m : monitors()) journal << "  " << m.device << (devices.contains(m.device) ? " : choisi" : " : non choisi") << "\n";
     bool newBase = false;
@@ -393,9 +442,8 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
     std::map<juce::String, Words> others;
     for (auto& m : monitors())
         if (!devices.contains(m.device) && gammaRamp(m.device, others[m.device], false)) {}
-    const auto r = ramp(v);
     bool ok = true;
-    for (auto& d : devices)
+    for (auto& [d, v] : wanted)
     {
         if (base.count(d) == 0)
         {
@@ -404,28 +452,10 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
             base[d] = w;
             newBase = true;
         }
-        const Words& b = base[d];
-        Words out;
-        for (int c = 0; c < 3; ++c)
-            for (int i = 0; i < 256; ++i)
-            {
-                const float p = r[(size_t) c][(size_t) i] * 255.0f;
-                const int j = juce::jmin(254, (int) p);
-                const float lo = b[(size_t) (c * 256 + j)], hi = b[(size_t) (c * 256 + j + 1)];
-                out[(size_t) (c * 256 + i)] = (uint16_t) juce::roundToInt(lo + (hi - lo) * (p - (float) j));
-            }
-        // Refused (too far from neutral): the strongest softer version Windows accepts goes on, rather than nothing
-        bool put = false;
-        for (int k = 5; k > 0 && !put; --k)
-        {
-            Words w;
-            for (size_t i = 0; i < w.size(); ++i) w[i] = (uint16_t) ((int) b[i] + ((int) out[i] - (int) b[i]) * k / 5);
-            put = gammaRamp(d, w, true);
-            if (!put) continue;
-            mine[d] = w;
-            if (k < 5) { ok = false; journal << d << " : adouci a " << k * 20 << " %\n"; }
-        }
-        if (!put) { ok = false; mine.erase(d); }
+        const int k = put(d, v);
+        if (k < 5) ok = false;
+        if (k == 0) mine.erase(d);
+        else if (k < 5) journal << d << " : adouci a " << k * 20 << " %\n";
     }
     if (newBase) save();
     linkedScreens = false;
@@ -433,11 +463,10 @@ bool Display::apply(const Values& v, const juce::StringArray& devices)
     {
         Words now;
         if (!gammaRamp(d, now, false)) continue;
-        for (size_t i = 0; i < now.size(); ++i)
-            if (std::abs((int) now[i] - (int) before[i]) > 512) { linkedScreens = true; break; }
+        if (differ(now, before, 512)) linkedScreens = true;
         if (linkedScreens) journal << d << " : modifie aussi (le pilote applique le filtre a tous ses ecrans)\n";
     }
-    values = v;
+    values = wanted.empty() ? defaults() : wanted.begin()->second;
     screens = devices;
     colours();
     // A slider being dragged comes here many times a second: only write what changed
@@ -544,8 +573,7 @@ void Display::keep(bool force)
         Words now;
         if (!gammaRamp(d, now, false)) continue;
         // Some drivers read back a slightly rounded ramp: only a real reset (a game, sleep, display change) counts
-        for (size_t i = 0; i < now.size(); ++i)
-            if (std::abs((int) now[i] - (int) w[i]) > 512) { gammaRamp(d, w, true); break; }
+        if (differ(now, w, 512)) gammaRamp(d, w, true);
     }
 }
 
@@ -620,7 +648,10 @@ bool keyHeld(int) { return false; }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
 juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
-bool Display::apply(const Values& v, const juce::StringArray&) { on = true; by = saturationFactor(v) != 1.0f ? "NVIDIA" : ""; return true; }
+bool Display::apply(const std::map<juce::String, Values>& w) { on = true; by = !w.empty() && saturationFactor(w.begin()->second) != 1.0f ? "NVIDIA" : ""; return true; }
+bool Display::tone(const juce::String&, const Values&) { return true; }
+int Display::put(const juce::String&, const Values&) { return 5; }
+juce::String frontScreen() { return "\\\\.\\DISPLAY1"; }
 void Display::off() { on = false; }
 void Display::keep(bool) {}
 void Display::save() {}

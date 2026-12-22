@@ -176,7 +176,8 @@ inline const std::array<Preset, 8> presets {{
     { "Vif", {{ { saturation, 35 }, { vibrance, 30 }, { contrast, 12 } }} },
     { "Désaturé", {{ { saturation, -60 }, { contrast, 8 } }} },
     { "Mode nuit", {{ { brightness, -10 }, { temperature, 60 }, { blue, -25 } }} },
-    { "Rust nuit", {{ { shadows, 60 }, { darks, 45 }, { gamma, 1.25f }, { brightness, 10 }, { blacks, 25 }, { contrast, -5 }, { vibrance, 15 } }} },
+    // No lift (brightness, blacks): it lays a grey veil that hides as much as the rest reveals
+    { "Rust nuit", {{ { shadows, 60 }, { darks, 85 }, { gamma, 1.25f }, { vibrance, 15 } }} },
 }};
 
 // Free (Basic) account: the Visibilité, Tonalité and Balance des blancs sections are Premium, colour stops at +50

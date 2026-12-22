@@ -1,6 +1,7 @@
 #include <string>
 // g++ -std=c++17 -I.. tests/filter_test.cpp -o filter_test && ./filter_test
 #include "Filter.h"
+#include "Auto.h"
 #include "Modes.h"
 #include "ClipBuffer.h"
 #include "Macro.h"
@@ -153,6 +154,44 @@ int main()
         e.allowed = [] { return false; };
         e.key(0x75, false, t); e.key(0x75, true, t); assert(!e.running());
         assert((Macro { 1, { 'E' }, Macro::times, 1, 20 }).press() == 10 && !(Macro { 0, { 'E' } }).ready() && (Macro { 1, { 'E' } }).presses() == 5);
+    }
+
+    // Vision auto: the levels of a picture, what they ask for, and the way there
+    {
+        Histogram h {};
+        assert(light(h).middle == 128);  // nothing seen yet: nothing to do
+        h[10] = 50; h[20] = 35; h[200] = 15;
+        assert(light(h).middle == 10 && light(h).bright == 20);
+        assert(need({ 107, 204 }) == 0 && need({ 72, 80 }) == 0 && need({ 4, 10 }) == 1 && need({ 240, 250 }) == -1);  // Rust by day, black, snow
+        assert(need({ 19, 33 }) > 0.5f && need({ 12, 36 }) > need({ 19, 33 }));   // Rust at night, a tunnel
+        assert(need({ 12, 230 }) < need({ 12, 36 }) * 0.5f);                      // night outside, seen from a lit base
+        for (int m = 1; m < 256; ++m) assert(need({ m, m }) <= need({ m - 1, m - 1 }) + 1e-5f);
+        Adapt a;
+        assert(!a.step(0.05f));
+        a.look(0.04f); assert(a.target == 0.04f); a.look(0.0f); a.look(0.9f);
+        float t = 0; for (; a.level < 0.8f; t += 0.05f) assert(a.step(0.05f));
+        assert(t > 0.8f && t < 2.5f);
+        a.look(0.87f); assert(a.target == 0.9f);
+        for (int i = 0; i < 200 && a.step(0.05f); ++i) {}
+        assert(a.level == 0.9f && !a.step(0.05f));
+        a.look(0); for (t = 0; a.level > 0.1f; t += 0.05f) a.step(0.05f);
+        assert(t < 0.7f);  // out of a cave: at once
+        auto v = presetValues(presets[1]);
+        assert(seen(v, 0, 1)[shadows] == 0 && seen(v, 0, 1)[vibrance] == v[vibrance]);
+        assert(seen(v, 1, 1)[shadows] == 60 && seen(v, 1, 0.5f)[shadows] == 30 && seen(v, 1, 5)[vv::gamma] == 1.25f);
+        assert(ramp(seen(defaults(), 1, 1))[0][20] > ramp(defaults())[0][20] * 3 && ramp(seen(defaults(), 1, 1))[0][0] == 0 && ramp(seen(defaults(), -1, 1))[0][230] < 0.85f);
+        // From one profile to another: closer at every step, there in a few, colours at once
+        Values way = defaults();
+        const auto end = presetValues(presets[7]);
+        int steps = 0;
+        for (float before = 1e9f; way != end; ++steps)
+        {
+            way = toward(way, end, 0.25f);
+            assert(way[vibrance] == end[vibrance] && std::abs(end[shadows] - way[shadows]) < before);
+            before = std::abs(end[shadows] - way[shadows]) + 1e-6f;
+        }
+        assert(steps > 5 && steps < 25);
+        for (float l = -1; l <= 1; l += 0.05f) check(seen(hi, l, 1)), check(seen(lo, l, 1));
     }
 
     std::puts("filter ok");

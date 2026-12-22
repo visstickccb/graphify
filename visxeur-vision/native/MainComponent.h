@@ -16,6 +16,7 @@ struct Editor;
 struct ProfilesPanel;
 struct Preview;
 struct FilterCard;
+struct VisionCard;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
@@ -44,6 +45,12 @@ private:
     void setActive(bool on);
     void apply();
     void flush();
+    std::map<juce::String, vv::Values> wanted() const;
+    void glide();
+    void follow();
+    void watchLight();
+    void setVision(bool on);
+    float reach() const;
     void showPreview();
     void askUnlock();
     void tellLinked();
@@ -100,6 +107,14 @@ private:
     juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
     bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
+    bool active = false;                                      // the filter as the user wants it; on the screen it fades in and out
+    std::map<juce::String, vv::Values> lit;                   // what each screen has now, on its way to wanted()
+    juce::TimedCallback light { [this] { follow(); } };       // only while something moves
+    double moved = 0;                                         // time of the last step
+    bool settling = false, refused = false;                   // a new filter is on its way; Windows softened one while in a game
+    // Vision auto
+    vv::Adapt adapt;
+    juce::String gameScreen;                                  // the screen of the game, the only one whose light moves
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
@@ -123,6 +138,7 @@ private:
     std::unique_ptr<ui::MacrosPage> macrosPage;
     std::unique_ptr<CrossPage> cross;
     vv::Recorder recorder;
+    vv::Eye eye { recorder };
     vv::ClipSettings recording;        // what the recorder was started with
     juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
     std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last
@@ -130,6 +146,7 @@ private:
     void pollKeys();
     void refreshKeyActions();
     std::unique_ptr<ui::FilterCard> card;
+    std::unique_ptr<ui::VisionCard> vision;
     std::unique_ptr<ui::ProfilesPanel> profiles;
     std::unique_ptr<ui::Editor> editor;
     std::unique_ptr<ui::Preview> shots;

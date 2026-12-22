@@ -154,9 +154,9 @@ struct FilterCard : Card
 
 struct Row : juce::Component
 {
-    Row(int i, std::function<void(int, float)> onChange) : id(i)
+    Row(int i, std::function<void(int, float)> onChange) : Row(i, vv::params[(size_t) i], std::move(onChange)) {}
+    Row(int i, const vv::Param& p, std::function<void(int, float)> onChange) : id(i)
     {
-        const auto& p = vv::params[(size_t) id];
         styleLabel(name, 13.5f, text.withAlpha(0.9f));
         name.setText(tx(p.label), juce::dontSendNotification);
         slider.setSliderStyle(juce::Slider::LinearHorizontal);
@@ -198,6 +198,15 @@ struct Row : juce::Component
     }
 
     void mouseDown(const juce::MouseEvent&) override { pick(); }
+
+    // locked: a click asks for Premium. handled: Vision auto looks after this one
+    void hold(bool locked, bool handled)
+    {
+        name.setText(tx(vv::params[(size_t) id].label) + (handled ? tx("  ·  auto") : juce::String()), juce::dontSendNotification);
+        setEnabled(!locked && !handled);
+        setInterceptsMouseClicks(!locked, !locked);
+        if (!isEnabled()) unpick();
+    }
 
     void paint(juce::Graphics& g) override
     {
@@ -275,7 +284,12 @@ struct Section : Card
         title.setText(locked ? name + tx("   ·   PREMIUM") : name, juce::dontSendNotification);
         title.setColour(juce::Label::textColourId, locked ? muted : text);
         reset.setEnabled(!locked);
-        for (auto& r : rows) { r->setEnabled(!locked); r->setInterceptsMouseClicks(!locked, !locked); }
+        hold();
+    }
+    void setAuto(bool a) { handled = a; hold(); }
+    void hold()
+    {
+        for (auto& r : rows) r->hold(locked, handled && std::find(vv::autoParams.begin(), vv::autoParams.end(), r->id) != vv::autoParams.end());
     }
 
     void mouseUp(const juce::MouseEvent& e) override
@@ -292,8 +306,71 @@ struct Section : Card
     std::vector<std::unique_ptr<Row>> rows;
     const juce::String name;
     const bool premiumOnly;
-    bool folded, locked = false;
+    bool folded, locked = false, handled = false;
     std::function<void()> onFold, onLocked;
+};
+
+// Vision auto: the logo as an eye that opens with the dark, its switch, and how far it may go
+struct VisionCard : Card, private juce::Timer
+{
+    static constexpr vv::Param kForce { "force", "Force", 0, 100, 50 };
+    static constexpr int kEye = 58, kTop = 84;
+
+    explicit VisionCard(std::function<void(int, float)> onForce) : force(-1, kForce, std::move(onForce))
+    {
+        on.setTooltip(tx("Le filtre regarde le jeu et règle la lumière à ta place"));
+        force.slider.setTooltip(tx("Jusqu'où l'image s'éclaire dans le noir complet"));
+        addAndMakeVisible(on);
+        addChildComponent(force);
+    }
+
+    int preferredHeight() const { return on.getToggleState() ? kTop + Section::kRow + 6 : kTop; }
+
+    // level: -1 dazzled .. 1 in the dark
+    void show(float level, const juce::String& what)
+    {
+        const bool lit = on.getToggleState();
+        force.setVisible(lit);
+        if (line != what || awake != lit) { line = what; awake = lit; repaint(); }
+        target = lit ? level : -1.0f;
+        if (std::abs(target - open) > 0.004f && !isTimerRunning()) startTimerHz(60);
+    }
+
+    void timerCallback() override
+    {
+        open += (target - open) * 0.2f;
+        if (std::abs(target - open) < 0.004f) { open = target; stopTimer(); }
+        repaint(0, 0, kEye + 30, kTop);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        Card::paint(g);
+        auto r = getLocalBounds().toFloat().withHeight((float) kTop).reduced(18.0f, 0.0f);
+        drawEye(g, r.removeFromLeft((float) kEye).withSizeKeepingCentre((float) kEye, (float) kEye), open, awake ? cyan : muted.withAlpha(0.45f));
+        r.removeFromLeft(16.0f);
+        r = r.withTrimmedRight(50.0f).withSizeKeepingCentre(r.getWidth() - 50.0f, 42.0f);
+        g.setColour(text);
+        g.setFont(font(15.5f, true));
+        g.drawText("Vision auto", r.removeFromTop(22.0f), juce::Justification::centredLeft, true);
+        g.setColour(muted);
+        g.setFont(font(12.5f));
+        g.drawText(line, r, juce::Justification::centredLeft, true);
+    }
+
+    void resized() override
+    {
+        on.setBounds(getWidth() - 18 - 44, 0, 44, kTop);
+        force.setBounds(12, kTop - 6, getWidth() - 24, Section::kRow);
+    }
+
+    Switch on { "" };
+    Row force;
+
+private:
+    juce::String line;
+    bool awake = false;
+    float open = -1.0f, target = -1.0f;
 };
 
 // All the sections stacked, inside a scrolling view
@@ -327,6 +404,7 @@ struct Editor : juce::Component
         for (auto& c : cards)
             for (auto& r : c->rows) r->slider.setValue(v[(size_t) r->id], juce::dontSendNotification);
     }
+    void setAuto(bool a) { for (auto& c : cards) c->setAuto(a); }
 
     void resized() override
     {
@@ -642,7 +720,7 @@ MainComponent::MainComponent()
     screensBtn.onClick = [this] { monitorMenu(); };
     addAndMakeVisible(screensBtn);
     ui::momentary(power);
-    power.onClick = [this] { setActive(!display.isOn()); };
+    power.onClick = [this] { setActive(!active); };
     addAndMakeVisible(power);
     minBtn.setTooltip(tx("Réduire"));
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
@@ -672,11 +750,26 @@ MainComponent::MainComponent()
         const bool on = card->autoApply.getToggleState();
         props->setValue("auto", on);
         setAutostart(on);
-        if (on && !display.isOn()) setActive(true);
+        if (on && !active) setActive(true);
     };
     addAndMakeVisible(*profiles);
 
+    vision = std::make_unique<ui::VisionCard>([this](int, float v)
+    {
+        if (!account->premium() && v > colourCap())
+        {
+            vision->force.slider.setValue(v = colourCap(), juce::dontSendNotification);
+            if (!std::exchange(askedCap, true))
+                askPremium(tx("La force de Vision auto au-dessus de ") + juce::String((int) colourCap()) + tx(" est réservée au Premium."));
+        }
+        props->setValue("visionForce", v);
+        apply();
+    });
+    vision->on.setToggleState(props->getBoolValue("vision", false), juce::dontSendNotification);
+    vision->on.onClick = [this] { setVision(vision->on.getToggleState()); };
+    addAndMakeVisible(*vision);
     editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); });
+    editor->setAuto(vision->on.getToggleState());
     editorView.setViewedComponent(editor.get(), false);
     editorView.setScrollBarsShown(true, false);
     editorView.setScrollBarThickness(6);
@@ -687,7 +780,7 @@ MainComponent::MainComponent()
     files.addLines(props->getValue("shots"));
     for (auto& f : files)
         if (f.isNotEmpty()) shots->add(juce::File(f));
-    shots->onChange = [this](bool filesChanged) { previewDirty = true; if (filesChanged) save(); };
+    shots->onChange = [this](bool filesChanged) { showPreview(); if (filesChanged) save(); };
     shots->onImport = [this] { importShots(); };
     addAndMakeVisible(*shots);
 
@@ -898,26 +991,108 @@ void MainComponent::apply()
 void MainComponent::flush()
 {
     refresh.stopTimer();
-    if (display.isOn() && !display.apply(effective(), devices())) askUnlock();
-    tellLinked();
+    if (active) glide();
     showPreview();
     save();
+}
+
+// How far Vision auto may go: 0..1, the same limits as the saturation
+float MainComponent::reach() const { return (float) vision->force.slider.getValue() / 100.0f; }
+
+// What each chosen screen must show. Only the game's own screen follows its light, unless the card has one light for them all
+std::map<juce::String, vv::Values> MainComponent::wanted() const
+{
+    std::map<juce::String, vv::Values> all;
+    const auto v = active ? effective() : vv::defaults();
+    const bool moving = active && vision->on.getToggleState();
+    for (auto& d : devices()) all[d] = moving ? vv::seen(v, d == gameScreen || display.shared() ? adapt.level : 0.0f, reach()) : v;
+    return all;
+}
+
+// A new filter: its colours at once, its light over a fifth of a second
+void MainComponent::glide()
+{
+    auto to = wanted();
+    for (auto it = lit.begin(); it != lit.end();) it = to.count(it->first) ? std::next(it) : lit.erase(it);
+    for (auto& [d, v] : to) v = vv::toward(lit.emplace(d, vv::defaults()).first->second, v, 0.0f);
+    display.apply(to);
+    settling = true;
+    moved = juce::Time::getMillisecondCounterHiRes();
+    light.startTimer(16);
+}
+
+void MainComponent::follow()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const float dt = (float) juce::jlimit(0.001, 0.1, (now - moved) / 1000.0);
+    moved = now;
+    adapt.step(dt);
+    bool there = adapt.level == adapt.target;
+    for (auto& [d, to] : wanted())
+    {
+        auto& v = lit.emplace(d, vv::defaults()).first->second;
+        if (v == to) continue;
+        v = vv::toward(v, to, 1.0f - std::exp(-dt / 0.055f));
+        if (!display.tone(d, v)) refused = true;
+        there = there && v == to;
+    }
+    if (!there) return;
+    light.stopTimer();
+    if (!std::exchange(settling, false)) return;  // Vision auto's own moves need nothing more
+    if (!active) { display.off(); lit.clear(); showPreview(); return; }
+    if (!display.apply(wanted())) askUnlock();
+    tellLinked();
+    showPreview();
 }
 
 // Nothing is drawn while the window is in the tray: the timer catches up when it comes back
 void MainComponent::showPreview()
 {
     previewDirty = !isShowing();
-    if (previewDirty) return;
+    if (previewDirty || account == nullptr) return;
     const auto v = effective();
-    shots->show(v, display.isOn());
-    card->set(display.isOn(), display.colourBy(), v);
+    const bool automatic = vision->on.getToggleState();
+    const float need = vv::need(shots->light);  // of the picture, darkened or not by its slider
+    // With the filter on, the picture already goes through it: only what Vision auto would add is drawn
+    shots->show(!automatic ? v : vv::seen(active ? vv::defaults() : v, need, reach()), active && (!automatic || need == 0.0f));
+    card->set(active, display.colourBy(), v);
+    const bool inGame = active && game.isNotEmpty();
+    const float level = inGame ? adapt.level : need;
+    vision->show(automatic ? level : 0.0f, !automatic ? tx("Suit la lumière du jeu, tout seul")
+                                           : level > 0.02f ? (level > 0.6f ? tx("Il fait nuit : ") : tx("Il fait sombre : ")) + tx("filtre à ") + juce::String(juce::roundToInt(level * reach() * 100.0f)) + " %"
+                                           : level < -0.02f ? tx("Ça éblouit : lumière baissée") : inGame ? tx("Il fait jour : rien à corriger") : tx("Il fait jour : l'image reste intacte"));
+}
+
+void MainComponent::setVision(bool on)
+{
+    vision->on.setToggleState(on, juce::dontSendNotification);
+    props->setValue("vision", on);
+    editor->setAuto(on);
+    resized();
+    apply();
+    if (!on || !isShowing()) return;
+    if (shots->hour == 0.0f && vv::need(shots->light) != 0.0f) shots->pick(1);  // the demonstration starts in daylight
+    shots->playNight();
+}
+
+// Vision auto: while a game fills the screen, its light is looked at three times a second. A film in a browser is left alone
+void MainComponent::watchLight()
+{
+    const bool on = active && vision->on.getToggleState() && game.isNotEmpty() && !game.startsWith("Chrome_WidgetWin") && !game.startsWith("MozillaWindowClass")
+                    && devices().contains(gameScreen);
+    eye.watch(on ? gameScreen : juce::String());
+    vv::Light l;
+    if (!on) adapt.look(0);
+    else if (eye.look(l) && l.bright > 1) adapt.look(vv::need(l));  // a black screen (loading) says nothing
+    if (adapt.level == adapt.target || light.isTimerRunning()) return;
+    moved = juce::Time::getMillisecondCounterHiRes();
+    light.startTimer(33);
 }
 
 // Said once per launch: on some cards one ramp drives every screen, so a single screen can't be filtered alone
 void MainComponent::tellLinked()
 {
-    if (!display.isOn() || !display.linked() || askedLinked) return;
+    if (!active || !display.linked() || askedLinked) return;
     askedLinked = true;
     dialog(tx("Un seul écran : pas possible ici"),
            tx("Ta carte graphique applique le filtre à tous ses écrans en même temps, même ceux que tu as décochés. "
@@ -927,10 +1102,10 @@ void MainComponent::tellLinked()
 
 void MainComponent::setActive(bool on)
 {
+    active = on;
+    if (on || display.isOn()) glide();
     if (on)
     {
-        if (!display.apply(effective(), devices())) askUnlock();
-        tellLinked();
         if (!askedHdr && vv::hdrOn(devices()))
         {
             askedHdr = true;
@@ -941,12 +1116,9 @@ void MainComponent::setActive(bool on)
                    [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:display").launchInDefaultBrowser(); });
         }
     }
-    else
-        display.off();
-    const bool now = display.isOn();
-    power.setButtonText(now ? tx("Arrêter le filtre") : tx("Activer le filtre"));
-    power.setToggleState(!now, juce::dontSendNotification);
-    previewDirty = true;
+    power.setButtonText(on ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+    power.setToggleState(!on, juce::dontSendNotification);
+    showPreview();
 }
 
 // Windows refuses ramps far from neutral unless GdiIcmGammaRange is raised (asked once per launch)
@@ -1339,8 +1511,9 @@ void MainComponent::save()
 
 void MainComponent::timerCallback()
 {
-    // Ten times a second only while there are hotkeys to watch, twice otherwise
-    const int step = keysPage->keys.empty() ? 5 : 1;
+    // Ten times a second only while there are hotkeys or a game's light to watch, twice otherwise
+    const bool following = active && vision->on.getToggleState() && game.isNotEmpty();
+    const int step = keysPage->keys.empty() && !following ? 5 : 1;
     if (getTimerInterval() != step * 100)
     {
         ticks -= ticks % 5;
@@ -1356,10 +1529,18 @@ void MainComponent::timerCallback()
     if (display.isOn())
     {
         if (ticks % 5 == 0)
-            if (const auto now = vv::fullScreenGame(); now != game) { game = now; gameTicks = 0; }
+            if (const auto now = vv::fullScreenGame(); now != game)
+            {
+                game = now;
+                gameTicks = 0;
+                if (now.isNotEmpty()) gameScreen = vv::frontScreen();
+            }
         if (gameTicks == 0 || gameTicks == 20 || gameTicks == 50) { display.keep(true); previewDirty = true; }
         if (gameTicks < 1000) gameTicks += step;
     }
+    watchLight();
+    if (following && isShowing()) showPreview();  // the window is open on another screen: its eye follows the game's
+    if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
     pollKeys();
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (ticks % 30 == 0) watchGames();
@@ -1402,7 +1583,7 @@ void MainComponent::selectTab(int index)
     keysPage->setVisible(index == 2);
     if (index == 2) refreshKeyActions();
     for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get(),
-                                (juce::Component*) card.get(), (juce::Component*) &screensBtn, (juce::Component*) profiles.get(), (juce::Component*) &power })
+                                (juce::Component*) card.get(), (juce::Component*) vision.get(), (juce::Component*) &screensBtn, (juce::Component*) profiles.get(), (juce::Component*) &power })
         c->setVisible(index == 0);
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
@@ -1419,6 +1600,7 @@ void MainComponent::applyAccount()
     accountBtn.setToggleState(premium || account->booster(), juce::dontSendNotification);
     accountBtn.setTint(account->booster() ? ui::violet : juce::Colours::transparentBlack);
     for (auto& c : editor->cards) c->setLocked(!premium);
+    vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
     profiles->setPremium(premium);
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
@@ -1569,7 +1751,10 @@ void MainComponent::resized()
     body.removeFromTop(16);
     profiles->setBounds(body.removeFromTop(ui::ProfilesPanel::kHeight + 8));
     body.removeFromTop(10);
-    editorView.setBounds(body.removeFromRight(juce::jlimit(320, 372, body.getWidth() / 3)));
+    auto side = body.removeFromRight(juce::jlimit(320, 372, body.getWidth() / 3));
+    vision->setBounds(side.removeFromTop(vision->preferredHeight()).withTrimmedRight(10));  // as wide as the sections under it
+    side.removeFromTop(10);
+    editorView.setBounds(side);
     body.removeFromRight(14);
     // The picture keeps its 16:9 when there is room, with the status line right under it
     auto picture = body.removeFromTop(juce::jmin(body.getWidth() * 9 / 16 + ui::Preview::kChips, body.getHeight() - 14 - 68));
@@ -1719,7 +1904,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                            if (fresh.moveFileTo(me))
                            {
                                // Filter off before the new copy starts, so it reads the screen's own ramp as its base
-                               const bool wasOn = m.display.isOn();
+                               const bool wasOn = m.active;
                                m.props->setValue("resumeOn", wasOn);
                                m.save();
                                m.props->saveIfNeeded();
@@ -1766,7 +1951,8 @@ void MainComponent::trayMenu()
     for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, all[i], true, all[i] == selected);
     m.addItem(1, tx("Ouvrir VX Optic"));
     m.addSeparator();
-    m.addItem(2, display.isOn() ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+    m.addItem(2, active ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+    m.addItem(6, "Vision auto", true, vision->on.getToggleState());
     m.addSubMenu("Profil", list);
     m.addItem(4, cross->isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
     if (recorder.isRunning()) m.addItem(5, "Sauver le clip");
@@ -1776,7 +1962,8 @@ void MainComponent::trayMenu()
     m.showMenuAsync(juce::PopupMenu::Options(), [this, all](int r)
     {
         if (r == 1) showWindow();
-        if (r == 2) setActive(!display.isOn());
+        if (r == 2) setActive(!active);
+        if (r == 6) setVision(!vision->on.getToggleState());
         if (r == 4) cross->setActive(!cross->isOn());
         if (r == 5) saveClip();
         if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
@@ -1810,7 +1997,7 @@ void MainComponent::watchGames()
     for (auto& [exe, p] : games)
         if (running.contains(exe) && names().contains(p)) { found = exe; break; }
     if (found == gameOn) return;
-    if (gameOn.isEmpty()) { beforeGame = selected; beforeOn = display.isOn(); }
+    if (gameOn.isEmpty()) { beforeGame = selected; beforeOn = active; }
     gameOn = found;
     if (found.isNotEmpty())
     {
@@ -1847,7 +2034,7 @@ void MainComponent::pollKeys()
                           && m.isAltDown() == vv::keyHeld(0x12) && m.isShiftDown() == vv::keyHeld(0x10);
         const bool was = std::exchange(keyHeld[id], down);
         if (!down || was) continue;
-        if (id == "toggle") setActive(!display.isOn());
+        if (id == "toggle") setActive(!active);
         else if (id == "clip") saveClip();
         else if (const auto name = id.substring(2); names().contains(name))
         {

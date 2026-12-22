@@ -20,6 +20,7 @@
 #include <shobjidl.h>
 #include <wrl/client.h>
 #include <atomic>
+#include <condition_variable>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -297,8 +298,8 @@ struct Screen
     UINT vendor = 0;
     int w = 0, h = 0, outW = 0, outH = 0;
 
-    // The graphics card and the output that drive this monitor; "" when all is well
-    juce::String find(const juce::String& name)
+    // The graphics card and the output that drive this monitor; "" when all is well. encode: to record, not only to look
+    juce::String find(const juce::String& name, bool encode = true)
     {
         ComPtr<IDXGIFactory1> factory;
         if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return "DXGI";
@@ -314,15 +315,17 @@ struct Screen
                 DXGI_ADAPTER_DESC1 a {};
                 adapter->GetDesc1(&a);
                 vendor = a.VendorId;
-                if (FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                if (FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT | (encode ? D3D11_CREATE_DEVICE_VIDEO_SUPPORT : 0u),
                                              nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context))) return "D3D11";
+                if (FAILED(o.As(&output))) return "DXGI 1.2";
+                if (!encode) return {};
                 ComPtr<ID3D10Multithread> safe;
                 if (SUCCEEDED(device.As(&safe))) safe->SetMultithreadProtected(TRUE);
                 // One tiny job per picture: it goes ahead of the game's queue instead of waiting behind it and stuttering
                 ComPtr<IDXGIDevice> dxgi;
                 if (SUCCEEDED(device.As(&dxgi))) dxgi->SetGPUThreadPriority(7);
                 UINT token = 0;
-                if (FAILED(device.As(&video)) || FAILED(context.As(&videoContext)) || FAILED(o.As(&output)) || FAILED(MFCreateDXGIDeviceManager(&token, &manager))
+                if (FAILED(device.As(&video)) || FAILED(context.As(&videoContext)) || FAILED(MFCreateDXGIDeviceManager(&token, &manager))
                     || FAILED(manager->ResetDevice(device.Get(), token))) return "D3D11 video";
                 return {};
             }
@@ -431,6 +434,58 @@ struct Screen
     }
 };
 
+// How bright a picture of the screen is: a few of its lines, copied by the card and read once they are there
+struct Gauge
+{
+    ComPtr<ID3D11Texture2D> lines;
+    UINT width = 0;
+    bool waiting = false;
+
+    void copy(Screen& s, ID3D11Texture2D* picture)
+    {
+        D3D11_TEXTURE2D_DESC t {};
+        picture->GetDesc(&t);
+        if (t.Format != DXGI_FORMAT_B8G8R8A8_UNORM) return;
+        if (width != std::exchange(width, t.Width) || lines == nullptr)
+        {
+            t.Height = (UINT) kEyeLines;
+            t.MipLevels = t.ArraySize = 1;
+            t.SampleDesc = { 1, 0 };
+            t.Usage = D3D11_USAGE_STAGING;
+            t.BindFlags = t.MiscFlags = 0;
+            t.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(s.device->CreateTexture2D(&t, nullptr, lines.ReleaseAndGetAddressOf()))) { waiting = false; return; }
+            picture->GetDesc(&t);
+        }
+        for (int i = 0; i < kEyeLines; ++i)
+        {
+            const auto y = (UINT) eyeLine(i, (int) t.Height);
+            const D3D11_BOX line { 0, y, 0, t.Width, y + 1, 1 };
+            s.context->CopySubresourceRegion(lines.Get(), 0, 0, (UINT) i, 0, picture, 0, &line);
+        }
+        s.context->Flush();
+        waiting = true;
+    }
+
+    bool read(Screen& s, std::atomic<int>& measured)
+    {
+        D3D11_MAPPED_SUBRESOURCE m {};
+        if (!waiting || FAILED(s.context->Map(lines.Get(), 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &m))) return false;
+        Histogram h {};
+        for (int i = 0; i < kEyeLines; ++i)
+            for (UINT x = 0; x < width; x += 4)
+            {
+                const auto* p = (const uint8_t*) m.pData + (size_t) i * m.RowPitch + (size_t) x * 4;
+                ++h[(size_t) luma(p[2], p[1], p[0])];
+            }
+        s.context->Unmap(lines.Get(), 0);
+        waiting = false;
+        const auto l = light(h);
+        measured = l.middle << 8 | l.bright;
+        return true;
+    }
+};
+
 // ---------------------------------------------------------------- MP4
 
 ComPtr<IMFMediaType> audioType(const GUID& format, UINT32 bytes)
@@ -502,7 +557,8 @@ bool writeClip(const juce::File& file, const std::vector<Packet>& video, const s
 struct Recorder::Impl
 {
     std::thread worker;
-    std::atomic<bool> quit { false }, paused { false }, running { false }, saving { false };
+    std::atomic<bool> quit { false }, paused { false }, running { false }, saving { false }, measuring { false };
+    std::atomic<int> measured { -1 };  // for Eye: middle << 8 | bright, -1 once it is taken
     mutable std::mutex lock;  // everything below
     ClipBuffer buffer;
     juce::String device, encoder, error;
@@ -543,6 +599,8 @@ struct Recorder::Impl
         }
         enc.onPacket = [this](Packet p) { const std::lock_guard<std::mutex> l(lock); buffer.push(std::move(p)); };
         Tap game(false), mic(true);
+        Gauge gauge;
+        int64_t looked = 0;
 
         // Windows 10 1803+: wakes within half a millisecond without raising the whole system's clock
         HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
@@ -574,6 +632,8 @@ struct Recorder::Impl
             }
             // A still screen costs nothing: the same picture is only sent again twice a second
             const auto t = now();
+            if (measuring && screen.last != nullptr && t - looked > kSecond * 3 / 10) { looked = t; gauge.copy(screen, screen.last.Get()); }
+            gauge.read(screen, measured);
             waiting = waiting || got == Screen::Got::fresh;
             if ((waiting || t - sent > kSecond / 2) && enc.ready())
             {
@@ -656,6 +716,137 @@ void Recorder::save(const juce::File& mp4, std::function<void(bool)> done)
         juce::MessageManager::callAsync([done, ok] { done(ok); });
         i->saving = false;
     }).detach();
+}
+
+// ---------------------------------------------------------------- Eye
+
+struct Eye::Impl
+{
+    std::thread worker;
+    std::mutex lock;  // device and quit
+    std::condition_variable wake;
+    juce::String device;
+    bool quit = false;
+    std::atomic<int> measured { -1 };
+
+    void run()
+    {
+        std::unique_ptr<Screen> screen;
+        Gauge gauge;
+        juce::String open;
+        bool held = false;
+        std::unique_lock<std::mutex> l(lock);
+        while (!quit)
+        {
+            if (device != open)
+            {
+                open = device;
+                held = false;
+                gauge = {};
+                screen.reset();
+            }
+            if (open.isEmpty()) { wake.wait(l); continue; }
+            l.unlock();
+            if (screen == nullptr)
+            {
+                screen = std::make_unique<Screen>();
+                if (screen->find(open, false).isNotEmpty()) screen->output.Reset();
+            }
+            if (screen->output != nullptr) look(*screen, gauge, held);
+            l.lock();
+            wake.wait_for(l, std::chrono::milliseconds(280), [&] { return quit || device != open; });
+        }
+    }
+
+    void look(Screen& s, Gauge& g, bool& held)
+    {
+        if (s.copy == nullptr) { held = false; if (!s.duplicate()) return; }  // the game is changing the screen mode: next time
+        // The picture is kept until the next look: Windows then has nothing to copy for us in between
+        if (std::exchange(held, false)) s.copy->ReleaseFrame();
+        DXGI_OUTDUPL_FRAME_INFO info {};
+        ComPtr<IDXGIResource> r;
+        ComPtr<ID3D11Texture2D> t;
+        const auto hr = s.copy->AcquireNextFrame(100, &info, &r);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT) return;  // nothing moved
+        if (FAILED(hr)) { s.copy.Reset(); return; }
+        held = true;
+        if (info.LastPresentTime.QuadPart != 0 && SUCCEEDED(r.As(&t))) g.copy(s, t.Get());
+        for (int i = 0; i < 5 && g.waiting; ++i) { Sleep(12); g.read(s, measured); }
+    }
+};
+
+Eye::Eye(Recorder& r) : impl(std::make_unique<Impl>()), recorder(r) {}
+Eye::~Eye()
+{
+    { const std::lock_guard<std::mutex> l(impl->lock); impl->quit = true; }
+    impl->wake.notify_all();
+    if (impl->worker.joinable()) impl->worker.join();
+}
+
+void Eye::watch(const juce::String& device)
+{
+    watched = device;
+    const bool there = device.isNotEmpty() && recorder.isRunning() && recorder.device() == device;
+    recorder.impl->measuring = there;
+    const auto own = there ? juce::String() : device;
+    {
+        const std::lock_guard<std::mutex> l(impl->lock);
+        if (impl->device == own) return;
+        impl->device = own;
+    }
+    if (!impl->worker.joinable()) impl->worker = std::thread([i = impl.get()] { i->run(); });
+    impl->wake.notify_all();
+}
+
+bool Eye::look(Light& l)
+{
+    watch(watched);  // the recorder may have started or stopped on that screen
+    const int m = (recorder.impl->measuring ? recorder.impl->measured : impl->measured).exchange(-1);
+    if (m >= 0) l = { m >> 8, m & 255 };
+    return m >= 0;
+}
+
+juce::String Eye::selfTest()
+{
+    static HBRUSH brush = nullptr;
+    WNDCLASSW c {};
+    c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT
+    {
+        if (m != WM_ERASEBKGND) return DefWindowProcW(h, m, w, l);
+        RECT r {};
+        GetClientRect(h, &r);
+        return FillRect((HDC) w, &r, brush);
+    };
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.lpszClassName = L"VXEyeTest";
+    RegisterClassW(&c);
+    HWND h = CreateWindowExW(WS_EX_TOPMOST, c.lpszClassName, L"", WS_POPUP, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, c.hInstance, nullptr);
+    MONITORINFOEXW mi {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi);
+    Recorder off;
+    Eye eye(off);
+    eye.watch(juce::String(mi.szDevice));
+    juce::String report;
+    for (int grey : { 14, 180 })
+    {
+        brush = CreateSolidBrush(RGB(grey, grey, grey));
+        ShowWindow(h, SW_SHOWNOACTIVATE);
+        Light l { -1, -1 };
+        for (int i = 0; i < 200; ++i)
+        {
+            MSG m;
+            if (i % 10 == 0) RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+            Sleep(10);
+            eye.look(l);
+        }
+        report << "grey " << grey << ": " << l.middle << " / " << l.bright << "\n";
+        if (l.middle >= 0 && std::abs(l.middle - grey) > 6) report << "FAILED\n";
+        DeleteObject(brush);
+    }
+    DestroyWindow(h);
+    return report;
 }
 
 // One pass: decoded, resized, one picture out of two at 60 FPS, compressed again
@@ -877,5 +1068,11 @@ bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64, doubl
 juce::Image videoThumbnail(const juce::File&) { return {}; }
 void savedSound() {}
 juce::String clipSelfTest(const juce::File&) { return "Windows only"; }
+struct Eye::Impl {};
+Eye::Eye(Recorder& r) : recorder(r) {}
+Eye::~Eye() = default;
+void Eye::watch(const juce::String& d) { watched = d; }
+bool Eye::look(Light&) { return false; }
+juce::String Eye::selfTest() { return {}; }
 }
 #endif

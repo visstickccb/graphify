@@ -29,6 +29,14 @@ public:
             quit();
             return;
         }
+        if (commandLine.contains("--eye-test"))  // again: how bright the screen really is
+        {
+            const auto report = vv::Eye::selfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("eye-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
+            quit();
+            return;
+        }
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Application automatique"): filter on, window hidden in the tray
         if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon

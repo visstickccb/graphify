@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "ClipBuffer.h"
+#include "Auto.h"
 
 namespace vv
 {
@@ -32,8 +33,28 @@ public:
     void save(const juce::File& mp4, std::function<void(bool)> done);
 
 private:
+    friend class Eye;
     struct Impl;
     std::unique_ptr<Impl> impl;
+};
+
+// Vision auto's look at the screen: how bright the picture is, three times a second. A few lines of it are copied on the
+// card, never the whole picture, and nothing waits for them. Windows gives a program one copy of a screen, not two: when the
+// recorder already has that screen, the look is taken there.
+class Eye
+{
+public:
+    explicit Eye(Recorder& r);
+    ~Eye();
+    void watch(const juce::String& device);  // "" : at rest, everything is given back to the card
+    bool look(Light& l);                      // a new measure since the last call?
+    static juce::String selfTest();           // build machine: a dark window then a bright one over the whole screen
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+    Recorder& recorder;
+    juce::String watched;
 };
 
 // A lighter copy, at most maxBytes; slow (a few seconds), not on the message thread. seconds: the clip's length

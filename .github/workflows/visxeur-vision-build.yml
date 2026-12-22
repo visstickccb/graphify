@@ -56,6 +56,15 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "macro test: no answer" }
           Get-Content macro-test.txt
           if ($p.ExitCode -ne 0) { throw "macro test failed" }
+      # The whole screen filled with a dark then a light grey: Vision auto must read those very levels
+      - name: Eye test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--eye-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
+          Get-Content eye-test.txt
+          if ($p.ExitCode -ne 0) { throw "eye test failed" }
       - name: Keep the exe
         shell: pwsh
         run: |
@@ -68,8 +77,22 @@ jobs:
           name: VXOptic-exe
           path: out/VXOptic.exe
           retention-days: 30
+      # "[essai]" in the commit message: built and tested, but what people download does not change.
+      # The exe and the test results go in a draft release, which only the repository's owner sees
+      - name: Keep the trial
+        if: ${{ always() && contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path (Get-ChildItem *-test.txt, *.png, out\VXOptic.exe -ErrorAction SilentlyContinue) -DestinationPath essai.zip -Force
+          if (-not (gh release list --limit 200 --json tagName,isDraft --jq '.[] | select(.isDraft and .tagName == "essai") | .tagName')) {
+            gh release create essai --draft --target $env:GITHUB_SHA --title "essai" --notes "Brouillon de test, invisible du public."
+          }
+          gh release upload essai essai.zip --clobber
       # Never "latest": Visxeur Audio's update button reads releases/latest and must keep finding its own exe
       - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
