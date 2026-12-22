@@ -523,7 +523,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à une version publiée
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/optic-v0.11.0/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/optic-v1.0.0/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -540,11 +540,11 @@ const VX_LOGICIELS = {
   // Liens de repli : le script de la page met le vrai fichier de la dernière version
   optic: {
     nom: "VX Optic", slogan: "Ton écran, prêt pour jouer.",
-    texte: "Vois mieux dans le noir, affiche ton réticule, garde tes meilleurs moments. Tout dans une seule appli.",
-    points: [["Filtre", "Lumière et couleurs, avec des profils prêts à jouer."], ["Clips", "Une touche, et ta dernière action est enregistrée."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
-    gratuit: "Filtre, réticule, clips, résolution et performance.",
-    premium: "Visibilité, tonalité, couleurs au maximum, Mode nuit et Rust nuit.",
-    etapes: ["Lance VXOptic.exe", "Choisis un profil (par exemple « Jeu »)", "Clique sur « Activer le filtre »"],
+    texte: "Vois mieux dans le noir, change tout sans quitter la partie, garde tes meilleurs moments.",
+    points: [["Vision auto", "Le filtre suit la lumière du jeu, de jour comme de nuit."], ["Test de vision", "Une minute, et la force est réglée pour tes yeux."], ["Roue rapide", "Une touche en pleine partie pour changer de filtre."], ["Clips", "Ta dernière action enregistrée, prête pour TikTok."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
+    gratuit: "Vision auto jusqu'à 50 %, roue rapide, réticule, clips, résolution et performance.",
+    premium: "Vision auto et couleurs au maximum, visibilité, tonalité, Mode nuit et Rust nuit.",
+    etapes: ["Lance VXOptic.exe", "Active « Vision auto », ou choisis un profil", "En jeu, garde F9 enfoncé et pousse la souris pour changer de filtre"],
     note: "Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",
   },
