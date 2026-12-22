@@ -2,10 +2,9 @@
 import { useEffect, useReducer } from './lib/preact.js';
 
 const CLE = 'vx-roam';
-export const BLOCS = ['serveur', 'decouvrir', 'outils', 'minuteries', 'monuments', 'builds', 'recents', 'jeu'];
 const DEFAUT = () => ({
-  v: 1, serveurs: [], actif: null, marqueurs: {}, favoris: { objets: [], builds: [], outils: [] }, bases: [], escouade: { code: null, nom: '', c: 0 }, recents: [], usage: {},
-  accueil: { ordre: BLOCS, caches: [] }, raid: { chemin: [], prix: {}, exclus: ['grenade.beancan'], devise: 'soufre' }, base: { plan: {}, joueurs: 1, stock: {} }, circuit: [], farm: [], checklist: { coches: {}, ajouts: [] }, minuteries: [], carte: { style: 'nuit', caches: ['nature'] },
+  v: 1, serveurs: [], actif: null, marqueurs: {}, favoris: { objets: [], builds: [], outils: [] }, bases: [], escouade: { code: null, nom: '', c: 0 },
+  raid: { chemin: [], prix: {}, exclus: ['grenade.beancan'], devise: 'soufre' }, base: { plan: {}, joueurs: 1, stock: {} }, circuit: [], farm: [], checklist: { coches: {}, ajouts: [] }, minuteries: [], carte: { style: 'nuit', caches: ['nature', 'grotte', 'tunnel', 'ligne'] },
 });
 
 const lire = () => { try { return { ...DEFAUT(), ...JSON.parse(localStorage.getItem(CLE) || '{}') }; } catch { return DEFAUT(); } };
@@ -28,10 +27,6 @@ addEventListener('storage', ev => { if (ev.key === CLE) { e = lire(); prevenir()
 
 export const serveurActif = () => e.serveurs.find(s => s.id === e.actif) || null;
 export const taux = () => ({ recolte: 1, fabrication: 1, decay: 1, entretien: 1, ...serveurActif()?.taux });
-export const vu = (type, id) => maj(s => {
-  s.recents = [{ type, id }, ...s.recents.filter(r => r.type !== type || r.id !== id)].slice(0, 24);
-  if (type === 'outil') s.usage[id] = (s.usage[id] || 0) + 1;
-});
 export const estFavori = (type, id) => e.favoris[type].includes(id);
 export const basculerFavori = (type, id) => maj(s => { const l = s.favoris[type]; s.favoris[type] = l.includes(id) ? l.filter(x => x !== id) : [id, ...l]; });
 

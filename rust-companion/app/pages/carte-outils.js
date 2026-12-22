@@ -1,5 +1,5 @@
 // Panneaux d'analyse de la carte : où construire, itinéraire, ce qu'on voit d'un point.
-import { html, useMemo, useRef, useState, Icone, Btn, Case, Champ, Chercher, Choix, Lien, duree, nb } from '../ui.js';
+import { html, useMemo, useRef, useState, Icone, Btn, Case, Champ, Chercher, Choix, Lien, Plier, duree, nb } from '../ui.js';
 import { D } from '../donnees.js';
 import { grille } from '../calculs.js';
 import { assise, emprise } from '../construire.js';
@@ -30,7 +30,7 @@ export function PanneauOu({ ou, setOu, spots, choisi, choisir, taille, fermer })
   const m = (k, v) => setOu({ ...ou, [k]: v });
   return html`<aside class="volet gauche"><${Entete} titre="Où construire" sous="Calculé sur le relief de ta carte" fermer=${fermer} />
     <h3>Ta façon de jouer</h3><div class="puces">${Object.entries(STYLES).map(([k, s]) => html`<button type="button" key=${k} aria-pressed=${ou.style === k} onClick=${() => m('style', k)}>${s.nom}</button>`)}</div><p class="petit doux">${STYLES[ou.style].aide}.</p>
-    <div class="duo"><${Champ} label="Fondations"><select onChange=${e => m('cote', +e.target.value)}>${TAILLES.map(([k, t]) => html`<option value=${k} selected=${ou.cote === k}>${t}</option>`)}</select><//><${Champ} label="Biome"><select onChange=${e => m('biome', e.target.value === '' ? null : +e.target.value)}>${[['', 'Tous'], ...BIOMES.map((b, i) => [i, b])].map(([k, t]) => html`<option value=${k} selected=${(ou.biome ?? '') === k}>${t}</option>`)}</select><//></div>
+    <${Plier} titre="Taille de la base et biome"><div class="duo"><${Champ} label="Fondations"><select onChange=${e => m('cote', +e.target.value)}>${TAILLES.map(([k, t]) => html`<option value=${k} selected=${ou.cote === k}>${t}</option>`)}</select><//><${Champ} label="Biome"><select onChange=${e => m('biome', e.target.value === '' ? null : +e.target.value)}>${[['', 'Tous'], ...BIOMES.map((b, i) => [i, b])].map(([k, t]) => html`<option value=${k} selected=${(ou.biome ?? '') === k}>${t}</option>`)}</select><//></div><//>
     <h3>${spots ? spots.lieux.length ? 'Les meilleurs endroits' : 'Aucun endroit' : 'Calcul en cours…'}</h3>
     ${spots && (spots.lieux.length ? html`<ol class="spots">${spots.lieux.map((o, i) => html`<li key=${i}><button type="button" aria-pressed=${choisi === i} onClick=${() => choisir(i)}><i>${i + 1}</i><div><b>${grille(o.x, o.z, taille)}<small>${BIOMES[o.biome]}</small></b><${Raisons} o=${o} court /></div></button></li>`)}</ol>` : html`<p class="petit doux">Rien d'assez plat avec ces choix. Prends une base plus petite ou un autre biome.</p>`)}
     <p class="petit doux">Le jeu refuse de construire sur les routes et trop près de certains monuments : vérifie sur place avant de farmer.</p></aside>`;
@@ -41,8 +41,8 @@ export function PanneauTrajet({ tr, setTr, itin, liste, taille, suivre, suit, su
   const ligne = (k, titre) => html`<div class="etape"><span>${titre}</span>${tr[k] ? html`<b>${nom(tr[k])}<small>${grille(tr[k].x, tr[k].z, taille)}</small></b><button type="button" class="fav" aria-label=${`Changer : ${titre}`} onClick=${() => m({ [k]: null })}><${Icone} n="croix" t="18" /></button>` : html`<${Chercher} label=${titre} placeholder=${k === 'a' || tr.a ? 'Clique la carte ou cherche' : 'Choisis un lieu'} liste=${liste} onChoix=${id => { const o = liste.find(x => x.id === id); m({ [k]: { x: o.x, z: o.z, nom: o.nom } }); }} image=${() => html`<${Icone} n="cible" t="18" />`} />`}</div>`;
   return html`<aside class="volet gauche"><${Entete} titre="Itinéraire" sous="Évite l'eau et les pentes trop raides" fermer=${fermer} />
     <div class="etapes">${ligne('a', 'Départ')}${ligne('b', 'Arrivée')}${tr.a && tr.b && html`<${Btn} k="n s" i="inverser" onClick=${() => m({ a: tr.b, b: tr.a })}>Inverser<//>`}</div>
-    <h3>Les routes</h3><${Choix} label="Les routes" v=${tr.routes} set=${v => m({ routes: v, vehicule: v === 'suivre' && tr.vehicule })} options=${[['libre', 'Peu importe'], ['suivre', 'Suivre'], ['eviter', 'Éviter']]} />
-    <${Case} v=${tr.monuments} set=${v => m({ monuments: v })}>Contourner les monuments<//>${tr.routes === 'suivre' && html`<${Case} v=${tr.vehicule} set=${v => m({ vehicule: v })}>En véhicule, sans traverser l'eau<//>`}
+    <${Plier} titre="Routes et monuments"><${Choix} label="Les routes" v=${tr.routes} set=${v => m({ routes: v, vehicule: v === 'suivre' && tr.vehicule })} options=${[['libre', 'Peu importe'], ['suivre', 'Suivre'], ['eviter', 'Éviter']]} />
+    <${Case} v=${tr.monuments} set=${v => m({ monuments: v })}>Contourner les monuments<//>${tr.routes === 'suivre' && html`<${Case} v=${tr.vehicule} set=${v => m({ vehicule: v })}>En véhicule, sans traverser l'eau<//>`}<//>
     ${itin === null && html`<p class="att petit">Aucun passage à pied entre ces deux points : il faut un bateau ou un minicoptère.</p>`}
     ${itin && html`<b class="gros">${nb(itin.longueur)}<small>m</small></b><${Profil} pts=${itin.trajet} survol=${survol} />${suivre && html`<${Btn} k="p" i=${suit ? 'arret' : 'lecture'} onClick=${suivre}>${suit ? 'Arrêter le survol' : 'Survoler le trajet'}<//>`}
       <ul class="resume">${D.jeu.vitesses.filter(v => v.id !== 'mini' && (!tr.vehicule || v.id !== 'marche')).map(v => html`<li key=${v.id}><span>${v.nom}</span><b>${duree(itin.longueur / v.ms)}</b></li>`)}<li><span>Montée totale</span><b>${nb(itin.montee)} m</b></li>${itin.nage > 20 && html`<li><span>À la nage</span><b class="att">${nb(itin.nage)} m</b></li>`}<li><span>Sur une route</span><b>${nb(itin.route / itin.longueur * 100)} %</b></li></ul>`}</aside>`;
@@ -61,8 +61,8 @@ function Profil({ pts, survol }) {
 // Qui voit ce point, et que voit-on de là ? Les deux se répondent : si tu le vois, il te voit.
 export function Vision({ T, x, z, vis, setVis }) {
   const ici = vis && vis.x === x && vis.z === z ? vis : null;
-  return html`<div class="vision"><h3>Que voit-on d'ici ?</h3><div class="puces">${HAUTEURS.map(([h, t]) => html`<button type="button" key=${h} aria-pressed=${ici?.h === h} onClick=${() => setVis(ici?.h === h ? null : { x, z, h, ...champDeVision(T, x, z, h, 500) })}>${t}</button>`)}</div>
-    ${ici && html`<p class="petit">En vert, ce que tu vois à 500 m à la ronde : <b>${nb(ici.part * 100)} %</b> du terrain.${ici.routes !== null && html` Et <b>${nb(ici.routes * 100)} %</b> des routes proches te voient.`}</p><p class="petit doux">Relief seulement : arbres, rochers et bâtiments cachent encore plus.</p>`}</div>`;
+  return html`<${Plier} k="vision" titre="Que voit-on d'ici ?"><div class="puces">${HAUTEURS.map(([h, t]) => html`<button type="button" key=${h} aria-pressed=${ici?.h === h} onClick=${() => setVis(ici?.h === h ? null : { x, z, h, ...champDeVision(T, x, z, h, 500) })}>${t}</button>`)}</div>
+    ${ici && html`<p class="petit">En vert, ce que tu vois à 500 m à la ronde : <b>${nb(ici.part * 100)} %</b> du terrain.${ici.routes !== null && html` Et <b>${nb(ici.routes * 100)} %</b> des routes proches te voient.`}</p><p class="petit doux">Relief seulement : arbres, rochers et bâtiments cachent encore plus.</p>`}<//>`;
 }
 
 export function FichePoint({ T, p, taille, base, vis, setVis, actions, fermer }) {
@@ -84,8 +84,8 @@ export function FicheSpot({ T, o, rang, taille, vis, setVis, actions, fermer }) 
 // plan : la base posée, à moi ou reçue de l'escouade (dans ce cas o.b est son code).
 export function PlanPose({ o, plan: b, alt, trois, set, voir }) {
   const { bases } = useEtat(), recu = o.equipe && !!o.b, a = b && emprise(b) && alt && assise(b, alt, o.x, o.z, (o.r || 0) * Math.PI / 180), h = a && a.haut - a.bas;
-  return html`<${Champ} label="Plan de l'atelier"><select value=${b || recu ? o.b : ''} onChange=${e => e.target.value !== o.b && set({ b: e.target.value || undefined })}><option value="" selected=${!b && !recu}>Aucun</option>${recu && html`<option value=${o.b} selected>${b ? b.nom : 'Plan reçu'}</option>`}${bases.map(x => html`<option value=${x.id} key=${x.id} selected=${x.id === o.b}>${x.nom}</option>`)}</select><//>
+  return html`<${Champ} label="Ma base en 3D"><select value=${b || recu ? o.b : ''} onChange=${e => e.target.value !== o.b && set({ b: e.target.value || undefined })}><option value="" selected=${!b && !recu}>Aucun</option>${recu && html`<option value=${o.b} selected>${b ? b.nom : 'Plan reçu'}</option>`}${bases.map(x => html`<option value=${x.id} key=${x.id} selected=${x.id === o.b}>${x.nom}</option>`)}</select><//>
     ${b && html`<${Champ} label=${`Orientation : ${o.r || 0}°`}><input type="range" min="0" max="345" step="15" value=${o.r || 0} onInput=${e => set({ r: +e.target.value })} /><//>
       ${a && html`<ul class="resume"><li><span>Dénivelé sous la base</span><b class=${h > 2.5 ? 'att' : ''}>${nb(h, 1)} m${h < .8 ? ', presque plat' : h > 2.5 ? ', trop en pente' : ''}</b></li></ul>`}
-      <div class="actions-fiche">${trois && html`<${Btn} k="s" i="oeil" onClick=${voir}>Voir de près<//>`}<${Lien} k="s" i="atelier" href=${recu ? `#/atelier/lien?b=${o.b}` : `#/atelier/${b.id}`}>${recu ? 'Copier dans mon atelier' : 'Atelier'}<//></div>`}`;
+      <div class="actions-fiche">${trois && html`<${Btn} k="s" i="oeil" onClick=${voir}>Voir de près<//>`}<${Lien} k="s" i="atelier" href=${recu ? `#/atelier/lien?b=${o.b}` : `#/atelier/${b.id}`}>${recu ? 'Copier dans mes bases' : 'Modifier'}<//></div>`}`;
 }

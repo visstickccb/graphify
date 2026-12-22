@@ -1,5 +1,5 @@
 // L'atelier : construire une base en 3D pièce par pièce, voir son prix en direct, puis la raider pour de vrai.
-import { html, useEffect, useMemo, useRef, useState, Icone, Objet, Btn, Choix, Lien, Page, Quantites, Tag, Vide, annoncer, copier, nb } from '../ui.js';
+import { html, useEffect, useMemo, useRef, useState, Icone, Objet, Btn, Choix, Lien, Page, Plier, Quantites, Tag, Vide, annoncer, copier, nb } from '../ui.js';
 import { D, nomObjet } from '../donnees.js';
 import { etat as memoire, maj, taux, useEtat } from '../etat.js';
 import { entretien, plafond, soufreUnite } from '../calculs.js';
@@ -12,6 +12,7 @@ import { ajouterAuFarm, coutPlan, lignesEntretien } from '../suivi.js';
 import { cheminsRaid, vignette } from './builds.js';
 
 const BLOCS = [['fondation', 4, 'foundation'], ['fondation', 3, 'foundation.triangle'], ['mur', 0, 'wall'], ['porte', 0, 'wall.doorway'], ['fenetre', 0, 'wall.window'], ['cadre', 0, 'wall.frame'], ['demi', 0, 'wall.half'], ['muret', 0, 'wall.low'], ['sol', 4, 'floor'], ['sol', 3, 'floor.triangle'], ['trappe', 4, 'floor.frame'], ['trappe', 3, 'floor.triangle.frame']];
+const SIMPLES = [[{ t: 'fondation', forme: 4 }, 'Fondation'], [{ t: 'mur' }, 'Mur'], [{ t: 'tole' }, 'Porte'], [{ t: 'sol', forme: 4 }, 'Toit'], [{ t: 'tc' }, 'Armoire'], [{ t: 'retirer' }, 'Retirer']];
 const PLAFOND = new Set(['sol', 'trappe', 'echelle']), COURTS = { 'foundation.triangle': 'Fond. triangle', 'wall.doorway': 'Encadrement', 'wall.window': 'Fenêtre', 'wall.frame': 'Cadre large', 'floor.triangle': 'Sol triangle', 'floor.frame': 'Cadre de sol', 'floor.triangle.frame': 'Cadre triangle' };
 const etage = n => n ? `Étage ${n}` : 'Rez-de-chaussée', ROUGE = [1, .25, .18], VERT = [.73, .95, .29];
 const arrondi = t => Object.fromEntries(Object.entries(t).map(([k, q]) => [k, plafond(q)]));
@@ -22,12 +23,10 @@ export default function Atelier({ id }) { return id ? html`<${Ouvrir} key=${id} 
 /* ---------- Tes bases ---------- */
 function Accueil() {
   const e = useEtat();
-  const carte = (b, lien, sous, plus) => { const img = useMemo(() => vignette({ ...K.lisible(b), id: `${b.id}/${b.date || ''}` }), [b.id, b.date]); return html`<div class="plan-carte" key=${b.id}><a class="vue" href=${lien}>${img ? html`<img src=${img} alt=${b.nom} width="640" height="420" />` : html`<${Icone} n="builds" t="48" />`}</a><h2>${b.nom}</h2><p>${sous}</p>${plus}</div>`; };
-  const Mienne = ({ b }) => carte(b, `#/atelier/${b.id}`, `${b.p.length} pièces`, html`<div class="rangee" style="gap:6px"><${Lien} k="s" href=${`#/atelier/${b.id}`}>Modifier<//><${Lien} k="s" i="raid" href=${`#/atelier/${b.id}?raid`}>Raider<//><${Btn} k="n i s" i="corbeille" aria-label=${`Supprimer ${b.nom}`} onClick=${() => { if (confirm(`Supprimer « ${b.nom} » ?`)) maj(x => { x.bases = x.bases.filter(y => y.id !== b.id); }); }} /></div>`);
-  const Plan = ({ b }) => carte({ ...K.depuisBuild(b), id: 'plan-' + b.id }, `#/atelier/plan-${b.id}`, b.resume, html`<div class="rangee" style="gap:6px"><${Lien} k="s" href=${`#/atelier/plan-${b.id}`}>Partir de ce plan<//><${Lien} k="s" i="raid" href=${`#/atelier/plan-${b.id}?raid`}>Raider<//></div>`);
-  return html`<${Page} titre="Atelier" texte="Construis ta base en 3D, vois ce qu'elle coûte à chaque pièce, puis attaque-la pour savoir si elle tient." actions=${html`<${Lien} k="p" i="plus" href="#/atelier/nouveau">Nouvelle base<//>`} source="raid">
-    ${e.bases.length > 0 && html`<h2 class="titre-liste">Tes bases</h2><div class="plans">${e.bases.map(b => html`<${Mienne} key=${b.id} b=${b} />`)}</div>`}
-    <h2 class="titre-liste">Partir d'un plan</h2><div class="plans">${D.builds.map(b => html`<${Plan} key=${b.id} b=${b} />`)}</div><//>`;
+  const Carte = ({ b, lien, sous, retirer }) => { const img = useMemo(() => vignette({ ...K.lisible(b), id: `${b.id}/${b.date || ''}` }), [b.id, b.date]); return html`<div class="plan-carte"><a class="vue" href=${lien}>${img ? html`<img src=${img} alt="" width="640" height="420" />` : html`<${Icone} n="builds" t="48" />`}<b>${b.nom}</b></a>${sous && html`<p>${sous}</p>`}${retirer && html`<${Btn} k="n i s" i="corbeille" aria-label=${`Supprimer ${b.nom}`} onClick=${retirer} />`}</div>`; };
+  return html`<${Page} titre="Bases" texte="Dessine la tienne, ou pars d'un plan qui marche." actions=${html`<${Lien} k="p" i="plus" href="#/atelier/nouveau">Dessiner ma base<//>`} source="raid">
+    ${e.bases.length > 0 && html`<h2 class="titre-liste">Tes bases</h2><div class="plans">${e.bases.map(b => html`<${Carte} key=${b.id} b=${b} lien=${`#/atelier/${b.id}`} retirer=${() => { if (confirm(`Supprimer « ${b.nom} » ?`)) maj(x => { x.bases = x.bases.filter(y => y.id !== b.id); }); }} />`)}</div>`}
+    <h2 class="titre-liste">Des plans qui marchent</h2><div class="plans">${D.builds.map(b => html`<${Carte} key=${b.id} b=${{ ...K.depuisBuild(b), id: 'plan-' + b.id }} lien=${`#/builds/${b.id}`} sous=${`${b.joueurs[0]} à ${b.joueurs[1]} joueurs. ${b.resume}`} />`)}</div><//>`;
 }
 
 function Ouvrir({ id }) {
@@ -35,7 +34,7 @@ function Ouvrir({ id }) {
   const [b, setB] = useState(() => id === 'nouveau' ? K.vide('Ma base') : plan ? K.depuisBuild(plan) : lien ? undefined : maBase(id));
   useEffect(() => { if (lien) K.depuisLien(lien).then(setB, x => { annoncer(x.message, 'ko'); setB(null); }); }, []);
   if (b === undefined) return html`<div class="demarrage">Chargement…</div>`;
-  if (!b) return html`<${Page} titre="Base introuvable" texte="Elle a été supprimée, ou le lien est incomplet."><${Lien} href="#/atelier">Voir l'atelier<//><//>`;
+  if (!b) return html`<${Page} titre="Base introuvable" texte="Elle a été supprimée, ou le lien est incomplet."><${Lien} href="#/atelier">Voir les bases<//><//>`;
   return html`<${Editeur} depart=${b} id=${b.id || null} />`;
 }
 const maBase = id => memoire().bases.find(y => y.id === id) || null;
@@ -45,7 +44,7 @@ function Editeur({ depart, id }) {
   useEtat();
   const toile = useRef(), vue = useRef(), pilote = useRef(), moi = useRef(id), [ko, setKo] = useState(false);
   const [h, setH] = useState({ l: [depart], i: 0 }), b = h.l[h.i], [mode, setMode] = useState(/\?raid/.test(location.hash) && depart.p.length ? 'raid' : 'construire');
-  const [outil, setOutil] = useState({ t: 'fondation', forme: 4 }), [mat, setMat] = useState('pierre'), [niv, setNiv] = useState(0), [quart, setQuart] = useState(0), [infos, setInfos] = useState(null), [volet, setVolet] = useState(innerWidth > 820), [pret, setPret] = useState(false), [onglet, setOnglet] = useState('murs');
+  const [outil, setOutil] = useState({ t: 'fondation', forme: 4 }), [mat, setMat] = useState('pierre'), [niv, setNiv] = useState(0), [quart, setQuart] = useState(0), [infos, setInfos] = useState(null), [volet, setVolet] = useState(innerWidth > 820), [pret, setPret] = useState(false), [onglet, setOnglet] = useState('murs'), [tout, setTout] = useState(false);
   const haut = b.p.length ? Math.max(...b.p.map(p => p.niv)) : 0, plafonds = PLAFOND.has(outil.t), cibleNiv = niv + (plafonds ? 1 : 0);
 
   const garder = x => maj(e => { const neuf = !moi.current, o = { ...x, id: moi.current ||= crypto.randomUUID().slice(0, 8), date: Date.now() }, i = e.bases.findIndex(y => y.id === o.id); i < 0 ? e.bases.unshift(o) : e.bases[i] = o; if (neuf) history.replaceState(null, '', `#/atelier/${o.id}`); });
@@ -98,30 +97,36 @@ function Editeur({ depart, id }) {
   const partager = async () => copier(`${location.origin}${location.pathname}#/atelier/lien?b=${await K.versLien(b)}`, 'Lien copié : colle-le dans Discord');
   const photo = () => { const c = document.createElement('canvas'), V = creerVue(c, { photo: [1920, 1200] }); V.charger(K.lisible(b)); Object.assign(V.v, { tour: vue.current.v.tour, haut: Math.max(.3, vue.current.v.haut), niv: mode === 'raid' ? 99 : outil.t === null ? 99 : niv }); V.dessiner(); const s = document.createElement('canvas'), g = s.getContext('2d'); s.width = 1920; s.height = 1200; const d = g.createRadialGradient(960, 660, 100, 960, 660, 1200); d.addColorStop(0, '#232920'); d.addColorStop(1, '#0e100e'); g.fillStyle = d; g.fillRect(0, 0, 1920, 1200); g.drawImage(c, 0, 0); s.toBlob(o => { const a = document.createElement('a'); a.href = URL.createObjectURL(o); a.download = `${b.nom}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); V.detruire(); }); };
   const tuile = (o, img, nom) => html`<button type="button" class="tuile" key=${nom} aria-pressed=${outil.t === o.t && (outil.forme || 0) === (o.forme || 0)} onClick=${() => setOutil(o)}>${img}<small>${nom}</small></button>`;
-  if (ko) return html`<${Page} titre="Atelier"><${Vide} i="builds" titre="La 3D n'est pas disponible">Ton navigateur bloque WebGL. Active l'accélération graphique dans ses réglages, puis recharge.<//><//>`;
+  // La prochaine chose à faire, tant que la base n'est pas complète.
+  const a = t => b.p.some(p => p.t === t), suite = !b.p.length ? ['Clique dans l’herbe pour poser ta première fondation.'] : !a('mur') && !a('porte') ? ['Tu as le sol. Ensuite, les murs.', 'Entourer de murs', () => changer(K.entourer(b, mat, 0))] : !a('sol') && !a('trappe') ? ['Il te manque un toit.', 'Poser le toit', () => changer(K.couvrir(b, mat, 0))]
+    : !Object.keys(K.CADRE).some(a) ? ['Choisis « Porte » et clique sur un mur pour entrer.'] : !a('tc') ? ['Pose l’armoire dedans : sans elle, ta base se dégrade.'] : null;
+  if (ko) return html`<${Page} titre="Bases"><${Vide} i="builds" titre="La 3D n'est pas disponible">Ton navigateur bloque WebGL. Active l'accélération graphique dans ses réglages, puis recharge.<//><//>`;
 
-  return html`<div class=${`plan chantier ${mode}`}><h1 class="cache">Atelier</h1>
+  return html`<div class=${`plan chantier ${mode}`}><h1 class="cache">${b.nom}</h1>
     <canvas ref=${toile} tabindex="0" role="img" aria-label="Ta base en 3D"></canvas>
     <div class="barre-carte"><a class="btn i" href="#/atelier" aria-label="Toutes les bases" title="Toutes les bases"><${Icone} n="chevron" /></a>
       <input type="text" class="nom-base" maxlength="60" aria-label="Nom de la base" value=${b.nom} onInput=${x => { const o = { ...b, nom: x.target.value }; setH({ ...h, l: h.l.map((y, i) => i === h.i ? o : y) }); garder(o); }} />
       <${Choix} label="Mode" v=${mode} set=${m => { if (m === 'raid' && !b.p.length) return annoncer("Pose d'abord quelques pièces", 'ko'); vue.current.fantome(null); vue.current.marquer(null); vue.current.quadriller(null); setMode(m); }} options=${[['construire', 'Construire'], ['raid', 'Raider']]} />
       ${mode === 'construire' && html`<${Btn} k="i" i="annuler" aria-label="Annuler" title="Annuler (Ctrl Z)" disabled=${!h.i} onClick=${() => aller(-1)} /><${Btn} k="i" i="retablir" aria-label="Rétablir" title="Rétablir (Ctrl Y)" disabled=${h.i === h.l.length - 1} onClick=${() => aller(1)} />`}
-      <span class="pousse"></span><${Btn} i="photo" onClick=${photo}>Image<//><${Btn} i="partager" onClick=${partager}>Partager<//></div>
+      <span class="pousse"></span><${Btn} i="partager" onClick=${partager}>Partager<//></div>
     ${mode === 'raid' ? pret && html`<${Raid} b=${b} vue=${vue} R=${R} />` : html`
       <aside class="volet gauche palette-pieces"><div class="mats" role="radiogroup" aria-label="Matériau">${K.MATS.map(m => html`<button type="button" role="radio" key=${m} class=${m} aria-checked=${mat === m} onClick=${() => { setMat(m); if (outil.t === null) setOutil({ t: 'ameliorer' }); }}>${D.jeu.materiaux.find(x => x.id === m).nom}</button>`)}</div>
-        <div class="onglets"><${Choix} label="Type de pièce" v=${onglet} set=${setOnglet} options=${[['murs', 'Structure'], ['portes', 'Portes'], ['objets', 'Objets']]} /></div>
+        ${tout ? html`<div class="onglets"><${Choix} label="Type de pièce" v=${onglet} set=${setOnglet} options=${[['murs', 'Structure'], ['portes', 'Portes'], ['objets', 'Objets']]} /></div>
         <div class="tuiles">${onglet === 'murs' ? BLOCS.map(([t, forme, bloc]) => { const x = D.jeu.blocs.find(y => y.id === bloc); return tuile({ t, forme: forme || undefined }, html`<svg class=${`forme ${mat}`} viewBox="0 0 32 32" aria-hidden="true"><path d=${x.forme} /></svg>`, COURTS[bloc] || x.nom); })
           : (onglet === 'portes' ? Object.keys(K.CADRE) : K.MEUBLES).map(t => tuile({ t }, html`<${Objet} id=${OBJET[t]} t="38" />`, nomObjet(OBJET[t])))}</div>
         <div class="rangee outils-base"><${Btn} k=${`s ${outil.t === 'ameliorer' ? 'on' : ''}`} i="fabrication" aria-pressed=${outil.t === 'ameliorer'} onClick=${() => setOutil({ t: 'ameliorer' })}>Améliorer<//><${Btn} k=${`s ${outil.t === 'retirer' ? 'on' : ''}`} i="corbeille" aria-pressed=${outil.t === 'retirer'} onClick=${() => setOutil({ t: 'retirer' })}>Retirer<//><${Btn} k=${`s ${outil.t === null ? 'on' : ''}`} i="oeil" aria-pressed=${outil.t === null} onClick=${() => setOutil({ t: null })}>Regarder<//></div>
-        ${b.p.length > 0 && html`<h3>Aller plus vite</h3><div class="rangee outils-base"><${Btn} k="s" onClick=${() => changer(K.entourer(b, mat, niv))}>Entourer de murs<//><${Btn} k="s" onClick=${() => { if (changer(K.couvrir(b, mat, niv))) setOutil({ t: 'sol', forme: 4 }); }}>Poser le toit<//><${Btn} k="s" onClick=${() => changer(K.toutEn(b, mat))}>Tout en ${D.jeu.materiaux.find(x => x.id === mat).nom.toLowerCase()}<//></div>`}
-        <p class="petit doux">Glisse pour tourner, clic droit glissé pour déplacer. Clic droit sur une pièce : la retirer. ${K.MEUBLES.includes(outil.t) ? 'R : pivoter.' : 'Page haut et bas : changer d’étage.'}</p></aside>
+        ${b.p.length > 0 && html`<div class="rangee outils-base"><${Btn} k="s" onClick=${() => changer(K.toutEn(b, mat))}>Passer tout en ${D.jeu.materiaux.find(x => x.id === mat).nom.toLowerCase()}<//></div>`}
+        <p class="petit doux">Clic droit sur une pièce : la retirer. ${K.MEUBLES.includes(outil.t) ? 'R : pivoter.' : 'Page haut et bas : changer d’étage.'}</p>`
+        : html`<div class="tuiles">${SIMPLES.map(([o, nom]) => tuile(o, OBJET[o.t] ? html`<${Objet} id=${OBJET[o.t]} t="38" />` : o.t === 'retirer' ? html`<${Icone} n="corbeille" t="30" />` : html`<svg class=${`forme ${mat}`} viewBox="0 0 32 32" aria-hidden="true"><path d=${D.jeu.blocs.find(y => y.id === BLOCS.find(z => z[0] === o.t && z[1] === (o.forme || 0))[2]).forme} /></svg>`, nom))}</div>`}
+        <${Btn} k="n s" i=${tout ? 'moins' : 'plus'} aria-expanded=${tout} onClick=${() => setTout(!tout)}>${tout ? 'Moins de pièces' : 'Toutes les pièces'}<//></aside>
+      ${suite && html`<div class="bandeau guide"><span>${suite[0]}</span>${suite[1] && html`<${Btn} k="p s" onClick=${suite[2]}>${suite[1]}<//>`}</div>`}
       <div class="etages"><button type="button" aria-label="Étage du dessous" disabled=${!niv} onClick=${() => monter(-1)}><${Icone} n="moins" /></button><b>${etage(niv)}</b><button type="button" aria-label="Étage du dessus" disabled=${niv > haut} onClick=${() => monter(1)}><${Icone} n="plus" /></button></div>
       <aside class=${`volet droite prix-base ${volet ? 'ouvert' : ''}`}><button type="button" class="poignee" aria-expanded=${volet} onClick=${() => setVolet(!volet)}><b>${b.p.length} pièce${b.p.length > 1 ? 's' : ''}</b><${Icone} n="chevron" /></button>
         ${!b.p.length ? html`<p class="doux">Choisis une pièce, puis clique dans l'herbe. Le prix s'affichera ici.</p>` : infos && html`
-          <h3>Un raid jusqu'à l'armoire</h3>${!infos.tc ? html`<p class="doux petit">Pose une armoire à outils (onglet Objets) pour connaître le prix d'un raid.</p>` : !infos.tout || !Number.isFinite(infos.tout.cout) ? html`<p class="doux petit">Impossible à calculer pour ce plan.</p>` : infos.tout.cout < 1 ? html`<p class="att">Ta base est ouverte : on arrive à l'armoire sans rien casser.</p>` : html`<div class="gros">${nb(infos.tout.cout)}<small>soufre</small></div>${infos.portes && Number.isFinite(infos.portes.cout) && infos.portes.cout > infos.tout.cout && html`<p class="petit doux">Par les portes : ${nb(infos.portes.cout)}</p>`}`}
-          <h3>À réunir</h3><${Quantites} tas=${arrondi(infos.cout)} /><h3>Entretien par jour</h3><${Quantites} tas=${arrondi(infos.upk)} />
-          <div class="actions-fiche"><${Btn} k="s" i="farm" onClick=${() => ajouterAuFarm(infos.cout)}>Ajouter au farm<//><${Lien} k="s" i="carte" href=${`#/carte?base=${moi.current || ''}`}>Poser sur ma carte<//><${Btn} k="s" i="entretien" onClick=${() => { maj(x => { x.base.plan = { ...infos.c }; }); location.hash = '#/entretien'; }}>Entretien<//></div>
-          <p class="petit doux">Le jeu limite aussi la stabilité en hauteur et en porte-à-faux : essaie ton plan sur un serveur de construction avant le wipe.</p>`}</aside>`}
+          <h3>La raider coûte</h3>${!infos.tc ? html`<p class="doux petit">Pose une armoire pour le savoir.</p>` : !infos.tout || !Number.isFinite(infos.tout.cout) ? html`<p class="doux petit">Impossible à calculer pour ce plan.</p>` : infos.tout.cout < 1 ? html`<p class="att">Ta base est ouverte : on arrive à l'armoire sans rien casser.</p>` : html`<div class="gros">${nb(infos.tout.cout)}<small>soufre</small></div>`}
+          <${Plier} titre="Ce qu'il faut réunir"><${Quantites} tas=${arrondi(infos.cout)} /><${Btn} k="s" i="farm" onClick=${() => ajouterAuFarm(infos.cout)}>Mettre dans ma liste de farm<//><//>
+          <${Plier} titre="Entretien par jour"><${Quantites} tas=${arrondi(infos.upk)} /><${Btn} k="s" i="entretien" onClick=${() => { maj(x => { x.base.plan = { ...infos.c }; }); location.hash = '#/entretien'; }}>Ajuster<//><//>
+          <div class="actions-fiche"><${Lien} k="s" i="carte" href=${`#/carte?base=${moi.current || ''}`}>Poser sur ma carte<//><${Btn} k="s" i="photo" onClick=${photo}>En image<//></div>`}</aside>`}
     <div class="zoom"><button type="button" aria-label="Zoomer" onClick=${() => pilote.current.zoomer(1.25)}><${Icone} n="plus" /></button><button type="button" aria-label="Dézoomer" onClick=${() => pilote.current.zoomer(.8)}><${Icone} n="moins" /></button><button type="button" aria-label="Recentrer" onClick=${() => { const w = vue.current.v; w.zoom = 1; w.x = w.y = w.z = 0; mode === 'construire' && vue.current.charger(K.lisible(b)); vue.current.demander(); }}><${Icone} n="cible" /></button></div>
   </div>`;
 }
@@ -183,11 +188,11 @@ function Raid({ b, vue, R }) {
   const toile = o => { vue.current.canvas.style.cursor = o ? 'crosshair' : ''; };
   const total = Object.entries(etat.depense).reduce((t, [x, n]) => t + n * soufre[x], 0), pause = () => { jeton.current++; noter({ joue: false }); };
   return html`<div class="pv" ref=${barre} hidden><b></b><span><i></i></span><small></small></div>
-    <aside class="volet gauche palette-pieces"><h2>Raider cette base</h2><p class="petit doux">Vrais points de vie, vrais dégâts. Laisse l'appli attaquer au moins cher, ou tire toi-même.</p>
-      ${etat.joue ? html`<${Btn} k="p" i="arret" onClick=${pause}>Arrêter<//>` : html`<div class="pile" style="gap:8px"><${Btn} k="p" i="lecture" onClick=${() => relancer(false)}>${etat.fini === 'ok' ? 'Rejouer au moins cher' : etat.casse ? 'Finir au moins cher' : 'Attaquer au moins cher'}<//><${Btn} i="lecture" onClick=${() => relancer(true)}>Par les portes<//></div>`}
+    <aside class="volet gauche palette-pieces"><h2>Raider cette base</h2><p class="petit doux">Avec les vrais points de vie et les vrais dégâts.</p>
+      ${etat.joue ? html`<${Btn} k="p" i="arret" onClick=${pause}>Arrêter<//>` : html`<div class="pile" style="gap:8px"><${Btn} k="p" i="lecture" onClick=${() => relancer(false)}>${etat.fini === 'ok' ? 'Rejouer' : etat.casse ? 'Finir le raid' : 'Lancer le raid'}<//><${Btn} i="lecture" onClick=${() => relancer(true)}>Seulement par les portes<//></div>`}
       <div class="rangee ecart"><${Choix} label="Vitesse" v=${vite} set=${setVite} options=${[[1, '×1'], [2, '×2'], [5, '×5']]} /><${Btn} k="i" i=${muet ? 'muet' : 'sonore'} aria-label=${muet ? 'Remettre le son' : 'Couper le son'} aria-pressed=${muet} onClick=${() => setMuet(!muet)} /></div>
-      <h3>Tirer toi-même</h3><div class="tuiles">${D.explosifs.map(x => html`<button type="button" class="tuile" key=${x.id} aria-pressed=${arme === x.id} onClick=${() => setArme(x.id)}><${Objet} id=${x.id} t="38" /><small>${Maj(x.court)}</small></button>`)}</div><p class="petit doux">Choisis un explosif, puis clique sur une pièce de la base.</p>
-      <h3>L'attaque peut utiliser</h3><div class="puces">${D.explosifs.map(x => html`<button type="button" key=${x.id} aria-pressed=${permis.includes(x.id)} onClick=${() => setPermis(permis.includes(x.id) ? permis.filter(y => y !== x.id) : [...permis, x.id])}>${Maj(x.court)}</button>`)}</div></aside>
+      <${Plier} titre="Tirer moi-même"><div class="tuiles">${D.explosifs.map(x => html`<button type="button" class="tuile" key=${x.id} aria-pressed=${arme === x.id} onClick=${() => setArme(x.id)}><${Objet} id=${x.id} t="38" /><small>${Maj(x.court)}</small></button>`)}</div><p class="petit doux">Choisis un explosif, puis clique sur une pièce de la base.</p><//>
+      <${Plier} titre="Explosifs autorisés"><div class="puces">${D.explosifs.map(x => html`<button type="button" key=${x.id} aria-pressed=${permis.includes(x.id)} onClick=${() => setPermis(permis.includes(x.id) ? permis.filter(y => y !== x.id) : [...permis, x.id])}>${Maj(x.court)}</button>`)}</div><//></aside>
     <aside class="volet droite prix-base ouvert"><h3>Dépensé</h3><div class="gros">${nb(total)}<small>soufre</small></div>${Object.keys(etat.depense).length > 0 && html`<${Quantites} tas=${etat.depense} />`}
       <p>${etat.casse ? `${etat.casse} pièce${etat.casse > 1 ? 's' : ''} tombée${etat.casse > 1 ? 's' : ''}` : html`<span class="doux">Rien de cassé pour l'instant.</span>`}</p>
       ${etat.fini === 'ok' && html`<p class="bien"><b>Armoire atteinte.</b> ${total ? `Il a fallu ${nb(total)} de soufre.` : ''}</p>`}${etat.fini === 'rien' && html`<p class="att">Aucun chemin possible avec ces explosifs. Autorises-en d'autres, ou attaque sans passer par les portes.</p>`}${etat.fini === 'sanstc' && html`<p class="att">Il n'y a plus d'armoire à atteindre dans cette base.</p>`}

@@ -1,12 +1,11 @@
-import { html, useEffect, useMemo, useRef, useState, Icone, Objet, Page, Bloc, Btn, Lien, Tag, Choix, Quantites, Favori, Vide, nb } from '../ui.js';
+import { html, useEffect, useMemo, useRef, useState, Icone, Objet, Page, Bloc, Btn, Lien, Tag, Choix, Plier, Quantites, Vide, nb } from '../ui.js';
 import { D, nomObjet } from '../donnees.js';
-import { maj, taux, useEtat, vu } from '../etat.js';
+import { maj, taux, useEtat } from '../etat.js';
 import { entretien, melange, plafond, soufreUnite } from '../calculs.js';
 import { chemin, pieces } from '../plan.js';
 import { creerVue, piloter } from '../plan3d.js';
 import { ajouterAuFarm, coutPlan, lignesEntretien } from '../suivi.js';
 
-const TAGS = ['Solo', 'Duo', 'Trio', '4 à 8 joueurs', 'Compact', 'Économique', 'Anti-offline', 'Raid', 'Défense', 'Bunker'];
 const joueurs = b => `${b.joueurs[0]} à ${b.joueurs[1]} joueurs`;
 const hauteur = b => Math.max(...pieces(b).filter(p => p.t !== 'sol').map(p => p.niv));
 
@@ -29,48 +28,33 @@ export function vignette(b) {
   return vignettes[b.id] = atelier.canvas.toDataURL('image/webp', .9);
 }
 
-export default function Builds({ id }) { return id ? html`<${Fiche} key=${id} id=${id} />` : html`<${Liste} />`; }
-
-let filtre = '';
-function Liste() {
-  const e = useEtat(), [f, setF] = useState(filtre), l = D.builds.filter(b => !f || (f === 'favoris' ? e.favoris.builds.includes(b.id) : b.tags.includes(f)));
-  useEffect(() => { filtre = f; }, [f]);
-  return html`<${Page} titre="Builds" texte="Des plans à suivre étape par étape, en 3D. Le coût, l'entretien et le prix du raid sont recalculés avec les données du jeu." source="builds" actions=${html`<${Lien} k="p" i="atelier" href="#/atelier">Créer ma base<//>`}>
-    <div class="puces filtres" role="group" aria-label="Filtrer">${[['', 'Tous'], ['favoris', 'Enregistrés'], ...TAGS.map(t => [t, t])].map(([k, t]) => html`<button type="button" aria-pressed=${f === k} onClick=${() => setF(k)}>${t}</button>`)}</div>
-    ${l.length ? html`<div class="plans">${l.map(b => html`<${Vignette} key=${b.id} b=${b} />`)}</div>` : html`<${Vide} i="etoile" titre="Aucun build enregistré">Touche l'étoile sur un plan pour le retrouver ici et sur ton accueil.<//>`}<//>`;
-}
-function Vignette({ b }) {
-  const c = coutPlan(b.compte), img = useMemo(() => vignette(b), [b.id]);
-  return html`<a class="plan-carte" href=${`#/builds/${b.id}`}><div class="vue">${img ? html`<img src=${img} alt="" width="640" height="420" />` : html`<${Icone} n="builds" t="48" />`}<${Favori} type="builds" id=${b.id} /></div>
-    <h2>${b.nom}</h2><p>${b.resume}</p><div class="rangee petit"><span class="rangee" style="gap:6px"><${Icone} n="joueurs" t="17" />${joueurs(b)}</span>${['stones', 'metal.fragments', 'metal.refined'].filter(k => c[k]).slice(0, 2).map(k => html`<span class="rangee" style="gap:6px"><${Objet} id=${k} t="20" />${nb(c[k])}</span>`)}</div></a>`;
-}
+export default function Builds({ id }) { useEffect(() => { if (!id) location.replace('#/atelier'); }, [id]); return id && html`<${Fiche} key=${id} id=${id} />`; }
 
 function Fiche({ id }) {
   useEtat();
   const b = D.builds.find(x => x.id === id), [etape, setEtape] = useState(b ? b.etapes.length - 1 : 0), [guide, setGuide] = useState(false);
-  useEffect(() => { if (b) { vu('build', id); document.title = `${b.nom} · VX Roam`; } }, [id]);
+  useEffect(() => { if (b) document.title = `${b.nom} · VX Roam`; }, [id]);
   const infos = useMemo(() => b && ({ cout: coutPlan(b.compte), ...cheminsRaid(b) }), [id]);
-  if (!b) return html`<${Page} titre="Plan introuvable"><${Lien} href="#/builds">Retour aux builds<//><//>`;
+  if (!b) return html`<${Page} titre="Plan introuvable"><${Lien} href="#/atelier">Retour aux bases<//><//>`;
   const { tout, portes, cout } = infos, upk = entretien(lignesEntretien(b.compte), { joueurs: b.joueurs[1], echelle: taux().entretien });
   const aller = i => { setEtape(i); setGuide(true); };
   const compter = c => Object.entries(c.casse.reduce((r, p) => (r[p] = (r[p] || 0) + 1, r), {})).map(([p, n]) => `${n} × ${nomPiece(p)}`).join(', ');
   const versRaid = c => { maj(x => { x.raid.chemin = []; for (const p of c.casse) { const s = structure(p), l = x.raid.chemin.find(y => y.id === s.id); l ? l.n++ : x.raid.chemin.push({ id: s.id, n: 1 }); } }); location.hash = '#/raid'; };
   const versEntretien = () => { maj(x => { x.base.plan = { ...b.compte }; x.base.joueurs = b.joueurs[1]; }); location.hash = '#/entretien'; };
   const arrondi = t => Object.fromEntries(Object.entries(t).map(([k, q]) => [k, plafond(q)]));
-  return html`<div class="page fiche"><a class="retour" href="#/builds"><${Icone} n="chevron" t="18" />Builds</a>
-    <header class="tete"><div><div class="rangee"><h1>${b.nom}</h1><${Favori} type="builds" id=${b.id} /></div><p>${b.texte}</p><div class="rangee" style="margin-top:12px"><${Tag} k="vif">${joueurs(b)}<//>${b.tags.map(t => html`<${Tag}>${t}<//>`)}</div></div><div class="rangee"><${Lien} k="p" i="raid" href=${`#/atelier/plan-${b.id}?raid`}>Simuler un raid<//><${Lien} i="atelier" href=${`#/atelier/plan-${b.id}`}>Modifier ce plan<//></div></header>
+  return html`<div class="page fiche"><a class="retour" href="#/atelier"><${Icone} n="chevron" t="18" />Bases</a>
+    <header class="tete"><div><h1>${b.nom}</h1><p>${b.texte}</p><div class="rangee" style="margin-top:12px"><${Tag} k="vif">${joueurs(b)}<//></div></div><div class="rangee"><${Lien} k="p" i="raid" href=${`#/atelier/plan-${b.id}?raid`}>La raider<//><${Lien} i="atelier" href=${`#/atelier/plan-${b.id}`}>La modifier<//></div></header>
     <div class="atelier"><${Vue3D} b=${b} etape=${etape} guide=${guide} /><div class="suivi-etapes"><div class="rangee ecart"><h2>Étape ${etape + 1} sur ${b.etapes.length}</h2><div class="rangee" style="gap:6px"><${Btn} k="i tourne" i="chevron" aria-label="Étape précédente" disabled=${!etape} onClick=${() => aller(etape - 1)} /><${Btn} k="i" i="chevron" aria-label="Étape suivante" disabled=${etape === b.etapes.length - 1} onClick=${() => aller(etape + 1)} /></div></div>
       <ol>${b.etapes.map((x, i) => html`<li key=${i} class=${i === etape ? 'ici' : i < etape ? 'faite' : ''}><button type="button" aria-current=${i === etape ? 'step' : null} onClick=${() => aller(i)}><i>${i + 1}</i><span><b>${x.t}</b>${i === etape && html`<small>${x.d}</small>`}</span></button></li>`)}</ol></div></div>
     <div class="deux"><div>
-      <${Bloc} titre="Ce qu'il faut réunir" actions=${html`<${Btn} k="s" i="farm" onClick=${() => ajouterAuFarm(cout)}>Ajouter au farm<//>`}><${Quantites} tas=${arrondi(cout)} /><p class="petit doux" style="margin-top:10px">Pose en paille comprise. Portes, armoire et mobilier au prix de fabrication, sans les serrures.</p><//>
-      <div class="grille2 serree"><${Bloc} titre="Points forts"><ul class="puce plus">${b.forces.map(t => html`<li>${t}</li>`)}</ul><//><${Bloc} titre="Points faibles"><ul class="puce moins">${b.faiblesses.map(t => html`<li>${t}</li>`)}</ul><//></div>
-      <${Bloc} titre="Pour aller plus loin"><ul class="puce">${b.ameliorations.map(t => html`<li>${t}</li>`)}</ul><//>
-      <${Bloc}><details><summary>Liste des pièces</summary><table class="tab"><tbody>${Object.entries(b.compte).map(([k, n]) => { const [i, m] = k.split(':'), x = D.jeu.blocs.find(y => y.id === i); return html`<tr key=${k}><td>${m ? `${x?.nom || i}, ${D.jeu.materiaux.find(y => y.id === m).nom.toLowerCase()}` : html`<a class="qte" href=${`#/wiki/${i}`}><${Objet} id=${i} t="26" /><span>${nomObjet(i)}</span></a>`}</td><td class="d"><b>${n}</b></td></tr>`; })}</tbody></table></details><//>
+      <${Bloc} titre="Ce qu'il faut réunir" actions=${html`<${Btn} k="s" i="farm" onClick=${() => ajouterAuFarm(cout)}>Mettre dans ma liste de farm<//>`}><${Quantites} tas=${arrondi(cout)} /><//>
+      <${Plier} titre="Points forts et points faibles"><ul class="puce plus">${b.forces.map(t => html`<li>${t}</li>`)}</ul><ul class="puce moins">${b.faiblesses.map(t => html`<li>${t}</li>`)}</ul><//>
+      <${Plier} titre="Pour aller plus loin"><ul class="puce">${b.ameliorations.map(t => html`<li>${t}</li>`)}</ul><//>
+      <${Plier} titre="Liste des pièces"><p class="petit doux">Le total compte la pose en paille. Portes, armoire et mobilier au prix de fabrication, sans les serrures.</p><table class="tab"><tbody>${Object.entries(b.compte).map(([k, n]) => { const [i, m] = k.split(':'), x = D.jeu.blocs.find(y => y.id === i); return html`<tr key=${k}><td>${m ? `${x?.nom || i}, ${D.jeu.materiaux.find(y => y.id === m).nom.toLowerCase()}` : html`<a class="qte" href=${`#/wiki/${i}`}><${Objet} id=${i} t="26" /><span>${nomObjet(i)}</span></a>`}</td><td class="d"><b>${n}</b></td></tr>`; })}</tbody></table><//>
     </div><div class="colle"><div class="boite pile">
-      <h3>Un raid jusqu'à l'armoire coûte</h3>${tout && Number.isFinite(tout.cout) ? html`<div><div class="gros">${nb(tout.cout)}<small>soufre</small></div><p class="petit doux">Au plus court : ${compter(tout)}.</p></div>
-        ${portes && Number.isFinite(portes.cout) ? html`<p class="petit">Par les portes : <b>${nb(portes.cout)}</b> de soufre, ${portes.casse.length} à casser.</p>` : html`<p class="petit bien">Aucune porte ne mène à l'armoire.</p>`}<${Btn} k="s" i="raid" onClick=${() => versRaid(tout)}>Voir le détail<//>` : html`<p class="doux">Données de raid indisponibles.</p>`}
-      <hr /><h3>Entretien par jour</h3><${Quantites} tas=${arrondi(upk.jour)} /><p class="petit doux">Pour ${b.joueurs[1]} joueurs autorisés.</p><${Btn} k="s" i="entretien" onClick=${versEntretien}>Ajuster dans l'entretien<//>
-    </div></div></div><p class="petit doux">Plan dessiné pour l'appli. Essaie-le sur un serveur de construction avant ton wipe : un terrain en pente peut décaler certaines pièces.</p></div>`;
+      <h3>La raider coûte</h3>${tout && Number.isFinite(tout.cout) ? html`<div><div class="gros">${nb(tout.cout)}<small>soufre</small></div><p class="petit doux">Au plus court : ${compter(tout)}.${portes && Number.isFinite(portes.cout) ? ` Par les portes : ${nb(portes.cout)}.` : " Aucune porte ne mène à l'armoire."}</p></div><${Btn} k="s" i="raid" onClick=${() => versRaid(tout)}>Voir le détail<//>` : html`<p class="doux">Données de raid indisponibles.</p>`}
+      <${Plier} titre="Entretien par jour"><${Quantites} tas=${arrondi(upk.jour)} /><p class="petit doux">Pour ${b.joueurs[1]} joueurs autorisés.</p><${Btn} k="s" i="entretien" onClick=${versEntretien}>Ajuster<//><//>
+    </div></div></div><p class="petit doux">Essaie-la sur un serveur de construction avant ton wipe : un terrain en pente peut décaler certaines pièces.</p></div>`;
 }
 
 function Vue3D({ b, etape, guide }) {

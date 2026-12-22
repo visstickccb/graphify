@@ -60,6 +60,8 @@ export function Favori({ type, id }) {
 export const Page = ({ titre, texte, actions, source, children, k = '' }) => html`<div class=${`page ${k}`}>
   <header class="tete"><div><h1>${titre}</h1>${texte && html`<p>${texte}</p>`}</div>${actions && html`<div class="actions">${actions}</div>`}</header>
   ${children}${source && html`<${Source} k=${source} />`}</div>`;
+// Ce qui n'est pas indispensable reste plié : on l'ouvre si on en a besoin.
+export const Plier = ({ titre, n, ouvert, children, k = '' }) => html`<details class=${`plier ${k}`} open=${ouvert}><summary><${Icone} n="chevron" t="16" /><span>${titre}</span>${n != null && html`<small>${n}</small>`}</summary><div>${children}</div></details>`;
 export const Bloc = ({ titre, actions, children, k = '' }) => html`<section class=${`bloc ${k}`}>${titre && html`<header><h2>${titre}</h2>${actions}</header>`}${children}</section>`;
 
 // D'où viennent les chiffres de la page.

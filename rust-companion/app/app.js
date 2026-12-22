@@ -1,25 +1,24 @@
 import { html, render, useEffect, useMemo, useRef, useState, Icone, Objet, Annonces, Btn, annoncer } from './ui.js';
 import { charger, chercher, D } from './donnees.js';
-import { reprendre, serveurActif, useEtat, vu } from './etat.js';
+import { reprendre, serveurActif, useEtat } from './etat.js';
 import { rafraichir } from './serveur.js';
 import { surveiller } from './suivi.js';
 import { brancher, COULEURS, ecouter, joueur, liste, S, useEscouade } from './escouade.js';
 import { son } from './son.js';
 
-export const MENU = [
-  ['Jouer', [{ id: '', nom: 'Accueil', ic: 'accueil' }, { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur 3d relief métro où construire itinéraire' }, { id: 'atelier', nom: 'Atelier', ic: 'atelier', alias: 'construire base 3d créateur plan simuler raid fondation' }, { id: 'escouade', nom: 'Escouade', ic: 'escouade', alias: 'équipe amis clan code partager direct coéquipiers signaler' }, { id: 'serveurs', nom: 'Serveurs', ic: 'serveur', alias: 'wipe favoris battlemetrics' }]],
-  ['Calculer', [
-    { id: 'raid', nom: 'Raid', ic: 'raid', alias: 'c4 roquette satchel explosif coût' }, { id: 'fabrication', nom: 'Fabrication', ic: 'fabrication', alias: 'craft temps composants' },
-    { id: 'recyclage', nom: 'Recyclage', ic: 'recyclage', alias: 'recycleur scrap ferraille' }, { id: 'entretien', nom: 'Entretien et decay', ic: 'entretien', alias: 'upkeep tc armoire dégradation tool cupboard' },
-    { id: 'farm', nom: 'Farm et soufre', ic: 'farm', alias: 'sulfur minerai objectif four' }, { id: 'electricite', nom: 'Électricité', ic: 'electricite', alias: 'batterie panneau solaire tourelle' },
-    { id: 'comparer', nom: 'Comparateur', ic: 'comparer', alias: 'armes armures dps' }]],
-  ['Apprendre', [
-    { id: 'builds', nom: 'Builds', ic: 'builds', alias: 'base bunker plan' }, { id: 'wiki', nom: 'Wiki', ic: 'wiki', alias: 'objets encyclopédie' }, { id: 'monuments', nom: 'Monuments', ic: 'monuments', alias: 'énigme puzzle carte verte bleue rouge' },
-    { id: 'evenements', nom: 'Événements', ic: 'evenements', alias: 'cargo hélico minuterie' }, { id: 'commandes', nom: 'Commandes', ic: 'commandes', alias: 'console bind f1' }]],
-  ['Préparer', [{ id: 'checklist', nom: 'Checklist de raid', ic: 'checklist' }]],
-];
-export const OUTILS = MENU.flatMap(m => m[1]);
-const TOUS = [...OUTILS, { id: 'sources', nom: 'Sources des données', ic: 'sources' }];
+// Cinq entrées et rien d'autre : le reste des outils vit dans « Plus », avec une phrase qui dit à quoi il sert.
+export const PRINCIPAL = [
+  { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur 3d relief métro où construire itinéraire' }, { id: 'raid', nom: 'Raid', ic: 'raid', alias: 'c4 roquette satchel explosif coût' },
+  { id: 'atelier', nom: 'Bases', ic: 'atelier', alias: 'atelier construire base 3d créateur plan build bunker simuler raid fondation' }, { id: 'wiki', nom: 'Objets', ic: 'wiki', alias: 'wiki objets encyclopédie recette' }, { id: 'plus', nom: 'Plus', ic: 'menu' }];
+export const OUTILS = [{ id: '', nom: 'Accueil', ic: 'accueil' }, ...PRINCIPAL,
+  { id: 'serveurs', nom: 'Mon serveur', ic: 'serveur', dit: 'Son adresse, son wipe et ses réglages.', alias: 'serveurs wipe favoris battlemetrics' }, { id: 'escouade', nom: 'Escouade', ic: 'escouade', dit: 'Toute ton équipe sur la même carte, en direct.', alias: 'équipe amis clan code partager direct coéquipiers signaler' },
+  { id: 'checklist', nom: 'Checklist de raid', ic: 'checklist', dit: 'À cocher avant de partir.' }, { id: 'fabrication', nom: 'Fabrication', ic: 'fabrication', dit: 'Ce qu’il faut pour fabriquer un objet.', alias: 'craft temps composants' },
+  { id: 'recyclage', nom: 'Recyclage', ic: 'recyclage', dit: 'Ce que le recycleur te rend.', alias: 'recycleur scrap ferraille' }, { id: 'entretien', nom: 'Entretien', ic: 'entretien', dit: 'Quoi mettre dans l’armoire pour que ta base tienne.', alias: 'decay upkeep tc armoire dégradation tool cupboard' },
+  { id: 'farm', nom: 'Liste de farm', ic: 'farm', dit: 'Ce qu’il te reste à ramener.', alias: 'soufre sulfur minerai objectif four' }, { id: 'electricite', nom: 'Électricité', ic: 'electricite', dit: 'Combien de panneaux et de batteries poser.', alias: 'batterie panneau solaire tourelle' },
+  { id: 'comparer', nom: 'Comparateur', ic: 'comparer', dit: 'Deux armes ou deux armures côte à côte.', alias: 'armes armures dps' }, { id: 'monuments', nom: 'Monuments', ic: 'monuments', dit: 'Les énigmes pas à pas, et le butin.', alias: 'énigme puzzle carte verte bleue rouge' },
+  { id: 'evenements', nom: 'Événements', ic: 'evenements', dit: 'Cargo, hélico, caisses : quand et comment.', alias: 'cargo hélico minuterie' }, { id: 'commandes', nom: 'Commandes', ic: 'commandes', dit: 'Les commandes utiles, à coller dans F1.', alias: 'console bind f1' }];
+const TOUS = [...OUTILS, { id: 'builds', nom: 'Bases', ic: 'builds' }, { id: 'sources', nom: 'Sources des données', ic: 'sources' }];
+const onglet = p => PRINCIPAL.some(o => o.id === p) ? p : p === 'builds' ? 'atelier' : p && p !== 'serveurs' ? 'plus' : '';
 
 const route = () => { const [p = '', ...r] = decodeURIComponent(location.hash.replace(/^#\/?/, '').split('?')[0]).split('/'); return { p, id: r.join('/') }; };
 const modules = {};
@@ -47,11 +46,11 @@ function Presents() {
 
 function Appli() {
   const e = useEtat(); useEscouade();
-  const [r, setR] = useState(route()), [vue, setVue] = useState(null), garde = useRef(''), [menu, setMenu] = useState(false), [cherche, setCherche] = useState(false), [erreur, setErreur] = useState(null);
+  const [r, setR] = useState(route()), [vue, setVue] = useState(null), garde = useRef(''), [cherche, setCherche] = useState(false), [erreur, setErreur] = useState(null);
   const s = serveurActif();
   useEffect(() => {
-    const f = () => { setR(route()); setMenu(false); setCherche(false); };
-    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); setCherche(true); } else if (e.key === 'Escape') setMenu(false); };
+    const f = () => { setR(route()); setCherche(false); };
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' || e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); setCherche(true); } };
     addEventListener('hashchange', f); addEventListener('keydown', k);
     return () => { removeEventListener('hashchange', f); removeEventListener('keydown', k); };
   }, []);
@@ -59,7 +58,7 @@ function Appli() {
     const p = TOUS.some(o => o.id === r.p) ? r.p : '';
     setErreur(null);
     let vivant = true;
-    chargerPage(p).then(m => { if (!vivant) return; setVue({ V: m.default, p: r.p }); document.title = `${p ? TOUS.find(o => o.id === p).nom + ' · ' : ''}VX Roam`; if (p && p !== 'sources') vu('outil', p); }, () => vivant && setErreur(p));
+    chargerPage(p).then(m => { if (!vivant) return; setVue({ V: m.default, p: r.p }); document.title = `${p ? TOUS.find(o => o.id === p).nom + ' · ' : ''}VX Roam`; }, () => vivant && setErreur(p));
     return () => { vivant = false; };
   }, [r.p]);
   useEffect(() => { scrollTo(0, 0); }, [r.p, r.id]);
@@ -74,17 +73,14 @@ function Appli() {
   useEffect(() => { brancher(); return ecouter(m => { if (m.t !== 'ping' || m.q === S.moi) return; son.signal(); annoncer(`${joueur(m.q).nom} signale ${m.n ? `la case ${m.n}` : 'un endroit'} sur la carte`); }); }, []);
   // La page affichée garde son adresse tant que la suivante n'est pas chargée.
   if (vue?.p === r.p) garde.current = r.id;
-  const lien = o => html`<a class="nav" key=${o.id} href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} />${o.nom}</a>`;
+  const ici = onglet(r.p), lien = t => o => html`<a key=${o.id} href=${`#/${o.id}`} aria-current=${ici === o.id ? 'page' : null}><${Icone} n=${o.ic} t=${t} />${o.nom}</a>`;
   return html`<div class="app">
-    ${menu && html`<div class="voile" onClick=${() => setMenu(false)}></div>`}
-    <nav class=${`cote ${menu ? 'ouvert' : ''}`} aria-label="Navigation"><a class="marque" href="#/"><img src=${new URL('./logo.svg', import.meta.url)} alt="" />VX Roam</a>
-      ${MENU.map(([g, l]) => html`<h2>${g}</h2>${l.map(lien)}`)}<div style="flex:1;min-height:14px"></div>${lien(TOUS.at(-1))}</nav>
-    <div class="corps">
-      <header class="haut"><button type="button" class="ouvrir-recherche" onClick=${() => setCherche(true)}><${Icone} n="recherche" t="18" /><span>Rechercher</span><kbd>Ctrl K</kbd></button>${e.escouade.code && html`<${Presents} />`}
-        <a class="puce-serveur" href="#/serveurs"><span class=${`point ${s ? (s.statut === 'online' ? 'on' : s.manuel ? '' : 'off') : ''}`}></span><span>${s ? s.nom : 'Choisir un serveur'}</span></a></header>
-      <main id="contenu" tabindex="-1">${erreur !== null ? html`<div class="page"><div class="vide"><${Icone} n="alerte" t="28" /><b>Cette page n'a pas pu se charger</b><div>Vérifie ta connexion, puis réessaie.</div><${Btn} onClick=${() => location.reload()}>Recharger<//></div></div>` : vue && html`<${vue.V} key=${vue.p} id=${garde.current} />`}</main>
-    </div>
-    <nav class="basse" aria-label="Raccourcis">${['', 'carte', 'escouade', 'wiki'].map(id => OUTILS.find(o => o.id === id)).map(o => html`<a href=${`#/${o.id}`} aria-current=${r.p === o.id ? 'page' : null}><${Icone} n=${o.ic} t="22" />${o.nom}</a>`)}<button type="button" onClick=${() => setMenu(true)}><${Icone} n="menu" t="22" />Menu</button></nav>
+    <header class="haut"><a class="marque" href="#/" aria-label="VX Roam, accueil"><img src=${new URL('./logo.svg', import.meta.url)} alt="" /><span>VX Roam</span></a>
+      <nav class="menu" aria-label="Navigation">${PRINCIPAL.map(lien(18))}</nav>
+      <${Btn} k="n i" i="recherche" aria-label="Rechercher partout" title="Rechercher (Ctrl K)" onClick=${() => setCherche(true)} />${e.escouade.code && html`<${Presents} />`}
+      <a class="puce-serveur" href="#/serveurs"><span class=${`point ${s ? (s.statut === 'online' ? 'on' : s.manuel ? '' : 'off') : ''}`}></span><span>${s ? s.nom : 'Mon serveur'}</span></a></header>
+    <main id="contenu" tabindex="-1">${erreur !== null ? html`<div class="page"><div class="vide"><${Icone} n="alerte" t="28" /><b>Cette page n'a pas pu se charger</b><div>Vérifie ta connexion, puis réessaie.</div><${Btn} onClick=${() => location.reload()}>Recharger<//></div></div>` : vue && html`<${vue.V} key=${vue.p} id=${garde.current} />`}</main>
+    <nav class="basse" aria-label="Navigation">${PRINCIPAL.map(lien(22))}</nav>
     ${cherche && html`<${Palette} fermer=${() => setCherche(false)} />`}<${Annonces} />
   </div>`;
 }

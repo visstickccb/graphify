@@ -1,4 +1,4 @@
-import { html, useState, Icone, Page, Bloc, Btn, Lien, Tag, Champ, Case, Vide, annoncer, copier, dans, entier, ilya, jour, nb } from '../ui.js';
+import { html, useState, Icone, Page, Bloc, Btn, Lien, Tag, Champ, Plier, Vide, annoncer, copier, dans, entier, ilya, jour, nb } from '../ui.js';
 import { D } from '../donnees.js';
 import { maj, oublierCarte, serveurActif, useEtat } from '../etat.js';
 import { ajouter, retirer, trouver } from '../serveur.js';
@@ -14,7 +14,7 @@ export default function Serveurs() {
     setAttente(true); setErreur(''); setR(null);
     try { const l = await trouver(q.trim()); if (l.length === 1) { ajouter(l[0]); setQ(''); annoncer(`${l[0].nom} ajouté`); } else setR(l); } catch (x) { setErreur(x.message); } finally { setAttente(false); }
   };
-  return html`<${Page} titre="Serveurs" texte="Entre l'adresse ou le nom de ton serveur. Il devient ton environnement : carte, taux et marqueurs." source="serveurs">
+  return html`<${Page} titre="Mon serveur" texte="Entre son adresse ou son nom." source="serveurs">
     <form class="ajout" onSubmit=${chercher}><div class="chercher"><${Icone} n="recherche" t="20" /><input type="search" aria-label="Adresse ou nom du serveur" placeholder="51.77.12.34:28015, ou un nom" value=${q} onInput=${x => setQ(x.target.value)} /></div><${Btn} k="p" type="submit" disabled=${attente}>${attente ? 'Recherche…' : 'Trouver'}<//></form>
     ${erreur && html`<div class="note att bloc" role="alert"><${Icone} n="alerte" /><span>${erreur} Tu peux aussi <button type="button" class="souligne" onClick=${() => setManuel(true)}>l'ajouter à la main</button>.</span></div>`}
     ${r && html`<${Bloc} titre=${r.length ? 'Lequel ?' : 'Aucun serveur trouvé'}>${r.length ? html`<div class="liste">${r.map(x => html`<button type="button" key=${x.id} onClick=${() => { ajouter(x); setR(null); setQ(''); }}><span class=${`point ${x.statut === 'online' ? 'on' : 'off'}`}></span><span class="mil"><b>${x.nom}</b><small>${x.adresse}${x.taille ? `, carte ${nb(x.taille)} m` : ''}</small></span><span>${nb(x.joueurs)} / ${nb(x.places)}</span></button>`)}</div>` : html`<p class="doux">Vérifie l'orthographe, ou <button type="button" class="souligne" onClick=${() => setManuel(true)}>ajoute-le à la main</button>.</p>`}<//>`}
@@ -31,11 +31,11 @@ function Detail({ s }) {
   return html`<div class="boite pile"><div class="rangee ecart"><h2>${s.nom}</h2>${!s.manuel && html`<${Tag} k=${s.statut === 'online' ? 'vif' : 'mal'}>${s.statut === 'online' ? 'En ligne' : 'Hors ligne'}<//>`}</div>
     ${faits.length > 0 && html`<table class="tab"><tbody>${faits.map(([k, v]) => html`<tr><td class="doux">${k}</td><td class="d"><b>${v}</b></td></tr>`)}</tbody></table>`}
     <div class="actions"><${Lien} k="p" i="carte" href="#/carte">Voir la carte<//>${s.adresse && html`<${Btn} i="copier" onClick=${() => copier(`client.connect ${s.adresse}`, 'Commande copiée : colle-la dans la console (F1)')}>Se connecter<//>`}</div>
-    ${!s.carte && html`<hr /><h3>Sa carte</h3><p class="petit doux">En jeu, ouvre la console (F1) et tape server.worldsize, puis server.seed.</p><div class="taux"><${Champ} label="Taille"><input inputmode="numeric" value=${s.taille || ''} placeholder="4500" onChange=${x => carte('taille', x.target.value, 1000, 6000)} /><//><${Champ} label="Graine"><input inputmode="numeric" value=${s.graine ?? ''} onChange=${x => carte('graine', x.target.value, 0, 2147483647)} /><//></div>`}
-    <hr /><h3>Taux du serveur</h3><p class="petit doux">Tous les calculs en tiennent compte. ${Object.keys(s.tauxPerso || {}).length ? 'Tes valeurs passent avant celles du serveur.' : s.taux && Object.keys(s.taux).length ? 'Annoncés par le serveur.' : 'Ce serveur ne les annonce pas : complète-les si tu les connais.'}</p>
-    <div class="taux">${TAUX.map(([k, nom, aide]) => html`<label key=${k} title=${aide}><span>${nom}</span><span class="rangee">×<input inputmode="decimal" value=${String(t[k]).replace('.', ',')} onChange=${x => regler(k, x.target.value)} /></span></label>`)}</div>
-    ${s.description && html`<details><summary>Description du serveur</summary><p class="doux descr">${s.description}</p></details>`}
-    <hr />${sur ? html`<div class="rangee"><span>Ses marqueurs seront effacés aussi.</span><${Btn} k="danger s" onClick=${() => { retirer(s.id); oublierCarte(s.id); maj(e => { delete e.marqueurs[s.id]; }); }}>Retirer<//><${Btn} k="n s" onClick=${() => setSur(false)}>Garder<//></div>` : html`<${Btn} k="n s" i="corbeille" onClick=${() => setSur(true)}>Retirer ce serveur<//>`}</div>`;
+    ${!s.carte && html`<${Plier} titre="Taille et graine de la carte"><p class="petit doux">En jeu, ouvre la console (F1) et tape server.worldsize, puis server.seed.</p><div class="taux"><${Champ} label="Taille"><input inputmode="numeric" value=${s.taille || ''} placeholder="4500" onChange=${x => carte('taille', x.target.value, 1000, 6000)} /><//><${Champ} label="Graine"><input inputmode="numeric" value=${s.graine ?? ''} onChange=${x => carte('graine', x.target.value, 0, 2147483647)} /><//></div><//>`}
+    <${Plier} titre="Taux du serveur (x2, x3…)"><p class="petit doux">Tous les calculs en tiennent compte. ${Object.keys(s.tauxPerso || {}).length ? 'Tes valeurs passent avant celles du serveur.' : s.taux && Object.keys(s.taux).length ? 'Annoncés par le serveur.' : 'Ce serveur ne les annonce pas : complète-les si tu les connais.'}</p>
+    <div class="taux">${TAUX.map(([k, nom, aide]) => html`<label key=${k} title=${aide}><span>${nom}</span><span class="rangee">×<input inputmode="decimal" value=${String(t[k]).replace('.', ',')} onChange=${x => regler(k, x.target.value)} /></span></label>`)}</div><//>
+    ${s.description && html`<${Plier} titre="Description du serveur"><p class="doux descr">${s.description}</p><//>`}
+    ${sur ? html`<div class="rangee"><span>Ses marqueurs seront effacés aussi.</span><${Btn} k="danger s" onClick=${() => { retirer(s.id); oublierCarte(s.id); maj(e => { delete e.marqueurs[s.id]; }); }}>Retirer<//><${Btn} k="n s" onClick=${() => setSur(false)}>Garder<//></div>` : html`<${Btn} k="n s" i="corbeille" onClick=${() => setSur(true)}>Retirer ce serveur<//>`}</div>`;
 }
 
 // On reprend ce que le joueur vient de taper : une adresse, sinon un nom.

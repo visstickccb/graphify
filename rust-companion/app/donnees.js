@@ -31,8 +31,8 @@ export async function charger(outils) {
   D.index = [
     ...outils.map(x => ({ type: 'Page', id: x.id, nom: x.nom, alias: x.alias, lien: `#/${x.id}`, ic: x.ic })),
     ...m.monuments.map(x => ({ type: 'Monument', id: x.id, nom: x.nom, alias: x.en, lien: `#/monuments/${x.id}`, ic: 'monuments' })),
-    ...b.builds.map(x => ({ type: 'Build', id: x.id, nom: x.nom, alias: x.tags.join(' '), lien: `#/builds/${x.id}`, ic: 'builds' })),
-    ...D.listeObjets.map(x => ({ ...x, type: 'Wiki', lien: `#/wiki/${x.id}`, objet: true })),
+    ...b.builds.map(x => ({ type: 'Base', id: x.id, nom: x.nom, alias: x.tags.join(' '), lien: `#/builds/${x.id}`, ic: 'builds' })),
+    ...D.listeObjets.map(x => ({ ...x, type: 'Objet', lien: `#/wiki/${x.id}`, objet: true })),
     ...e.evenements.map(x => ({ type: 'Événement', id: x.id, nom: x.nom, alias: x.en, lien: '#/evenements', ic: 'evenements' })),
   ];
 }
