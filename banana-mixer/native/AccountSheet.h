@@ -62,6 +62,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         for (auto* c : std::initializer_list<juce::Component*> { &title, &sub, &discordBtn, &googleBtn, &main, &second, &out, &close }) addAndMakeVisible(c);
         setWantsKeyboardFocus(true);
         gap = account.connected() ? 0.0f : kGap;
+        account.refresh();
         timerCallback();
         startTimerHz(30);
     }
@@ -100,8 +101,9 @@ struct AccountSheet : juce::Component, private juce::Timer
     {
         auto r = body();
         close.setBounds(panel().getRight() - 48, panel().getY() + 14, 34, 34);
-        const bool in = account.connected() && !account.busy();
-        r.removeFromTop(in ? 4 : 42);
+        const int s = state();
+        const bool in = s == 3;
+        r.removeFromTop(in ? 4 : s == 0 && !account.google() ? 76 : 42);
         title.setBounds(in ? r.removeFromTop(38).withTrimmedLeft(82) : r.removeFromTop(38));
         sub.setBounds((in ? r.removeFromTop(30).withTrimmedLeft(82) : r.removeFromTop(48)).expanded(0, 2));
         r.removeFromTop(in ? 14 : 18);
@@ -126,7 +128,7 @@ private:
     {
         ++frame;
         const int s = state();
-        const auto now = juce::String(s) + (account.ceo() ? "c" : account.premium() ? "p" : account.booster() ? "b" : "") + account.displayName() + account.discordName() + account.code();
+        const auto now = juce::String(s) + (account.google() ? "g" : "") + (account.ceo() ? "c" : account.premium() ? "p" : account.booster() ? "b" : "") + account.displayName() + account.discordName() + account.code();
         if (now != shown) { shown = now; refresh(); }
         // The logo's ring: open, then turning while the browser works, closed once connected
         const float wanted = s == 3 ? 0.0f : kGap;
@@ -147,7 +149,7 @@ private:
                     : s == 0 ? tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio.")
                              : tx("Vérifie que la page affiche bien ce code, puis clique sur Activer."), juce::dontSendNotification);
         discordBtn.setVisible(s == 0);
-        googleBtn.setVisible(s == 0);
+        googleBtn.setVisible(s == 0 && account.google());
         main.setVisible(s == 2 || (s == 3 && !account.premium()));
         main.setButtonText(s == 2 ? "Rouvrir la page" : "Passer Premium");
         second.setVisible(s != 0);
@@ -188,7 +190,7 @@ private:
 
     void paintNotes(juce::Graphics& g)
     {
-        auto r = content.toFloat().withTrimmedTop(148.0f);
+        auto r = content.toFloat().withTrimmedTop(account.google() ? 148.0f : 80.0f);
         if (error.isNotEmpty()) note(g, r.removeFromTop(28.0f), "close", error, hot);
         else note(g, r.removeFromTop(28.0f), "spark", tx("Nouveau compte : 2 h de Premium offertes"), cyan);
         note(g, r.removeFromTop(28.0f), "lock", tx("L'appli ne voit jamais ton mot de passe"), muted);

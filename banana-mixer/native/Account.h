@@ -56,6 +56,7 @@ public:
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
     bool busy() const { return loggingIn; }
     bool known() const { return answered; }            // the site has answered since the app started
+    bool google() const { return googleOn; }           // the site offers Google (known once asked, signed out)
     juce::int64 trialLeft() const { return trialEnd == 0 ? 0 : juce::jmax((juce::int64) 0, trialEnd - juce::Time::currentTimeMillis()); }
     juce::String code() const { return deviceCode; }  // while signing in: the code the page shows too
     int codeSeconds() const { return (int) juce::jmax((juce::int64) 0, (deviceEnd - juce::Time::currentTimeMillis()) / 1000); }
@@ -119,7 +120,6 @@ public:
 
     void refresh()
     {
-        if (token.isEmpty()) return;
         const auto t = token;
         pool.addJob([this, t]
         {
@@ -128,6 +128,7 @@ public:
             post([r, st, t](Account& a)
             {
                 if (a.token != t) return;  // logged out meanwhile
+                if (t.isEmpty()) { a.googleOn = (bool) r["google"]; return a.changed(); }  // signed out: which sign-ins the site offers
                 if (st == 200 && r["connecte"].isBool() && !(bool) r["connecte"])
                 {
                     a.logout();  // token revoked on the site
@@ -221,7 +222,7 @@ public:
     static juce::String link(const juce::String& path) { return juce::String(site) + path; }
 
 private:
-    void timerCallback() override { refresh(); }
+    void timerCallback() override { if (token.isNotEmpty()) refresh(); }
 
     static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
                           const juce::String& body = "{}")
@@ -264,7 +265,7 @@ private:
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite, deviceCode, deviceLink;
-    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false, answered = false;
+    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false, answered = false, googleOn = false;
     juce::int64 deviceEnd = 0;
     juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false }, cancelled { false };

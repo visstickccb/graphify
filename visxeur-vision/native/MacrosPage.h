@@ -104,7 +104,7 @@ struct MacroCard : juce::Component
             {
                 keys.push_back(std::make_unique<KeyCap>(juce::String()));
                 keys.back()->setTooltip("Clique pour retirer cette touche");
-                keys.back()->onClick = [this, i] { juce::MessageManager::callAsync([w = juce::Component::SafePointer<MacroCard>(this), i] { if (w != nullptr) w->drop(i); }); };
+                keys.back()->onClick = [w = juce::Component::SafePointer<MacroCard>(this), i] { juce::MessageManager::callAsync([w, i] { if (w != nullptr) w->drop(i); }); };
                 addAndMakeVisible(*keys.back());
             }
         }
@@ -243,11 +243,11 @@ struct MacrosPage : juce::Component, private juce::Timer
         onlyFull.onClick = [this] { store(); };
         everywhere.detail = tx("Rust, Valorant, CS2, Fortnite… peuvent bannir pour une macro");
         everywhere.setToggleState(props.getBoolValue("macrosEverywhere", false), juce::dontSendNotification);
-        everywhere.onClick = [this]
+        everywhere.onClick = [this, w = juce::Component::SafePointer<MacrosPage>(this)]
         {
             if (!everywhere.getToggleState()) { store(); return; }
             everywhere.setToggleState(false, juce::dontSendNotification);
-            if (onRisk) onRisk([w = juce::Component::SafePointer<MacrosPage>(this)] { if (w != nullptr) { w->everywhere.setToggleState(true, juce::dontSendNotification); w->store(); } });
+            if (onRisk) onRisk([w] { if (w != nullptr) { w->everywhere.setToggleState(true, juce::dontSendNotification); w->store(); } });
         };
         view.setViewedComponent(&list, false);
         view.setScrollBarsShown(true, false);
@@ -277,9 +277,9 @@ struct MacrosPage : juce::Component, private juce::Timer
         cards.push_back(std::make_unique<MacroCard>(m));
         auto* c = cards.back().get();
         c->onChange = [this] { store(); };
-        c->onDelete = [this, c]
+        c->onDelete = [w = juce::Component::SafePointer<MacrosPage>(this), c]
         {
-            juce::MessageManager::callAsync([w = juce::Component::SafePointer<MacrosPage>(this), c]  // the button that asked is inside the card
+            juce::MessageManager::callAsync([w, c]  // the button that asked is inside the card
             {
                 if (w == nullptr) return;
                 w->endPick(0);
