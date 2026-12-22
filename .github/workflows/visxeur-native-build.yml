@@ -33,14 +33,23 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter "Visxeur*.exe" | Select-Object -First 1
           if (-not $exe) { throw "Visxeur exe not found" }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $exe.FullName out\
+          Copy-Item $exe.FullName out\VisxeurAudio.exe
+      - name: Voice test
+        shell: pwsh
+        run: |
+          $p = Start-Process out\VisxeurAudio.exe "--voice-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "voice test: no answer" }
+          Get-Content voice-test.txt
+          if ($p.ExitCode -ne 0) { throw "voice test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: VisxeurAudio-native-exe
           path: out/*.exe
           retention-days: 30
       # The app's update button reads releases/latest: one release per version, the exe as its asset
+      # "[essai]" in the commit message: built and tested, but what people download does not change
       - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

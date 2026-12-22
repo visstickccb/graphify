@@ -11,6 +11,13 @@ class Account : private juce::Timer
 {
 public:
     static constexpr const char* site = "https://visstick-communaute.visstickcb.workers.dev";
+    static juce::String base()
+    {
+       #if JUCE_LINUX  // tests only: the site's code running on this machine
+        if (const auto here = juce::SystemStats::getEnvironmentVariable("VX_SITE", {}); here.isNotEmpty()) return here;
+       #endif
+        return site;
+    }
     static constexpr const char* defaultInvite = "https://discord.gg/G4hnhakaYt";
 
     explicit Account(juce::PropertiesFile& p) : props(p)
@@ -70,7 +77,7 @@ public:
     juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
     juce::String discordName() const { return discord; }
     juce::String inviteUrl() const { return invite; }
-    juce::String accountUrl() const { return juce::String(site) + "/visxeur"; }
+    juce::String accountUrl() const { return base() + "/visxeur"; }
 
     std::function<void()> onChange;                       // message thread
     std::function<void(const juce::String&)> onMessage;  // message thread, for errors and hints
@@ -87,7 +94,7 @@ public:
             int st = 0;
             const auto r = http("/visxeur/api/appareil", true, {}, st);
             const auto code = r["code"].toString(), link = r["lien"].toString() + (via.isNotEmpty() ? "&via=" + via : juce::String());
-            if (code.isEmpty() || !link.startsWith(site))
+            if (code.isEmpty() || !link.startsWith(base()))
                 return post([](Account& a) { a.loginOver(); a.say(juce::String::fromUTF8("Site Visxeur injoignable, vérifie ta connexion.")); });
             post([link, code](Account& a)
             {
@@ -206,7 +213,7 @@ public:
             juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/octet-stream\r\nAuthorization: Bearer " + t;
             if (moreHeaders.isNotEmpty()) headers << "\r\n" << moreHeaders;
             int st = 0;
-            auto stream = juce::URL::createWithoutParsing(juce::String(site) + path).withPOSTData(data)
+            auto stream = juce::URL::createWithoutParsing(base() + path).withPOSTData(data)
                               .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inPostData)
                                                      .withExtraHeaders(headers).withConnectionTimeoutMs(120000).withStatusCode(&st));
             const auto r = stream != nullptr ? juce::JSON::parse(stream->readEntireStreamAsString()) : juce::var();
@@ -219,13 +226,13 @@ public:
     {
         pool.addJob([this, path, done]
         {
-            auto stream = juce::URL(juce::String(site) + path).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000));
+            auto stream = juce::URL(base() + path).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000));
             const auto img = stream != nullptr ? juce::ImageFileFormat::loadFrom(*stream) : juce::Image();
             post([img, done](Account&) { done(img); });
         });
     }
 
-    static juce::String link(const juce::String& path) { return juce::String(site) + path; }
+    static juce::String link(const juce::String& path) { return base() + path; }
 
 private:
     void timerCallback() override { if (token.isNotEmpty()) refresh(); }
@@ -233,7 +240,7 @@ private:
     static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
                           const juce::String& body = "{}")
     {
-        juce::URL u(juce::String(site) + path);
+        juce::URL u(base() + path);
         if (postMethod) u = u.withPOSTData(body);
         juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/json";
         if (bearer.isNotEmpty()) headers << "\r\nAuthorization: Bearer " << bearer;

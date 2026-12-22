@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Library.h"
 #include "BinaryData.h"
 #include "Platform.h"
 #include "Icons.h"
@@ -1009,7 +1010,21 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     BoardPage(vx::Soundboard& b, juce::PropertiesFile& p, std::function<double()> rateFn)
         : board(b), props(p), rate(std::move(rateFn)), importBtn("Importer"), testBtn("Test micro 5 s"), stopBtn(tx("Tout arrêter"))
     {
-        for (auto* p : { &importBtn, &testBtn, &stopBtn }) momentary(*p);
+        for (auto* p : { &importBtn, &readyBtn, &testBtn, &stopBtn, &voiceBtn, &sayBtn }) momentary(*p);
+        readyBtn.setToggleState(true, juce::dontSendNotification);
+        readyBtn.onClick = [this] { openLibrary(); };
+        sayBtn.setToggleState(true, juce::dontSendNotification);
+        sayBtn.onClick = [this] { sayIt(); };
+        voiceBtn.onClick = [this] { chooseVoice(); };
+        phrase.setFont(font(14.0f));
+        phrase.setIndents(14, 0);
+        phrase.setJustification(juce::Justification::centredLeft);
+        phrase.setInputRestrictions(300);
+        phrase.setTextToShowWhenEmpty(tx("Écris une phrase : une voix la lit dans ton micro"), muted);
+        for (int id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId })
+            phrase.setColour(id, juce::Colours::transparentBlack);  // the rounded field is drawn by paint
+        phrase.onReturnKey = [this] { sayIt(); };
+        showVoice();
         importBtn.onClick = [this] { choose(); };
         testBtn.onClick = [this] { if (board.testStatus() == 0) board.startTest(rate()); };
         testBtn.setTooltip(tx("Enregistre 5 s puis te les fait réécouter dans le casque"));
@@ -1028,14 +1043,80 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         };
         styleLabel(msg, 13.0f, muted, false, juce::Justification::centredRight);
         styleLabel(empty, 14.0f, muted);
-        empty.setText(tx("Aucun son importé. Glisse un MP3, un WAV ou une vidéo ici."), juce::dontSendNotification);
+        empty.setText(tx("Aucun son pour l'instant. Prends-en dans « Sons prêts », ou glisse un MP3, un WAV ou une vidéo ici."), juce::dontSendNotification);
 
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
-        for (auto* c : std::initializer_list<juce::Component*> { &importBtn, &testBtn, &stopBtn, &volLabel, &vol, &volVal, &msg, &view, &empty })
+        for (auto* c : std::initializer_list<juce::Component*> { &importBtn, &readyBtn, &testBtn, &stopBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view, &empty })
             addAndMakeVisible(c);
         rebuild();
+    }
+
+    void openLibrary()
+    {
+        library = std::make_unique<Library>(board);
+        juce::Component::SafePointer<BoardPage> self(this);
+        library->onClose = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->library = nullptr; }); };  // not from inside its own button
+        library->onAdd = [this](const juce::File& f)
+        {
+            importFiles({ f.getFullPathName() });
+            library->say(msg.getText(), msg.findColour(juce::Label::textColourId) == hot);
+        };
+        addAndMakeVisible(*library);
+        library->setBounds(getLocalBounds());
+    }
+
+    // The voice's own name, without its maker: "Hortense"
+    static juce::String shortName(const vx::Speaker& s) { return juce::String::fromUTF8(s.name.c_str()).replace("Microsoft ", "").upToFirstOccurrenceOf(" - ", false, false).replace(" Desktop", "").trim(); }
+    void showVoice()
+    {
+        if (voices.empty()) voices = vx::speakers();
+        const auto id = props.getValue("speaker").toStdString();
+        auto it = std::find_if(voices.begin(), voices.end(), [&](auto& v) { return v.id == id; });
+        if (it == voices.end()) it = voices.begin();
+        speaker = it == voices.end() ? std::string() : it->id;
+        voiceBtn.setButtonText(it == voices.end() ? juce::String("Aucune voix") : shortName(*it));
+    }
+    void chooseVoice()
+    {
+        juce::PopupMenu m;
+        for (size_t i = 0; i < voices.size(); ++i)
+            m.addItem((int) i + 1, shortName(voices[i]) + tx("  ·  ") + juce::String::fromUTF8(voices[i].name.c_str()).fromFirstOccurrenceOf(" - ", false, false), true, voices[i].id == speaker);
+        juce::Component::SafePointer<BoardPage> self(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(voiceBtn).withStandardItemHeight(32), [self](int r)
+        {
+            if (self == nullptr || r < 1) return;
+            self->props.setValue("speaker", juce::String(self->voices[(size_t) r - 1].id));
+            self->showVoice();
+        });
+    }
+
+    // Read on another thread, then played like a sound of the board: Discord and the headphones hear it
+    void sayIt()
+    {
+        const auto words = phrase.getText().trim();
+        if (words.isEmpty() || saying) return;
+        saying = true;
+        sayBtn.setEnabled(false);
+        juce::Component::SafePointer<BoardPage> self(this);
+        juce::Thread::launch([self, words = words.toStdString(), who = speaker]
+        {
+            auto c = std::make_shared<vx::Clip>();
+            const bool ok = vx::speak(words, who, c->pcm);
+            c->frames = (int) c->pcm.size();
+            juce::MessageManager::callAsync([self, c, ok]
+            {
+                if (self == nullptr) return;
+                self->saying = false;
+                self->sayBtn.setEnabled(true);
+                self->msg.setColour(juce::Label::textColourId, ok ? muted : hot);
+                self->msg.setText(ok ? juce::String() : tx("Aucune voix : ajoute-en une dans Windows (Heure et langue, Voix)"), juce::dontSendNotification);
+                if (!ok) return;
+                self->board.play(c, false);
+                self->phrase.selectAll();  // ready for the next sentence
+            });
+        });
     }
 
     void choose()
@@ -1143,13 +1224,13 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 
     // 30 Hz from the main timer, focused or not: a bound key plays its sound even while a game has the focus.
     // The low 16 bits of a JUCE key code are the Windows virtual key.
-    void pollKeys()
+    void pollKeys(bool typing)  // typing in this window: letters are text
     {
         for (size_t i = 0; i < keys.size(); ++i)
         {
             if (keys[i] <= 0 || (int) i == capturing) continue;
             const bool down = vx::keyDown(keys[i]);
-            if (down && !held[i]) trigger((int) i);
+            if (down && !held[i] && !typing) trigger((int) i);
             held[i] = down;
         }
     }
@@ -1178,6 +1259,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             const bool p = board.isPlaying((int) i);
             if (pads[i]->playing != p) { pads[i]->playing = p; pads[i]->repaint(); }
         }
+        if (library != nullptr) library->refresh();
         const int t = board.testStatus();
         const juce::String label = t == 1 ? tx("● Enregistrement…") : t == 2 ? tx("Écoute du test…") : tx("Test micro 5 s");
         if (testBtn.getButtonText() != label) testBtn.setButtonText(label);
@@ -1193,23 +1275,36 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
         g.setColour(dragOver ? cyan : juce::Colours::white.withAlpha(0.16f));
         g.fillPath(dashed);
-        auto t = drop.reduced(28, 0).withTrimmedRight(190);
+        paintCard(g, speech.toFloat());
+        g.setColour(juce::Colours::white.withAlpha(0.05f));
+        g.fillRoundedRectangle(phrase.getBounds().toFloat(), 12.0f);
+        auto t = drop.reduced(28, 0).withTrimmedRight(330);
         g.setColour(text);
         g.setFont(font(17.0f, true));
         g.drawText(dragOver ? tx("Lâche pour importer") : tx("Déposer des fichiers audio ou vidéo"),
-                   t.withTrimmedBottom(t.getHeight() / 2).withTrimmedTop(18), juce::Justification::bottomLeft);
+                   t.withTrimmedBottom(t.getHeight() / 2), juce::Justification::bottomLeft);
         g.setColour(muted);
         g.setFont(font(13.0f));
         g.drawText(tx("MP3, WAV, FLAC, OGG… gardés après redémarrage · MP4 / vidéo via ffmpeg"),
-                   t.withTrimmedTop(t.getHeight() / 2 + 6), juce::Justification::topLeft);
+                   t.withTrimmedTop(t.getHeight() / 2 + 4), juce::Justification::topLeft);
     }
 
     void resized() override
     {
         auto r = getLocalBounds();
-        drop = r.removeFromTop(104);
-        importBtn.setBounds(drop.getRight() - 178, drop.getCentreY() - 19, 150, 38);
-        r.removeFromTop(16);
+        if (library != nullptr) library->setBounds(r);
+        drop = r.removeFromTop(84);
+        importBtn.setBounds(drop.getRight() - 164, drop.getCentreY() - 20, 140, 40);
+        readyBtn.setBounds(importBtn.getBounds().translated(-146, 0));
+        r.removeFromTop(12);
+        speech = r.removeFromTop(64);
+        auto s = speech.reduced(16, 12);
+        sayBtn.setBounds(s.removeFromRight(110).expanded(3, 0));
+        s.removeFromRight(8);
+        voiceBtn.setBounds(s.removeFromRight(150).expanded(3, 0));
+        s.removeFromRight(8);
+        phrase.setBounds(s);
+        r.removeFromTop(14);
         auto bar = r.removeFromTop(38);
         stopBtn.setBounds(bar.removeFromRight(140));
         bar.removeFromRight(8);
@@ -1241,7 +1336,13 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     std::vector<int> keys;
     std::vector<bool> held;
     int capturing = -1;
-    Pill importBtn, testBtn, stopBtn;
+    Pill importBtn, readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { "Parler", Pill::Look::grad };
+    juce::TextEditor phrase;
+    std::vector<vx::Speaker> voices;
+    std::string speaker;
+    bool saying = false;
+    juce::Rectangle<int> speech;
+    std::unique_ptr<Library> library;
     juce::Label volLabel, volVal, msg, empty;
     juce::Slider vol;
     juce::Viewport view;
@@ -2378,8 +2479,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     watchCable();
-    boardPage->pollKeys();
-    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && vx::keyDown(muteKey));
+    const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
+    boardPage->pollKeys(typing);
+    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey));
     ++ticks;
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back

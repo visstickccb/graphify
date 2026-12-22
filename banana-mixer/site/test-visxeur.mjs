@@ -347,8 +347,8 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 // Settings kept on the account: one copy per app, texts only
 {
   const t = (c) => c.repeat(64), pc = "0123456789abcdef", donnees = { "a.custom": '{"x":1}', "b.hotkeys": "" };
-  const ici = (m, app, body, qui = "a") => call(m, "/visxeur/api/reglages?app=" + app, { body, bearer: t(qui) });
-  assert.equal((await call("GET", "/visxeur/api/reglages?app=optic")).status, 401);
+  const ici = (m, app, body, qui = "a") => call(m, "/visxeur/api/reglages/" + app, { body, bearer: t(qui) });
+  assert.equal((await call("GET", "/visxeur/api/reglages/optic")).status, 401);
   assert.equal((await ici("GET", "optic")).data.maj, 0);
   assert.equal((await ici("GET", "paint")).status, 400);
   assert.equal((await ici("POST", "optic", { pc, donnees })).status, 200);

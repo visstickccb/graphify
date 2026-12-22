@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
+#include "Platform.h"
 
 class VisxeurApplication : public juce::JUCEApplication
 {
@@ -11,6 +12,22 @@ public:
 
     void initialise(const juce::String& commandLine) override
     {
+        if (commandLine.contains("--voice-test"))  // the build machine: Windows' voices listed, the first one reads a sentence
+        {
+            const auto all = vx::speakers();
+            std::vector<int16_t> pcm;
+            const bool said = vx::speak("Bonjour, je parle dans ton micro.", all.empty() ? "" : all.front().id, pcm);
+            double sum = 0;
+            for (auto x : pcm) sum += (double) x * x;
+            const auto level = pcm.empty() ? 0.0 : std::sqrt(sum / (double) pcm.size());
+            juce::StringArray lines;
+            for (auto& s : all) lines.add(juce::String::fromUTF8(s.name.c_str()));
+            lines.add(juce::String(said ? "said " : "failed ") + juce::String((double) pcm.size() / 48000.0, 2) + " s, level " + juce::String(level, 0));
+            juce::File::getCurrentWorkingDirectory().getChildFile("voice-test.txt").replaceWithText(lines.joinIntoString("\n"));
+            setApplicationReturnValue(said && pcm.size() > 48000 && level > 200 ? 0 : 1);
+            quit();
+            return;
+        }
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Au démarrage"): straight to the tray icon
         if (commandLine.contains("--minimized")) window->setVisible(false);

@@ -1146,11 +1146,16 @@ void MainComponent::openNews()
     props->setValue("news", kNews);
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(knownHere ? "Du nouveau dans VX Optic" : "Bienvenue dans VX Optic", knownHere ? tx("Voilà ce que tu peux faire maintenant.") : tx("Quatre choses à essayer pour commencer."),
-        std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
-            { "Vision auto", tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), "Activer", [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
-            { "Test de vision", tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), "Faire le test", [this] { selectTab(0); openSight(); } },
-            { "Roue rapide", (wheelKey.isEmpty() ? tx("Une touche") : "Garde " + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), "Choisir mes parts", [this] { selectTab(2); } },
-            { tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), "Voir mes clips", [this] { selectTab(6); } } } },
+        knownHere ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
+            { ui::NewsPage::loud, "Clip auto", tx("Tu cries ou ça tire fort : l'appli garde le clip toute seule, sans toucher au jeu."), "Choisir", [this] { selectTab(6); } },
+            { ui::NewsPage::cut, tx("Éditeur de clip"), tx("Coupe, mets un ralenti, écris un texte : ta vidéo est prête pour TikTok."), "Voir mes clips", [this] { selectTab(6); } },
+            { ui::NewsPage::account, tx("Réglages gardés"), tx("Tes profils, ton réticule et tes macros te suivent d'un PC à l'autre."), "Mon compte", [this] { accountMenu(); } },
+            { ui::NewsPage::invite, "Invite un ami", tx("Il crée son compte avec ton code : 24 h de Premium pour lui et pour toi."), "Inviter", [this] { accountMenu(); } } } }
+        : std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
+            { ui::NewsPage::vision, "Vision auto", tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), "Activer", [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
+            { ui::NewsPage::test, "Test de vision", tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), "Faire le test", [this] { selectTab(0); openSight(); } },
+            { ui::NewsPage::wheel, "Roue rapide", (wheelKey.isEmpty() ? tx("Une touche") : "Garde " + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), "Choisir mes parts", [this] { selectTab(2); } },
+            { ui::NewsPage::reel, tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), "Voir mes clips", [this] { selectTab(6); } } } },
         wheelDeeds(), reach());
     news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
     appear(*news);

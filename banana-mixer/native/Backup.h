@@ -65,7 +65,7 @@ public:
 private:
     juce::PropertiesFile& props() const { return *sources.front().file; }
     static std::vector<std::pair<juce::File, juce::StringPairArray>>& waiting() { static std::vector<std::pair<juce::File, juce::StringPairArray>> w; return w; }
-    juce::String path() const { return "/visxeur/api/reglages?app=" + app; }
+    juce::String path() const { return "/visxeur/api/reglages/" + app; }
     static juce::String text(const juce::var& v) { return juce::JSON::toString(v, true); }
 
     void timerCallback() override

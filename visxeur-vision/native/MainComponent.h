@@ -202,7 +202,7 @@ private:
     std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start
-    static constexpr const char* kNews = "1.0";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.2";  // the last news page; to change when there is something worth showing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

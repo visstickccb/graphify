@@ -249,7 +249,7 @@ async function visxeur(env, request, url) {
     return json({ ok: true });
   }
   if (p === "/visxeur/api/avis" && m === "POST") return vxAvis(env, request);
-  if (p === "/visxeur/api/reglages") return vxSauvegarde(env, request, m, url.searchParams.get("app"));
+  if (p.startsWith("/visxeur/api/reglages/")) return vxSauvegarde(env, request, m, p.slice(22));
   if (p === "/visxeur/api/parrainage") return vxParrainage(env, request, m);
   if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
   return json({ erreur: "Introuvable." }, 404);

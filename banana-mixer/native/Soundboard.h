@@ -131,6 +131,22 @@ public:
         startVoice(c, false);
     }
 
+    // A sound that is no pad: one of the library tried in the headphones, or a sentence said to everybody. The new one replaces the old; none: silence
+    void play(std::shared_ptr<Clip> c, bool headphonesOnly)
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        stopClip(passing.get());
+        std::swap(passing, c);  // the old one is freed after the lock, on the UI thread
+        if (passing != nullptr) startVoice(passing.get(), headphonesOnly);
+    }
+
+    bool isPassing() const
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        for (auto& v : voices) if (v.clip != nullptr && v.clip == passing.get()) return true;
+        return false;
+    }
+
     void stopAll()
     {
         const juce::SpinLock::ScopedLockType l(lock);
@@ -239,7 +255,7 @@ private:
 
     juce::AudioFormatManager formats;
     std::vector<std::shared_ptr<Clip>> clips;
-    std::shared_ptr<Clip> testClip;
+    std::shared_ptr<Clip> testClip, passing;
     int testPos = 0, testState = 0;
     Voice voices[32];
     mutable juce::SpinLock lock;

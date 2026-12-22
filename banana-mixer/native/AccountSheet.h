@@ -53,7 +53,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         discordBtn.onClick = [this] { error = {}; account.login("discord"); };
         googleBtn.onClick = [this] { error = {}; account.login("google"); };
         main.onClick = [this] { if (inviting) copyLink(); else if (account.busy()) account.reopen(); else juce::URL(account.inviteUrl()).launchInDefaultBrowser(); };
-        second.onClick = [this] { if (inviting) invite(false); else if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
+        second.onClick = [this] { if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
         out.onClick = [this] { account.logout(); };
         close.onClick = [this] { if (onClose) onClose(); };
         close.setTooltip("Fermer");
@@ -62,7 +62,8 @@ struct AccountSheet : juce::Component, private juce::Timer
         friends.onClick = [this] { invite(!inviting); };
         use.onClick = [this] { useCode(); };
         theirs.setFont(font(16.0f, true));
-        theirs.setIndents(14, 10);
+        theirs.setIndents(14, 0);
+        theirs.setJustification(juce::Justification::centredLeft);
         theirs.setInputRestrictions(6, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz23456789");
         theirs.setTextToShowWhenEmpty(tx("Le code d'un ami"), muted);
         theirs.setColour(juce::TextEditor::backgroundColourId, juce::Colours::white.withAlpha(0.06f));
@@ -176,8 +177,8 @@ private:
         googleBtn.setVisible(s == 0 && account.google());
         main.setVisible(inviting ? code.isObject() : s == 2 || (s == 3 && !account.premium()));
         main.setButtonText(inviting ? "Copier le lien" : s == 2 ? "Rouvrir la page" : "Passer Premium");
-        second.setVisible(s != 0);
-        second.setButtonText(inviting ? "Retour" : s == 3 ? (account.known() && account.discordName().isEmpty() ? "Lier mon Discord" : tx("Gérer mon compte")) : "Annuler");
+        second.setVisible(s != 0 && !inviting);
+        second.setButtonText(s == 3 ? (account.known() && account.discordName().isEmpty() ? "Lier mon Discord" : tx("Gérer mon compte")) : "Annuler");
         out.setVisible(s == 3 && !inviting);
         resized();
         repaint();
