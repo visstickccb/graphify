@@ -1,5 +1,6 @@
 // Jeu d'icônes dessiné pour l'appli : grille de 24, traits droits, angles vifs.
 const I = {
+  atelier: 'M3 20h18M5 20V11h6v9M11 14h8v6M8 11V5.5L13 3l5 2.5V14M13 3v5', annuler: 'M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H8', retablir: 'M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h6', photo: 'M4 7h4l1.5-3h5L16 7h4v13H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z', sonore: 'M4 9.5v5h4l5 4.5V5L8 9.5zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11', muet: 'M4 9.5v5h4l5 4.5V5L8 9.5zM16.5 9.5l5 5M21.5 9.5l-5 5',
   relief: 'M2.5 19 9 7.5l4.2 7L15.5 11l6 8zM17 5h.01',
   marcher: 'M13.5 3.5h.01M10 21l1.8-6L9 12.5l1-5 4 .8 2 2.7h3M9 9.5 6 12M14.8 21l-1.2-4',
   soleil: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3 19 19M5 19l1.7-1.7M17.3 6.7 19 5',

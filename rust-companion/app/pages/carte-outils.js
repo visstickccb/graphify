@@ -1,7 +1,9 @@
 // Panneaux d'analyse de la carte : où construire, itinéraire, ce qu'on voit d'un point.
-import { html, useMemo, useRef, useState, Icone, Btn, Case, Champ, Chercher, Choix, duree, nb } from '../ui.js';
+import { html, useMemo, useRef, useState, Icone, Btn, Case, Champ, Chercher, Choix, Lien, duree, nb } from '../ui.js';
 import { D } from '../donnees.js';
 import { grille } from '../calculs.js';
+import { assise, emprise } from '../construire.js';
+import { useEtat } from '../etat.js';
 import { BIOMES, champDeVision, N, STYLES } from '../terrain.js';
 
 const peindre = fn => new Promise(ok => { const t = document.createElement('canvas'), g = t.getContext('2d'), im = new ImageData(N, N); t.width = t.height = N; for (let k = 0; k < N * N; k++) { const c = fn(k); if (c) im.data.set(c, ((N - 1 - (k / N | 0)) * N + k % N) * 4); } g.putImageData(im, 0, 0);
@@ -76,4 +78,13 @@ export function FicheSpot({ T, o, rang, taille, vis, setVis, actions, fermer }) 
     <p><b>${o.note} sur 100.</b> <${Raisons} o=${o} />.</p>
     ${actions}<${Vision} T=${T} x=${o.x} z=${o.z} vis=${vis} setVis=${setVis} />
     <ul class="resume"><li><span>Route</span><b>${metres(o.route)}</b></li><li><span>Eau douce</span><b>${metres(o.douce)}</b></li>${li('Recycleur', o.recycleur)}${li('Monument', o.grand)}${li('Zone sûre', o.sur)}</ul></aside>`;
+}
+
+// Une base de l'atelier posée sur ce marqueur, tournée et comparée au terrain.
+export function PlanPose({ o, alt, trois, set, voir }) {
+  const { bases } = useEtat(), b = bases.find(x => x.id === o.b), a = b && emprise(b) && alt && assise(b, alt, o.x, o.z, (o.r || 0) * Math.PI / 180), h = a && a.haut - a.bas;
+  return html`<${Champ} label="Plan de l'atelier"><select value=${b ? o.b : ''} onChange=${e => set({ b: e.target.value || undefined })}><option value="" selected=${!b}>Aucun</option>${bases.map(x => html`<option value=${x.id} key=${x.id} selected=${x.id === o.b}>${x.nom}</option>`)}</select><//>
+    ${b && html`<${Champ} label=${`Orientation : ${o.r || 0}°`}><input type="range" min="0" max="345" step="15" value=${o.r || 0} onInput=${e => set({ r: +e.target.value })} /><//>
+      ${a && html`<ul class="resume"><li><span>Dénivelé sous la base</span><b class=${h > 2.5 ? 'att' : ''}>${nb(h, 1)} m${h < .8 ? ', presque plat' : h > 2.5 ? ', trop en pente' : ''}</b></li></ul>`}
+      <div class="actions-fiche">${trois && html`<${Btn} k="s" i="oeil" onClick=${voir}>Voir de près<//>`}<${Lien} k="s" i="atelier" href=${`#/atelier/${b.id}`}>Atelier<//></div>`}`;
 }

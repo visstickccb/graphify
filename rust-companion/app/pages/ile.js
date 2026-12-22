@@ -1,6 +1,8 @@
 import { html, useEffect, useRef, useState, Icone, Btn, annoncer, nb } from '../ui.js';
 import { creerIle } from '../ile3d.js';
 import { grille } from '../calculs.js';
+import { assise, emprise, lisible } from '../construire.js';
+import { maillage } from '../plan3d.js';
 import { BIOMES } from '../terrain.js';
 import ICONES from '../icones.js';
 
@@ -9,7 +11,7 @@ const heureTexte = h => `${Math.floor(h)} h ${String(Math.round(h % 1 * 60) % 60
 const RANG = { moi: 9, choix: 8, grand: 6, sur: 5, moyen: 4, mer: 3, carriere: 2, route: 2, tunnel: 1, grotte: 0, nature: 0 };
 
 /* L'île en 3D. etiquettes : [{ cle, x, z, nom, ic, k (famille, « moi » ou « choix »), c, n, clic }]. */
-export default function Ile({ c, relief, depart, etiquettes, choisi, trajet, curseur, marges, calque, metro, quadrillage, surClic, surPos, surMode, surPanne, api }) {
+export default function Ile({ c, relief, depart, bases, etiquettes, choisi, trajet, curseur, marges, calque, metro, quadrillage, surClic, surPos, surMode, surPanne, api }) {
   const toile = useRef(), couche = useRef(), rose = useRef(), infos = useRef(), ile = useRef(), marques = useRef([]), clic = useRef();
   const [pret, setPret] = useState(false), [mode, setMode] = useState('survol'), [heure, setHeure] = useState(9.5), [vite, setVite] = useState(1), tactile = veut('(pointer: coarse)');
   clic.current = surClic;
@@ -68,12 +70,17 @@ export default function Ile({ c, relief, depart, etiquettes, choisi, trajet, cur
     });
     for (const m of marques.current) m.l = m.el.offsetWidth;
     // Un faisceau se voit de loin, même derrière une colline.
-    i.tracer('faisceaux', marques.current.filter(m => m.k === 'moi' || m.k === 'choix').map(m => [[m.x, m.y - 2, m.z], [m.x, m.y + (m.k === 'moi' ? 240 : 170), m.z], [2.6, 1.6, -1], i.rgb(m.c, .95)]), { dessous: .3 });
+    i.tracer('faisceaux', marques.current.filter(m => m.k === 'moi' || m.k === 'choix').map(m => [[m.x, m.y - 2, m.z], [m.x, m.y + (m.k === 'moi' ? 240 : 170), m.z], [m.pose ? .35 : 2.6, 1.6, -1], i.rgb(m.c, .95)]), { dessous: .3 });
   }, [pret, etiquettes]);
   useEffect(() => { for (const m of marques.current) m.el.classList.toggle('choisi', m.cle === choisi); pret && ile.current.dessiner(); }, [pret, choisi, etiquettes]);
   useEffect(() => { if (!pret) return; const i = ile.current, v = i.rgb('#b9f34a'); i.tracer('trajet', (trajet || []).slice(1).map((p, q) => [[trajet[q][0], trajet[q][1] + 1.3, trajet[q][2]], [p[0], p[1] + 1.3, p[2]], [2.4, 2, 0], v]), { dessous: .28 }); }, [pret, trajet]);
   useEffect(() => { if (!pret) return; const i = ile.current; i.tracer('curseur', curseur ? [[[curseur[0], curseur[1] - 2, curseur[2]], [curseur[0], curseur[1] + 90, curseur[2]], [3, 2, -1], i.rgb('#ffffff')]] : [], { dessous: .5 }); }, [pret, curseur]);
   useEffect(() => { if (!pret) return; let v = true; if (!calque) return ile.current.calque(null); createImageBitmap(calque).then(b => v && ile.current?.calque(b, .82)); return () => { v = false; }; }, [pret, calque]);
+  // La base repose sur le point le plus haut du terrain ; ses fondations descendent jusqu'au plus bas.
+  useEffect(() => {
+    if (!pret) return; const i = ile.current;
+    i.bases(bases.map(({ b, x, z, r }) => { const { c: k } = emprise(b), a = assise(b, i.alt, x, z, r), S = maillage(lisible(b)).T, y = a.haut + .12; for (let j = 0; j < S.length; j += 12) { S[j] -= k[0]; S[j + 2] += k[1]; if (S[j + 1] < -.7) S[j + 1] = a.bas - y - .5; } return { sommets: S, x, y, z, rot: r }; }));
+  }, [pret, bases]);
   useEffect(() => { pret && ile.current.marges(...marges); }, [pret, marges.join()]);
   useEffect(() => { pret && ile.current.metro(metro); }, [pret, metro]);
   useEffect(() => { pret && ile.current.grille(quadrillage); }, [pret, quadrillage]);

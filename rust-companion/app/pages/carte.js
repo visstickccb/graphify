@@ -6,7 +6,8 @@ import { carteRustMaps, prendre } from '../serveur.js';
 import { deballer } from '../carte-relief.js';
 import { itineraire, ouConstruire, terrain } from '../terrain.js';
 import Ile from './ile.js';
-import { FichePoint, FicheSpot, imageChaleur, imageVision, PanneauOu, PanneauTrajet, Vision } from './carte-outils.js';
+import { FichePoint, FicheSpot, imageChaleur, imageVision, PanneauOu, PanneauTrajet, PlanPose, Vision } from './carte-outils.js';
+import { emprise } from '../construire.js';
 import ICONES from '../icones.js';
 
 export const TYPES = { base: ['Ma base', 'base', '#b9f34a'], ennemi: ['Base ennemie', 'ennemi', '#f0684f'], farm: ['Zone de farm', 'minerai', '#f0a53a'], danger: ['Zone à éviter', 'danger', '#e08bd0'], rdv: ['Point de rendez-vous', 'rdv', '#6db1f0'], cachette: ['Cachette ou dépôt', 'cachette', '#d9d2b8'] };
@@ -100,7 +101,7 @@ export default function Carte() {
 function Plan({ c, cle, s, e, perimee, plate, changer }) {
   const [vuWipe, setVuWipe] = useState(false);
   const boite = useRef(), m = useRef(), reperes = useRef(new Map()), ile = useRef();
-  const [pret, setPret] = useState(false), [sel, setSel] = useState(null), [mode, setMode] = useState(null), [pts, setPts] = useState([]), [pos, setPos] = useState(''), [zone, setZone] = useState(''), [accent, setAccent] = useState('');
+  const [pret, setPret] = useState(false), [sel, setSel] = useState(null), [mode, setMode] = useState(/\?base=./.test(location.hash) ? 'poser' : null), [pts, setPts] = useState([]), [pos, setPos] = useState(''), [zone, setZone] = useState(''), [accent, setAccent] = useState('');
   const [panneau, setPanneau] = useState(() => innerWidth > 1100 ? 'calques' : null), [A, setA] = useState(null), [panne, setPanne] = useState(false), [marche, setMarche] = useState(false), [depart, setDepart] = useState(null);
   const [ou, setOu] = useState({ style: 'discret', cote: 12, biome: null }), [spots, setSpots] = useState(null), [tr, setTr] = useState({ a: null, b: null, routes: 'libre', monuments: true, vehicule: false }), [curseur, setCurseur] = useState(null), [suit, setSuit] = useState(false), [vis, setVis] = useState(null), [calque, setCalque] = useState(null);
   const style = e.carte.style, caches = e.carte.caches, mes = e.marqueurs[cle] || [], D2 = c.taille / 2, T = A?.T;
@@ -114,7 +115,11 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
   const tout = [[-D2, -D2], [D2, D2]], marge = animer => ({ animate: animer, duration: .5, paddingTopLeft: [panneau && innerWidth > 1000 ? 300 : 0, innerWidth > 1000 ? 0 : 50] });
   // Deux noms ne se chevauchent jamais : le premier posé gagne, l'autre revient en zoomant.
   const degager = () => { const pris = []; for (const b of new Set(['.moi b', '.lieu.choisi b', '.lieu.grand b'].flatMap(q => [...boite.current?.querySelectorAll(q) || []]))) { b.classList.remove('masque'); const r = b.getBoundingClientRect(); if (pris.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) b.classList.add('masque'); else pris.push(r); } };
-  const poserMarqueur = (x, z, t) => { const n = { id: crypto.randomUUID(), t: t || (mes.some(y => y.t === 'base') ? 'ennemi' : 'base'), x: Math.round(x), z: Math.round(z), n: '', c: '' }; maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); setMode(null); };
+  // Une base de l'atelier attend d'être posée : #/carte?base=…
+  const [aPoser, setAPoser] = useState(() => { const id = location.hash.split('?base=')[1]; return e.bases.find(b => b.id === id && emprise(b)) || null; });
+  const poserMarqueur = (x, z, t) => { const n = { id: crypto.randomUUID(), t: t || (mes.some(y => y.t === 'base') ? 'ennemi' : 'base'), x: Math.round(x), z: Math.round(z), n: '', c: '', ...(aPoser && { t: 'base', n: aPoser.nom, b: aPoser.id, r: 0 }) }; if (aPoser) { setAPoser(null); voirBase(x, z); } maj(y => { (y.marqueurs[cle] ??= []).push(n); }); setSel({ type: 'moi', id: n.id }); setMode(null); };
+  const voirBase = (x, z) => ile.current?.survoler({ x, z, d: 46, inc: .42 });
+  const poseesCle = JSON.stringify(mes.filter(x => x.b).map(x => [x.b, x.x, x.z, x.r, e.bases.find(b => b.id === x.b)?.date])), posees = useMemo(() => mes.flatMap(x => { const b = x.b && e.bases.find(y => y.id === x.b); return b && emprise(b) ? [{ b, x: x.x, z: x.z, r: (x.r || 0) * Math.PI / 180 }] : []; }), [poseesCle]);
   const mesBases = mes.filter(x => x.t === 'base'), pres = o => mesBases.map(b => ({ b, d: Math.hypot(b.x - o.x, b.z - o.z) })).sort((a, b) => a.d - b.d)[0];
 
   // Un clic veut dire la même chose sur le plan et en 3D. nom : quand il tombe sur un lieu ou un marqueur.
@@ -249,7 +254,7 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
     const point = sel?.type === 'point' && { cle: 'point', x: sel.x, z: sel.z, nom: grille(sel.x, sel.z, c.taille) || 'Ici', ic: 'cible', k: 'choix', c: '#ffffff', clic: () => {} };
     return [
       ...lieux.filter(l => !caches.includes(l.fam)).map(l => ({ cle: 'l' + l.i, x: l.x, z: l.z, nom: l.nom, ic: l.m?.ic || FAMILLES[l.fam][1], k: l.fam, pale: !aAccent(l.m, accent), clic: () => clicRef.current(l.x, l.z, { type: 'lieu', i: l.i }, l.nom) })),
-      ...(caches.includes('moi') ? [] : mes.map(x => ({ cle: 'm' + x.id, x: x.x, z: x.z, nom: x.n || TYPES[x.t][0], ic: TYPES[x.t][1], k: 'moi', c: TYPES[x.t][2], clic: () => clicRef.current(x.x, x.z, { type: 'moi', id: x.id }, x.n || TYPES[x.t][0]) }))),
+      ...(caches.includes('moi') ? [] : mes.map(x => ({ cle: 'm' + x.id, x: x.x, z: x.z, nom: x.n || TYPES[x.t][0], ic: TYPES[x.t][1], k: 'moi', c: TYPES[x.t][2], pose: !!x.b, clic: () => clicRef.current(x.x, x.z, { type: 'moi', id: x.id }, x.n || TYPES[x.t][0]) }))),
       ...(spots?.lieux || []).map((o, i) => ({ cle: 's' + i, x: o.x, z: o.z, num: i + 1, nom: grille(o.x, o.z, c.taille), n: `${o.note} sur 100`, k: 'choix', c: '#b9f34a', clic: () => clicRef.current(o.x, o.z, { type: 'spot', i }, `Endroit ${i + 1}`) })),
       ...[[tr.a, 'Départ'], [tr.b, 'Arrivée']].filter(([p]) => p).map(([p, t]) => ({ cle: t, x: p.x, z: p.z, nom: p.nom || t, n: p.nom ? t : '', ic: 'rdv', k: 'choix', c: '#ffffff', clic: () => {} })),
       ...(point ? [point] : [])];
@@ -262,7 +267,7 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
 
   return html`<div class=${`plan ${mode || ''} ${marche ? 'a-pied' : ''}`}><h1 class="cache">Carte</h1>
     <div class="fond" ref=${boite} aria-label="Carte interactive" style=${trois ? 'visibility:hidden' : ''}></div>
-    ${trois && A && html`<${Ile} c=${c} relief=${A.relief} depart=${depart} etiquettes=${etiquettes} choisi=${cleChoisie} trajet=${itin?.trajet || (pts.length > 1 && T ? pts.map(([x, z]) => [x, Math.max(0, T.alt(x, z)) + 2, z]) : null)} curseur=${curseur} marges=${etroit() ? [0, 0, panneau || sel ? innerHeight * .4 : 0] : [panneau ? 296 : 0, sel ? 332 : 0, 0]} calque=${calque} metro=${metro} quadrillage=${!caches.includes('grille')} surClic=${(p, droit) => droit ? poserMarqueur(p.x, p.z) : clicRef.current(p.x, p.z)} surPos=${setPos} surMode=${x => { setMarche(x === 'marche'); if (x !== 'marche') setDepart(null); }} surPanne=${t => { setPanne(true); annoncer(t, 'ko'); }} api=${ile} />`}
+    ${trois && A && html`<${Ile} c=${c} relief=${A.relief} depart=${depart} bases=${posees} etiquettes=${etiquettes} choisi=${cleChoisie} trajet=${itin?.trajet || (pts.length > 1 && T ? pts.map(([x, z]) => [x, Math.max(0, T.alt(x, z)) + 2, z]) : null)} curseur=${curseur} marges=${etroit() ? [0, 0, panneau || sel ? innerHeight * .4 : 0] : [panneau ? 296 : 0, sel ? 332 : 0, 0]} calque=${calque} metro=${metro} quadrillage=${!caches.includes('grille')} surClic=${(p, droit) => droit ? poserMarqueur(p.x, p.z) : clicRef.current(p.x, p.z)} surPos=${setPos} surMode=${x => { setMarche(x === 'marche'); if (x !== 'marche') setDepart(null); }} surPanne=${t => { setPanne(true); annoncer(t, 'ko'); }} api=${ile} />`}
     ${trois && !A && html`<div class="ile"><div class="demarrage"><b>Lecture du relief…</b></div></div>`}
     <div class="barre-carte"><${Btn} i="calques" k=${panneau === 'calques' ? 'on' : ''} aria-expanded=${panneau === 'calques'} onClick=${() => ouvrir('calques')}>Calques<//><div class="trouver"><${Chercher} label="Aller à un lieu" placeholder="Aller à un lieu" liste=${cherche} onChoix=${choisir} image=${() => html`<${Icone} n="cible" t="18" />`} /></div>
       ${outil('lieux', 'base', 'Où construire')}${outil('trajet', 'trajet', 'Itinéraire')}
@@ -282,12 +287,13 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
     ${moi && html`<aside class="volet droite" key=${moi.id}><header><div><h2>${moi.n || TYPES[moi.t][0]}</h2><small>Case ${grille(moi.x, moi.z, c.taille)}</small></div><button type="button" class="fav" aria-label="Fermer" onClick=${() => setSel(null)}><${Icone} n="croix" /></button></header>
       <${Champ} label="Nom"><input type="text" maxlength="60" value=${moi.n} placeholder=${TYPES[moi.t][0]} onInput=${x => changerMarqueur(moi.id, { n: x.target.value })} /><//><${Champ} label="Type"><select value=${moi.t} onChange=${x => changerMarqueur(moi.id, { t: x.target.value })}>${Object.entries(TYPES).map(([k, [t]]) => html`<option value=${k} selected=${moi.t === k}>${t}</option>`)}</select><//>
       <${Champ} label="Note"><textarea rows="3" maxlength="400" value=${moi.c} placeholder="Code, heure, contenu…" onInput=${x => changerMarqueur(moi.id, { c: x.target.value })}></textarea><//>
+      ${moi.t === 'base' && (e.bases.length > 0 || moi.b) && html`<${PlanPose} o=${moi} alt=${ile.current?.alt || T?.alt} trois=${trois} set=${v => changerMarqueur(moi.id, v)} voir=${() => voirBase(moi.x, moi.z)} />`}
       ${moi.t !== 'base' && pres(moi) && html`<p class="petit doux">À ${nb(pres(moi).d)} m de ${pres(moi).b.n || 'ta base'}</p>`}
       ${actions({ ...moi, nom: moi.n || TYPES[moi.t][0] })}${T && html`<${Vision} T=${T} x=${moi.x} z=${moi.z} vis=${vis} setVis=${setVis} />`}
       <${Btn} k="danger" i="corbeille" onClick=${() => { maj(x => { x.marqueurs[cle] = mes.filter(y => y.id !== moi.id); }); setSel(null); }}>Supprimer<//></aside>`}
     ${sel?.type === 'point' && T && html`<${FichePoint} T=${T} p=${sel} taille=${c.taille} base=${pres(sel)} vis=${vis} setVis=${setVis} actions=${actions(sel, html`<${Btn} k="s" i="plus" onClick=${() => poserMarqueur(sel.x, sel.z)}>Marqueur<//>`)} fermer=${() => setSel(null)} />`}
     ${spot && html`<${FicheSpot} T=${T} o=${spot} rang=${sel.i + 1} taille=${c.taille} vis=${vis} setVis=${setVis} actions=${actions({ ...spot, nom: `Endroit ${sel.i + 1}` }, html`<${Btn} k="p s" i="base" onClick=${() => { poserMarqueur(spot.x, spot.z, 'base'); annoncer('Base ajoutée à tes marqueurs'); }}>Ma base ici<//>`)} fermer=${() => setSel(null)} />`}
-    ${mode === 'poser' && html`<div class="bandeau">Clique sur la carte pour poser ton marqueur.<${Btn} k="n s" onClick=${() => setMode(null)}>Annuler<//></div>`}
+    ${mode === 'poser' && html`<div class="bandeau">${aPoser ? `Clique là où tu veux poser « ${aPoser.nom} ».` : 'Clique sur la carte pour poser ton marqueur.'}<${Btn} k="n s" onClick=${() => { setMode(null); setAPoser(null); }}>Annuler<//></div>`}
     ${mode === 'mesure' && html`<div class="bandeau mesure">${pts.length < 2 ? 'Clique sur la carte pour tracer ton trajet.' : html`<b class="gros">${nb(dist)}<small>m</small></b><ul>${D.jeu.vitesses.map(v => html`<li key=${v.id}><span>${v.nom}</span><b>${duree(dist / v.ms)}</b></li>`)}</ul>`}<div class="rangee">${pts.length > 0 && html`<${Btn} k="s" onClick=${() => setPts(pts.slice(0, -1))}>Annuler le dernier<//>`}<${Btn} k="n s" onClick=${() => { setMode(null); setPts([]); }}>Terminer<//></div></div>`}
     ${(perimee || plate) && !vuWipe && !mode && !recus && html`<div class="bandeau"><span>${perimee ? "Ce serveur a wipé : cette carte n'est plus la bonne." : 'Cette carte a été gardée avant la 3D. Recharge-la pour voir ton île en relief.'}</span><${Btn} k="p s" onClick=${changer}>${perimee ? 'Charger la nouvelle' : 'Recharger'}<//>${perimee && mes.length > 0 && html`<${Btn} k="s" onClick=${() => { maj(x => { x.marqueurs[cle] = []; }); setSel(null); }}>Effacer mes marqueurs<//>`}<${Btn} k="n s" onClick=${() => setVuWipe(true)}>Plus tard<//></div>`}
     ${recus && html`<div class="bandeau"><span>${recus.length ? `${recus.length} marqueur${recus.length > 1 ? 's' : ''} partagé${recus.length > 1 ? 's' : ''} par ton équipe` : 'Ce lien ne contient aucun marqueur valable'}</span>${recus.length > 0 && html`<${Btn} k="p s" onClick=${() => finRecus(true)}>Ajouter<//>`}<${Btn} k="n s" onClick=${() => finRecus(false)}>${recus.length ? 'Ignorer' : 'Fermer'}<//></div>`}

@@ -4,7 +4,7 @@ import { useEffect, useReducer } from './lib/preact.js';
 const CLE = 'rust-companion';
 export const BLOCS = ['serveur', 'outils', 'minuteries', 'monuments', 'builds', 'recents', 'jeu'];
 const DEFAUT = () => ({
-  v: 1, serveurs: [], actif: null, marqueurs: {}, favoris: { objets: [], builds: [], outils: [] }, recents: [], usage: {},
+  v: 1, serveurs: [], actif: null, marqueurs: {}, favoris: { objets: [], builds: [], outils: [] }, bases: [], recents: [], usage: {},
   accueil: { ordre: BLOCS, caches: [] }, raid: { chemin: [], prix: {}, exclus: ['grenade.beancan'], devise: 'soufre' }, base: { plan: {}, joueurs: 1, stock: {} }, circuit: [], farm: [], checklist: { coches: {}, ajouts: [] }, minuteries: [], carte: { style: 'nuit', caches: ['nature'] },
 });
 

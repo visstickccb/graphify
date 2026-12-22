@@ -16,7 +16,7 @@ export function voisins(cellules) {
   for (const [n, p] of Object.entries(cellules)) p.forEach((_, i) => { const k = cle(cote(p, i)); m.set(k, [...m.get(k) || [], [n, i]]); });
   return { de: (n, i) => (m.get(cle(cote(cellules[n], i))) || []).find(x => x[0] !== n) || null, cle: (n, i) => cle(cote(cellules[n], i)), tous: m };
 }
-export const pieces = b => b.etapes.flatMap((e, i) => e.p.flatMap(([t, mat, niv, refs]) => refs.map(r => ({ t, mat, niv, r, etape: i }))));
+export const pieces = b => b.etapes.flatMap((e, i) => e.p.flatMap(([t, mat, niv, refs]) => refs.map(r => ({ t, mat, niv, r, etape: i })))).map((p, i) => ({ ...p, i }));
 
 export function compter(b) {
   const n = {};
@@ -36,33 +36,39 @@ export function graphe(b) {
     else if (['fondation', 'sol', 'trappe', 'echelle'].includes(p.t)) { const k = `${p.r}@${p.niv}`; sols.set(k, [...sols.get(k) || [], p]); }
   }
   const casse = l => {
+    const [p, id] = obstacle(l); return id ? Object.assign([id], { p }) : [];
+  }, obstacle = l => {
     if (!l?.length) return [];
     const v = l.find(p => ['tole', 'boisee', 'blindee', 'garage', 'echelle', 'barreaux'].includes(p.t));
-    if (v) return [OBJET[v.t]];
+    if (v) return [v, OBJET[v.t]];
     const p = l[0];
-    return ['mur', 'demi', 'fenetre', 'sol', 'fondation'].includes(p.t) ? [`${p.t === 'sol' || p.t === 'fondation' ? 'sol' : p.t === 'fenetre' ? 'fenetre' : 'mur'}.${p.mat}`] : [];   // cadre, porte sans vantail, muret : on passe
+    return ['mur', 'demi', 'sol', 'fondation'].includes(p.t) ? [p, `${p.t === 'sol' || p.t === 'fondation' ? 'sol' : 'mur'}.${p.mat}`] : [];   // cadre, porte sans vantail, fenêtre sans barreaux, muret : on passe
   };
   const A = new Map(), lier = (x, y, c) => { for (const [u, v] of [[x, y], [y, x]]) A.set(u, [...A.get(u) || [], { v, c }]); };
+  // Au-dessus d'un toit ou à côté d'une tour, il n'y a que de l'air : c'est dehors.
+  const existe = (n, h) => h < haut && (!h || sols.has(`${n}@${h}`) || sols.has(`${n}@${h - 1}`) || b.cellules[n].some((_, i) => murs.has(`${V.cle(n, i)}@${h}`)));
   for (const n of Object.keys(b.cellules)) for (let h = 0; h < haut; h++) {
-    const s = `${n}@${h}`, pose = sols.has(s);
-    if (h && !pose && !sols.has(`${n}@${h - 1}`) && !murs.has(`${V.cle(n, 0)}@${h}`)) continue;
-    b.cellules[n].forEach((_, i) => { const w = V.de(n, i); if (w && n > w[0]) return; lier(s, w ? `${w[0]}@${h}` : 'dehors', casse(murs.get(`${V.cle(n, i)}@${h}`))); });
-    lier(s, h + 1 < haut ? `${n}@${h + 1}` : 'dehors', casse(sols.get(`${n}@${h + 1}`)));
+    if (!existe(n, h)) continue;
+    const s = `${n}@${h}`;
+    b.cellules[n].forEach((_, i) => { const w = V.de(n, i), v = w && existe(w[0], h); if (v && n > w[0]) return; lier(s, v ? `${w[0]}@${h}` : 'dehors', casse(murs.get(`${V.cle(n, i)}@${h}`))); });
+    lier(s, existe(n, h + 1) ? `${n}@${h + 1}` : 'dehors', casse(sols.get(`${n}@${h + 1}`)));
   }
   return A;
 }
 // Chemin le moins cher de dehors jusqu'à l'armoire. prix(structure) = coût pour la casser.
+// pas = pièces traversées dans l'ordre : { de, vers, p } avec p la pièce à casser, s'il y en a une.
 export function chemin(b, prix, depart = 'dehors') {
-  const A = graphe(b), tc = pieces(b).find(p => p.t === 'tc'), but = `${tc.r[0]}@${tc.niv}`, D = new Map([[depart, 0]]), par = new Map(), reste = new Set([depart]);
+  const A = graphe(b), tc = pieces(b).find(p => p.t === 'tc'); if (!tc) return null;
+  const but = `${tc.r[0]}@${tc.niv}`, D = new Map([[depart, 0]]), par = new Map(), reste = new Set([depart]);
   while (reste.size) {
     let u = null;
     for (const x of reste) if (u === null || D.get(x) < D.get(u)) u = x;
     reste.delete(u);
     if (u === but) break;
-    for (const { v, c } of A.get(u) || []) { const d = D.get(u) + c.reduce((s, x) => s + prix(x), 0); if (d < (D.get(v) ?? Infinity)) { D.set(v, d); par.set(v, { u, c }); reste.add(v); } }
+    for (const { v, c } of A.get(u) || []) { const d = D.get(u) + c.reduce((s, x) => s + prix(x, c.p), 0); if (d < (D.get(v) ?? Infinity)) { D.set(v, d); par.set(v, { u, c }); reste.add(v); } }
   }
   if (!D.has(but)) return null;
-  const casse = [];
-  for (let x = but; x !== depart; x = par.get(x).u) casse.unshift(...par.get(x).c);
-  return { cout: D.get(but), casse };
+  const pas = [];
+  for (let x = but; x !== depart; x = par.get(x).u) pas.unshift({ de: par.get(x).u, vers: x, p: par.get(x).c.p, id: par.get(x).c[0] });
+  return { cout: D.get(but), casse: pas.filter(x => x.id).map(x => x.id), pas, tc };
 }

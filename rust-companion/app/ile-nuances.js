@@ -1,3 +1,5 @@
+import { COMMUN } from './plan-nuances.js';
+
 // Programmes graphiques de l'île en 3D (WebGL2). Repère commun : x vers l'est, y vers le haut, z vers le nord, en mètres.
 const TETE = `#version 300 es
 precision highp float;precision highp int;precision highp isampler2D;precision highp sampler2DShadow;
@@ -79,8 +81,11 @@ else if(u.z>6.){c=vec3(.052,.054,.055)*(.65+b.r*.5+g.g*.5);a=smoothstep(1.,.9,x+
 else{c=vec3(.19,.135,.085)*(.65+b.r*.6);a=smoothstep(1.,.45,x+(b.g-.5)*.5)*.85;}
 vec3 n=normalize(vec3(b.r-.5,2.4,b.g-.5));float so=texture(tO,uv).r*ombreP(p+vec3(0.,.1,0.));o=vec4(sortie(brumer(c*(lum.rgb*max(dot(n,astre.xyz),0.)*so+ambiante(n)*texture(tN,uv).b),p)),a*f);}`],
   // Bases, pylônes : sommets avec leur couleur, posés par x, y, z et un angle.
-  solide: [`layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in vec3 k;uniform vec4 place;out vec3 p,n,c;void main(){float x=cos(place.w),y=sin(place.w);mat2 R=mat2(x,-y,y,x);p=a;p.xz=R*p.xz;p+=place.xyz;n=b;n.xz=R*n.xz;c=k;gl_Position=vp*vec4(p,1.);}`, `in vec3 p,n,c;uniform float eclat;out vec4 o;
-void main(){vec3 N=normalize(n),e=abs(N);vec2 t=e.y>.6?p.xz:e.x>e.z?p.zy:p.xy;float g=texture(tBruit,t*.6).r*.35+texture(tBruit,t*.09).g*.35+.65;float so=texture(tO,p.xz/TAILLE+.5).r*ombreP(p+N*.08);vec3 q=lineaire(c)*g;o=vec4(sortie(brumer(q*(lum.rgb*max(dot(N,astre.xyz),0.)*so+ambiante(N)*mix(.6,1.,N.y*.5+.5))+eclat*q,p)),1.);}`],
+  solide: [`layout(location=0)in vec3 a;layout(location=1)in vec3 b;layout(location=2)in vec3 k;layout(location=3)in float m;uniform vec4 place;out vec3 p,n,c,l,ln;flat out float mt;void main(){float x=cos(place.w),y=sin(place.w);mat2 R=mat2(x,-y,y,x);mt=m;l=a;ln=b;p=a;p.xz=R*p.xz;p+=place.xyz;n=b;n.xz=R*n.xz;c=k;gl_Position=vp*vec4(p,1.);}`, `in vec3 p,n,c,l,ln;flat in float mt;uniform vec4 place;uniform float eclat;out vec4 o;
+${COMMUN}void main(){vec3 N=normalize(n),e=abs(N);int m=int(mt+.5);float loinB=distance(p,oeil.xyz);
+if(m!=8&&loinB<420.){vec3 L=normalize(ln);vec2 u=patron(l,L);vec3 t=matiere(m,u);if(t.z<0.)discard;float b;vec3 q=teinte(m,lineaire(c),t,u,l.y,b),h=creuser(m,L,u,t.x,max(.004,loinB*.0007));float x=cos(place.w),y=sin(place.w);h.xz=mat2(x,-y,y,x)*h.xz;h=normalize(mix(h,N,smoothstep(60.,240.,loinB)));if(m==9){o=vec4(sortie(q*3.),1.);return;}
+vec3 v=normalize(oeil.xyz-p),r=reflect(-v,h);float so=texture(tO,p.xz/TAILLE+.5).r*ombreP(p+N*.08);vec3 k=q*(lum.rgb*max(dot(h,astre.xyz),0.)*so+ambiante(h)*mix(.6,1.,h.y*.5+.5));k+=mix(vec3(.04),q*1.6,b)*(lum.rgb*so*pow(max(dot(normalize(v+astre.xyz),h),0.),mix(14.,58.,b))*b+ciel(r)*b*.4);o=vec4(sortie(brumer(k+eclat*q,p)),1.);return;}
+vec2 t=e.y>.6?p.xz:e.x>e.z?p.zy:p.xy;float g=texture(tBruit,t*.6).r*.35+texture(tBruit,t*.09).g*.35+.65;float so=texture(tO,p.xz/TAILLE+.5).r*ombreP(p+N*.08);vec3 q=lineaire(c)*g;o=vec4(sortie(brumer(q*(lum.rgb*max(dot(N,astre.xyz),0.)*so+ambiante(N)*mix(.6,1.,N.y*.5+.5))+eclat*q,p)),1.);}`],
   // Traits lumineux : trajet, métro, câbles, faisceaux. Toujours assez épais pour être vus de loin.
   traits: [`layout(location=0)in vec2 c;layout(location=1)in vec3 a;layout(location=2)in vec3 b;layout(location=3)in vec3 l;layout(location=4)in vec4 k;uniform vec3 ecran;out vec4 col;out vec3 s;
 void main(){vec4 A=vp*vec4(a,1.),B=vp*vec4(b,1.);if(A.w<.1&&B.w<.1){gl_Position=vec4(2.,2.,2.,1.);return;}if(A.w<.1)A=mix(A,B,(.1-A.w)/(B.w-A.w));else if(B.w<.1)B=mix(B,A,(.1-B.w)/(A.w-B.w));

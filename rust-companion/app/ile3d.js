@@ -310,7 +310,7 @@ export async function creerIle(canvas, carte, { relief, leger = false, calme = f
     gl.depthMask(true); gl.bindVertexArray(null);
     surVue(api);
   }
-  function dessinerSolides(ombre) { const Q = (ombre ? PO : P).solide; gl.useProgram(Q.p); for (const s of solides) { if (Math.hypot(oeil[0] - s.place[0], oeil[2] - s.place[2]) > (s.portee || 1e9) && s.place[0]) continue; gl.uniform4f(Q.u('place'), ...s.place); if (!ombre) gl.uniform1f(Q.u('eclat'), s.eclat || 0); gl.bindVertexArray(s.v); gl.drawArrays(gl.TRIANGLES, 0, s.nb); } }
+  function dessinerSolides(ombre) { const Q = (ombre ? PO : P).solide; gl.useProgram(Q.p); for (const s of solides) { if (Math.hypot(oeil[0] - s.place[0], oeil[2] - s.place[2]) > (s.portee || 1e9) && s.place[0]) continue; gl.uniform4f(Q.u('place'), ...s.place); if (!ombre) gl.uniform1f(Q.u('eclat'), s.eclat || 0); gl.vertexAttrib1f(3, 8); gl.bindVertexArray(s.v); gl.drawArrays(gl.TRIANGLES, 0, s.nb); } }
   const fbOmbre = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbOmbre); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, T.tP, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   cadre[35] = taille; cadre[55] = n; envoyer(); versTexture('tN', n, P.normales); gl.activeTexture(gl.TEXTURE0 + UNITES.indexOf('tN')); gl.bindTexture(gl.TEXTURE_2D, T.tN); gl.generateMipmap(gl.TEXTURE_2D);
 
@@ -380,10 +380,10 @@ export async function creerIle(canvas, carte, { relief, leger = false, calme = f
     // image : canvas ou bitmap, nord en haut.
     calque(image, force = 1) { if (image) { const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; c.getContext('2d').drawImage(image, 0, 0); texture('tCalque', { interne: gl.RGBA8, image: c, mips: true }); } forceCalque = image ? force : 0; demander(); },
     voir(k) { if (k in traits) traits[k].vu = true; demander(); }, cacher(k) { if (k in traits) traits[k].vu = false; demander(); },
-    // sommets : ceux de plan3d (11 nombres par sommet, z vers le sud).
+    // sommets : ceux de plan3d (12 nombres par sommet, z vers le sud).
     bases(l) {
       for (const s of solides.splice(0)) if (s.base) { gl.deleteBuffer(s.b); gl.deleteVertexArray(s.v); } else solides.push(s);
-      for (const { sommets, x, y, z, rot, eclat } of l) { const S = sommets.slice(); for (let i = 0; i < S.length; i += 11) { S[i + 2] *= -1; S[i + 5] *= -1; } let b; const v = vao(() => { b = tampon(S); attr(0, 3, gl.FLOAT, false, 44, 0); attr(1, 3, gl.FLOAT, false, 44, 12); attr(2, 3, gl.FLOAT, false, 44, 24); }); solides.push({ base: 1, b, v, nb: S.length / 11, place: [x, y, z, rot], eclat }); }
+      for (const { sommets, x, y, z, rot, eclat } of l) { const S = sommets.slice(); for (let i = 0; i < S.length; i += 12) { S[i + 2] *= -1; S[i + 5] *= -1; } let b; const v = vao(() => { b = tampon(S); attr(0, 3, gl.FLOAT, false, 48, 0); attr(1, 3, gl.FLOAT, false, 48, 12); attr(2, 3, gl.FLOAT, false, 48, 24); attr(3, 1, gl.FLOAT, false, 48, 44); }); solides.push({ base: 1, b, v, nb: S.length / 12, place: [x, y, z, rot], eclat }); }
       demander();
     },
     projeter(x, y, z) { const d = [x - oeil[0], y - oeil[1], z - oeil[2]], w = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (w < .5) return null; return [((d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * fx / w + centreX + 1) * larg / 2, (1 - centreY - (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) * fy / w) * haute / 2, w]; },

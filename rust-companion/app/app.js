@@ -5,7 +5,7 @@ import { rafraichir } from './serveur.js';
 import { surveiller } from './suivi.js';
 
 export const MENU = [
-  ['Jouer', [{ id: '', nom: 'Accueil', ic: 'accueil' }, { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur' }, { id: 'serveurs', nom: 'Serveurs', ic: 'serveur', alias: 'wipe favoris battlemetrics' }]],
+  ['Jouer', [{ id: '', nom: 'Accueil', ic: 'accueil' }, { id: 'carte', nom: 'Carte', ic: 'carte', alias: 'map distance trajet marqueur 3d relief métro où construire itinéraire' }, { id: 'atelier', nom: 'Atelier', ic: 'atelier', alias: 'construire base 3d créateur plan simuler raid fondation' }, { id: 'serveurs', nom: 'Serveurs', ic: 'serveur', alias: 'wipe favoris battlemetrics' }]],
   ['Calculer', [
     { id: 'raid', nom: 'Raid', ic: 'raid', alias: 'c4 roquette satchel explosif coût' }, { id: 'fabrication', nom: 'Fabrication', ic: 'fabrication', alias: 'craft temps composants' },
     { id: 'recyclage', nom: 'Recyclage', ic: 'recyclage', alias: 'recycleur scrap ferraille' }, { id: 'entretien', nom: 'Entretien et decay', ic: 'entretien', alias: 'upkeep tc armoire dégradation tool cupboard' },
