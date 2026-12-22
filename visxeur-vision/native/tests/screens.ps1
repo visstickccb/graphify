@@ -28,9 +28,12 @@ function Shot($name) {
 }
 $dir = "$env:APPDATA\VisxeurVision"
 New-Item -ItemType Directory -Force $dir | Out-Null
-'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/><VALUE name="seenVersion" val="99"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
+'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 $app = Start-Process $Exe -PassThru
 Start-Sleep 5
+Shot "0-nouveautes"
+Key 0x1B $true; Key 0x1B $false
+Start-Sleep 1
 Shot "1-appli"
 
 $night = (Resolve-Path "visxeur-vision\native\assets\rust_nuit.jpg").Path

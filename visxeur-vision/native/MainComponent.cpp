@@ -6,7 +6,7 @@
 #include "ClipsPage.h"
 #include "MacrosPage.h"
 #include "KeysPage.h"
-#include "SightPage.h"
+#include "News.h"
 
 namespace ui
 {
@@ -597,6 +597,7 @@ MainComponent::MainComponent()
     opts.filenameSuffix = ".settings";
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
+    knownHere = props->getAllProperties().size() > 0;
     custom = fromVar(juce::JSON::parse(props->getValue("custom")));
     const auto saved = juce::JSON::parse(props->getValue("profiles"));  // kept alive: the object below belongs to it
     if (auto* list = saved.getArray())
@@ -804,6 +805,7 @@ MainComponent::MainComponent()
     tray = std::make_unique<Tray>(*this);
     tray->setIconImage(logo, logo);
     tray->setIconTooltip("VX Optic");
+    newsDue = props->getValue("news") != kNews;
     startTimer(100);
 }
 
@@ -1020,6 +1022,25 @@ void MainComponent::openSight()
     addAndMakeVisible(*sight);
     resized();
     sight->grabKeyboardFocus();
+}
+
+// After an update, or the first time: what the app can do since then
+void MainComponent::openNews()
+{
+    if (news != nullptr) return;
+    props->setValue("news", kNews);
+    const auto& wheelKey = keysPage->keys["wheel"];
+    news = std::make_unique<ui::NewsPage>(knownHere ? "VX Optic 1.0" : "Bienvenue dans VX Optic", knownHere ? tx("Voilà ce que tu peux faire maintenant.") : tx("Quatre choses à essayer pour commencer."),
+        std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
+            { "Vision auto", tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), "Activer", [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
+            { "Test de vision", tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), "Faire le test", [this] { selectTab(0); openSight(); } },
+            { "Roue rapide", (wheelKey.isEmpty() ? tx("Une touche") : "Garde " + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), "Choisir mes parts", [this] { selectTab(2); } },
+            { tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), "Voir mes clips", [this] { selectTab(6); } } } },
+        wheelDeeds(), reach());
+    news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
+    addAndMakeVisible(*news);
+    resized();
+    news->grabKeyboardFocus();
 }
 
 // Vision auto: while a game fills the screen, its light is looked at three times a second. A film in a browser is left alone
@@ -1267,7 +1288,7 @@ void MainComponent::makeReel(const juce::File& f, bool vertical)
         tell("clip", vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie avec le filtre est prête"));
         dialog(vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie est prête"),
                vertical ? tx("En haut le jeu sans filtre, en bas avec. Elle est à côté de tes clips, au format vertical : il n'y a plus qu'à la poster.") : tx("Elle est à côté de tes clips, avec le filtre dans l'image."),
-               { "Regarder", "Ouvrir le dossier", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); if (r == 2) made.revealToUser(); });
+               { "Regarder", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
     });
 }
 
@@ -1358,7 +1379,7 @@ void MainComponent::addMenu()
     juce::PopupMenu m;
     m.addItem(1, tx("Nouveau profil avec les réglages actuels"));
     m.addItem(2, tx("Importer un profil…"));
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add), [this](int r)
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add).withStandardItemHeight(32), [this](int r)
     {
         if (r == 2) { importProfile(); return; }
         if (r != 1) return;
@@ -1384,7 +1405,7 @@ void MainComponent::profileMenu(const juce::String& name)
         if (p == name) linked = exe;
     m.addItem(3, tx("Lier à un jeu…  (Premium)"));
     if (linked.isNotEmpty()) m.addItem(4, tx("Délier de ") + linked);
-    m.showMenuAsync(juce::PopupMenu::Options(), [this, name, linked](int r)
+    m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, name, linked](int r)
     {
         if (r == 1) exportProfile(name);
         if (r == 3) linkGame(name);
@@ -1496,6 +1517,7 @@ void MainComponent::timerCallback()
         startTimer(step * 100);
     }
     if (previewDirty && isShowing()) showPreview();
+    if (newsDue && isShowing()) { newsDue = false; openNews(); }
     ticks += step;
     // In a game the filter is checked twice a second, and put back whatever Windows reads back every 10 s
     if (display.isOn() && ticks % (game.isNotEmpty() ? 5 : 20) == 0) display.keep(game.isNotEmpty() && ticks % 100 == 0);
@@ -1705,6 +1727,7 @@ void MainComponent::resized()
     const int w = getWidth(), h = getHeight();
     if (sheet != nullptr) sheet->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     if (sight != nullptr) sight->setBounds(getLocalBounds().withTrimmedTop(kHeader));
+    if (news != nullptr) news->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);
@@ -1934,7 +1957,7 @@ void MainComponent::trayMenu()
     m.addSeparator();
     m.addItem(3, "Quitter");
     juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
-    m.showMenuAsync(juce::PopupMenu::Options(), [this, all](int r)
+    m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, all](int r)
     {
         if (r == 1) showWindow();
         if (r == 2) setActive(!active);

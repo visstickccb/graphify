@@ -265,7 +265,7 @@ struct Preview : juce::Component
         juce::PopupMenu m;
         m.addItem(1, "Ouvrir l'image");
         m.addItem(2, "Retirer de la liste");
-        m.showMenuAsync(juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<Preview>(this), file = shots[(size_t) i].file](int r)
+        m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [safe = juce::Component::SafePointer<Preview>(this), file = shots[(size_t) i].file](int r)
         {
             if (safe == nullptr) return;
             if (r == 1) file.startAsProcess();

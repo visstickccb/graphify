@@ -19,6 +19,7 @@ struct Preview;
 struct FilterCard;
 struct VisionCard;
 struct SightPage;
+struct NewsPage;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
@@ -53,6 +54,7 @@ private:
     void watchLight();
     void setVision(bool on);
     void openSight();
+    void openNews();
     float reach() const;
     void showPreview();
     void askUnlock();
@@ -143,7 +145,7 @@ private:
     std::unique_ptr<CrossPage> cross;
     vv::Recorder recorder;
     vv::Eye eye { recorder };
-    vv::ClipSettings recording;        // what the recorder was started with
+    vv::ClipSettings recording { 0 };  // what the recorder was started with; 0 s: not started
     juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
     std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last
     // Shortcuts. loose: a function key or a mouse button works with Maj or Ctrl held too (running, crouching)
@@ -183,6 +185,10 @@ private:
 
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
     std::unique_ptr<ui::SightPage> sight;     // the vision test, while it runs
+    std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
+    bool newsDue = false;                     // as soon as the window is on screen
+    bool knownHere = false;                   // already used on this PC before today's start
+    static constexpr const char* kNews = "1.0";  // the last news page; to change when there is something worth showing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

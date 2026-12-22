@@ -308,7 +308,7 @@ struct ClipsPage : juce::Component
         m.addItem(3, "Renommer");
         m.addItem(4, tx("Mettre à la corbeille"));
         juce::Component::SafePointer<ClipsPage> self(this);
-        m.showMenuAsync(juce::PopupMenu::Options(), [self, f](int r)
+        m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [self, f](int r)
         {
             if (self == nullptr) return;
             if (r == 1) f.startAsProcess();
