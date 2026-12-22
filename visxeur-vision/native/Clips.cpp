@@ -1146,7 +1146,7 @@ juce::String clipSelfTest(const juce::File& mp4)
     constexpr int w = 640, h = 360, fps = 30;
     size_t made = 0;
     int64_t lasts = 0;
-    if (const auto e = makeClip(mp4, w, h, 8, 4, true, [](BYTE* p, int i)
+    if (const auto e = makeClip(mp4, w, h, 8, 4, true, [&](BYTE* p, int i)
         {
             for (int k = 0; k < w * h; ++k) p[k] = (BYTE) (16 + (k + i * 4) % 200);
             std::memset(p + w * h, 128, w * h / 2);
