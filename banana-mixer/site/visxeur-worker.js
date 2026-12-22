@@ -28,6 +28,10 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sons (config_id INTEGER, ordre INTEGER, morceau INTEGER, nom TEXT, data TEXT, PRIMARY KEY (config_id, ordre, morceau))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_clips (config_id INTEGER PRIMARY KEY, salon TEXT, message TEXT, duree INTEGER, image BLOB, url TEXT, url_fin INTEGER DEFAULT 0)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sauvegardes (compte_id INTEGER, app TEXT, pc TEXT, donnees TEXT, maj INTEGER, PRIMARY KEY (compte_id, app))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_codes (code TEXT PRIMARY KEY, compte_id INTEGER UNIQUE)"),
+    // Par compte Discord et non par compte Visxeur : supprimer son compte ne permet pas d'être invité deux fois
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_parrainages (filleul TEXT PRIMARY KEY, parrain_id INTEGER, cree INTEGER)"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
@@ -62,7 +66,7 @@ async function vxNouvelleSession(env, compteId, type) {
 async function vxPremium(env, c) {
   if (["ceo", "staff", "premium"].includes(c.rang_manuel)) return true;   // statut fixé depuis le panel
   if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
-  if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 2 h à la création du compte
+  if ((c.essai_fin || 0) > Date.now()) return true;  // 2 h à la création du compte, 24 h par ami invité
   if (!c.discord_id) return false;
   if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // Creator : accès complet sans rôle
     if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
@@ -109,6 +113,8 @@ async function vxIdentite(env, request, cle, valeur, infos) {
       if (existant[autreCle]) return { erreur: cle === "google_id" ? "Ce compte Google est déjà relié à un autre compte Visxeur." : "Ce Discord est déjà relié à un autre compte Visxeur." };
       await env.DB.batch([
         env.DB.prepare("DELETE FROM vx_sessions WHERE compte_id = ?").bind(existant.id),
+        env.DB.prepare("UPDATE OR IGNORE vx_sauvegardes SET compte_id = ? WHERE compte_id = ?").bind(actuel.id, existant.id),
+        env.DB.prepare("DELETE FROM vx_sauvegardes WHERE compte_id = ?").bind(existant.id),
         env.DB.prepare("DELETE FROM vx_comptes WHERE id = ?").bind(existant.id),
       ]);
     }
@@ -243,8 +249,69 @@ async function visxeur(env, request, url) {
     return json({ ok: true });
   }
   if (p === "/visxeur/api/avis" && m === "POST") return vxAvis(env, request);
+  if (p === "/visxeur/api/reglages") return vxSauvegarde(env, request, m, url.searchParams.get("app"));
+  if (p === "/visxeur/api/parrainage") return vxParrainage(env, request, m);
   if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
   return json({ erreur: "Introuvable." }, 404);
+}
+
+// Les réglages d'une appli, gardés sur le compte pour les retrouver sur un autre PC. Le site ne les lit pas : des textes rangés par nom, que l'appli reconnaît ou ignore.
+const VX_SAUVEGARDE_MAX = 200000;
+async function vxSauvegarde(env, request, m, app) {
+  const c = await vxCompteDe(env, request);
+  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
+  if (app !== "optic" && app !== "audio") return json({ erreur: "Appli inconnue." }, 400);
+  if (m === "GET") {
+    const s = await env.DB.prepare("SELECT pc, donnees, maj FROM vx_sauvegardes WHERE compte_id = ? AND app = ?").bind(c.id, app).first();
+    return json(s ? { maj: s.maj, pc: s.pc, donnees: JSON.parse(s.donnees) } : { maj: 0 });
+  }
+  const brut = await request.text();
+  let d = null;
+  if (brut.length <= VX_SAUVEGARDE_MAX) try { d = JSON.parse(brut); } catch (e) {}
+  const donnees = d && d.donnees;
+  if (!donnees || typeof donnees !== "object" || Array.isArray(donnees) || !/^[0-9a-f]{16}$/.test(d.pc) ||
+      !Object.entries(donnees).every(([k, v]) => /^[\w./-]{1,60}$/.test(k) && typeof v === "string")) return json({ erreur: "Réglages illisibles." }, 400);
+  const maj = Date.now();
+  await env.DB.prepare("INSERT INTO vx_sauvegardes (compte_id, app, pc, donnees, maj) VALUES (?, ?, ?, ?, ?) ON CONFLICT(compte_id, app) DO UPDATE SET pc = excluded.pc, donnees = excluded.donnees, maj = excluded.maj")
+    .bind(c.id, app, d.pc, JSON.stringify(donnees), maj).run();
+  return json({ ok: true, maj });
+}
+
+// Parrainage : un nouveau joueur entre le code d'un ami, chacun gagne 24 h de Premium. Contre les faux comptes : Discord lié, vieux de 30 jours
+// et présent sur le serveur, une seule fois par Discord, 10 invités par mois.
+const VX_PARRAIN_MS = 24 * 3600000, VX_PARRAIN_MOIS = 10, VX_JOUR_MS = 86400000;
+async function vxParrainage(env, request, m) {
+  const c = await vxCompteDe(env, request);
+  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
+  const nouveau = (c.cree || 0) > Date.now() - 7 * VX_JOUR_MS;
+  const deja = c.discord_id && await env.DB.prepare("SELECT 1 AS x FROM vx_parrainages WHERE filleul = ?").bind(c.discord_id).first();
+  if (m === "GET") {
+    let l = await env.DB.prepare("SELECT code FROM vx_codes WHERE compte_id = ?").bind(c.id).first();
+    for (let i = 0; !l && i < 3; i++) {
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
+      await env.DB.prepare("INSERT OR IGNORE INTO vx_codes (code, compte_id) VALUES (?, ?)").bind(code, c.id).run();
+      l = await env.DB.prepare("SELECT code FROM vx_codes WHERE compte_id = ?").bind(c.id).first();
+    }
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_parrainages WHERE parrain_id = ?").bind(c.id).first();
+    return json({ code: l.code, lien: env.URL_BOT + "/visxeur?parrain=" + l.code, invites: n.n, saisir: nouveau && !deja });
+  }
+  const d = await request.json().catch(() => ({}));
+  const p = await env.DB.prepare("SELECT c.* FROM vx_codes k JOIN vx_comptes c ON c.id = k.compte_id WHERE k.code = ?").bind(String(d.code || "").trim().toUpperCase()).first();
+  if (!p) return json({ erreur: "Ce code n'existe pas, vérifie-le avec ton ami." }, 404);
+  if (p.id === c.id) return json({ erreur: "C'est ton propre code : donne-le à un ami." }, 400);
+  if (deja) return json({ erreur: "Tu as déjà utilisé un code d'ami." }, 409);
+  if (!nouveau) return json({ erreur: "Le code d'un ami se met dans les 7 jours après la création du compte." }, 403);
+  if (!c.discord_id) return json({ erreur: "Relie d'abord ton Discord à ton compte.", discord: true }, 403);
+  // La date de création d'un compte Discord est dans son numéro
+  if (Number(BigInt(c.discord_id) >> 22n) + 1420070400000 > Date.now() - 30 * VX_JOUR_MS) return json({ erreur: "Ton compte Discord est trop récent (30 jours minimum)." }, 403);
+  const membre = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
+  if (!membre.ok) return json({ erreur: membre.code === 404 ? "Rejoins d'abord le Discord Visxeur, puis réessaie." : "Discord ne répond pas, réessaie dans une minute." }, membre.code === 404 ? 403 : 502);
+  // Une seule requête : deux envois en même temps n'en laissent passer qu'un, et la limite du mois tient
+  const ok = await env.DB.prepare("INSERT OR IGNORE INTO vx_parrainages (filleul, parrain_id, cree) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM vx_parrainages WHERE parrain_id = ? AND cree > ?) < ? RETURNING filleul")
+    .bind(c.discord_id, p.id, Date.now(), p.id, Date.now() - 30 * VX_JOUR_MS, VX_PARRAIN_MOIS).first();
+  if (!ok) return json({ erreur: "Ton ami a déjà invité " + VX_PARRAIN_MOIS + " joueurs ce mois-ci : réessaie plus tard." }, 429);
+  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) + ? WHERE id IN (?, ?)").bind(Date.now(), VX_PARRAIN_MS, c.id, p.id).run();
+  return json({ ok: true });
 }
 
 // « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-appli. Un avis par compte et par jour.
@@ -474,7 +541,7 @@ async function vxPanel(env) {
   const semaine = Date.now() - 7 * 86400000;
   const ceo = env.PROPRIO || VX_CEO;
   const depuis = vxJour(Date.now() - 29 * 86400000);
-  const [liste, chiffres, forum, crashs, visites] = await env.DB.batch([
+  const [liste, chiffres, forum, crashs, visites, amis] = await env.DB.batch([
     env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, COALESCE(essai_fin, 0) AS essai_fin, " +
       VX_RANG +
       "FROM vx_comptes c ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
@@ -482,6 +549,7 @@ async function vxPanel(env) {
     env.DB.prepare("SELECT CASE COALESCE(type, 'config') WHEN 'vision' THEN 'optic' WHEN 'clip' THEN 'optic' WHEN 'cross' THEN 'cross' WHEN 'core' THEN 'core' ELSE 'audio' END AS app, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
     env.DB.prepare("SELECT app, version, texte, cree FROM vx_crashs ORDER BY id DESC LIMIT 60"),
     env.DB.prepare("SELECT jour, type, n FROM vx_visites WHERE jour >= ?").bind(depuis),
+    env.DB.prepare("SELECT COUNT(*) AS parrainages FROM vx_parrainages"),
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
@@ -491,7 +559,7 @@ async function vxPanel(env) {
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
     google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
-  return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
+  return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, amis.results[0], chiffres.results[0]);
 }
 
 // Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "booster", "premium", "staff", "ceo" (Creator), ou "" pour revenir au rôle Discord
@@ -658,6 +726,8 @@ h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:a
 .code{display:grid;grid-template-columns:repeat(4,1fr) 6px repeat(4,1fr);gap:6px;margin-bottom:10px}
 .code span{display:grid;place-items:center;height:62px;border-radius:12px;background:#ffffff14;font-size:26px;font-weight:700}.code i{height:1px}
 .rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:#ffc857;color:#101114}.rang.booster{background:#b44cff}.rang.staff{background:#7fd0ff;color:#101114}.rang.ceo{background:#ff4d5e;color:#101114}
+.amis{display:grid;gap:10px;padding:18px;border-radius:16px;background:#ffffff0d}.amis span{color:var(--d);font-size:14px}.amis strong{color:var(--t);letter-spacing:.12em}.amis .b{min-height:44px}
+.amis form{display:grid;grid-template-columns:1fr auto;gap:8px}.amis label{grid-column:1/-1;color:var(--d);font-size:14px}.amis input{min-width:0;padding:0 14px;border:0;border-radius:13px;background:#0e0f12;color:var(--t);font:inherit;letter-spacing:.12em;text-transform:uppercase}.amis input:focus-visible{outline:2px solid var(--a)}
 .note{margin:0;color:var(--d);font-size:14px}.note b{color:var(--t)}
 #vx-msg{margin:16px 0 0;font-size:14px}#vx-msg:empty{display:none}#vx-msg.erreur{color:#ff7a7a}
 @media(max-width:720px){main{grid-template-columns:1fr;min-height:0}.art{padding:32px 0 24px;gap:20px}.art svg{width:120px;height:120px}.corps{padding:28px 22px 32px}.code span{height:50px;font-size:20px;border-radius:9px}}
@@ -683,11 +753,15 @@ function api(chemin, corps) {
 var q = new URLSearchParams(location.search), via = q.get("erreur") ? null : q.get("via"), fait = false;
 if (/^[A-Z2-9]{8}$/.test(q.get("code") || "")) { try { sessionStorage.setItem("vx_code", q.get("code")); } catch (err) {} }
 if (q.get("erreur")) msg(q.get("erreur"), true);
-if (q.get("code") || q.get("erreur")) history.replaceState(null, "", "/visxeur");
+if (/^[A-Z2-9]{6}$/.test(q.get("parrain") || "")) { try { sessionStorage.setItem("vx_parrain", q.get("parrain")); } catch (err) {} }
+if (q.get("code") || q.get("erreur") || q.get("parrain")) history.replaceState(null, "", "/visxeur");
 function codeAppli() { try { return sessionStorage.getItem("vx_code"); } catch (err) { return null; } }
+function codeAmi() { try { return sessionStorage.getItem("vx_parrain"); } catch (err) { return null; } }
+function oublierAmi() { try { sessionStorage.removeItem("vx_parrain"); } catch (err) {} }
 function oublier() { try { sessionStorage.removeItem("vx_code"); } catch (err) {} }
 var DISCORD_SVG = '<svg width="24" height="24" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 2.9l-.6 1.3a18.3 18.3 0 0 0-5.5 0l-.6-1.3a19.7 19.7 0 0 0-5 1.5C.5 9 -.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a13 13 0 0 1-1.9-1l.4-.3a14.2 14.2 0 0 0 12.2 0l.4.3a12.3 12.3 0 0 1-1.9 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>';
 var GOOGLE_SVG = '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65Z"/><path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24 24 0 0 0 0 21.56l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>';
+function duree(ms) { var m = Math.max(1, Math.ceil(ms / 60000)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); }
 function lienDiscord() {
   var aleat = "vx" + Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, "0"); }).join("");
   try { sessionStorage.setItem("vx_etat", aleat); } catch (err) {}
@@ -702,7 +776,7 @@ function afficher(d) {
   if (!d.connecte) {
     if (via === "discord") return lienDiscord();
     if (via === "google" && d.google) { location.href = "/visxeur/google"; return; }
-    return montrer("", "Connecte-toi", code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
+    return montrer("", codeAmi() ? "Un ami t’invite" : "Connecte-toi", codeAmi() ? "Crée ton compte Visxeur avec Discord : vous gagnez tous les deux 24 h de Premium." : code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
       '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Continuer avec Discord</button>" +
       (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : "") +
       '<p class="note"><b>Nouveau compte : 2 h de Premium offertes.</b></p>');
@@ -711,12 +785,19 @@ function afficher(d) {
   if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
     '<div class="code" aria-label="Code ' + e(code) + '"><span>' + code.slice(0, 4).split("").map(e).join("</span><span>") + "</span><i></i><span>" + code.slice(4).split("").map(e).join("</span><span>") + "</span></div>" +
     '<button class="b fort" data-a="valider" type="button">Oui, activer l’appli</button><button class="b" data-a="refuser" type="button">Non, ce n’est pas le même</button>' + qui);
-  var rang = d.ceo ? "Creator" : d.staff ? "Staff" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 60000)) + " min" : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
+  var rang = d.ceo ? "Creator" : d.staff ? "Staff" : d.essai_fin ? "Premium offert : encore " + duree(d.essai_fin - Date.now()) : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
   montrer("ferme", d.nom, d.discord ? "Discord lié : " + d.discord : "Discord pas encore lié : ton grade ne peut pas être reconnu.",
     '<span class="rang ' + (d.rang === "basic" ? "" : d.rang) + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
     (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Lier mon Discord</button>") +
     (d.premium ? "" : '<a class="b fort" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>') +
-    '<button class="b" data-a="sortir" type="button">Se déconnecter</button>');
+    '<div id="vx-amis"></div><button class="b" data-a="sortir" type="button">Se déconnecter</button>');
+  if (codeAmi() && d.discord) return ACTIONS.ami(codeAmi());
+  api("/visxeur/api/parrainage").then(function (a) {
+    $("#vx-amis").innerHTML = '<div class="amis"><b>Invite un ami : 24 h de Premium pour vous deux</b><span>' + (a.invites ? a.invites + " ami" + (a.invites > 1 ? "s" : "") + " déjà invité" + (a.invites > 1 ? "s" : "") + ". " : "") +
+      'Ton code : <strong>' + e(a.code) + '</strong></span><button class="b" data-a="copier" data-lien="' + e(a.lien) + '" type="button">Copier mon lien</button>' +
+      (a.saisir ? '<form id="vx-ami"><label for="vx-code-ami">Tu as le code d’un ami ?</label><input id="vx-code-ami" maxlength="6" autocomplete="off" value="' + e(codeAmi() || "") + '"><button class="b">Valider</button></form>' : "") + "</div>";
+    if (a.saisir) $("#vx-ami").addEventListener("submit", function (ev) { ev.preventDefault(); ACTIONS.ami($("#vx-code-ami").value); });
+  }).catch(function () {});
 }
 var ACTIONS = {
   discord: lienDiscord,
@@ -724,9 +805,14 @@ var ACTIONS = {
   valider: function () {
     api("/visxeur/api/appareil/valider", { code: codeAppli() }).then(function () { oublier(); fait = true; msg(""); return charger(); }).catch(function (err) { msg(err.message, true); });
   },
+  copier: function (b) { navigator.clipboard.writeText(b.dataset.lien).then(function () { b.textContent = "Lien copié"; }, function () { msg(b.dataset.lien); }); },
+  ami: function (code) {
+    oublierAmi();  // une seule fois : un refus ne doit pas revenir en boucle
+    api("/visxeur/api/parrainage", { code: code }).then(function () { return charger().then(function () { msg("24 h de Premium offertes, à toi et à ton ami !"); }); }, function (err) { return charger().then(function () { msg(err.message, true); }); });
+  },
   sortir: function () { via = null; api("/visxeur/api/deconnexion", {}).then(charger).catch(function (err) { msg(err.message, true); }); }
 };
-document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a](); });
+document.addEventListener("click", function (ev) { var b = ev.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a](b); });
 function charger() { return api("/visxeur/api/moi").then(afficher).catch(function (err) { msg(err.message, true); }); }
 var p = new URLSearchParams(location.hash.slice(1));
 if (p.get("state") && /^vx/.test(p.get("state"))) {

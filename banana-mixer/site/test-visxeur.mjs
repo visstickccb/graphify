@@ -344,6 +344,47 @@ await mod.vxDefinirRang(env, victime, "basic");
 assert.equal((await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data.premium, false);
 assert.equal((await mod.vxDefinirRang(env, victime, "roi")).erreur !== undefined, true);
 assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, true);
+// Settings kept on the account: one copy per app, texts only
+{
+  const t = (c) => c.repeat(64), pc = "0123456789abcdef", donnees = { "a.custom": '{"x":1}', "b.hotkeys": "" };
+  const ici = (m, app, body, qui = "a") => call(m, "/visxeur/api/reglages?app=" + app, { body, bearer: t(qui) });
+  assert.equal((await call("GET", "/visxeur/api/reglages?app=optic")).status, 401);
+  assert.equal((await ici("GET", "optic")).data.maj, 0);
+  assert.equal((await ici("GET", "paint")).status, 400);
+  assert.equal((await ici("POST", "optic", { pc, donnees })).status, 200);
+  assert.deepEqual((await ici("GET", "optic")).data.donnees, donnees);
+  assert.equal((await ici("GET", "audio")).data.maj, 0);
+  for (const faux of [{ pc, donnees: { a: 1 } }, { pc, donnees: [] }, { pc: "x", donnees }, { pc, donnees: { "a b": "" } }, { pc, donnees: { a: "x".repeat(200000) } }]) assert.equal((await ici("POST", "optic", faux)).status, 400);
+  assert.deepEqual((await ici("GET", "optic")).data.donnees, donnees);
+
+  // Referral: 24 h for both, once per Discord, never oneself, Discord account on the server and older than 30 days
+  const session = async (id, qui) => db.prepare("INSERT INTO vx_sessions (jeton, compte_id, expire, type) VALUES (?, ?, ?, 'appli')").run(
+    Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t(qui)))), x => x.toString(16).padStart(2, "0")).join(""), id, Date.now() + 1e7);
+  const flocon = (jours) => String((BigInt(Date.now() - jours * 86400000 - 1420070400000) << 22n));
+  const compte = async (qui, discord, jours = 0) => { const id = db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES (?, ?, ?) RETURNING id").get("p" + qui, discord, Date.now() - jours * 86400000).id; await session(id, qui); return id; };
+  const lire = (qui) => call("GET", "/visxeur/api/parrainage", { bearer: t(qui) }), dire = (qui, code) => call("POST", "/visxeur/api/parrainage", { bearer: t(qui), body: { code } });
+  const parrain = await compte("2", flocon(900), 100), ami = await compte("3", flocon(400));
+  const { code } = (await lire("2")).data;
+  assert.match(code, /^[A-Z2-9]{6}$/); assert.equal((await lire("2")).data.code, code);
+  assert.equal((await lire("2")).data.saisir, false); assert.equal((await lire("3")).data.saisir, true);
+  assert.equal((await dire("2", code)).status, 400);
+  assert.equal((await dire("3", "ZZZZZZ")).status, 404);
+  const avant = globalThis.__discord; globalThis.__discord = async () => ({ ok: false, code: 404 });
+  assert.equal((await dire("3", code)).status, 403);
+  globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles: [] } });
+  const deux = (await Promise.all([dire("3", code.toLowerCase()), dire("3", code)])).map(r => r.status).sort();
+  assert.ok(deux[0] === 200 && deux[1] > 400, deux);
+  for (const id of [parrain, ami]) { const fin = db.prepare("SELECT essai_fin FROM vx_comptes WHERE id = ?").get(id).essai_fin - Date.now(); assert.ok(fin > 23.9 * 3600000 && fin <= 24 * 3600000); }
+  assert.equal((await call("GET", "/visxeur/api/moi", { bearer: t("2") })).data.premium, true);
+  assert.equal((await dire("3", code)).status, 409); assert.equal((await lire("3")).data.saisir, false); assert.equal((await lire("2")).data.invites, 1);
+  await compte("4", flocon(3)); assert.match((await dire("4", code)).data.erreur, /trop récent/);
+  await compte("5", null); assert.equal((await dire("5", code)).data.discord, true);
+  await compte("6", flocon(401), 8); assert.match((await dire("6", code)).data.erreur, /7 jours/);
+  for (let i = 0; i < 9; i++) db.prepare("INSERT INTO vx_parrainages VALUES (?, ?, ?)").run("z" + i, parrain, Date.now());
+  await compte("7", flocon(402)); assert.equal((await dire("7", code)).status, 429);
+  globalThis.__discord = avant;
+  assert.equal((await mod.vxPanel(env)).parrainages, 10);
+}
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));
 console.log("visxeur worker ok", panel);
