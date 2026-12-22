@@ -1,6 +1,7 @@
 // Télécharge, lit et dessine une carte hors du fil principal, pour que l'interface reste fluide.
 import { lireCarte } from './carte-fichier.js';
 import { calque, lieux, rendre, traces } from './carte-rendu.js';
+import { emballer, metro, pylones, relief, sol } from './carte-relief.js';
 
 const MAX = 200e6;
 async function telecharger(url) {
@@ -28,6 +29,9 @@ onmessage = async ({ data }) => {
     postMessage({ etape: 'Dessin de la carte', part: 1 });
     const zones = {};
     if (c.couches.topology && c.couches.biome) for (const t of ['biomes', 'butin', 'foret']) zones[t] = await image(calque(c, t), 768, 'image/png');
-    postMessage({ carte: { taille: c.taille, images: { nuit: await image(rendre(c, 'nuit'), 2048, 'image/webp'), jeu: await image(rendre(c, 'jeu'), 2048, 'image/webp') }, zones, lieux: lieux(c), traces: traces(c) } });
+    const images = { nuit: await image(rendre(c, 'nuit'), 2048, 'image/webp'), jeu: await image(rendre(c, 'jeu'), 2048, 'image/webp') };
+    postMessage({ etape: 'Mise en relief', part: 1 });
+    images.sol = await image(sol(c), 2048, 'image/webp');
+    postMessage({ carte: { taille: c.taille, images, zones, lieux: lieux(c), traces: traces(c), relief: await emballer(relief(c, data.leger ? 1024 : 2048)), pylones: pylones(c), metro: metro(c) } });
   } catch (e) { postMessage({ erreur: e.message || 'Carte illisible' }); }
 };

@@ -4,7 +4,7 @@ async () => {
   const NS = '17c0f44cf5114d3b98d1306c466b5c62', script = '/workers/scripts/rust-companion', texte = o => new TextDecoder().decode(o);
   const appel = (method, path, plus) => cloudflare.request({ method, path: `/accounts/${accountId}${path}`, ...plus });
   const lire = async cle => { const v = await appel('GET', `/storage/kv/namespaces/${NS}/values/${encodeURIComponent(cle)}`); return typeof v === 'string' ? new TextEncoder().encode(v) : ArrayBuffer.isView(v) || v instanceof ArrayBuffer ? new Uint8Array(v) : new TextEncoder().encode(JSON.stringify(v)); };
-  const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
+  const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', bin: 'application/octet-stream' };
   const base64 = o => { let s = ''; for (let i = 0; i < o.length; i += 32768) s += String.fromCharCode(...o.subarray(i, i + 32768)); return btoa(s); };
 
   const actif = texte(await lire('actif')), manifest = {}, contenus = {};

@@ -1,5 +1,12 @@
 // Jeu d'icônes dessiné pour l'appli : grille de 24, traits droits, angles vifs.
 const I = {
+  relief: 'M2.5 19 9 7.5l4.2 7L15.5 11l6 8zM17 5h.01',
+  marcher: 'M13.5 3.5h.01M10 21l1.8-6L9 12.5l1-5 4 .8 2 2.7h3M9 9.5 6 12M14.8 21l-1.2-4',
+  soleil: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3 19 19M5 19l1.7-1.7M17.3 6.7 19 5',
+  lune: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z',
+  oeil: 'M2 12c3-4.7 6.3-7 10-7s7 2.3 10 7c-3 4.7-6.3 7-10 7s-7-2.3-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  trajet: 'M6 17.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18 2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 17c0-7 12-3 12-10',
+  lecture: 'M7 4.5v15l12-7.5z', arret: 'M6 6h12v12H6z', inverser: 'M4 8h14l-3.5-3.5M20 16H6l3.5 3.5',
   accueil: 'M3 11.5 12 4l9 7.5V20h-6v-6H9v6H3z',
   carte: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
   serveur: 'M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.01M7.5 17h.01M12 7h5M12 17h5',

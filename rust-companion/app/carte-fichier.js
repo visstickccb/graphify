@@ -59,7 +59,7 @@ function* champs(b, i = 0, end = b.length) {
   }
 }
 const texte = b => new TextDecoder().decode(b);
-const vec = b => { const v = [0, 0, 0]; for (const [n, x] of champs(b)) if (n <= 3) v[n - 1] = x; return v; };
+const vec = (b, v = [0, 0, 0]) => { for (const [n, x] of champs(b)) if (n <= 3) v[n - 1] = x; return v; };
 
 export function lireCarte(buffer) {
   const b = new Uint8Array(buffer);
@@ -73,8 +73,8 @@ export function lireCarte(buffer) {
     if (n === 1) r.taille = v;
     else if (n === 2) { let nom = '', data; for (const [k, x] of champs(v)) k === 1 ? nom = texte(x) : data = x; r.couches[nom] = data; }
     else if (n === 3) {
-      const o = { cat: '', id: 0, pos: [0, 0, 0] };
-      for (const [k, x] of champs(v)) { if (k === 1) o.cat = texte(x); else if (k === 2) o.id = x; else if (k === 3) o.pos = vec(x); }
+      const o = { cat: '', id: 0, pos: [0, 0, 0], rot: [0, 0, 0], ech: [1, 1, 1] };
+      for (const [k, x] of champs(v)) { if (k === 1) o.cat = texte(x); else if (k === 2) o.id = x; else if (k === 3) o.pos = vec(x); else if (k === 4) o.rot = vec(x); else if (k === 5) o.ech = vec(x, [1, 1, 1]); }
       r.prefabs.push(o);
     } else if (n === 4) {
       const o = { nom: '', largeur: 0, points: [] };

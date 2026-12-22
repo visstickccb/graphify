@@ -4,10 +4,10 @@ const SEL = 32766;                                  // hauteur 16 bits : -500 m 
 export const TOPO = { route: 2048, foret: 32, ocean: 128, lac: 65536, riviere: 16384, falaise: 2, rail: 524288, monument: 1024, tier0: 67108864, tier1: 134217728, tier2: 268435456 };
 export const BIOMES = ['Aride', 'Tempéré', 'Toundra', 'Arctique', 'Jungle'];
 
-const cote = (n, canaux, octets = 1) => Math.round(Math.sqrt(n / canaux / octets));
-const i16 = b => b.byteOffset % 2 ? new Int16Array(b.slice().buffer) : new Int16Array(b.buffer, b.byteOffset, b.length >> 1);
-const i32 = b => b.byteOffset % 4 ? new Int32Array(b.slice().buffer) : new Int32Array(b.buffer, b.byteOffset, b.length >> 2);
-const canauxBiome = n => [5, 4].find(c => Number.isInteger(Math.sqrt(n / c))) || 4;
+export const cote = (n, canaux, octets = 1) => Math.round(Math.sqrt(n / canaux / octets));
+export const i16 = b => b.byteOffset % 2 ? new Int16Array(b.slice().buffer) : new Int16Array(b.buffer, b.byteOffset, b.length >> 1);
+export const i32 = b => b.byteOffset % 4 ? new Int32Array(b.slice().buffer) : new Int32Array(b.buffer, b.byteOffset, b.length >> 2);
+export const canauxBiome = n => [5, 4].find(c => Number.isInteger(Math.sqrt(n / c))) || 4;
 
 const melange = (a, b, t) => { a[0] += (b[0] - a[0]) * t; a[1] += (b[1] - a[1]) * t; a[2] += (b[2] - a[2]) * t; };
 
