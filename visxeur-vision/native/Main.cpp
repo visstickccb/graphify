@@ -1,5 +1,4 @@
 #include "MainComponent.h"
-#include "BinaryData.h"
 #include "Macros.h"
 
 class VisionApplication : public juce::JUCEApplication
@@ -37,9 +36,8 @@ public:
             quit();
             return;
         }
-        window = std::make_unique<MainWindow>(getApplicationName());
-        // Started by Windows at login ("Application automatique"): filter on, window hidden in the tray
-        if (commandLine.contains("--minimized")) window->setVisible(false);  // straight to the tray icon
+        // Started by Windows at login ("Application automatique"): filter on, straight to the tray icon
+        window = std::make_unique<MainWindow>(getApplicationName(), !commandLine.contains("--minimized"));
     }
 
     void shutdown() override { window = nullptr; }  // MainComponent's destructor takes the filter off the screen
@@ -60,18 +58,23 @@ private:
     class MainWindow : public juce::DocumentWindow
     {
     public:
-        explicit MainWindow(juce::String name) : DocumentWindow(name, juce::Colours::black, 0)
+        MainWindow(juce::String name, bool open) : DocumentWindow(name, juce::Colours::black, 0)
         {
             setUsingNativeTitleBar(false);
             setTitleBarHeight(0);
-            setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
+            setIcon(ui::smallLogo());
             setContentOwned(new MainComponent(), false);
             setResizable(true, false);
             setResizeLimits(1000, 600, 4000, 3000);
             const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;  // small laptops
             centreWithSize(juce::jmin(1320, screen.getWidth()), juce::jmin(840, screen.getHeight()));
-            setVisible(true);
+            if (open) setVisible(true);
+            else tell();
         }
+
+        void visibilityChanged() override { DocumentWindow::visibilityChanged(); tell(); }
+        void minimisationStateChanged(bool) override { tell(); }
+        void tell() { if (auto* m = dynamic_cast<MainComponent*>(getContentComponent())) m->windowShown(isVisible() && !isMinimised()); }
 
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };

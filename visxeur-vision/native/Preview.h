@@ -51,31 +51,35 @@ inline vv::Light lightOf(const juce::Image& img)
 
 struct Preview : juce::Component
 {
-    struct Shot { juce::File file; juce::String name; juce::Image image; };
+    struct Shot { juce::File file; juce::String name; const char* data = nullptr; int size = 0; };  // the app's own ones have no file
     static constexpr int kChips = 46;  // the row of scene names under the picture
 
     Preview()
     {
-        auto builtIn = [this](const char* name, const char* data, int size)
-        {
-            push({}, tx(name), juce::ImageFileFormat::loadFrom(data, (size_t) size).convertedToFormat(juce::Image::RGB));
-        };
-        builtIn("Nuit", BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize);
-        builtIn("Plein jour", BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
-        builtIn("Tunnel", BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize);
+        shots = { { {}, "Nuit", BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize },
+                  { {}, "Plein jour", BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize },
+                  { {}, "Tunnel", BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize } };
     }
 
-    bool add(const juce::File& f)
+    void add(const juce::File& f) { shots.push_back({ f, f.getFileNameWithoutExtension() }); }
+
+    static juce::Image load(const Shot& s)
     {
-        const auto img = juce::ImageFileFormat::loadFrom(f);
-        if (!img.isValid()) return false;
+        const auto img = s.data != nullptr ? juce::ImageFileFormat::loadFrom(s.data, (size_t) s.size) : juce::ImageFileFormat::loadFrom(s.file);
+        if (!img.isValid()) return {};
         const int w = juce::jmin(1280, img.getWidth());
-        push(f, f.getFileNameWithoutExtension(), img.rescaled(w, juce::jmax(1, img.getHeight() * w / img.getWidth()), juce::Graphics::mediumResamplingQuality)
-                                                     .convertedToFormat(juce::Image::RGB));
-        return true;
+        return img.rescaled(w, juce::jmax(1, img.getHeight() * w / img.getWidth()), juce::Graphics::mediumResamplingQuality).convertedToFormat(juce::Image::RGB);
     }
 
-    void push(const juce::File& f, const juce::String& name, const juce::Image& img) { shots.push_back({ f, name, img }); }
+    // Pictures are only in memory while the window is on the screen
+    void forget()
+    {
+        if (play.isTimerRunning()) hour = 0.0f;
+        play.stopTimer();
+        fade.stopTimer();
+        source = before = scene = after = ghost = {};
+    }
+    void visibilityChanged() override { if (scene.isNull()) refit(); }
 
     juce::StringArray files() const
     {
@@ -114,6 +118,7 @@ struct Preview : juce::Component
     void setHour(float h)
     {
         hour = juce::jlimit(0.0f, 1.0f, h);
+        if (before.isNull()) return;
         scene = hour > 0.0f ? nightfall(before, hour) : before;
         light = lightOf(scene);
         repaint(sky());
@@ -156,16 +161,19 @@ struct Preview : juce::Component
     void refit()
     {
         const auto r = hero();
-        if (r.isEmpty()) return;
+        if (r.isEmpty() || !isShowing()) return;
+        if (source.isNull()) source = load(shots[(size_t) selected]);
+        if (source.isNull()) source = load(shots[(size_t) (selected = 1)]);  // the user's file is gone
         const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
         const double k = juce::jmin(d != nullptr ? d->scale : 1.0, 1600.0 / r.getWidth());
-        before = crop(shots[(size_t) selected].image, juce::roundToInt(r.getWidth() * k), juce::roundToInt(r.getHeight() * k));
+        before = crop(source, juce::roundToInt(r.getWidth() * k), juce::roundToInt(r.getHeight() * k));
         setHour(hour);
     }
 
     void pick(int i)
     {
         selected = juce::jlimit(0, (int) shots.size() - 1, i);
+        source = {};
         refit();
         repaint();
     }
@@ -304,7 +312,7 @@ struct Preview : juce::Component
     float split = 0.5f;
     float hour = 0.0f;
     bool raw = false, sliding = false, darkening = false;
-    juce::Image before, scene, after;  // the picture, at that hour, with the filter
+    juce::Image source, before, scene, after;  // the picture, as large as here, at that hour, with the filter
     vv::Light light;                   // of the scene
     juce::uint32 playing = 0;
     juce::TimedCallback play { [this]  // day to night and back, 5 s

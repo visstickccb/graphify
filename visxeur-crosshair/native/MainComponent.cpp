@@ -1098,7 +1098,7 @@ bool MainComponent::loadImage(const juce::File& file)
     if (img.getWidth() > 256 || img.getHeight() > 256)  // a crosshair never needs more; keeps the RAM tiny
         img = img.rescaled(juce::jmin(256, img.getWidth() * 256 / juce::jmax(img.getWidth(), img.getHeight())),
                            juce::jmin(256, img.getHeight() * 256 / juce::jmax(img.getWidth(), img.getHeight())), juce::Graphics::highResamplingQuality);
-    vv::customImage() = img.convertedToFormat(juce::Image::ARGB);
+    vv::customImage() = juce::SoftwareImageType().convert(img.convertedToFormat(juce::Image::ARGB));
     return true;
 }
 

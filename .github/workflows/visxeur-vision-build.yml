@@ -73,6 +73,21 @@ jobs:
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
           visxeur-vision\native\tests\screens.ps1 $exe.FullName
+      # The memory of this version next to the published one's: window open, closed, open again, and started in the tray
+      - name: Memory
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $last = (gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("optic-v")))][0].tagName')
+          gh release download $last --pattern VXOptic.exe --dir last
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\memory.ps1 -Exe (Resolve-Path last\VXOptic.exe).Path -Name $last
+          visxeur-vision\native\tests\memory.ps1 -Exe $exe.FullName -Name new
+          Get-Content memory-test.txt
       - name: Keep the exe
         shell: pwsh
         run: |

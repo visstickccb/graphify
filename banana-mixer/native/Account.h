@@ -227,7 +227,8 @@ public:
         pool.addJob([this, path, done]
         {
             auto stream = juce::URL(base() + path).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000));
-            const auto img = stream != nullptr ? juce::ImageFileFormat::loadFrom(*stream) : juce::Image();
+            auto img = stream != nullptr ? juce::ImageFileFormat::loadFrom(*stream) : juce::Image();
+            if (img.isValid()) img = juce::SoftwareImageType().convert(img);  // or it would hold on to the graphics card with the window closed
             post([img, done](Account&) { done(img); });
         });
     }

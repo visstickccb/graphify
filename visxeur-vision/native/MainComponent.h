@@ -29,6 +29,7 @@ struct ClipsPage;
 struct MacrosPage;
 struct Sounds;
 struct PageIn;
+juce::Image smallLogo();  // kept in ordinary memory: a picture of the graphics card's would hold on to it
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
@@ -43,6 +44,7 @@ public:
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    void windowShown(bool on);  // on the screen, or in the tray or the taskbar
 
 private:
     void timerCallback() override;

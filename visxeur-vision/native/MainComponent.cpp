@@ -641,6 +641,12 @@ const vv::Preset* findPreset(const juce::String& name)
 
 // ---------------------------------------------------------------- MainComponent
 
+juce::Image ui::smallLogo()
+{
+    return juce::SoftwareImageType().convert(juce::ImageFileFormat::loadFrom(BinaryData::logo_png, (size_t) BinaryData::logo_pngSize)
+                                                 .rescaled(128, 128, juce::Graphics::highResamplingQuality));
+}
+
 MainComponent::MainComponent()
     : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
 {
@@ -666,7 +672,7 @@ MainComponent::MainComponent()
     selected = props->getValue("selected", customName());
     if (!names().contains(selected)) selected = customName();
     values = valuesOf(selected);
-    logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
+    logo = ui::smallLogo();
 
     ui::styleLabel(brand, 16.0f, ui::text, true);
     brand.setText("VX OPTIC", juce::dontSendNotification);
@@ -746,7 +752,7 @@ MainComponent::MainComponent()
     juce::StringArray files;
     files.addLines(props->getValue("shots"));
     for (auto& f : files)
-        if (f.isNotEmpty()) shots->add(juce::File(f));
+        if (juce::File(f).existsAsFile()) shots->add(juce::File(f));
     shots->onChange = [this](bool filesChanged) { showPreview(); if (filesChanged) save(); };
     shots->onImport = [this] { importShots(); };
     addAndMakeVisible(*shots);
@@ -1623,7 +1629,11 @@ void MainComponent::importShots()
     {
         int bad = 0;
         for (auto& f : fc.getResults())
-            if (!shots->files().contains(f.getFullPathName()) && !shots->add(f)) ++bad;
+        {
+            if (shots->files().contains(f.getFullPathName())) continue;
+            if (juce::ImageFileFormat::loadFrom(f).isValid()) shots->add(f);
+            else ++bad;
+        }
         if (bad > 0) dialog("Image illisible", juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
         shots->pick((int) shots->shots.size() - 1);
         shots->onChange(true);
@@ -2086,12 +2096,37 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
 void MainComponent::hideToTray()
 {
     getTopLevelComponent()->setVisible(false);
-    vv::trimMemory();
     if (!toldTray && tray != nullptr)
     {
         toldTray = true;
         tray->showInfoBubble("VX Optic", tx("Le filtre reste actif ici. Clic droit sur l'icône pour changer de profil ou quitter."));
     }
+}
+
+// Out of sight (tray, taskbar), the window gives back its pictures and what it holds of the graphics card: the game gets them.
+// It all comes back in the time the window takes to open
+void MainComponent::windowShown(bool on)
+{
+    auto draw = [](juce::Component& c, bool withCard)
+    {
+        if (auto* p = c.getPeer()) p->setCurrentRenderingEngine(withCard ? p->getAvailableRenderingEngines().size() - 1 : 0);
+    };
+    if (on)
+    {
+        draw(*this, true);
+        shots->refit();
+        if (tab == 6) clipsPage->refresh();
+        return;
+    }
+    juce::MessageManager::callAsync([self = juce::Component::SafePointer<MainComponent>(this), draw]  // once Windows has really hidden it
+    {
+        if (self == nullptr || self->isShowing()) return;
+        self->shots->forget();
+        self->clipsPage->forget();
+        for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) draw(*juce::Desktop::getInstance().getComponent(i), false);
+        juce::ImageCache::releaseUnusedImages();
+        vv::trimMemory();
+    });
 }
 
 void MainComponent::showWindow()

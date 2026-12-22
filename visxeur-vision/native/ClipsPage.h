@@ -296,6 +296,9 @@ struct ClipsPage : juce::Component
         resized();
     }
 
+    // The window is out of sight: the previews are asked again when it comes back
+    void forget() { thumbs.clear(); tiles.clear(); }
+
     void options(const juce::File& f)
     {
         juce::PopupMenu m;
