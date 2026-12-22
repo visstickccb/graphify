@@ -30,9 +30,14 @@ const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.diges
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps, methode); }
 async function ecrire() {}
-async function salonId(env, nom) { return nom === "clips" ? "888" : null; }
+async function salonId(env, nom) { return { clips: "888", gw: "777" }[nom] || null; }
+const BLEU = 0x8EA6FF;
+async function noter() {}
+async function invitationsServeur() { return globalThis.__liens || null; }
+async function estFondateur(env, it) { return it.member.user.id === "chef"; }
+async function repondre(env, it, t) { globalThis.__reponse = t; }
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -384,6 +389,55 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   await compte("7", flocon(402)); assert.equal((await dire("7", code)).status, 429);
   globalThis.__discord = avant;
   assert.equal((await mod.vxPanel(env)).parrainages, 10);
+}
+// Giveaways: published from the panel, joined with the button, drawn once, Premium given to the linked account or kept until it is
+{
+  const avant = globalThis.__discord, envois = [];
+  const m = (id, par, o = {}) => ({ member: { user: { id, bot: o.bot }, roles: o.roles || [] }, inviter_id: par });
+  let membres = [m("riche"), m("relie"), m("pauvre"), m("prem", null, { roles: ["1579610610432217209"] }), ...["riche", "relie", "prem"].flatMap(q => [1, 2, 3, 4, 5].map(i => m(q + i, q))),
+    ...[1, 2, 3, 4].map(i => m("p" + i, "pauvre")), m("robot", "pauvre", { bot: true }), m("pauvre2", "pauvre2")], cherche = true;
+  globalThis.__discord = async (chemin, corps, methode) => {
+    if (chemin.endsWith("/members-search")) return cherche ? { ok: true, code: 200, data: { members: membres } } : { ok: false, code: 403 };
+    envois.push({ chemin, corps, methode }); return { ok: true, code: 200, data: { id: "42" } };
+  };
+  const api = async (methode, p = "", corps) => { const r = await mod.gwPanel(env, new Request("https://site/api/giveaways" + p, { method: methode, body: corps && JSON.stringify(corps) }), "/api/giveaways" + p); return { status: r.status, data: await r.json() }; };
+  const clic = async (id, qui, roles = []) => { await mod.gwParticiper(env, { member: { user: { id: qui, username: qui }, roles } }, id); return globalThis.__reponse; };
+  const base = { titre: "3 jours de Premium", jours: 3, gagnants: 2, invitations: 5, fin: Date.now() + 3600000 };
+  assert.equal((await api("POST", "", { ...base, titre: " " })).status, 400);
+  assert.equal((await api("POST", "", { ...base, fin: Date.now() - 1 })).status, 400);
+  const { id } = (await api("POST", "", base)).data;
+  assert.equal(envois[0].chemin, "/channels/777/messages"); assert.equal(envois[0].corps.components[0].components[0].custom_id, "gw:" + id);
+  db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('relie', 'relie', 1)").run();
+  assert.match(await clic(id, "riche"), /Tu participes/); assert.match(await clic(id, "relie"), /Tu participes/);
+  assert.match(await clic(id, "pauvre"), /manque \*\*1 invitation\*\* \(4 sur 5\)/);
+  assert.match(await clic(id, "prem", ["1579610610432217209"]), /déjà Premium/); assert.match(await clic(id, "chef"), /staff/); assert.match(await clic(999, "riche"), /terminé/);
+  const vus = envois.length; await clic(id, "riche"); assert.equal(envois.length, vus, "a second click does not edit the message again");
+  let l = (await api("GET")).data[0];
+  assert.deepEqual(l.participants.map(x => [x.membre, x.invitations]), [["riche", 5], ["relie", 5], ["pauvre", 4]]);
+  assert.equal((await api("PUT", "/" + id, { ...base, texte: "Bonne chance" })).status, 200);
+  await mod.gwEnAttente(env, Date.now()); assert.equal((await api("GET")).data[0].statut, "ouvert", "not before its time");
+  cherche = false; await mod.gwEnAttente(env, Date.now() + 7200000); assert.equal((await api("GET")).data[0].statut, "ouvert", "no draw without the invitations");
+  cherche = true; envois.length = 0;
+  const deux = await Promise.all([mod.gwEnAttente(env, Date.now() + 7200000), api("POST", "/" + id + "/tirer")]);
+  const resultats = envois.filter(x => x.methode === "POST"); assert.equal(resultats.length, 1, "drawn once");
+  assert.deepEqual([...resultats[0].corps.allowed_mentions.users].sort(), ["relie", "riche"]);
+  assert.match(resultats[0].corps.content, /déjà actif/); assert.match(resultats[0].corps.content, /<@riche> : connecte ton Discord/);
+  const fin = (d) => (db.prepare("SELECT essai_fin FROM vx_comptes WHERE discord_id = ?").get(d).essai_fin - Date.now()) / 86400000;
+  assert.ok(fin("relie") > 2.99 && fin("relie") <= 3);
+  assert.equal((await api("PUT", "/" + id, base)).status, 409);
+  // The winner who had no account: the days wait, even once the giveaway is removed, and are given once
+  assert.equal((await api("DELETE", "/" + id)).status, 200); assert.equal((await api("GET")).data.length, 0);
+  const oauth = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ application: { id: "BOT" }, user: { id: "riche", username: "riche" } }));
+  for (let i = 0; i < 2; i++) assert.equal((await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" } })).status, 200);
+  globalThis.fetch = oauth;
+  assert.ok(fin("riche") > 3.05 && fin("riche") < 3.1, "2 h trial + 3 days, once: " + fin("riche"));
+  // Invitations lost before the draw: no winner; the links' counters replace the search when it is refused
+  const b = (await api("POST", "", base)).data.id; await clic(b, "riche"); membres = membres.filter(x => x.member.user.id !== "riche1"); envois.length = 0;
+  assert.equal((await api("POST", "/" + b + "/tirer")).status, 200); assert.match(envois.find(x => x.methode === "POST").corps.content, /pas de gagnant/);
+  cherche = false; globalThis.__liens = { a: [3, "x"], b: [2, "x"], c: [9, null] };
+  const c = (await api("POST", "", { ...base, jours: 0 })).data.id; assert.match(await clic(c, "x"), /5 invitations/); envois.length = 0;
+  assert.equal((await api("POST", "/" + c + "/tirer")).status, 200); assert.match(envois.find(x => x.methode === "POST").corps.content, /Contacte le staff/);
+  delete globalThis.__liens; globalThis.__discord = avant;
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

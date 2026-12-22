@@ -32,6 +32,8 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_codes (code TEXT PRIMARY KEY, compte_id INTEGER UNIQUE)"),
     // Par compte Discord et non par compte Visxeur : supprimer son compte ne permet pas d'être invité deux fois
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_parrainages (filleul TEXT PRIMARY KEY, parrain_id INTEGER, cree INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS gw (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, texte TEXT, jours INTEGER, gagnants INTEGER, invitations INTEGER, fin INTEGER, statut TEXT DEFAULT 'ouvert', message_id TEXT, channel_id TEXT, cree INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS gw_participants (gw_id INTEGER, membre TEXT, nom TEXT, date INTEGER, gagne INTEGER DEFAULT 0, donne INTEGER DEFAULT 0, PRIMARY KEY (gw_id, membre))"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
@@ -140,6 +142,7 @@ async function vxDiscord(env, request) {
   const nom = a.user.global_name || a.user.username;
   const res = await vxIdentite(env, request, "discord_id", a.user.id, { discord_nom: texte(a.user.username, 40), nom: texte(nom, 60) });
   if (res.erreur) return json({ erreur: res.erreur }, 409);
+  await gwDonner(env, a.user.id);
   return json({ ok: true }, 200, res.session ? { "Set-Cookie": vxCookie("vx_session", res.session, VX_SESSION_JOURS * 86400) } : {});
 }
 
@@ -824,3 +827,161 @@ if (p.get("state") && /^vx/.test(p.get("state"))) {
   else api("/visxeur/api/discord", { token: p.get("access_token") }).then(charger).catch(function (err) { msg(err.message, true); charger(); });
 } else charger();
 </script>`;
+
+// ---------- Giveaways : créés depuis le panel, publiés dans #gw, tirés au sort par la tâche de chaque minute ----------
+const gwNombre = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+
+// Invitations de chaque membre = les personnes qu'il a invitées et qui sont encore là (partir et revenir ne compte qu'une fois).
+// shortcut: les 1000 derniers arrivés, ajouter la pagination au-delà de 1000 membres
+async function gwInvitations(env) {
+  const r = await discord(env, "POST", "/guilds/" + env.GUILD_ID + "/members-search", { limit: 1000, sort: 1 }), n = {};
+  if (r.ok && r.data && Array.isArray(r.data.members)) {
+    const membres = {};
+    for (const { member: x, inviter_id: par } of r.data.members) {
+      membres[x.user.id] = x.roles || [];
+      if (par && par !== x.user.id && !x.user.bot) n[par] = (n[par] || 0) + 1;
+    }
+    return { n, membres };
+  }
+  const liens = await invitationsServeur(env); // recherche indisponible : les compteurs des liens d'invitation
+  if (!liens) return null;
+  for (const [u, qui] of Object.values(liens)) if (qui) n[qui] = (n[qui] || 0) + u;
+  return { n, membres: null };
+}
+
+function gwCorps(g, nb, gagnants = []) {
+  const fini = g.statut !== "ouvert", s = Math.floor(g.fin / 1000);
+  const etapes = (g.invitations ? ["Invite **" + gwNombre(g.invitations, "ami") + "** avec ton propre lien d'invitation."] : [])
+    .concat("Clique sur **Participer**.", "Le bot tire **" + gwNombre(g.gagnants, "gagnant") + "** au sort à la fin.").map((t, i) => "**" + (i + 1) + ".** " + t);
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      color: fini ? 0x5B616D : BLEU, title: "🎁 " + g.titre, description: [g.texte, fini ? "" : etapes.join("\n")].filter(Boolean).join("\n\n") || undefined, footer: { text: "Visxeur" },
+      fields: [
+        { name: fini ? "Terminé" : "Fin", value: "<t:" + s + ":f>" + (fini ? "" : "\n<t:" + s + ":R>"), inline: true },
+        { name: g.gagnants > 1 ? "Gagnants" : "Gagnant", value: fini ? gagnants.map(id => "<@" + id + ">").join(", ") || "Personne" : String(g.gagnants), inline: true },
+        { name: "Condition", value: g.invitations ? gwNombre(g.invitations, "invitation") : "Aucune", inline: true },
+      ],
+    }],
+    components: [{ type: 1, components: [{ type: 2, style: fini ? 2 : 1, custom_id: "gw:" + g.id, disabled: fini, emoji: { name: "🎉" }, label: (fini ? "Terminé" : "Participer") + (nb ? " · " + nb : "") }] }],
+  };
+}
+async function gwAfficher(env, g, gagnants) {
+  const { nb } = await env.DB.prepare("SELECT COUNT(*) AS nb FROM gw_participants WHERE gw_id = ?").bind(g.id).first();
+  return discord(env, "PATCH", "/channels/" + g.channel_id + "/messages/" + g.message_id, gwCorps(g, nb, gagnants));
+}
+
+// Bouton « Participer » : tout le monde peut s'inscrire, les invitations sont revérifiées au tirage
+async function gwParticiper(env, it, id) {
+  const g = await env.DB.prepare("SELECT * FROM gw WHERE id = ?").bind(id).first(), u = it.member.user, roles = it.member.roles || [];
+  if (!g || g.statut !== "ouvert" || g.fin <= Date.now()) return repondre(env, it, "⏰ Ce giveaway est terminé.", false);
+  if (roles.includes(VX_ROLE_STAFF) || await estFondateur(env, it)) return repondre(env, it, "🛡️ Le staff ne participe pas.", false);
+  if (g.jours && roles.includes(VX_ROLE_PREMIUM)) return repondre(env, it, "👑 Tu as déjà Premium : ce lot est pour les autres.", false);
+  const inv = await gwInvitations(env);
+  if (!inv) return repondre(env, it, "⚠️ Je n'arrive pas à lire les invitations. Réessaie dans une minute.", false);
+  const n = inv.n[u.id] || 0, manque = g.invitations - n, fin = "<t:" + Math.floor(g.fin / 1000) + ":R>";
+  const neuf = await env.DB.prepare("INSERT OR IGNORE INTO gw_participants (gw_id, membre, nom, date) VALUES (?, ?, ?, ?) RETURNING membre").bind(id, u.id, texte(u.global_name || u.username, 60), Date.now()).first();
+  await repondre(env, it, manque > 0
+    ? "⏳ **Inscription notée**, mais il te manque **" + gwNombre(manque, "invitation") + "** (" + n + " sur " + g.invitations + ").\nCrée ton propre lien (clic droit sur le serveur, puis **Inviter**) et envoie-le à tes amis. Ils doivent encore être là au tirage, " + fin + "."
+    : "✅ **Tu participes !**" + (g.invitations ? " Tu as " + gwNombre(n, "invitation") + "." : "") + " Tirage " + fin + ".");
+  if (neuf) await gwAfficher(env, g);
+}
+
+// Donne au compte Visxeur relié à ce Discord les jours de Premium gagnés. Sans compte relié, ils attendent sa première connexion.
+async function gwDonner(env, discordId) {
+  const r = await env.DB.batch([
+    env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) + (SELECT SUM(g.jours) * 86400000 FROM gw_participants p JOIN gw g ON g.id = p.gw_id WHERE p.membre = ? AND p.gagne = 1 AND p.donne = 0) " +
+      "WHERE discord_id = ? AND EXISTS (SELECT 1 FROM gw_participants WHERE membre = ? AND gagne = 1 AND donne = 0)").bind(Date.now(), discordId, discordId, discordId),
+    env.DB.prepare("UPDATE gw_participants SET donne = 1 WHERE membre = ? AND gagne = 1 AND donne = 0 AND EXISTS (SELECT 1 FROM vx_comptes WHERE discord_id = ?) RETURNING gw_id").bind(discordId, discordId),
+  ]);
+  return r[1].results.length > 0;
+}
+
+// Renvoie un message d'erreur, ou null si le tirage est fait
+async function gwTirer(env, g) {
+  const inv = await gwInvitations(env);
+  if (!inv) return "Discord ne donne pas les invitations, réessaie dans une minute.";
+  const inscrits = (await env.DB.prepare("SELECT membre FROM gw_participants WHERE gw_id = ?").bind(g.id).all()).results.map(x => x.membre);
+  const bons = inscrits.filter(id => (inv.n[id] || 0) >= g.invitations && (!inv.membres || (inv.membres[id] && !(g.jours && inv.membres[id].includes(VX_ROLE_PREMIUM)))));
+  for (let i = bons.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [bons[i], bons[j]] = [bons[j], bons[i]]; }
+  const gagnants = bons.slice(0, g.gagnants);
+  // En une fois : la tâche et le bouton du panel ne peuvent pas tirer tous les deux
+  const [, clos] = await env.DB.batch([
+    env.DB.prepare("UPDATE gw_participants SET gagne = 1 WHERE gw_id = ? AND membre IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM gw WHERE id = ? AND statut = 'ouvert')").bind(g.id, JSON.stringify(gagnants), g.id),
+    env.DB.prepare("UPDATE gw SET statut = 'fini', fin = MIN(fin, ?) WHERE id = ? AND statut = 'ouvert' RETURNING fin").bind(Date.now(), g.id),
+  ]);
+  if (!clos.results.length) return "Ce giveaway est déjà terminé.";
+  Object.assign(g, { statut: "fini", fin: clos.results[0].fin });
+  const attend = [];
+  if (g.jours) for (const id of gagnants) if (!(await gwDonner(env, id))) attend.push(id);
+  const citer = l => l.map(id => "<@" + id + ">").join(", ");
+  await gwAfficher(env, g, gagnants);
+  await discord(env, "POST", "/channels/" + g.channel_id + "/messages", {
+    message_reference: { message_id: g.message_id, fail_if_not_exists: false }, allowed_mentions: { users: gagnants },
+    content: !gagnants.length ? "Giveaway terminé : personne ne remplissait la condition, donc pas de gagnant cette fois."
+      : "🎉 " + citer(gagnants) + (gagnants.length > 1 ? " gagnent" : " gagne") + " **" + g.titre + "** !" + (!g.jours ? "\nContacte le staff pour recevoir ton lot."
+        : (attend.length < gagnants.length ? "\nLe Premium est déjà actif dans VX Optic et Visxeur Audio." : "") +
+          (attend.length ? "\n" + (attend.length < gagnants.length ? citer(attend) + " : c" : "C") + "onnecte ton Discord sur <" + env.URL_BOT + "/visxeur> pour l'activer. Les jours démarrent à ce moment-là." : "")),
+  });
+  return null;
+}
+async function gwEnAttente(env, maintenant) {
+  const l = await env.DB.prepare("SELECT * FROM gw WHERE statut = 'ouvert' AND fin <= ? LIMIT 2").bind(maintenant).all();
+  for (const g of l.results) await gwTirer(env, g); // en cas d'échec, nouvel essai à la minute suivante
+}
+
+function gwLire(d) {
+  const entier = (v, min, max) => Math.min(max, Math.max(min, Math.round(Number(v)) || 0));
+  const g = { titre: texte(d.titre, 200), texte: texte(d.texte, 1500), jours: entier(d.jours, 0, 365), gagnants: entier(d.gagnants, 1, 20), invitations: entier(d.invitations, 0, 100), fin: Math.round(Number(d.fin)) || 0 };
+  if (!g.titre) return { erreur: "Écris ce qu'on gagne." };
+  if (g.fin < Date.now() + 60000 || g.fin > Date.now() + 366 * 86400000) return { erreur: "Choisis une date de fin dans le futur (un an maximum)." };
+  return { g };
+}
+async function gwPanel(env, request, p) {
+  await vxTables(env);
+  const m = request.method, r = p.match(/^\/api\/giveaways(?:\/(\d+)(\/tirer)?)?$/);
+  if (!r) return json({ erreur: "Introuvable." }, 404);
+  if (!r[1] && m === "GET") {
+    const l = (await env.DB.prepare("SELECT * FROM gw WHERE statut != 'retire' ORDER BY id DESC LIMIT 20").all()).results;
+    const tous = (await env.DB.prepare("SELECT * FROM gw_participants WHERE gw_id IN (SELECT value FROM json_each(?)) ORDER BY gagne DESC, date, rowid").bind(JSON.stringify(l.map(g => g.id))).all()).results;
+    const inv = l.some(g => g.statut === "ouvert") ? await gwInvitations(env) : null;
+    for (const x of tous) x.invitations = inv ? inv.n[x.membre] || 0 : null;
+    return json(l.map(g => Object.assign(g, { participants: tous.filter(x => x.gw_id === g.id) })));
+  }
+  const g = r[1] ? await env.DB.prepare("SELECT * FROM gw WHERE id = ? AND statut != 'retire'").bind(Number(r[1])).first() : null;
+  if (r[1] && !g) return json({ erreur: "Ce giveaway n'existe plus." }, 404);
+  if (g && m === "DELETE") { // la ligne reste : un gagnant pas encore connecté garde ses jours
+    await discord(env, "DELETE", "/channels/" + g.channel_id + "/messages/" + g.message_id, undefined, "Giveaway retiré");
+    await env.DB.prepare("UPDATE gw SET statut = 'retire' WHERE id = ?").bind(g.id).run();
+    await noter(env, "Giveaway retiré : " + g.titre);
+    return json({ ok: true });
+  }
+  if (g && g.statut !== "ouvert") return json({ erreur: "Ce giveaway est déjà terminé." }, 409);
+  if (r[2] && m === "POST") {
+    const err = await gwTirer(env, g);
+    if (!err) await noter(env, "Giveaway tiré au sort : " + g.titre);
+    return err ? json({ erreur: err }, 400) : json({ ok: true });
+  }
+  if (m !== (g ? "PUT" : "POST")) return json({ erreur: "Introuvable." }, 404);
+  const d = gwLire(await request.json().catch(() => ({}))), n = d.g;
+  if (d.erreur) return json({ erreur: d.erreur }, 400);
+  if (g) {
+    const e = await gwAfficher(env, Object.assign(g, n));
+    if (!e.ok) return json({ erreur: "Discord a refusé la modification (" + e.code + ")." }, 400);
+    await env.DB.prepare("UPDATE gw SET titre = ?, texte = ?, jours = ?, gagnants = ?, invitations = ?, fin = ? WHERE id = ?").bind(n.titre, n.texte, n.jours, n.gagnants, n.invitations, n.fin, g.id).run();
+    await noter(env, "Giveaway modifié : " + n.titre);
+    return json({ ok: true, id: g.id });
+  }
+  const sid = await salonId(env, "gw");
+  if (!sid) return json({ erreur: "Salon #gw introuvable sur le Discord." }, 400);
+  const { id } = await env.DB.prepare("INSERT INTO gw (titre, texte, jours, gagnants, invitations, fin, cree) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(n.titre, n.texte, n.jours, n.gagnants, n.invitations, n.fin, Date.now()).first();
+  const e = await discord(env, "POST", "/channels/" + sid + "/messages", gwCorps(Object.assign(n, { id, statut: "ouvert" }), 0));
+  if (!e.ok) {
+    await env.DB.prepare("DELETE FROM gw WHERE id = ?").bind(id).run();
+    if (e.code === 404) await env.DB.prepare("DELETE FROM config WHERE cle = 'salon_gw'").run();
+    return json({ erreur: "Discord a refusé (" + e.code + ")." }, 400);
+  }
+  await env.DB.prepare("UPDATE gw SET message_id = ?, channel_id = ? WHERE id = ?").bind(e.data.id, sid, id).run();
+  await noter(env, "Giveaway publié : " + n.titre);
+  return json({ ok: true, id });
+}
