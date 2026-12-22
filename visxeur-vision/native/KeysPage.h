@@ -52,7 +52,7 @@ struct KeysPage : juce::Component, private juce::Timer
         styleLabel(wheelTitle, 17.0f, text, true);
         wheelTitle.setText("Roue rapide", juce::dontSendNotification);
         styleLabel(wheelHelp, 12.5f, muted, false, juce::Justification::topLeft);
-        wheelHelp.setText(tx("En jeu : garde la touche enfoncée, pousse la souris vers une part, relâche. Clique sur une part pour la changer."), juce::dontSendNotification);
+        wheelHelp.setText(tx("En jeu : garde la touche enfoncée, pousse la souris vers une part, relâche. Clique sur une part pour la changer.\nRien ne s'affiche en jeu ? Mets-le en « fenêtré sans bordure »."), juce::dontSendNotification);
         wheelHelp.setMinimumHorizontalScale(1.0f);
         bubbles.detail = tx("Un mot en haut de l'écran après chaque raccourci");
         wheel.onSlice = [this](int i) { if (onSlice) onSlice(i); };
@@ -144,7 +144,7 @@ struct KeysPage : juce::Component, private juce::Timer
         auto c = card.reduced(22, 18);
         wheelTitle.setBounds(c.removeFromTop(24));
         c.removeFromTop(4);
-        wheelHelp.setBounds(c.removeFromTop(36));
+        wheelHelp.setBounds(c.removeFromTop(52));
         bubbles.setBounds(c.removeFromBottom(38));
         c.removeFromBottom(10);
         if (!rows.empty()) rows.front()->setBounds(c.removeFromBottom(Row::kHeight));

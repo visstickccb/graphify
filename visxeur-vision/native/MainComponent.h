@@ -18,6 +18,7 @@ struct ProfilesPanel;
 struct Preview;
 struct FilterCard;
 struct VisionCard;
+struct SightPage;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
@@ -51,6 +52,7 @@ private:
     void follow();
     void watchLight();
     void setVision(bool on);
+    void openSight();
     float reach() const;
     void showPreview();
     void askUnlock();
@@ -179,6 +181,7 @@ private:
     juce::Rectangle<int> restoreBounds;
 
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
+    std::unique_ptr<ui::SightPage> sight;     // the vision test, while it runs
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

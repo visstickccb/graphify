@@ -8,6 +8,8 @@ public static class U {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
+  [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint how);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
 }
 "@
@@ -18,7 +20,9 @@ function Shot($name) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   $g = [System.Drawing.Graphics]::FromImage($bmp)
-  $g.CopyFromScreen(0, 0, 0, 0, $b.Size, [System.Drawing.CopyPixelOperation]1087111200)  # SourceCopy + CaptureBlt: layered windows too
+  $dc = $g.GetHdc()
+  [U]::BitBlt($dc, 0, 0, $b.Width, $b.Height, [U]::GetDC([IntPtr]::Zero), 0, 0, 0x40CC0020) | Out-Null  # SRCCOPY | CAPTUREBLT: layered windows too
+  $g.ReleaseHdc($dc)
   $bmp.Save("$pwd\screen-$name.png")
   $g.Dispose(); $bmp.Dispose()
 }

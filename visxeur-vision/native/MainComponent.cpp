@@ -6,6 +6,7 @@
 #include "ClipsPage.h"
 #include "MacrosPage.h"
 #include "KeysPage.h"
+#include "SightPage.h"
 
 namespace ui
 {
@@ -321,11 +322,14 @@ struct VisionCard : Card, private juce::Timer
     {
         on.setTooltip(tx("Le filtre regarde le jeu et règle la lumière à ta place"));
         force.slider.setTooltip(tx("Jusqu'où l'image s'éclaire dans le noir complet"));
+        momentary(test);
+        test.setTooltip(tx("Un petit jeu d'une minute : trouve les silhouettes dans le noir, la force se règle toute seule"));
         addAndMakeVisible(on);
+        addAndMakeVisible(test);
         addChildComponent(force);
     }
 
-    int preferredHeight() const { return on.getToggleState() ? kTop + Section::kRow + 6 : kTop; }
+    int preferredHeight() const { return kTop + (on.getToggleState() ? Section::kRow + 2 : -8) + 52; }
 
     // level: -1 dazzled .. 1 in the dark
     void show(float level, const juce::String& what)
@@ -363,10 +367,12 @@ struct VisionCard : Card, private juce::Timer
     {
         on.setBounds(getWidth() - 18 - 44, 0, 44, kTop);
         force.setBounds(12, kTop - 6, getWidth() - 24, Section::kRow);
+        test.setBounds(18, getHeight() - 52, getWidth() - 36, 36);
     }
 
     Switch on { "" };
     Row force;
+    Pill test { tx("Régler pour mes yeux  ·  1 min") };
 
 private:
     juce::String line;
@@ -667,6 +673,7 @@ MainComponent::MainComponent()
     });
     vision->on.setToggleState(props->getBoolValue("vision", false), juce::dontSendNotification);
     vision->on.onClick = [this] { setVision(vision->on.getToggleState()); };
+    vision->test.onClick = [this] { openSight(); };
     addAndMakeVisible(*vision);
     editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); });
     editor->setAuto(vision->on.getToggleState());
@@ -984,6 +991,34 @@ void MainComponent::setVision(bool on)
     if (!on || !isShowing() || !juce::Process::isForegroundProcess()) return;
     if (shots->hour == 0.0f && vv::need(shots->light) != 0.0f) shots->pick(1);  // the demonstration starts in daylight
     shots->playNight();
+}
+
+// The vision test takes the place of the page, and the filter off the screen: the test draws it itself
+void MainComponent::openSight()
+{
+    if (sight != nullptr) return;
+    sight = std::make_unique<ui::SightPage>(account->premium() ? 100.0f : colourCap(), [this](float force)
+    {
+        vision->force.slider.setValue(force, juce::dontSendNotification);
+        props->setValue("visionForce", force);
+        setVision(true);
+    },
+    [this] { askPremium(tx("La force idéale pour tes yeux dépasse ce que permet ton compte.")); });
+    sight->onClose = [self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        juce::MessageManager::callAsync([self]
+        {
+            if (self == nullptr) return;
+            self->sight = nullptr;
+            self->comparing = false;
+            if (self->active) self->glide();
+        });
+    };
+    comparing = true;
+    if (active) glide();
+    addAndMakeVisible(*sight);
+    resized();
+    sight->grabKeyboardFocus();
 }
 
 // Vision auto: while a game fills the screen, its light is looked at three times a second. A film in a browser is left alone
@@ -1539,7 +1574,7 @@ void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
     dialog("Visxeur Premium",
-           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visstick "
+           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visxeur "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio.\n\nBooster : la saturation et la vibrance montent jusqu'à 62 (Basic : 50)."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
            [this, connected](int r, const juce::StringArray&)
@@ -1643,6 +1678,7 @@ void MainComponent::resized()
 {
     const int w = getWidth(), h = getHeight();
     if (sheet != nullptr) sheet->setBounds(getLocalBounds().withTrimmedTop(kHeader));
+    if (sight != nullptr) sight->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);
