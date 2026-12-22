@@ -1,13 +1,16 @@
 // Écrit les fichiers de « travaux » lus par le bot (worker visstick-communaute) : identité, émojis, salons, messages. Lancer : node serveur.mjs
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 const G = '1578928497005568204', PAGE = 'https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger', DEMO = 'https://claude.ai/artifact/KjCkpwvqf6Bk5MXK9YkJS3', CREATEUR = '<@805183404056379463>', INVITATION = 'https://discord.gg/G4hnhakaYt';
-const R = { creator: '1578930906968887299', staff: '1578930907983777853', commande: '1579967073109418035', acheteur: '1578937198676541520', premium: '1579610610432217209', client: '1578930908805726341' };
+const R = { creator: '1578930906968887299', staff: '1578930907983777853', commande: '1579967073109418035', acheteur: '1578937198676541520', premium: '1579610610432217209', booster: '1580993369331470487', client: '1578930908805726341' };
 const lecture = [{ id: R.staff, type: 0, allow: '2048', deny: '0' }, { id: G, type: 0, allow: '0', deny: '309237647360' }];
 const g = '/guilds/' + G, pourquoi = 'Nouvelle identité Visxeur', ecrire = (n, l) => { writeFileSync(new URL(n + '.json', import.meta.url), JSON.stringify(l, null, 1) + '\n'); console.log(n, l.length, 'appels'); };
 
+// Les mêmes couleurs que les grades des applis (ui::gradeOf dans Theme.h) ; Acheteur en rose pour ne pas être confondu avec Premium
+const couleurs = [[R.creator, { name: 'Creator', color: 0xff4d5e }], [R.staff, { name: 'Staff', color: 0x7fd0ff }], [R.premium, { color: 0xffc857 }], [R.booster, { color: 0xb44cff }], [R.acheteur, { color: 0xff7ac0 }], [R.commande, { color: 0x969ca8 }], [R.client, { color: 0x5ee6a8 }]].map(([id, c]) => ['PATCH', `${g}/roles/${id}`, c, pourquoi]);
+
 ecrire('1-identite', [
   ['PATCH', g, { name: 'Visxeur', icon: 'image:images/serveur.gif', splash: 'image:images/invitation.jpg', description: 'VX Optic et Visxeur Audio : deux applis Windows gratuites pour jouer mieux. Et des bots Discord sur mesure.' }, pourquoi],
-  ...[[R.creator, { name: 'Creator', color: 0x8ea6ff }], [R.staff, { name: 'Staff', color: 0x7fd0ff }], [R.commande, { color: 0x969ca8 }], [R.acheteur, { color: 0xffc857 }], [R.premium, { color: 0xff7ac0 }], [R.client, { color: 0x5ee6a8 }]].map(([id, c]) => ['PATCH', `${g}/roles/${id}`, c, pourquoi]),
+  ...couleurs,
   ['PATCH', '/users/@me', { avatar: 'image:images/bot.gif', banner: 'image:images/bot-banniere.jpg' }],
   ['PATCH', '/users/@me', { username: 'VX' }],
   ['PATCH', '/applications/@me', { icon: 'image:images/bot.png', description: 'Le bot du Discord Visxeur : arrivées, nouveautés, clips et sécurité.' }],
@@ -19,13 +22,13 @@ ecrire('2-emojis', [['visxeur', 'visxeur'], ['vxoptic', 'optic'], ['vxaudio', 'a
 // Catégories dans l'ordre, chacune avec ses salons : [id, nom, sujet]
 const S = [
   ['1578930909946581002', '◉ ACCUEIL', [['1578930911041294438', '👋・bienvenue', 'Commence ici.'], ['1578930911926550752', '📜・règlement', 'Les six règles du serveur.'], ['1578930913088110693', '📣・annonces', 'Les grandes annonces Visxeur.'], ['1578930916229906613', '✨・nouveautés', 'Les nouvelles versions des applis et des bots.']]],
-  ['1578930913901940836', '◉ BOTS', [['1578930914132496491', '💎・présentation', 'Ce que fait Visstick Bot.'], ['1578930915353305158', '💶・tarifs', 'Visstick Bot et bots sur mesure.'], ['1579076668742443088', '🎮・démo', 'Essaie Visstick Bot sur un faux serveur.'], ['1578930917093806191', '🏆・avis-clients', 'Les avis sur les bots, et les notes données depuis les applis.']]],
+  ['1578930913901940836', '◉ BOTS', [['1578930914132496491', '💎・présentation', 'Ce que fait Visstick Bot.'], ['1578930915353305158', '💶・tarifs', 'Visstick Bot et bots sur mesure.'], ['1579076668742443088', '🎮・démo', 'Essaie Visstick Bot sur un faux serveur.'], ['1578930917093806191', '🏆・avis-clients', 'Les avis sur les bots.']]],
   ['1578930917865431200', '◉ COMMUNAUTÉ', [['1578930918461018296', '💬・discussion', 'Parle de tout, dans le respect.'], ['1578930922185687271', '🎬・clips', 'Tes clips et tes images. Ceux partagés depuis VX Optic arrivent ici.'], ['1578930919891411055', '🖥️・montre-ton-serveur', 'Présente ton serveur.'], ['1578930921510539296', '💡・idées-et-suggestions', 'Une idée pour une appli ou un bot ? Pose-la ici.']]],
   ['1578930923829727457', '◉ SUPPORT', [['1578930924823777320', '🎫・support', 'Une question, un bug ? On te répond ici.'], ['1578930925545463941', '🔒・espace-clients', 'Réservé aux acheteurs de Visstick Bot.']]],
   ['1578930926245781735', '◉ VOCAL', [['1578930927084769280', '🔊・Vocal'], ['1578930928577814590', '🎥・Démo en direct']]],
   ['1578930929110618276', '◉ STAFF', [['1578930930448597022', '🧭・staff', 'Entre nous.'], ['1581360975410630811', '🛡️・sécurité', 'Alertes AutoMod et sanctions automatiques du bot.'], ['1578947058788864090', '📋・logs', 'Arrivées, bans, mutes et rôles donnés par le bot.'], ['1578930931824337018', '👥・Réunion']]],
 ];
-const APPLIS = ['NOUVELLE', '◉ APPLIS', [['1581094400451285182', '📥・téléchargement', 'VX Optic et Visxeur Audio : gratuit, pour Windows 10 et 11.', lecture], ['1581029739085176944', '🛠️・patch-notes', 'Tout ce qui change, version par version.', lecture], ['1581349642166341712', '⭐・avis-appli', 'Ton avis sur VX Optic et Visxeur Audio.']]];
+const APPLIS = ['NOUVELLE', '◉ APPLIS', [['1581094400451285182', '📥・téléchargement', 'VX Optic et Visxeur Audio : gratuit, pour Windows 10 et 11.', lecture], ['1581029739085176944', '🛠️・patch-notes', 'Tout ce qui change, version par version.', lecture], ['1581349642166341712', '⭐・avis-appli', 'Les avis sur VX Optic et Visxeur Audio, avec ceux donnés depuis les applis.']]];
 const salon = ([id, name, topic, permission_overwrites]) => ['PATCH', '/channels/' + id, { name, ...(topic && { topic }), ...(permission_overwrites && { permission_overwrites }) }, pourquoi];
 ecrire('3-salons', [['POST', g + '/channels', { name: APPLIS[1], type: 4 }, pourquoi], ...S.map(([id, name]) => ['PATCH', '/channels/' + id, { name }, pourquoi]), ...[...S.slice(0, 1), APPLIS, ...S.slice(1)].flatMap(c => c[2]).map(salon)]);
 // L'ordre : le numéro de la nouvelle catégorie n'est connu qu'après sa création
@@ -65,7 +68,11 @@ ecrire('5-messages', [
     t('## Bot perso : sur devis\nUn bot Discord fait rien que pour ton serveur, FiveM ou pas : tickets, modération, économie, jeux, commandes sur mesure… Tu m\'expliques ton idée, je te fais un prix.'), ligne, t(`Essaie Visstick Bot dans ${s('démo')}. Pour commander : écris en DM à ${CREATEUR} ou passe par ${s('support')}.`)),
   message('démo', '1579076676707684413', ['demo'], image('demo'),
     t(`Clique sur le bouton : c'est le vrai site de gestion, sur un faux serveur FiveM.\n\nOuvre tout ce que tu veux : tableau de bord, candidatures, tickets, jails, service du staff, agenda… Rien n'est enregistré.`), boutons(['Ouvrir la démo', DEMO, '🎮']), ligne, t(`Ça te plaît ? Les prix sont dans ${s('tarifs')}. Pour un bot fait sur mesure, écris à ${CREATEUR}.`)),
-  message('avis-clients', '1578947083132739615', ['avis'], image('avis'), t('Tu as acheté Visstick Bot pour ton serveur ? Laisse ton avis ici : ce qui t\'aide le plus, ce qui manque.\n:vxetoile: Les notes données depuis VX Optic et Visxeur Audio arrivent aussi dans ce salon.\n-# Seuls les membres avec le rôle Acheteur peuvent écrire ici.')),
+  message('avis-clients', '1578947083132739615', ['avis'], image('avis'), t('Tu as acheté Visstick Bot pour ton serveur ? Laisse ton avis ici : ce qui t\'aide le plus, ce qui manque.\n-# Seuls les membres avec le rôle Acheteur peuvent écrire ici.')),
   message('support', '1578947085254922353', ['support'], image('support'), t(`Pose ta question ici, avec une capture d'écran si tu peux. Le Staff te répond dès que possible.\n\n:vxbot: Pour acheter ou voir une démo : DM ${CREATEUR}\n:vxcoche: Tu as acheté Visstick Bot ? Ton espace privé : ${s('espace-clients')}`)),
   message('espace-clients', '1578947088316899329', ['clients'], image('clients'), t('Salon réservé aux acheteurs de Visstick Bot (rôle Acheteur) : aide à l\'installation, questions sur ton serveur, idées d\'amélioration.\n\n**Ne partage jamais tes clés, ton token ou tes mots de passe ici, même avec le Staff.**')),
 ]);
+// Grades aux couleurs des applis, et les avis des applis dans leur salon (celui du 22 décembre était arrivé chez les bots)
+const relire = (n, x) => JSON.parse(readFileSync(new URL(n + '.json', import.meta.url))).filter(l => l[1].startsWith('/channels/' + x));
+ecrire('6-grades', [...couleurs, ...relire('3-salons', id('avis-appli')), ...relire('3-salons', id('avis-clients')), ...relire('5-messages', id('avis-clients')),
+  ['POST', `/channels/${id('avis-appli')}/messages`, { allowed_mentions: { parse: [] }, embeds: [{ color: 0x2ee6a8, title: '⭐⭐⭐⭐⭐  5/5', description: "machallah quelle banger dommage que sa ne soit pas connue ;')\n\n— <@1179161342972805160>", footer: { text: 'VX Optic 0.11.0' }, timestamp: new Date(1797936951803).toISOString() }] }]]);

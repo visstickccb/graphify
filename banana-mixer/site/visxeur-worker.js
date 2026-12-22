@@ -7,6 +7,11 @@
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
 const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 2 * 3600000;
 const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
+const VX_ROLE_STAFF = "1578930907983777853";    // Staff : tout ouvert comme Premium, sous son propre nom
+const VX_SALON_AVIS = "1581349642166341712";    // #avis-appli : par son numéro, le salon peut changer de nom
+// Le grade d'un compte, du plus haut au plus bas (deux ? : les comptes Discord du propriétaire). "ceo" s'affiche « Creator » : les applis déjà installées connaissent ce mot-là
+const VX_RANG = "CASE WHEN c.rang_manuel = 'ceo' OR c.discord_id IN (?, ?) THEN 'ceo' " +
+  ["staff", "premium", "booster"].map(r => "WHEN c.rang_manuel = '" + r + "' OR (c.rang_manuel IS NULL AND c." + r + " = 1) THEN '" + r + "' ").join("") + "ELSE 'basic' END AS rang ";
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
 
@@ -28,6 +33,7 @@ async function vxTables(env) {
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN essai_fin INTEGER").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN booster INTEGER DEFAULT 0").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN staff INTEGER DEFAULT 0").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -54,11 +60,11 @@ async function vxNouvelleSession(env, compteId, type) {
 
 // Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
 async function vxPremium(env, c) {
-  if (c.rang_manuel === "ceo" || c.rang_manuel === "premium") return true;   // statut fixé depuis le panel
+  if (["ceo", "staff", "premium"].includes(c.rang_manuel)) return true;   // statut fixé depuis le panel
   if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
   if ((c.essai_fin || 0) > Date.now()) return true;  // essai Premium de 2 h à la création du compte
   if (!c.discord_id) return false;
-  if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // CEO : accès complet sans rôle
+  if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // Creator : accès complet sans rôle
     if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
     return true;
   }
@@ -66,23 +72,24 @@ async function vxPremium(env, c) {
   const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
   if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
   const roles = r.ok && Array.isArray(r.data && r.data.roles) ? r.data.roles : [];
-  const p = roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
-  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, Date.now(), c.id).run();
-  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0;
+  const s = roles.includes(VX_ROLE_STAFF), p = s || roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
+  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, Date.now(), c.id).run();
+  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0;
   return p;
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
 const vxBooster = c => !!c && (c.rang_manuel ? c.rang_manuel === "booster" : !!c.booster && !!c.discord_id);
+const vxStaff = c => c.rang_manuel ? c.rang_manuel === "staff" : !!c.staff && !!c.discord_id;
 
 async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
-  const booster = !premium && vxBooster(c);
+  const booster = !premium && vxBooster(c), staff = premium && vxStaff(c);
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
     essai_fin: (c.essai_fin || 0) > Date.now() && !c.rang_manuel ? c.essai_fin : null,
-    booster, rang: vxEstCeo(env, c) ? "ceo" : premium ? "premium" : booster ? "booster" : "basic",
+    booster, staff, rang: vxEstCeo(env, c) ? "ceo" : staff ? "staff" : premium ? "premium" : booster ? "booster" : "basic",
     limites: { sons: premium ? null : booster ? VX_SONS_BOOSTER : VX_SONS_GRATUITS, voix: premium ? "toutes" : booster ? "grave et UHQ" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
@@ -240,7 +247,7 @@ async function visxeur(env, request, url) {
   return json({ erreur: "Introuvable." }, 404);
 }
 
-// « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-client. Un avis par compte et par jour.
+// « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-appli. Un avis par compte et par jour.
 async function vxAvis(env, request) {
   const c = await vxCompteDe(env, request);
   if (!c) return json({ erreur: "Connecte-toi pour donner ton avis." }, 401);
@@ -252,20 +259,19 @@ async function vxAvis(env, request) {
   const a = await env.DB.prepare("INSERT INTO vx_avis (compte_id, app, version, note, texte, cree) SELECT ?, 'optic', ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM vx_avis WHERE compte_id = ? AND cree > ?) RETURNING id")
     .bind(c.id, texte(d.version, 20), note, mot, Date.now(), c.id, jour).first();
   if (!a) return json({ erreur: "Tu as déjà donné ton avis aujourd'hui, merci ! Reviens demain." }, 429);
-  const salon = await salonId(env, "avis-client") || await salonId(env, "avis-clients");
   // Le nom Google n'est jamais publié, seulement le compte Discord s'il est lié
-  const r = salon && await discord(env, "POST", "/channels/" + salon + "/messages", { allowed_mentions: { parse: [] }, embeds: [{
+  const r = await discord(env, "POST", "/channels/" + VX_SALON_AVIS + "/messages", { allowed_mentions: { parse: [] }, embeds: [{
     color: 0x2EE6A8, title: "⭐".repeat(note) + "☆".repeat(5 - note) + "  " + note + "/5",
     description: (mot ? mot + "\n\n" : "") + "— " + (c.discord_id ? "<@" + c.discord_id + ">" : "Un joueur"),
     footer: { text: "VX Optic " + texte(d.version, 20) }, timestamp: new Date().toISOString() }] });
-  if (!r || !r.ok) {
+  if (!r.ok) {
     await env.DB.prepare("DELETE FROM vx_avis WHERE id = ?").bind(a.id).run();
     return json({ erreur: "L'avis n'a pas pu être publié sur le Discord, réessaie plus tard." }, 502);
   }
   return json({ ok: true });
 }
 
-// Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le CEO peut tout supprimer.
+// Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le Creator peut tout supprimer.
 const vxEstCeo = (env, c) => !!c && (c.rang_manuel === "ceo" || (!!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO)));
 
 // Réglages d'une config : uniquement des nombres et des booléens sous des noms simples (l'appli borne chaque valeur)
@@ -387,7 +393,7 @@ async function vxForum(env, request, m, p) {
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
       "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +
-      "CASE WHEN c.discord_id IN (?, ?) THEN 'ceo' WHEN c.premium = 1 THEN 'premium' ELSE '' END AS rang " +
+      VX_RANG +
       "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id LEFT JOIN vx_clips k ON k.config_id = f.id " +
       "WHERE COALESCE(f.type, 'config') IN (?, ?) AND (COALESCE(f.type, 'config') <> 'clip' OR k.message IS NOT NULL) ORDER BY " + ordre + " LIMIT 100")
       .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, types[0], types[1]).all();
@@ -470,9 +476,8 @@ async function vxPanel(env) {
   const depuis = vxJour(Date.now() - 29 * 86400000);
   const [liste, chiffres, forum, crashs, visites] = await env.DB.batch([
     env.DB.prepare("SELECT id, email, nom, discord_nom, discord_id, google_id IS NOT NULL AS google, premium, rang_manuel, cree, vu, COALESCE(essai_fin, 0) AS essai_fin, " +
-      "CASE WHEN rang_manuel = 'ceo' OR discord_id IN (?, ?) THEN 'ceo' WHEN rang_manuel = 'premium' OR (rang_manuel IS NULL AND premium = 1) THEN 'premium' " +
-      "WHEN rang_manuel = 'booster' OR (rang_manuel IS NULL AND booster = 1) THEN 'booster' ELSE 'basic' END AS rang " +
-      "FROM vx_comptes ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
+      VX_RANG +
+      "FROM vx_comptes c ORDER BY COALESCE(vu, cree) DESC LIMIT 300").bind(VX_CEO, ceo),
     env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(premium), 0) AS premium, COALESCE(SUM(booster), 0) AS boosters, COALESCE(SUM(discord_id IS NOT NULL), 0) AS discord, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes").bind(semaine, semaine),
     env.DB.prepare("SELECT CASE COALESCE(type, 'config') WHEN 'vision' THEN 'optic' WHEN 'clip' THEN 'optic' WHEN 'cross' THEN 'cross' WHEN 'core' THEN 'core' ELSE 'audio' END AS app, COUNT(*) AS publications, COALESCE(SUM(installs), 0) AS installs FROM vx_configs GROUP BY 1"),
     env.DB.prepare("SELECT app, version, texte, cree FROM vx_crashs ORDER BY id DESC LIMIT 60"),
@@ -489,10 +494,10 @@ async function vxPanel(env) {
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, chiffres.results[0]);
 }
 
-// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "premium", "ceo", ou "" pour revenir au rôle Discord
+// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "booster", "premium", "staff", "ceo" (Creator), ou "" pour revenir au rôle Discord
 async function vxDefinirRang(env, id, rang) {
   await vxTables(env);
-  if (!["", "basic", "booster", "premium", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
+  if (!["", "basic", "booster", "premium", "staff", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
   const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium_verifie = 0 WHERE id = ?").bind(rang || null, Number(id)).run();
   if (!r.meta || !r.meta.changes) return { erreur: "Compte introuvable." };
   return { ok: true };
@@ -594,7 +599,7 @@ h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .telecharger:hover{filter:brightness(1.1)}a:focus-visible,summary:focus-visible{outline:2px solid var(--t);outline-offset:3px}
 small{display:block;margin-top:10px;font-size:13px;color:var(--d)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-weight:600}dd{margin:2px 0 0;color:var(--d);font-size:15px}
-.offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc44d}
+.offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc857}
 details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;color:var(--t);font-weight:600}details ol{margin:12px 0;padding-left:20px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
 @media(max-width:760px){.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
@@ -652,7 +657,7 @@ h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:a
 .lien{justify-self:start;padding:6px 0;border:0;background:none;color:var(--d);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lien:hover{color:var(--t)}
 .code{display:grid;grid-template-columns:repeat(4,1fr) 6px repeat(4,1fr);gap:6px;margin-bottom:10px}
 .code span{display:grid;place-items:center;height:62px;border-radius:12px;background:#ffffff14;font-size:26px;font-weight:700}.code i{height:1px}
-.rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:var(--a);color:#101114}.rang.booster{background:#b14cff}
+.rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:#ffc857;color:#101114}.rang.booster{background:#b44cff}.rang.staff{background:#7fd0ff;color:#101114}.rang.ceo{background:#ff4d5e;color:#101114}
 .note{margin:0;color:var(--d);font-size:14px}.note b{color:var(--t)}
 #vx-msg{margin:16px 0 0;font-size:14px}#vx-msg:empty{display:none}#vx-msg.erreur{color:#ff7a7a}
 @media(max-width:720px){main{grid-template-columns:1fr;min-height:0}.art{padding:32px 0 24px;gap:20px}.art svg{width:120px;height:120px}.corps{padding:28px 22px 32px}.code span{height:50px;font-size:20px;border-radius:9px}}
@@ -706,9 +711,9 @@ function afficher(d) {
   if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
     '<div class="code" aria-label="Code ' + e(code) + '"><span>' + code.slice(0, 4).split("").map(e).join("</span><span>") + "</span><i></i><span>" + code.slice(4).split("").map(e).join("</span><span>") + "</span></div>" +
     '<button class="b fort" data-a="valider" type="button">Oui, activer l’appli</button><button class="b" data-a="refuser" type="button">Non, ce n’est pas le même</button>' + qui);
-  var rang = d.ceo ? "CEO" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 60000)) + " min" : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
+  var rang = d.ceo ? "Creator" : d.staff ? "Staff" : d.essai_fin ? "Essai Premium : encore " + Math.max(1, Math.ceil((d.essai_fin - Date.now()) / 60000)) + " min" : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
   montrer("ferme", d.nom, d.discord ? "Discord lié : " + d.discord : "Discord pas encore lié : ton grade ne peut pas être reconnu.",
-    '<span class="rang ' + (d.premium ? "premium" : d.booster ? "booster" : "") + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
+    '<span class="rang ' + (d.rang === "basic" ? "" : d.rang) + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
     (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Lier mon Discord</button>") +
     (d.premium ? "" : '<a class="b fort" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>') +
     '<button class="b" data-a="sortir" type="button">Se déconnecter</button>');

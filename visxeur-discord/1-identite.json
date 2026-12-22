@@ -15,7 +15,7 @@
   "/guilds/1578928497005568204/roles/1578930906968887299",
   {
    "name": "Creator",
-   "color": 9348863
+   "color": 16731486
   },
   "Nouvelle identité Visxeur"
  ],
@@ -30,15 +30,7 @@
  ],
  [
   "PATCH",
-  "/guilds/1578928497005568204/roles/1579967073109418035",
-  {
-   "color": 9870504
-  },
-  "Nouvelle identité Visxeur"
- ],
- [
-  "PATCH",
-  "/guilds/1578928497005568204/roles/1578937198676541520",
+  "/guilds/1578928497005568204/roles/1579610610432217209",
   {
    "color": 16762967
   },
@@ -46,9 +38,25 @@
  ],
  [
   "PATCH",
-  "/guilds/1578928497005568204/roles/1579610610432217209",
+  "/guilds/1578928497005568204/roles/1580993369331470487",
+  {
+   "color": 11816191
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578937198676541520",
   {
    "color": 16743104
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1579967073109418035",
+  {
+   "color": 9870504
   },
   "Nouvelle identité Visxeur"
  ],

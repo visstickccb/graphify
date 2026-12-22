@@ -1,0 +1,136 @@
+[
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930906968887299",
+  {
+   "name": "Creator",
+   "color": 16731486
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930907983777853",
+  {
+   "name": "Staff",
+   "color": 8376575
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1579610610432217209",
+  {
+   "color": 16762967
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1580993369331470487",
+  {
+   "color": 11816191
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578937198676541520",
+  {
+   "color": 16743104
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1579967073109418035",
+  {
+   "color": 9870504
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930908805726341",
+  {
+   "color": 6219432
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1581349642166341712",
+  {
+   "name": "⭐・avis-appli",
+   "topic": "Les avis sur VX Optic et Visxeur Audio, avec ceux donnés depuis les applis."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191",
+  {
+   "name": "🏆・avis-clients",
+   "topic": "Les avis sur les bots."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191/messages/1578947083132739615",
+  {
+   "flags": 32768,
+   "content": "",
+   "embeds": [],
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://avis.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Tu as acheté Visstick Bot pour ton serveur ? Laisse ton avis ici : ce qui t'aide le plus, ce qui manque.\n-# Seuls les membres avec le rôle Acheteur peuvent écrire ici."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "avis.jpg"
+  ]
+ ],
+ [
+  "POST",
+  "/channels/1581349642166341712/messages",
+  {
+   "allowed_mentions": {
+    "parse": []
+   },
+   "embeds": [
+    {
+     "color": 3073704,
+     "title": "⭐⭐⭐⭐⭐  5/5",
+     "description": "machallah quelle banger dommage que sa ne soit pas connue ;')\n\n— <@1179161342972805160>",
+     "footer": {
+      "text": "VX Optic 0.11.0"
+     },
+     "timestamp": "2026-12-22T10:55:51.803Z"
+    }
+   ]
+  }
+ ]
+]

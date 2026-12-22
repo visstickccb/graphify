@@ -30,7 +30,7 @@ const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.diges
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps, methode); }
 async function ecrire() {}
-async function salonId(env, nom) { return nom === "avis-client" ? "777" : nom === "clips" ? "888" : null; }
+async function salonId(env, nom) { return nom === "clips" ? "888" : null; }
 `;
 const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
@@ -91,6 +91,12 @@ roles = ["1579610610432217209", "1580993369331470487"];
 db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.deepEqual([moi.data.premium, moi.data.booster, moi.data.rang], [true, false, "premium"]);
+// Staff: everything open, under its own name, above Premium
+roles = ["1578930907983777853"];
+db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
+moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
+assert.deepEqual([moi.data.premium, moi.data.staff, moi.data.ceo, moi.data.rang, moi.data.limites.sons], [true, true, false, "staff", null]);
+assert.equal((await mod.vxPanel(env)).comptes[0].rang, "staff");
 // Set by hand from the panel: "booster" stays Booster even with the Premium role, "" goes back to the Discord roles
 assert.equal((await mod.vxDefinirRang(env, 1, "booster")).ok, true);
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
@@ -215,7 +221,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   let envoi;
   globalThis.__discord = async (chemin, corps) => { envoi = { chemin, corps }; return { ok: true, code: 200, data: { id: "1" } }; };
   assert.equal((await av({ note: 4, texte: "@everyone " + "y".repeat(900), version: "0.9.0" })).status, 200);
-  assert.equal(envoi.chemin, "/channels/777/messages");
+  assert.equal(envoi.chemin, "/channels/1581349642166341712/messages");
   assert.deepEqual(envoi.corps.allowed_mentions, { parse: [] });
   assert.ok(envoi.corps.embeds[0].title.includes("4/5") && envoi.corps.embeds[0].description.length < 560);
   assert.equal((await av({ note: 4 })).status, 429);
@@ -331,6 +337,9 @@ assert.equal((await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) }))
 await mod.vxDefinirRang(env, victime, "ceo");
 let me2 = (await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data;
 assert.equal(me2.premium, true); assert.equal(me2.ceo, true);
+await mod.vxDefinirRang(env, victime, "staff");
+me2 = (await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data;
+assert.deepEqual([me2.premium, me2.staff, me2.ceo, me2.rang], [true, true, false, "staff"]);
 await mod.vxDefinirRang(env, victime, "basic");
 assert.equal((await call("GET", "/visxeur/api/moi", { bearer: "a".repeat(64) })).data.premium, false);
 assert.equal((await mod.vxDefinirRang(env, victime, "roi")).erreur !== undefined, true);
