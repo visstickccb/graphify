@@ -252,7 +252,7 @@ private:
     Pair picture(vv::Trouble t, juce::Rectangle<int> size) const
     {
         const auto s = vv::startWith(games()[(size_t) game].colourful, t);
-        const auto* p = std::find_if(vv::presets.begin(), vv::presets.end(), [&](auto& q) { return std::string(q.name) == s.profile; });
+        const auto p = std::find_if(vv::presets.begin(), vv::presets.end(), [&](auto& q) { return std::string(q.name) == s.profile; });
         const auto v = vv::presetValues(*p);
         const auto rust = juce::ImageFileFormat::loadFrom(BinaryData::rust_jour_jpg, (size_t) BinaryData::rust_jour_jpgSize);
         const auto day = Preview::crop(rust, size.getWidth(), size.getHeight());
