@@ -94,6 +94,15 @@
  ],
  [
   "PATCH",
+  "/channels/1585042227338551296",
+  {
+   "name": "🎁・gw",
+   "topic": "Les giveaways Visxeur. Clique sur Participer."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
   "/channels/1581094400451285182",
   {
    "name": "📥・téléchargement",
