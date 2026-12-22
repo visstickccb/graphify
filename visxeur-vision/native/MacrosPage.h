@@ -337,6 +337,8 @@ struct MacrosPage : juce::Component, private juce::Timer
         repaint();
     }
 
+    bool uses(int vk) const { return std::any_of(cards.begin(), cards.end(), [vk](auto& c) { return c->m.trigger == vk; }); }
+
     void apply()
     {
         std::vector<vv::Macro> l;

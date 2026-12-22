@@ -9,6 +9,7 @@
 #include "AccountSheet.h"
 #include "Clips.h"
 #include "CrossPage.h"
+#include "Wheel.h"
 
 namespace ui
 {
@@ -142,9 +143,24 @@ private:
     vv::ClipSettings recording;        // what the recorder was started with
     juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
     std::vector<std::unique_ptr<ui::NavButton>> nav;  // left bar, the review button last
-    std::map<juce::String, bool> keyHeld;  // hotkeys already down at the last poll
+    // Shortcuts. loose: a function key or a mouse button works with Maj or Ctrl held too (running, crouching)
+    struct Combo { int vk = 0; bool ctrl = false, alt = false, shift = false, loose = false, held = false; };
+    std::map<juce::String, Combo> combos;
+    juce::TimedCallback keysTimer { [this] { pollKeys(); } };
+    ui::Wheel wheel;
+    ui::Bubble bubble;
+    juce::StringArray slices;              // what each slice of the wheel does, "" for an empty one
+    juce::String previous;                 // the profile before this one
+    bool comparing = false;                // the "Comparer" key is held: the screen without the filter
     void pollKeys();
+    void readKeys();
     void refreshKeyActions();
+    std::vector<ui::Deed> deeds() const;
+    ui::Deed deedOf(const juce::String& id) const;
+    std::vector<ui::Deed> wheelDeeds() const;
+    void act(const juce::String& id);
+    void tell(const juce::String& id, const juce::String& line);
+    void sliceMenu(int slice);
     std::unique_ptr<ui::FilterCard> card;
     std::unique_ptr<ui::VisionCard> vision;
     std::unique_ptr<ui::ProfilesPanel> profiles;

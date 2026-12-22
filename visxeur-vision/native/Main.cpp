@@ -67,8 +67,9 @@ private:
             setIcon(juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize));
             setContentOwned(new MainComponent(), false);
             setResizable(true, false);
-            setResizeLimits(1000, 640, 4000, 3000);
-            centreWithSize(1320, 840);
+            setResizeLimits(1000, 600, 4000, 3000);
+            const auto screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;  // small laptops
+            centreWithSize(juce::jmin(1320, screen.getWidth()), juce::jmin(840, screen.getHeight()));
             setVisible(true);
         }
 

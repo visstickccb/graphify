@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -9,6 +10,14 @@
 // Key macros, without JUCE or Windows (tested in tests/filter_test.cpp): the player's keys go in, the keys to send come out
 namespace vv
 {
+// The slice of the quick wheel the mouse is pushed to: 0 on top, then clockwise. -1: not pushed far enough
+inline int sliceAt(float dx, float dy, int n, float dead)
+{
+    if (dx * dx + dy * dy < dead * dead) return -1;
+    const float turn = std::atan2(dx, -dy) / 6.2831853f;  // -0.5 .. 0.5
+    return ((int) std::lround(turn * (float) n) + n) % n;
+}
+
 struct Macro
 {
     enum Mode { times, held, toggle };

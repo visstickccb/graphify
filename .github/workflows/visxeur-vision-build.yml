@@ -65,6 +65,14 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
           Get-Content eye-test.txt
           if ($p.ExitCode -ne 0) { throw "eye test failed" }
+      - name: Pictures over a game
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\screens.ps1 $exe.FullName
       - name: Keep the exe
         shell: pwsh
         run: |

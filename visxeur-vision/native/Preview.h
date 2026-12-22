@@ -34,21 +34,6 @@ inline juce::Image nightfall(const juce::Image& day, float hour)
     return through(day, vv::Table(vv::matrix(v), r));
 }
 
-// The app's logo as an eye: the ring is its iris, the white dot its pupil. open: -1 dazzled .. 0 at rest .. 1 in the dark
-inline void drawEye(juce::Graphics& g, juce::Rectangle<float> box, float open, juce::Colour c, juce::Colour pupil = juce::Colours::white)
-{
-    const auto m = box.getCentre();
-    const float R = juce::jmin(box.getWidth(), box.getHeight()) * 0.5f, thick = R * juce::jmap(open, -1.0f, 1.0f, 0.46f, 0.2f), r = R - thick * 0.5f;
-    const float gap = 0.92f * 0.5f, middle = juce::MathConstants<float>::pi * 0.36f;
-    juce::Path ring;
-    ring.addCentredArc(m.x, m.y, r, r, 0.0f, middle + gap, middle - gap + juce::MathConstants<float>::twoPi, true);
-    g.setColour(c);
-    g.strokePath(ring, juce::PathStrokeType(thick, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    const float p = R * juce::jmap(open, -1.0f, 1.0f, 0.14f, 0.5f);
-    g.setColour(pupil);
-    g.fillEllipse(m.x - p, m.y - p, 2.0f * p, 2.0f * p);
-}
-
 // What Vision auto sees of a picture: the same lines as on the real screen (vv::Eye)
 inline vv::Light lightOf(const juce::Image& img)
 {

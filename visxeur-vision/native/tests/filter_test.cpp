@@ -194,5 +194,9 @@ int main()
         for (float l = -1; l <= 1; l += 0.05f) check(seen(hi, l, 1)), check(seen(lo, l, 1));
     }
 
+    // The quick wheel: up, right, down, left, the edge between two slices, and a mouse that hardly moved
+    assert(sliceAt(0, -50, 8, 45) == 0 && sliceAt(50, 0, 8, 45) == 2 && sliceAt(0, 50, 8, 45) == 4 && sliceAt(-50, 0, 8, 45) == 6 && sliceAt(-40, -40, 8, 45) == 7);
+    assert(sliceAt(-18, -50, 8, 45) == 0 && sliceAt(-24, -50, 8, 45) == 7 && sliceAt(20, 30, 8, 45) == -1 && sliceAt(0, 0, 8, 45) == -1);
+
     std::puts("filter ok");
 }

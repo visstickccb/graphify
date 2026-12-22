@@ -1,5 +1,9 @@
 #include "Display.h"
 
+#if !JUCE_WINDOWS
+#include <juce_gui_basics/juce_gui_basics.h>
+#endif
+
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -643,8 +647,9 @@ bool nvidiaWrite(uint32_t id, const uint32_t* v) { if (v != nullptr) fakePanel[i
 Panel amdScaling(bool&, bool) { return Panel::missing; }
 void lowFootprint() {}
 void trimMemory() {}
-bool keyPressed(int) { return false; }
-bool keyHeld(int) { return false; }
+// The function keys, while our window has the keyboard
+bool keyHeld(int vk) { return vk >= 0x70 && vk < 0x7c && juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::F1Key + vk - 0x70); }
+bool keyPressed(int vk) { return keyHeld(vk); }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
 juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}

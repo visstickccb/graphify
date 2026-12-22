@@ -5,6 +5,7 @@
 #include "PerformancePage.h"
 #include "ClipsPage.h"
 #include "MacrosPage.h"
+#include "KeysPage.h"
 
 namespace ui
 {
@@ -524,107 +525,6 @@ struct ProfilesPanel : juce::Component
     std::function<void(const juce::String&)> onSelect, onMenu;
 };
 
-// "Raccourcis" tab: the user gives each action a key of their own (Ctrl / Alt / Maj allowed); polled even in game
-struct KeysPage : juce::Component
-{
-    KeysPage()
-    {
-        styleLabel(heading, 22.0f, text, true);
-        heading.setText("Raccourcis", juce::dontSendNotification);
-        styleLabel(sub, 13.0f, muted);
-        sub.setText(tx("Clique sur une action puis appuie sur ta touche (avec Ctrl, Alt ou Maj si tu veux). Échap retire le raccourci. Ça marche aussi en jeu."),
-                    juce::dontSendNotification);
-        view.setViewedComponent(&list, false);
-        view.setScrollBarsShown(true, false);
-        view.setScrollBarThickness(8);
-        for (auto* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &view }) addAndMakeVisible(c);
-        setWantsKeyboardFocus(true);
-    }
-
-    // ids and labels of the actions, in order (the filter switch, then one per profile)
-    void setActions(const juce::StringArray& newIds, const juce::StringArray& labels)
-    {
-        if (newIds == ids) return;
-        ids = newIds;
-        capturing = -1;
-        rows.clear();
-        for (int i = 0; i < ids.size(); ++i)
-        {
-            auto r = std::make_unique<Row>();
-            styleLabel(r->name, 14.0f, text);
-            r->name.setText(labels[i], juce::dontSendNotification);
-            momentary(r->key);
-            r->key.onClick = [this, i] { startCapture(i); };
-            list.addAndMakeVisible(r->name);
-            list.addAndMakeVisible(r->key);
-            rows.push_back(std::move(r));
-        }
-        refreshKeys();
-        resized();
-    }
-
-    void refreshKeys()
-    {
-        for (int i = 0; i < (int) rows.size(); ++i)
-        {
-            const auto k = keys.count(ids[i]) ? keys.at(ids[i]) : juce::String();
-            rows[(size_t) i]->key.setButtonText(k.isNotEmpty() ? k.toUpperCase() : tx("+ Touche"));
-            rows[(size_t) i]->key.setToggleState(k.isNotEmpty(), juce::dontSendNotification);
-        }
-    }
-
-    void startCapture(int i)
-    {
-        refreshKeys();
-        capturing = i;
-        rows[(size_t) i]->key.setButtonText(tx("Appuie…"));
-        grabKeyboardFocus();
-    }
-
-    bool keyPressed(const juce::KeyPress& k) override
-    {
-        if (capturing < 0 || capturing >= ids.size()) return false;
-        const auto id = ids[std::exchange(capturing, -1)];
-        if (k == juce::KeyPress::escapeKey) keys.erase(id);
-        else
-        {
-            const auto desc = k.getTextDescription();
-            for (auto it = keys.begin(); it != keys.end();) it = it->second == desc ? keys.erase(it) : std::next(it);  // one key, one action
-            keys[id] = desc;
-        }
-        refreshKeys();
-        if (onChange) onChange();
-        return true;
-    }
-
-    void resized() override
-    {
-        auto r = getLocalBounds();
-        heading.setBounds(r.removeFromTop(34));
-        sub.setBounds(r.removeFromTop(22));
-        r.removeFromTop(14);
-        view.setBounds(r);
-        const int w = r.getWidth() - 12;
-        list.setSize(w, (int) rows.size() * 54);
-        for (int i = 0; i < (int) rows.size(); ++i)
-        {
-            rows[(size_t) i]->name.setBounds(4, i * 54, w - 200, 46);
-            rows[(size_t) i]->key.setBounds(w - 190, i * 54 + 4, 186, 38);
-        }
-    }
-
-    struct Row { juce::Label name; Pill key { "", Pill::Look::chan }; };
-    std::map<juce::String, juce::String> keys;  // action id -> key description (JUCE KeyPress text)
-    std::function<void()> onChange;
-    int capturing = -1;
-
-private:
-    juce::Label heading, sub;
-    juce::Viewport view;
-    juce::Component list;
-    juce::StringArray ids;
-    std::vector<std::unique_ptr<Row>> rows;
-};
 } // namespace ui
 
 using ui::tx;
@@ -801,8 +701,12 @@ MainComponent::MainComponent()
     const auto savedKeys = juce::JSON::parse(props->getValue("hotkeys"));  // kept alive: the object below belongs to it
     if (auto* o = savedKeys.getDynamicObject())
         for (auto& p : o->getProperties()) keysPage->keys[p.name.toString()] = p.value.toString();
-    keysPage->onChange = [this] { save(); };
+    keysPage->bubbles.setToggleState(props->getBoolValue("bubbles", true), juce::dontSendNotification);
+    keysPage->onChange = [this] { save(); readKeys(); };
+    keysPage->onSlice = [this](int i) { sliceMenu(i); };
     addChildComponent(*keysPage);
+    slices.addLines(props->getValue("wheel", tx("vision\np:Rust nuit\np:Vif\np:Jeu\ntoggle\nlast\nclip\ncross")));
+    wheel.onPick = [this](const juce::String& id) { act(id); };
     resolutionPage = std::make_unique<ui::ResolutionPage>();
     resolutionPage->onApply = [this](const juce::String& d, vv::Mode m) { changeMode(d, m); };
     resolutionPage->onRestore = [this](const juce::String& d) { vv::restoreMode(d); resizedScreens.removeString(d); modeChanged(); };
@@ -832,6 +736,11 @@ MainComponent::MainComponent()
                { "Garder la protection", tx("Activer quand même") }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
     };
     addChildComponent(*macrosPage);
+    // The wheel comes with a key, once, when nothing else uses it
+    if (!props->getBoolValue("wheelKey") && !macrosPage->uses(vv::vkOf(juce::KeyPress::F9Key))
+        && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [](auto& k) { return k.second.containsIgnoreCase("F9"); })) keysPage->keys["wheel"] = "F9";
+    props->setValue("wheelKey", true);
+    readKeys();
     const std::tuple<const char*, juce::String, int> bar[] {
         { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
         { "bolt", "Macros", 7 }, { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
@@ -925,6 +834,7 @@ vv::Values MainComponent::valuesOf(const juce::String& name) const
 
 void MainComponent::select(const juce::String& name)
 {
+    if (name != selected) previous = selected;
     selected = name;
     values = valuesOf(name);
     editor->show(values);
@@ -1003,8 +913,9 @@ float MainComponent::reach() const { return (float) vision->force.slider.getValu
 std::map<juce::String, vv::Values> MainComponent::wanted() const
 {
     std::map<juce::String, vv::Values> all;
-    const auto v = active ? effective() : vv::defaults();
-    const bool moving = active && vision->on.getToggleState();
+    const bool shown = active && !comparing;
+    const auto v = shown ? effective() : vv::defaults();
+    const bool moving = shown && vision->on.getToggleState();
     for (auto& d : devices()) all[d] = moving ? vv::seen(v, d == gameScreen || display.shared() ? adapt.level : 0.0f, reach()) : v;
     return all;
 }
@@ -1070,7 +981,7 @@ void MainComponent::setVision(bool on)
     editor->setAuto(on);
     resized();
     apply();
-    if (!on || !isShowing()) return;
+    if (!on || !isShowing() || !juce::Process::isForegroundProcess()) return;
     if (shots->hour == 0.0f && vv::need(shots->light) != 0.0f) shots->pick(1);  // the demonstration starts in daylight
     shots->playNight();
 }
@@ -1259,6 +1170,7 @@ void MainComponent::saveClip()
     recorder.save(ui::ClipsPage::newFile(), [self](bool ok)
     {
         if (self == nullptr) return;
+        self->tell("clip", ok ? tx("Clip sauvé") : tx("Rien à sauver pour l'instant"));
         if (ok) vv::savedSound();
         else if (self->isShowing()) self->dialog("Clip", tx("Rien à enregistrer pour l'instant : joue quelques secondes d'abord. Si ça continue, vérifie la place sur ton disque."), { "OK" });
         if (self->tab == 6) self->clipsPage->refresh();
@@ -1507,13 +1419,15 @@ void MainComponent::save()
     auto* k = new juce::DynamicObject();
     for (auto& [id, key] : keysPage->keys) k->setProperty(id, key);
     props->setValue("hotkeys", juce::JSON::toString(juce::var(k), true));
+    props->setValue("wheel", slices.joinIntoString("\n"));
+    props->setValue("bubbles", keysPage->bubbles.getToggleState());
 }
 
 void MainComponent::timerCallback()
 {
-    // Ten times a second only while there are hotkeys or a game's light to watch, twice otherwise
+    // Ten times a second only while there is a game's light to watch, twice otherwise
     const bool following = active && vision->on.getToggleState() && game.isNotEmpty();
-    const int step = keysPage->keys.empty() && !following ? 5 : 1;
+    const int step = following ? 1 : 5;
     if (getTimerInterval() != step * 100)
     {
         ticks -= ticks % 5;
@@ -1541,7 +1455,6 @@ void MainComponent::timerCallback()
     watchLight();
     if (following && isShowing()) showPreview();  // the window is open on another screen: its eye follows the game's
     if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
-    pollKeys();
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (ticks % 30 == 0) watchGames();
 }
@@ -2003,6 +1916,7 @@ void MainComponent::watchGames()
     {
         select(games[found]);
         setActive(true);
+        tell("p:" + selected, selected);
     }
     else
     {
@@ -2011,35 +1925,143 @@ void MainComponent::watchGames()
     }
 }
 
-// ---------------------------------------------------------------- Hotkeys (Raccourcis tab)
+// ---------------------------------------------------------------- Shortcuts, quick wheel (Raccourcis tab)
+
+// All that can be done without leaving a game
+std::vector<ui::Deed> MainComponent::deeds() const
+{
+    const bool sees = vision->on.getToggleState(), aims = cross != nullptr && cross->isOn();
+    std::vector<ui::Deed> all {
+        { "wheel", tx("Touche de la roue"), {}, "grid", juce::Colour(0xff8ea6ff) },
+        { "toggle", "Filtre", active ? tx("Arrêter") : "Activer", "power", juce::Colour(0xfff3f5f8), active },
+        { "vision", "Vision auto", sees ? tx("Arrêter") : "Activer", "eye", juce::Colour(0xff8ea6ff), sees },
+        { "compare", "Comparer (maintenir)", {}, "half", juce::Colour(0xffc3c8d2) },
+        { "last", tx("Profil précédent"), names().contains(previous) ? previous : customName(), "back", juce::Colour(0xff7fd0ff) },
+        { "clip", "Sauver le clip", tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
+        { "cross", tx("Réticule"), aims ? "Cacher" : "Afficher", "cross", juce::Colour(0xff5ee6a8), aims } };
+    for (auto& n : names())
+    {
+        const bool locked = vv::premiumPreset(n.toStdString()) && !account->premium(), on = active && selected == n;
+        all.push_back({ "p:" + n, n, locked ? tx("Réservé au Premium") : on ? tx("Déjà en place") : "Mettre ce profil", {}, ui::markOf(n).colour, on, locked });
+    }
+    return all;
+}
+
+ui::Deed MainComponent::deedOf(const juce::String& id) const
+{
+    for (auto& d : deeds()) if (d.id == id) return d;
+    return {};  // a deleted profile
+}
+
+std::vector<ui::Deed> MainComponent::wheelDeeds() const
+{
+    std::vector<ui::Deed> out((size_t) ui::kSlices);
+    for (auto& d : deeds())
+        for (int i = 0; i < juce::jmin(ui::kSlices, slices.size()); ++i)
+            if (slices[i] == d.id) out[(size_t) i] = d;
+    return out;
+}
 
 void MainComponent::refreshKeyActions()
 {
-    juce::StringArray ids { "toggle" }, labels { tx("Activer / arrêter le filtre") };
-    ids.add("clip");
-    labels.add("Sauver le clip");
-    for (auto& n : names()) { ids.add("p:" + n); labels.add(tx("Profil « ") + n + tx(" »")); }
-    keysPage->setActions(ids, labels);
+    keysPage->setDeeds(deeds());
+    keysPage->wheel.show(wheelDeeds());
 }
 
-// Every 100 ms: a hotkey fires once when pressed, with exactly its Ctrl / Alt / Maj (so V alone does not fire Ctrl+V)
-void MainComponent::pollKeys()
+void MainComponent::sliceMenu(int slice)
 {
-    if (keysPage->keys.empty() || keysPage->capturing >= 0) return;
+    juce::PopupMenu m;
+    const auto all = deeds();
+    for (int i = 0; i < (int) all.size(); ++i)
+        if (const auto& id = all[(size_t) i].id; id != "wheel" && id != "compare") m.addItem(i + 1, all[(size_t) i].name, true, slices[slice] == id);
+    m.addSeparator();
+    m.addItem(1000, "Laisser vide");
+    m.showMenuAsync(juce::PopupMenu::Options().withMousePosition(), [this, all, slice](int r)
+    {
+        if (r == 0) return;
+        while (slices.size() < ui::kSlices) slices.add({});
+        slices.set(slice, r == 1000 ? juce::String() : all[(size_t) (r - 1)].id);
+        save();
+        keysPage->wheel.show(wheelDeeds());
+    });
+}
+
+// The keys to watch, read once from their names
+void MainComponent::readKeys()
+{
+    combos.clear();
     for (auto& [id, desc] : keysPage->keys)
     {
-        const auto k = juce::KeyPress::createFromDescription(desc);
-        const auto m = k.getModifiers();
-        const bool down = vv::keyPressed(vv::vkOf(k.getKeyCode())) && m.isCtrlDown() == vv::keyHeld(0x11)
-                          && m.isAltDown() == vv::keyHeld(0x12) && m.isShiftDown() == vv::keyHeld(0x10);
-        const bool was = std::exchange(keyHeld[id], down);
-        if (!down || was) continue;
-        if (id == "toggle") setActive(!active);
-        else if (id == "clip") saveClip();
-        else if (const auto name = id.substring(2); names().contains(name))
+        Combo c;
+        for (int vk : { 4, 5, 6 }) if (desc == vv::keyName(vk)) c.vk = vk;
+        if (c.vk == 0)
         {
-            profiles->onSelect(name);  // same Premium gate as a click
-            if (selected == name) setActive(true);
+            const auto k = juce::KeyPress::createFromDescription(desc);
+            const auto m = k.getModifiers();
+            c = { vv::vkOf(k.getKeyCode()), m.isCtrlDown(), m.isAltDown(), m.isShiftDown() };
         }
+        combos[id] = c;
     }
+    for (auto& [id, c] : combos)
+        c.loose = (c.vk < 7 || (c.vk >= 0x70 && c.vk < 0x88)) && std::count_if(combos.begin(), combos.end(), [&](auto& o) { return o.second.vk == c.vk; }) == 1;
+    if (combos.empty()) keysTimer.stopTimer();
+    else keysTimer.startTimer(40);
+}
+
+// 25 times a second: a shortcut fires once when pressed, with exactly its Ctrl / Alt / Maj (so V alone does not fire Ctrl+V)
+void MainComponent::pollKeys()
+{
+    if (keysPage->capturing >= 0) return;
+    juce::String pressed;
+    for (auto& [id, c] : combos)
+    {
+        auto modifier = [&loose = c.loose](bool wanted, int vk) { const bool held = vv::keyHeld(vk); return held == wanted || (held && loose); };
+        const bool down = vv::keyPressed(c.vk) && modifier(c.ctrl, 0x11) && modifier(c.alt, 0x12) && modifier(c.shift, 0x10);
+        if (std::exchange(c.held, down) == down) continue;
+        if (id == "compare") { comparing = down; if (active) glide(); }
+        else if (down) pressed = id;
+    }
+    if (pressed == "wheel") wheel.open(wheelDeeds(), combos["wheel"].vk);
+    else if (pressed.isNotEmpty()) act(pressed);
+}
+
+void MainComponent::act(const juce::String& id)
+{
+    if (id == "toggle")
+    {
+        setActive(!active);
+        tell(id, active ? tx("Filtre activé  ·  ") + selected : tx("Filtre arrêté"));
+    }
+    else if (id == "vision")
+    {
+        const bool on = !vision->on.getToggleState();
+        setVision(on);
+        if (on && !active) setActive(true);
+        tell(id, on ? tx("Vision auto activée") : tx("Vision auto arrêtée"));
+    }
+    else if (id == "last") act("p:" + (names().contains(previous) ? previous : customName()));
+    else if (id == "cross")
+    {
+        cross->setActive(!cross->isOn());
+        tell(id, cross->isOn() ? tx("Réticule affiché") : tx("Réticule caché"));
+    }
+    else if (id == "clip")
+    {
+        if (recorder.isRunning()) saveClip();
+        else tell(id, tx("Clips arrêtés : active-les dans VX Optic"));
+    }
+    else if (const auto name = id.substring(2); names().contains(name))
+    {
+        const auto d = deedOf(id);
+        if (!d.locked || juce::Process::isForegroundProcess()) profiles->onSelect(name);  // same Premium gate as a click
+        if (selected == name) setActive(true);
+        tell(id, d.locked ? name + tx(" : réservé au Premium") : name);
+    }
+    if (keysPage->isVisible()) keysPage->wheel.show(wheelDeeds());
+}
+
+// In a game or another program: our own window already shows what changed
+void MainComponent::tell(const juce::String& id, const juce::String& line)
+{
+    if (keysPage->bubbles.getToggleState() && !juce::Process::isForegroundProcess()) bubble.say(deedOf(id), line);
 }
