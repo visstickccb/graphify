@@ -27,7 +27,7 @@ async () => {
     main_module: 'worker.js', compatibility_date: '2026-12-01', keep_bindings: ['secret_text'], bindings: [{ type: 'kv_namespace', name: 'FICHIERS', namespace_id: NS }],
     assets: { jwt, config: { html_handling: 'none', not_found_handling: 'none', _headers: '/v/*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n' } },
   })], { type: 'application/json' }));
-  f.append('worker.js', new Blob([await lire(`${actif}/../worker.js`)], { type: 'application/javascript+module' }), 'worker.js');
+  f.append('worker.js', new Blob([await lire(`${actif}/worker.js`)], { type: 'application/javascript+module' }), 'worker.js');
   await appel('PUT', script, { body: f });
   // Le réveil ne sert qu'à copier les fichiers : le compte gratuit n'en a que cinq.
   await appel('PUT', `${script}/schedules`, { body: [] });
