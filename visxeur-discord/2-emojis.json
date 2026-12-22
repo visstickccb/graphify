@@ -1,0 +1,152 @@
+[
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "visxeur",
+   "image": "image:images/e-visxeur.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxoptic",
+   "image": "image:images/e-optic.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxaudio",
+   "image": "image:images/e-audio.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxfiltre",
+   "image": "image:images/e-filtre.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxreticule",
+   "image": "image:images/e-reticule.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxclips",
+   "image": "image:images/e-clips.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxecran",
+   "image": "image:images/e-ecran.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxperf",
+   "image": "image:images/e-perf.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxtouches",
+   "image": "image:images/e-touches.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxmicro",
+   "image": "image:images/e-micro.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxvoix",
+   "image": "image:images/e-voix.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxsons",
+   "image": "image:images/e-sons.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxbot",
+   "image": "image:images/e-bot.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxetoile",
+   "image": "image:images/e-etoile.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/emojis",
+  {
+   "name": "vxcoche",
+   "image": "image:images/e-coche.png",
+   "roles": []
+  },
+  "Nouvelle identité Visxeur"
+ ]
+]

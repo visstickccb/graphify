@@ -1,0 +1,126 @@
+[
+ [
+  "PATCH",
+  "/guilds/1578928497005568204",
+  {
+   "name": "Visxeur",
+   "icon": "image:images/serveur.gif",
+   "splash": "image:images/invitation.jpg",
+   "description": "VX Optic et Visxeur Audio : deux applis Windows gratuites pour jouer mieux. Et des bots Discord sur mesure."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930906968887299",
+  {
+   "name": "Creator",
+   "color": 9348863
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930907983777853",
+  {
+   "name": "Staff",
+   "color": 8376575
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1579967073109418035",
+  {
+   "color": 9870504
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578937198676541520",
+  {
+   "color": 16762967
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1579610610432217209",
+  {
+   "color": 16743104
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1578930908805726341",
+  {
+   "color": 6219432
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/users/@me",
+  {
+   "avatar": "image:images/bot.gif",
+   "banner": "image:images/bot-banniere.jpg"
+  }
+ ],
+ [
+  "PATCH",
+  "/users/@me",
+  {
+   "username": "VX"
+  }
+ ],
+ [
+  "PATCH",
+  "/applications/@me",
+  {
+   "icon": "image:images/bot.png",
+   "description": "Le bot du Discord Visxeur : arrivées, nouveautés, clips et sécurité."
+  }
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/auto-moderation/rules/1581360976945742010",
+  {
+   "name": "VX · Liens"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/auto-moderation/rules/1581360978258567288",
+  {
+   "name": "VX · Invitations"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/auto-moderation/rules/1581360979579502693",
+  {
+   "name": "VX · Mentions"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/auto-moderation/rules/1581360980707774615",
+  {
+   "name": "VX · Spam"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/auto-moderation/rules/1581360981999882374",
+  {
+   "name": "VX · Contenu interdit"
+  },
+  "Nouvelle identité Visxeur"
+ ]
+]

@@ -1,0 +1,307 @@
+[
+ [
+  "PATCH",
+  "/channels/1578930914132496491/messages/1578947077210374225",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://visstick-bot.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "### Le site de gestion du staff\nTableau de bord en direct (mode Dashboard ou classique), dossiers joueurs, barème de jail qui calcule tout seul, service du staff avec les heures, candidatures avec votes, absences, réunions, agenda, promotions, discussion et appels entre staffs."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Le bot Discord\nTickets légal, illégal et général (un seul rôle pingé), candidatures, /ban sur tous tes Discord d'un coup, rôles automatiques, logs, statut de ton serveur FiveM en direct."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Partout\nSur PC, en plein écran sur la télé du staff, et sur téléphone comme une appli."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Chez toi\nHébergé sur ton propre compte Cloudflare, gratuitement : tes données restent à toi. Installation guidée pas à pas."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": ":vxbot: Essaie-le dans <#1579076668742443088> · Les prix sont dans <#1578930915353305158>"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "visstick-bot.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930915353305158/messages/1578947078976045147",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://tarifs.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "## Visstick Bot : 9 € / mois\n:vxcoche: Le bot Discord et le site de gestion du staff\n:vxcoche: Toutes les mises à jour incluses\n:vxcoche: Installation guidée\n:vxcoche: Support sur ce Discord"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "## Bot perso : sur devis\nUn bot Discord fait rien que pour ton serveur, FiveM ou pas : tickets, modération, économie, jeux, commandes sur mesure… Tu m'expliques ton idée, je te fais un prix."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "Essaie Visstick Bot dans <#1579076668742443088>. Pour commander : écris en DM à <@805183404056379463> ou passe par <#1578930924823777320>."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "tarifs.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1579076668742443088/messages/1579076676707684413",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://demo.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Clique sur le bouton : c'est le vrai site de gestion, sur un faux serveur FiveM.\n\nOuvre tout ce que tu veux : tableau de bord, candidatures, tickets, jails, service du staff, agenda… Rien n'est enregistré."
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 5,
+         "label": "Ouvrir la démo",
+         "url": "https://claude.ai/artifact/KjCkpwvqf6Bk5MXK9YkJS3",
+         "emoji": {
+          "name": "🎮"
+         }
+        }
+       ]
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "Ça te plaît ? Les prix sont dans <#1578930915353305158>. Pour un bot fait sur mesure, écris à <@805183404056379463>."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "demo.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191/messages/1578947083132739615",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://avis.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Tu as acheté Visstick Bot pour ton serveur ? Laisse ton avis ici : ce qui t'aide le plus, ce qui manque.\n:vxetoile: Les notes données depuis VX Optic et Visxeur Audio arrivent aussi dans ce salon.\n-# Seuls les membres avec le rôle Acheteur peuvent écrire ici."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "avis.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930924823777320/messages/1578947085254922353",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://support.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Pose ta question ici, avec une capture d'écran si tu peux. Le Staff te répond dès que possible.\n\n:vxbot: Pour acheter ou voir une démo : DM <@805183404056379463>\n:vxcoche: Tu as acheté Visstick Bot ? Ton espace privé : <#1578930925545463941>"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "support.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930925545463941/messages/1578947088316899329",
+  {
+   "flags": 32768,
+   "content": null,
+   "embeds": null,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://clients.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Salon réservé aux acheteurs de Visstick Bot (rôle Acheteur) : aide à l'installation, questions sur ton serveur, idées d'amélioration.\n\n**Ne partage jamais tes clés, ton token ou tes mots de passe ici, même avec le Staff.**"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "clients.jpg"
+  ]
+ ]
+]
