@@ -77,7 +77,7 @@ const [A, B, C] = ['a', 'b', 'c'].map(x => x.repeat(40));
 assert.equal((await va('/')).s, 503);
 kv.set('voulu', A); await installer(env, 4); assert.equal(kv.get('actif'), undefined, 'pas de bascule tant que tout n’est pas là');
 await installer(env, 4); assert.equal(kv.get('actif'), A);
-kv.set(`${A}/index.html`, '<script src="./app.js">'); const p = await va('/'); assert.ok(p.t.includes(`"/v/${A}/app.js`)); assert.ok(p.h.get('content-security-policy').includes("script-src 'self'"));
+kv.set(`${A}/index.html`, '<meta content="SITE/images/ile.webp"><script src="./app.js">'); const p = await va('/'); assert.ok(p.t.includes(`"/v/${A}/app.js`)); assert.match(p.t, new RegExp(`content="https://[^/"]+/v/${A}/images/ile.webp"`)); assert.ok(p.h.get('content-security-policy').includes("script-src 'self'"));
 for (const v of [B, C]) { kv.set('voulu', v); await installer(env, 9); }
 assert.deepEqual([kv.get('actif'), kv.has(`${A}/index.html`), kv.has(`${B}/index.html`)], [C, false, true]);
 assert.equal((await va(`/v/${C}/f0.js`)).h.get('cache-control'), 'public, max-age=31536000, immutable');

@@ -301,10 +301,12 @@ function Plan({ c, cle, s, e, perimee, plate, changer }) {
     if (!pret || !direct) return;
     const L = window.L, la = new Map();
     const placer = v => {
-      if (v.t === 'ping' || v.k !== salon) return;
+      if (v.k !== salon) return;
+      // Son signal porte déjà son nom, au même endroit : le curseur se tait le temps qu'il s'affiche.
+      if (v.t === 'ping') { const el = document.querySelector(`.ami[data-q="${v.q}"]`); el?.classList.add('muet'); return el && setTimeout(() => el.classList.remove('muet'), 9000); }
       const g = joueur(v.q), c = COULEURS[g.c]; if (trois) return ile.current?.ami?.(v.q, { x: v.x, z: v.z, nom: g.nom, c });
       if (la.has(v.q)) return la.get(v.q).setLatLng([v.z, v.x]);
-      const k = L.marker([v.z, v.x], { interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'ami', iconSize: [0, 0], html: '<b></b>' }) }).addTo(m.current), el = k.getElement(); el.style.setProperty('--c', c); el.querySelector('b').textContent = g.nom; la.set(v.q, k);
+      const k = L.marker([v.z, v.x], { interactive: false, zIndexOffset: 2000, icon: L.divIcon({ className: 'ami', iconSize: [0, 0], html: '<b></b>' }) }).addTo(m.current), el = k.getElement(); el.dataset.q = v.q; el.style.setProperty('--c', c); el.querySelector('b').textContent = g.nom; la.set(v.q, k);
     };
     S.vus.forEach(placer);
     const fin = ecouter(placer); return () => { fin(); la.forEach(k => k.remove()); ile.current?.ami?.(); };

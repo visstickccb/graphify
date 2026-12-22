@@ -55,7 +55,7 @@ export default function Ile({ c, relief, depart, bases, etiquettes, choisi, traj
       // v : { x, z, nom, c }. Sans rien, tout le monde s'en va.
       i.ami = (q, v) => {
         if (!q) { amis.current.clear(); foule.current.textContent = ''; return; }
-        let a = amis.current.get(q); if (!a) { const el = document.createElement('div'); el.className = 'ami'; el.append(document.createElement('b')); foule.current.append(el); amis.current.set(q, a = { el }); }
+        let a = amis.current.get(q); if (!a) { const el = document.createElement('div'); el.className = 'ami'; el.dataset.q = q; el.append(document.createElement('b')); foule.current.append(el); amis.current.set(q, a = { el }); }
         Object.assign(a, { x: v.x, y: Math.max(0, i.alt(v.x, v.z)) + 1, z: v.z }); a.el.style.setProperty('--c', v.c); a.el.firstChild.textContent = v.nom; placerAmis(i, true);
       };
       depart ? i.marcher(depart.x, depart.z) : i.entree(() => i.photo().then(b => b && surPhoto(b)));

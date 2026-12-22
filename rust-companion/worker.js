@@ -36,8 +36,8 @@ async function fichier(u, env) {
   const nom = { '/': 'index.html', '/sw.js': 'sw.js', '/manifest.webmanifest': 'manifest.webmanifest' }[u.pathname], actif = await env.FICHIERS.get('actif', { cacheTtl: 60 });
   if (!actif) return new Response('VX Roam arrive dans une minute.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
   if (!nom) return Response.redirect(new URL('/', u), 302);
-  // Les adresses relatives de ces trois fichiers pointent vers la version active : le reste peut être gardé en cache pour toujours.
-  const t = (await env.FICHIERS.get(`${actif}/${nom}`, { cacheTtl: 300 })).replaceAll('"./', `"/v/${actif}/`);
+  // Les adresses relatives de ces trois fichiers pointent vers la version active : le reste peut être gardé en cache pour toujours. L'image des aperçus (Discord) veut une adresse entière.
+  const t = (await env.FICHIERS.get(`${actif}/${nom}`, { cacheTtl: 300 })).replaceAll('"./', `"/v/${actif}/`).replace('"SITE/', `"${u.origin}/v/${actif}/`);
   return new Response(t, { headers: { 'content-type': TYPES[ext(nom)], 'cache-control': 'no-cache', ...SECURITE } });
 }
 export async function installer(env, max = 40) {
