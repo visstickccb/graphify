@@ -76,3 +76,16 @@ ecrire('5-messages', [
 const relire = (n, x) => JSON.parse(readFileSync(new URL(n + '.json', import.meta.url))).filter(l => l[1].startsWith('/channels/' + x));
 ecrire('6-grades', [...couleurs, ...relire('3-salons', id('avis-appli')), ...relire('3-salons', id('avis-clients')), ...relire('5-messages', id('avis-clients')),
   ['POST', `/channels/${id('avis-appli')}/messages`, { allowed_mentions: { parse: [] }, embeds: [{ color: 0x2ee6a8, title: '⭐⭐⭐⭐⭐  5/5', description: "machallah quelle banger dommage que sa ne soit pas connue ;')\n\n— <@1179161342972805160>", footer: { text: 'VX Optic 0.11.0' }, timestamp: new Date(1797936951803).toISOString() }] }]]);
+
+// Patch-notes : VX Optic 1.0 (jamais annoncé) et 1.1, Visxeur Audio 1.0.2, les grades. Sans ping
+ecrire('7-patch-notes', [['POST', `/channels/${id('patch-notes')}/messages`, { flags: 32768, allowed_mentions: { parse: [] }, components: [{ type: 17, accent_color: 0x8ea6ff, components: [image('patch-notes'),
+  vignette('## VX Optic 1.1\n**Plus vivant**\n- Ajout d\'animations légères : les pages glissent, les profils, les boutons et l\'aperçu changent en douceur\n- Ajout de petits sons quand tu actives, désactives ou te balades dans les menus\n- Bouton :vxsons: en haut pour couper les sons. Rien ne joue pendant ta partie', 'logo-optic'),
+  image('patch-optic'),
+  t('**En jeu**\n- Ajout de **Vision auto** : le filtre s\'ouvre dans le noir et se retire en plein jour\n- Ajout du **test de vision** : une minute, et la force se règle pour tes yeux\n- Ajout de la **roue rapide** : garde ta touche, pousse la souris, relâche. Tout change sans quitter la partie\n- Ajout de l\'onglet **Macros** : une touche en envoie d\'autres, le nombre de fois que tu veux\n- Ajout des boutons de souris dans les raccourcis, et d\'une touche pour comparer avec et sans filtre'),
+  t('**Clips**\n- Ajout de la **vidéo TikTok** : un clip devient une vidéo verticale, sans le filtre en haut, avec en bas\n- Copie d\'un clip avec le filtre dans l\'image\n- L\'enregistrement reprend tout seul quand tu relances l\'appli'),
+  ligne,
+  vignette('## Visxeur Audio 1.0.2\n- Nouvelle fenêtre de compte\n- Boutons plus doux, comme dans VX Optic', 'logo-audio'),
+  ligne,
+  t(`## Les grades\n- Nouveau grade **Staff**, et CEO devient **Creator**\n- Une couleur chacun, la même dans les applis, sur le site et ici : <@&${R.creator}> <@&${R.staff}> <@&${R.premium}> <@&${R.booster}>\n\n**Corrigé**\n- Les avis envoyés depuis l\'appli arrivent maintenant dans ${s('avis-appli')}`),
+  ligne,
+  t(`**Déjà installé ?** Clique sur **↻** en haut de l\'appli.\n**Nouveau ?** C\'est par ici : ${s('téléchargement')}\n-# Macros et réticule : certains anti-triche ne les aiment pas, à tes risques.`)] }] }, undefined, ['patch-notes.jpg', 'patch-optic.jpg', 'logo-optic.png', 'logo-audio.png']]]);

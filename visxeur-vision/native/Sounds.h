@@ -109,7 +109,7 @@ struct PageIn : juce::Component, private juce::Timer
     {
         const float t = easeOut((float) (juce::Time::getMillisecondCounterHiRes() - since) / kTime);
         g.fillAll(bg);
-        g.setOpacity(t);
+        g.setOpacity(0.4f + 0.6f * t);  // never down to black: that would flash
         g.drawImage(picture, getLocalBounds().toFloat().translated(0.0f, 22.0f * (1.0f - t)));
     }
 
