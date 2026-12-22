@@ -829,6 +829,7 @@ if (p.get("state") && /^vx/.test(p.get("state"))) {
 </script>`;
 
 // ---------- Giveaways : créés depuis le panel, publiés dans #gw, tirés au sort par la tâche de chaque minute ----------
+const VX_ROLE_CLIENT = "1578930908805726341"; // prévenu à chaque nouveau giveaway
 const gwNombre = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
 
 // Invitations de chaque membre = les personnes qu'il a invitées et qui sont encore là (partir et revenir ne compte qu'une fois).
@@ -975,7 +976,7 @@ async function gwPanel(env, request, p) {
   const sid = await salonId(env, "gw");
   if (!sid) return json({ erreur: "Salon #gw introuvable sur le Discord." }, 400);
   const { id } = await env.DB.prepare("INSERT INTO gw (titre, texte, jours, gagnants, invitations, fin, cree) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(n.titre, n.texte, n.jours, n.gagnants, n.invitations, n.fin, Date.now()).first();
-  const e = await discord(env, "POST", "/channels/" + sid + "/messages", gwCorps(Object.assign(n, { id, statut: "ouvert" }), 0));
+  const e = await discord(env, "POST", "/channels/" + sid + "/messages", { ...gwCorps(Object.assign(n, { id, statut: "ouvert" }), 0), content: "<@&" + VX_ROLE_CLIENT + ">", allowed_mentions: { roles: [VX_ROLE_CLIENT] } });
   if (!e.ok) {
     await env.DB.prepare("DELETE FROM gw WHERE id = ?").bind(id).run();
     if (e.code === 404) await env.DB.prepare("DELETE FROM config WHERE cle = 'salon_gw'").run();

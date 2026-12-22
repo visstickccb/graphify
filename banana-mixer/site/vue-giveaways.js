@@ -2,7 +2,7 @@
 var giveaways = [], gwEdite = null;
 function vueGiveaways() {
   gwEdite = null;
-  $("#vue").innerHTML = '<h2>Giveaways</h2><p style="color:var(--doux);margin:6px 0 18px">Le bot les publie dans #gw. À la date de fin, il tire au sort tout seul et donne le Premium au gagnant.</p>' +
+  $("#vue").innerHTML = '<h2>Giveaways</h2><p style="color:var(--doux);margin:6px 0 18px">Le bot les publie dans #gw avec un ping @Client. À la date de fin, il tire au sort tout seul et donne le Premium au gagnant.</p>' +
     '<div class="grille-fiche"><form class="bloc" id="form-gw" novalidate><div class="bloc-tete"><h3 id="titre-form-gw">Nouveau giveaway</h3></div><div class="champs">' +
     '<div class="champ large"><label for="g-titre">Ce qu\'on gagne</label><input id="g-titre" maxlength="200" placeholder="Ex. 3 jours de Premium"></div>' +
     '<div class="champ"><label for="g-jours">Jours de Premium donnés</label><input id="g-jours" type="number" inputmode="numeric" min="0" max="365"><span class="aide">0 si le lot est autre chose</span></div>' +

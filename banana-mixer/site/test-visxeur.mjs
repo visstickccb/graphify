@@ -407,6 +407,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.equal((await api("POST", "", { ...base, fin: Date.now() - 1 })).status, 400);
   const { id } = (await api("POST", "", base)).data;
   assert.equal(envois[0].chemin, "/channels/777/messages"); assert.equal(envois[0].corps.components[0].components[0].custom_id, "gw:" + id);
+  assert.equal(envois[0].corps.content, "<@&1578930908805726341>"); assert.deepEqual(envois[0].corps.allowed_mentions, { roles: ["1578930908805726341"] });
   db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('relie', 'relie', 1)").run();
   assert.match(await clic(id, "riche"), /Tu participes/); assert.match(await clic(id, "relie"), /Tu participes/);
   assert.match(await clic(id, "pauvre"), /manque \*\*1 invitation\*\* \(4 sur 5\)/);
@@ -415,6 +416,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   let l = (await api("GET")).data[0];
   assert.deepEqual(l.participants.map(x => [x.membre, x.invitations]), [["riche", 5], ["relie", 5], ["pauvre", 4]]);
   assert.equal((await api("PUT", "/" + id, { ...base, texte: "Bonne chance" })).status, 200);
+  assert.ok(!("content" in envois.at(-1).corps) && !envois.at(-1).corps.allowed_mentions.roles, "an edit pings nobody");
   await mod.gwEnAttente(env, Date.now()); assert.equal((await api("GET")).data[0].statut, "ouvert", "not before its time");
   cherche = false; await mod.gwEnAttente(env, Date.now() + 7200000); assert.equal((await api("GET")).data[0].statut, "ouvert", "no draw without the invitations");
   cherche = true; envois.length = 0;
