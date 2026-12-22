@@ -487,11 +487,16 @@ struct ProfilesPanel : juce::Component
         }
         for (auto& row : rows)
         {
-            const bool on = row->getButtonText() == selected;
-            if (on && !row->getToggleState())  // bring the chosen tile into view
-                list.setViewPosition(juce::jlimit(juce::jmax(0, row->getRight() - list.getWidth()), juce::jmax(0, row->getX()), list.getViewPositionX()), 0);
+            const bool on = row->getButtonText() == selected, fresh = on && !row->getToggleState();
             row->setToggleState(on, juce::dontSendNotification);
+            if (fresh) bringIntoView(*row);
         }
+    }
+
+    void bringIntoView(const ProfileRow& row)
+    {
+        if (list.getWidth() > 0)  // 0: not laid out yet, resized() does it
+            list.setViewPosition(juce::jlimit(juce::jmax(0, row.getRight() - list.getWidth()), juce::jmax(0, row.getX()), list.getViewPositionX()), 0);
     }
 
     // Tiles stretch to fill the row, and scroll sideways once they no longer fit
@@ -504,6 +509,7 @@ struct ProfilesPanel : juce::Component
         const int n = juce::jmax(1, (int) rows.size()), w = juce::jlimit(kTile, 150, (r.getWidth() + kGap) / n - kGap);
         for (int i = 0; i < (int) rows.size(); ++i) rows[(size_t) i]->setBounds(i * (w + kGap), 0, w, kHeight);
         content.setSize(n * (w + kGap) - kGap, kHeight);
+        for (auto& row : rows) if (row->getToggleState()) bringIntoView(*row);
     }
 
     void setPremium(bool p)

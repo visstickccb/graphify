@@ -70,6 +70,7 @@ struct NewsPage : juce::Component, private juce::Timer
             card.addRoundedRectangle(c, 20.0f);
             g.setColour(cardTop);
             g.fillPath(card);
+            if (g.clipRegionIntersects(arts[(size_t) i]))
             {
                 juce::Graphics::ScopedSaveState s(g);
                 g.reduceClipRegion(card);
@@ -125,19 +126,24 @@ private:
     void timerCallback() override
     {
         if (!juce::Process::isForegroundProcess()) return;  // left open behind a game, it costs nothing
-        if (++ticks % 26 == 0) hot = (hot + 1) % kSlices;
+        if (++ticks % 45 == 0) hot = (hot + 1) % kSlices;
         const float a = juce::MathConstants<float>::twoPi * (float) hot / (float) kSlices;
-        look.step(hot, { std::sin(a), -std::cos(a) });
+        const bool turning = look.step(hot, { std::sin(a), -std::cos(a) });
         if (now() - hidden > 2.6) hide();
-        for (auto& r : arts) repaint(r);
+        const double t = std::fmod(now(), 5.2);
+        const float wasLit = lit, wasFound = seen;
+        lit = ease((t - 1.0) / 0.7) * (1.0f - ease((t - 4.6) / 0.35));
+        seen = ease((now() - hidden - 1.1) / 0.35);
+        // Only what moves is drawn again: most of the time, nothing
+        if (!juce::approximatelyEqual(lit, wasLit)) { repaint(arts[0]); repaint(arts[3]); }
+        if (!juce::approximatelyEqual(seen, wasFound)) repaint(arts[1]);
+        if (turning) repaint(arts[2]);
     }
 
     static float ease(double x) { const float t = juce::jlimit(0.0f, 1.0f, (float) x); return t * t * (3.0f - 2.0f * t); }
 
     void art(juce::Graphics& g, int i, juce::Rectangle<float> a)
     {
-        const double t = std::fmod(now(), 5.2);
-        const float lit = ease((t - 1.0) / 0.7) * (1.0f - ease((t - 4.6) / 0.35));
         if (i == 0)
         {
             g.drawImageAt(eyes.first, (int) a.getX(), (int) a.getY());
@@ -153,7 +159,7 @@ private:
         else if (i == 1)
         {
             g.drawImageAt(nightPicture, (int) a.getX(), (int) a.getY());
-            const float f = ease((now() - hidden - 1.1) / 0.35);
+            const float f = seen;
             if (f <= 0.0f) return;
             const juce::Colour found(0xff5ee6a8);
             const auto at = juce::AffineTransform::translation(a.getX(), a.getY());
@@ -206,6 +212,7 @@ private:
     juce::Random dice;
     WheelLook look;
     double hidden = 0;
+    float lit = 0, seen = 0;  // the filter on the pictures, the hidden player found; 0..1
     int ticks = 0, hot = 0;
 };
 }
