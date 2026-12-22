@@ -5,9 +5,15 @@
   {
    "flags": 32768,
    "allowed_mentions": {
-    "parse": []
+    "roles": [
+     "1578930908805726341"
+    ]
    },
    "components": [
+    {
+     "type": 10,
+     "content": "<@&1578930908805726341>"
+    },
     {
      "type": 17,
      "accent_color": 9348863,
