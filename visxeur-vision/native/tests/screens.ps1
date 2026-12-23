@@ -6,6 +6,7 @@ using System; using System.Runtime.InteropServices;
 public static class U {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint vk, uint how);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -16,7 +17,7 @@ public static class U {
 "@
 [U]::SetProcessDPIAware() | Out-Null
 $none = [UIntPtr]::Zero
-function Key($vk, $down) { [U]::keybd_event($vk, 0, $(if ($down) { 0 } else { 2 }), $none) }
+function Key($vk, $down) { [U]::keybd_event($vk, [U]::MapVirtualKey($vk, 0), $(if ($down) { 0 } else { 2 }), $none) }  # with its scan code, as a real keyboard: letters are read from it
 function Shot($name) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
