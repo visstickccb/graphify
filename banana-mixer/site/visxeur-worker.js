@@ -1190,28 +1190,7 @@ async function sanctions(env) {
   for (let i = 0; i < lignes.length; i += 6) await log(env, lignes.slice(i, i + 6).join("\n\n"), undefined, LOG_SANCTIONS); // une raison peut faire 512 caractères
 }
 
-// ---------- Arrivées : mot de bienvenue et invitations. Aucun rôle n'est donné : chacun choisit les siens ----------
-// shortcut: seulement les 1000 premiers membres de la liste, ajouter la pagination (after=) au-delà de 1000 membres
-async function arrivees(env) {
-  const r = await discord(env, "GET", "/guilds/" + env.GUILD_ID + "/members?limit=1000");
-  if (!r.ok || !Array.isArray(r.data)) {
-    MEMOIRE.erreurArrivee = true;
-    return ecrire(env, "erreur_arrivee", r.code + " " + JSON.stringify(r.data).slice(0, 150));
-  }
-  if (MEMOIRE.erreurArrivee !== false) { if (await lire(env, "erreur_arrivee")) await oublier(env, "erreur_arrivee"); MEMOIRE.erreurArrivee = false; }
-  await boosts(env, r.data).catch(err => ecrire(env, "erreur_boosts", new Date().toISOString() + " " + String(err && err.message || err).slice(0, 300)));
-  const date = m => Date.parse(m.joined_at), depuis = t => r.data.filter(m => m.user && !m.user.bot && date(m) > t).sort((a, b) => date(a) - date(b));
-  let ids = [];
-  if (depuis(MEMOIRE.arrivee || 0).length) { // la base n'est relue que si quelqu'un semble nouveau
-    const vue = Number(await lire(env, "arrivee_vue")), nouveaux = depuis(vue), servis = vue ? nouveaux.slice(0, 20) : nouveaux; // les suivants au prochain passage
-    MEMOIRE.arrivee = servis.length ? date(servis.at(-1)) : vue;
-    if (servis.length) await ecrire(env, "arrivee_vue", String(MEMOIRE.arrivee)); // avant d'écrire : jamais deux bienvenues
-    if (vue) ids = servis.map(m => m.user.id); // premier passage : ceux qui sont déjà là sont seulement notés
-  }
-  await Promise.all([pingBienvenue(env, ids), quiAInvite(env, ids)]);
-}
-
-// ---------- Boutons du bot : tickets, rôles à choisir, patch-notes ----------
+// ---------- Boutons du bot : tickets, patch-notes ----------
 const VX_ROLE_CREATOR = "1578930906968887299", VX_SALON_SUPPORT = "1578930924823777320";
 const editer = (env, it, content, components = []) => discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { content, components, allowed_mentions: { parse: [] } });
 
@@ -1228,7 +1207,6 @@ function botClic(env, it, ctx) {
     options: Object.entries(TICKET_SUJETS).map(([value, [emoji, label, description]]) => ({ value, label, description, emoji: { name: emoji } })) }] }] } });
   if (id === "ticket_sujet") return faire(ticketOuvrir(env, it, it.data.values[0]), 6);
   if (/^ticket_fermer:\d+$/.test(id)) return faire(ticketFermer(env, it, Number(id.slice(14))));
-  if (id.startsWith("role:")) return faire(roleChoisir(env, it, id.slice(5)));
   return null;
 }
 
@@ -1305,27 +1283,6 @@ async function ticketRanger(env, t, par) {
     fields: [{ name: "Ouvert", value: s(t.cree), inline: true }, { name: "Fermé", value: s(Date.now()), inline: true }, { name: "Messages", value: String(l.length) + (perdus ? "\n" + gwNombre(perdus, "fichier") + " trop lourd" + (perdus > 1 ? "s" : "") + " ou illisible" + (perdus > 1 ? "s" : "") + ", pas gardé" + (perdus > 1 ? "s" : "") : ""), inline: true }] }] }, fichiers);
   const r = await discord(env, "DELETE", "/channels/" + t.salon, undefined, "Ticket " + t.id + " fermé");
   if (!r.ok && r.code !== 404) throw new Error("la copie est gardée, mais Discord refuse de supprimer le fil (" + r.code + ")");
-}
-
-// Rôles à choisir : sans aucun droit, ils servent à ne prévenir que les personnes concernées (liste « Mentionner » du panel)
-const ROLES_CHOIX = {
-  client: ["Client", VX_ROLE_CLIENT], // prévenu des annonces, des patch-notes et des giveaways
-  fr: ["Français", "1585330128102236220"], en: ["English", "1585330129742336065"],
-  rust: ["Rust", "1585330130559967344"], valorant: ["Valorant", "1585330131759530084"], cs2: ["CS2", "1585330133110235146"], fortnite: ["Fortnite", "1585330134322249829"], apex: ["Apex Legends", "1585330137770102986"],
-  warzone: ["Warzone", "1585330138831397068"], tarkov: ["Tarkov", "1585330140064522402"], minecraft: ["Minecraft", "1585330143017181276"], gta: ["GTA V", "1585330145777029150"], lol: ["League of Legends", "1585330146855100567"],
-};
-async function roleChoisir(env, it, cle) {
-  if (!Object.hasOwn(ROLES_CHOIX, cle)) return repondre(env, it, "Ce rôle n'existe plus.", false);
-  const [nom, id] = ROLES_CHOIX[cle], a = new Set(it.member.roles || []), chemin = "/guilds/" + env.GUILD_ID + "/members/" + it.member.user.id + "/roles/", retire = a.has(id);
-  const r = await discord(env, retire ? "DELETE" : "PUT", chemin + id, undefined, "Choisi par le membre");
-  if (!r.ok) return repondre(env, it, "⚠️ Discord refuse (" + r.code + "). Réessaie dans une minute.", false);
-  retire ? a.delete(id) : a.add(id);
-  const autre = { fr: ROLES_CHOIX.en[1], en: ROLES_CHOIX.fr[1] }[cle]; // une seule langue à la fois
-  if (autre && !retire && a.has(autre) && (await discord(env, "DELETE", chemin + autre, undefined, "Une seule langue")).ok) a.delete(autre);
-  const liste = Object.values(ROLES_CHOIX).filter(([, x]) => a.has(x)).map(([n]) => n).join(", ");
-  await repondre(env, it, a.has(ROLES_CHOIX.en[1])
-    ? (retire ? "➖ **" + nom + "** removed." : "✅ **" + nom + "** added.") + (liste ? "\nYour roles: " + liste + ". Click again to remove one." : "")
-    : (retire ? "➖ **" + nom + "** retiré." : "✅ **" + nom + "** ajouté.") + (liste ? "\nTes rôles : " + liste + ". Reclique pour en retirer un." : ""), true);
 }
 
 // Merci à chaque boost, avec ce que Booster débloque. Appelée avec la liste des membres déjà lue pour le rôle d'arrivée : aucun appel de plus.

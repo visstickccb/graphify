@@ -41,13 +41,10 @@ async function estFondateur(env, it) { return it.member.user.id === "chef"; }
 async function repondre(env, it, t) { globalThis.__reponse = t; }
 const VERT = 0x5EE6A8;
 async function log(env, t, couleur, salon) { (globalThis.__logs ||= []).push([salon, t]); }
-async function pingBienvenue(env, ids) { if (ids.length) (globalThis.__arrives ||= []).push(ids); }
-async function quiAInvite() {}
-const oublier = async (env, k) => { delete globalThis.__config[k]; };
 const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.id; };
 const MEMOIRE = {};
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, arrivees, sanctions };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, sanctions };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -558,7 +555,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.equal((await panel("POST", { lien: "https://vm.tiktok.com/ZNabc/" })).status, 200); page.push(v[3]); await passer(); assert.equal(envois.length, 2, "sent by hand: not sent again");
   globalThis.fetch = vieux;
 }
-// The bot's buttons: tickets, roles to pick, thanks for a boost, patch notes published by the Creator only
+// The bot's buttons: tickets, thanks for a boost, sanctions, patch notes published by the Creator only
 {
   const avantD = globalThis.__discord, avantF = globalThis.fetch, appels = []; let refus = null, n = 0, fil = [];
   globalThis.__discord = async (chemin, corps, methode) => {
@@ -610,25 +607,8 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   for (let i = 0; i < 3; i++) { db.exec("UPDATE tickets SET statut = 'ferme' WHERE membre = '11'"); await clic("ticket_sujet", "11", { values: ["audio"] }); }
   db.exec("UPDATE tickets SET statut = 'ferme' WHERE membre = '11'"); assert.match((await clic("ticket_sujet", "11", { values: ["audio"] })).dit, /et 5 par jour/);
 
-  // Roles: only those of the list, a second click takes it off, one language at a time
-  const FR = "1585330128102236220", EN = "1585330129742336065", RUST = "1585330130559967344";
-  assert.match((await clic("role:constructor", "12")).dit, /n'existe plus/); assert.equal(appels.length, 0);
-  assert.match((await clic("role:rust", "12", { roles: [FR] })).dit, /Rust\*\* ajouté.\nTes rôles : Français, Rust/); assert.equal(appels[0].chemin, "/guilds/G/members/12/roles/" + RUST);
-  assert.match((await clic("role:rust", "12", { roles: [RUST] })).dit, /retiré/); assert.equal(appels[0].methode, "DELETE");
-  assert.match((await clic("role:en", "12", { roles: [FR, RUST] })).dit, /added.\nYour roles: English, Rust/); assert.deepEqual(appels.map(a => a.methode), ["PUT", "DELETE"]);
-
-  assert.match((await clic("role:client", "12")).dit, /Client\*\* ajouté/); assert.equal(appels[0].chemin, "/guilds/G/members/12/roles/1578930908805726341");
-
-  // Arrivals: no role given; those already there are only noted, each new member is welcomed once, twenty at a time
-  const J = (id, s) => ({ user: { id }, joined_at: new Date(1.79e12 + s * 1000).toISOString(), roles: [] }); let membres = [J("1", 0), J("2", 5)];
-  const avantA = globalThis.__discord; globalThis.__discord = async (chemin, corps, methode) => { appels.push({ chemin, corps, methode }); return { ok: true, code: 200, data: membres }; };
-  appels.length = 0; globalThis.__arrives = []; await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives, []);
-  membres = [J("3", 9), ...membres, { ...J("4", 9), user: { id: "4", bot: true } }]; await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives, [["3"]]);
-  membres = membres.concat(Array.from({ length: 25 }, (_, i) => J("r" + i, 20 + i))); await mod.arrivees(E); await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives.slice(1).map(x => x.length), [20, 5]);
-  assert.ok(appels.every(a => a.methode === "GET"), "nobody gets a role by itself");
-
   // Sanctions made by hand in Discord: only from now on, not those of the bot, once
-  let journal = [{ id: "100", action_type: 22, user_id: "1", target_id: "2" }]; const vus = [];
+  const avantA = globalThis.__discord; let journal = [{ id: "100", action_type: 22, user_id: "1", target_id: "2" }]; const vus = [];
   globalThis.__discord = async chemin => { vus.push(chemin); const ap = BigInt(chemin.match(/after=(\d+)/)?.[1] || 0); return { ok: true, code: 200, data: { audit_log_entries: journal.filter(e => BigInt(e.id) > ap) } }; };
   globalThis.__logs = []; await mod.sanctions(E); assert.deepEqual(globalThis.__logs, []);
   const mute = v => [{ key: "communication_disabled_until", new_value: v }];
