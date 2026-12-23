@@ -1,3 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>Essai liste</title><body>
-<p><u style="cursor:pointer" id="on">Activer les notifications</u> pour les nouveaux messages</p><button id="pos">Demander la position</button><button id="ess">Envoyer un essai</button><p id="r"></p>
-<script>let j='';const m=()=>r.textContent='etat '+Notification.permission+j;setInterval(m,500);on.onclick=()=>Notification.requestPermission();pos.onclick=()=>navigator.geolocation.getCurrentPosition(()=>{},()=>{});ess.onclick=()=>{j+=' clic';const n=new Notification('Alice '+Date.now(),{body:'Nouveau Chat'});n.onshow=()=>j+=' montree';n.onerror=()=>j+=' erreur';n.onclose=()=>j+=' fermee';};</script>
