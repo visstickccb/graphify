@@ -105,6 +105,7 @@ private:
     void downloadUpdate(const juce::String& url, const juce::String& version);
     vv::Values effective() const;
     float colourCap() const;
+    juce::String premiumPerk() const;
     juce::StringArray names() const;
     vv::Values valuesOf(const juce::String& name) const;
     std::pair<juce::String, vv::Values>* findUser(const juce::String& name);

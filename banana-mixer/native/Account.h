@@ -30,6 +30,7 @@ public:
         boosterFlag = props.getBoolValue("vxBooster", false);
         staffFlag = props.getBoolValue("vxStaff", false);
         streamerFlag = props.getBoolValue("vxStreamer", false);
+        colourMax = props.getIntValue("vxColours", 150);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
        #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic, booster, premium, streamer, staff or ceo
@@ -44,6 +45,7 @@ public:
             prem = fake == "premium" || fake == "staff" || fake == "streamer";
             staffFlag = fake == "staff";
             streamerFlag = fake == "streamer";
+            colourMax = staffFlag ? 100 : streamerFlag ? 120 : 150;
             ceoFlag = fake == "ceo";
             boosterFlag = fake == "booster";
             answered = true;
@@ -69,6 +71,8 @@ public:
     // As the site says it: "ceo" (Creator), "staff", "streamer", "premium", "booster" or "basic", for ui::gradeOf
     juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : streamerFlag ? "streamer" : "premium") : booster() ? "booster" : "basic"; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
+    // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 150 Premium and Creator, 120 Streamer, 100 Staff
+    float colours() const { return premium() ? (float) colourMax : booster() ? 62.0f : 50.0f; }
     bool busy() const { return loggingIn; }
     bool known() const { return answered; }            // the site has answered since the app started
     bool google() const { return googleOn; }           // the site offers Google (known once asked, signed out)
@@ -158,6 +162,7 @@ public:
                 a.boosterFlag = (bool) r["booster"];
                 a.staffFlag = (bool) r["staff"];
                 a.streamerFlag = (bool) r["streamer"];
+                a.colourMax = juce::jlimit(50, 150, (int) r["couleurs"]);
                 a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
                 // Ask again right when the trial ends, so Premium goes away then and not up to 10 min later
                 const auto left = a.trialEnd - juce::Time::currentTimeMillis();
@@ -275,6 +280,7 @@ private:
         props.setValue("vxBooster", boosterFlag);
         props.setValue("vxStaff", staffFlag);
         props.setValue("vxStreamer", streamerFlag);
+        props.setValue("vxColours", colourMax);
         props.setValue("vxTrialEnd", trialEnd);
         props.setValue("vxInvite", invite);
         props.saveIfNeeded();
@@ -286,6 +292,7 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite, deviceCode, deviceLink;
     bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, streamerFlag = false, loggingIn = false, answered = false, googleOn = false;
+    int colourMax = 150;
     juce::int64 deviceEnd = 0;
     juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false }, cancelled { false };

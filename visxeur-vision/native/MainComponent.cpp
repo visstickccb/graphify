@@ -969,7 +969,7 @@ void MainComponent::select(const juce::String& name)
                                                 : tx("Tes réglages · enregistre-les comme profil avec +"),
                 juce::dontSendNotification);
     if (effective() != values)
-        sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec un compte Basic"), juce::dontSendNotification);
+        sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec ton grade"), juce::dontSendNotification);
     apply();
     save();
 }
@@ -987,7 +987,7 @@ void MainComponent::retint()
 void MainComponent::changed(int id, float value)
 {
     const float cap = colourCap();
-    if ((id == vv::saturation || id == vv::vibrance) && value > cap && !account->premium())
+    if ((id == vv::saturation || id == vv::vibrance) && value > cap)
     {
         value = cap;
         values[(size_t) id] = value;
@@ -1012,15 +1012,21 @@ void MainComponent::changed(int id, float value)
     apply();
 }
 
-// What reaches the screen: Basic accounts get the free part only; the built-in profiles (except Mode nuit) stay whole
+// What reaches the screen: Basic accounts get the free part only, every grade stops at its colour limit; the built-in profiles (except Mode nuit) stay whole
 vv::Values MainComponent::effective() const
 {
     const bool freePreset = findPreset(selected) != nullptr && !vv::premiumPreset(selected.toStdString());
-    return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values, colourCap());
+    return freePreset ? values : account != nullptr && account->premium() ? vv::capped(values, colourCap()) : vv::basic(values, colourCap());
 }
 
-// Saturation and vibrance limit of this account: 50 Basic, 62 Booster (above: the slider's own end, 150)
-float MainComponent::colourCap() const { return account != nullptr && account->booster() ? 62.0f : 50.0f; }
+// Saturation and vibrance limit of this account
+float MainComponent::colourCap() const { return account != nullptr ? account->colours() : 50.0f; }
+
+// What Premium opens, in the account window: with this account's own limit (Streamer and Staff stop lower)
+juce::String MainComponent::premiumPerk() const
+{
+    return tx("Couleurs jusqu'à ") + juce::String(account->premium() ? (int) colourCap() : 150) + tx(", tous les réglages, profils nuit, forum");
+}
 
 // A slider being dragged asks for this far more often than a screen can show it: 40 times a second is enough
 void MainComponent::apply()
@@ -1795,6 +1801,7 @@ void MainComponent::applyAccount()
                              : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
+    if (sheet != nullptr) sheet->perks.back().text = premiumPerk();
     for (auto& c : editor->cards) c->setLocked(!premium);
     vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
     profiles->setPremium(premium);
@@ -1811,7 +1818,7 @@ void MainComponent::accountMenu()
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
           { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
-          { tx("Couleurs jusqu'à 150, tous les réglages, profils nuit, forum"), S::premium } });
+          { premiumPerk(), S::premium } });
     sheet->onClose = shut;
     appear(*sheet);
     sheet->grabKeyboardFocus();

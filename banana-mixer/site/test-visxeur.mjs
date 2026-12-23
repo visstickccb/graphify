@@ -452,9 +452,13 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const jeton = "c".repeat(64), empreinte = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(jeton)))].map(b => b.toString(16).padStart(2, "0")).join("");
   db.prepare("INSERT INTO vx_sessions VALUES (?, ?, ?, 'app')").run(empreinte, id, Date.now() + 1e9);
   const moi = async () => { db.prepare("UPDATE vx_comptes SET premium_verifie = 0 WHERE id = ?").run(id); return (await call("GET", "/visxeur/api/moi", { bearer: jeton })).data; };
-  roles = ["1585084756213637315"]; let d = await moi(); assert.deepEqual([d.rang, d.premium, d.streamer, d.staff, d.limites.sons], ["streamer", true, true, false, null]);
+  roles = ["1585084756213637315"]; let d = await moi(); assert.deepEqual([d.rang, d.premium, d.streamer, d.staff, d.limites.sons, d.couleurs], ["streamer", true, true, false, null, 120]);
   assert.equal((await mod.vxPanel(env)).comptes.find(c => c.id === id).rang, "streamer");
-  roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer], ["staff", false]);
+  roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer, d.couleurs], ["staff", false, 120]);
+  // Colour limit: the best of the roles, whatever the name shown; the trial gives Premium's, a grade set from the panel its own
+  for (const [r, n] of [[["1578930907983777853"], 100], [["1578930907983777853", "1579610610432217209"], 150], [["1579610610432217209"], 150], [["1580993369331470487"], 62], [[], 50]]) { roles = r; assert.equal((await moi()).couleurs, n); }
+  db.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").run(Date.now() + 1e6, id); assert.equal((await moi()).couleurs, 150); db.prepare("UPDATE vx_comptes SET essai_fin = NULL WHERE id = ?").run(id);
+  await mod.vxDefinirRang(env, id, "staff"); assert.equal((await moi()).couleurs, 100); await mod.vxDefinirRang(env, id, "");
   roles = []; assert.equal((await moi()).rang, "basic");
   assert.ok((await mod.vxDefinirRang(env, id, "streamer")).ok); assert.equal((await moi()).rang, "streamer"); await mod.vxDefinirRang(env, id, "");
   roles = avant; globalThis.__discord = d0;

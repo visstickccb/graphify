@@ -9,6 +9,8 @@ const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BO
 const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
 const VX_ROLE_STAFF = "1578930907983777853";    // Staff : tout ouvert comme Premium, sous son propre nom
 const VX_ROLE_STREAMER = "1585084756213637315"; // Streamer : tout ouvert comme Premium, sous son propre nom
+// Saturation et vibrance maximum dans VX Optic. Avec plusieurs rôles, le plus haut compte
+const VX_COULEURS = { ceo: 150, premium: 150, streamer: 120, staff: 100, booster: 62, basic: 50 };
 const VX_SALON_AVIS = "1581349642166341712";    // #avis-appli : par son numéro, le salon peut changer de nom
 // Le grade d'un compte, du plus haut au plus bas (deux ? : les comptes Discord du propriétaire). "ceo" s'affiche « Creator » : les applis déjà installées connaissent ce mot-là
 const VX_RANG = "CASE WHEN c.rang_manuel = 'ceo' OR c.discord_id IN (?, ?) THEN 'ceo' " +
@@ -42,6 +44,7 @@ async function vxTables(env) {
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN booster INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN staff INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN streamer INTEGER DEFAULT 0").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN couleurs INTEGER").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -80,9 +83,10 @@ async function vxPremium(env, c) {
   const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
   if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
   const roles = r.ok && Array.isArray(r.data && r.data.roles) ? r.data.roles : [];
-  const s = roles.includes(VX_ROLE_STAFF), t = roles.includes(VX_ROLE_STREAMER), p = s || t || roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
-  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, streamer = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, t ? 1 : 0, Date.now(), c.id).run();
-  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0; c.streamer = t ? 1 : 0;
+  const s = roles.includes(VX_ROLE_STAFF), t = roles.includes(VX_ROLE_STREAMER), achete = roles.includes(VX_ROLE_PREMIUM), p = s || t || achete, b = roles.includes(VX_ROLE_BOOSTER);
+  const l = VX_COULEURS, couleurs = achete ? l.premium : t ? l.streamer : s ? l.staff : b ? l.booster : l.basic;
+  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, streamer = ?, couleurs = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, t ? 1 : 0, couleurs, Date.now(), c.id).run();
+  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0; c.streamer = t ? 1 : 0; c.couleurs = couleurs;
   return p;
 }
 
@@ -94,11 +98,14 @@ const vxStreamer = c => c.rang_manuel ? c.rang_manuel === "streamer" : !!c.strea
 async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
   const booster = !premium && vxBooster(c), staff = premium && vxStaff(c), streamer = premium && !staff && vxStreamer(c);
+  const rang = vxEstCeo(env, c) ? "ceo" : staff ? "staff" : streamer ? "streamer" : premium ? "premium" : booster ? "booster" : "basic";
+  const essai = (c.essai_fin || 0) > Date.now() && !c.rang_manuel;
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
-    essai_fin: (c.essai_fin || 0) > Date.now() && !c.rang_manuel ? c.essai_fin : null,
-    booster, staff, streamer, rang: vxEstCeo(env, c) ? "ceo" : staff ? "staff" : streamer ? "streamer" : premium ? "premium" : booster ? "booster" : "basic",
+    essai_fin: essai ? c.essai_fin : null,
+    booster, staff, streamer, rang,
+    couleurs: essai ? VX_COULEURS.premium : rang === "ceo" || c.rang_manuel || !c.discord_id ? VX_COULEURS[rang] : c.couleurs || VX_COULEURS[rang],
     limites: { sons: premium ? null : booster ? VX_SONS_BOOSTER : VX_SONS_GRATUITS, voix: premium ? "toutes" : booster ? "grave et UHQ" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };

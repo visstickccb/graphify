@@ -61,7 +61,12 @@ int main()
         if (premiumPreset(p.name)) { const auto v = presetValues(p); assert(basic(v) != v); }
     for (int i = 0; i < count; ++i) { auto v = defaults(); v[i] = params[i].hi; assert((basic(v) != v) == (premiumParam(i) || i == saturation || i == vibrance)); }
 
-    // Premium and above: saturation and vibrance go to 150, and greys still stay grey there
+    // Staff and Streamer: everything Premium has, with a lower colour limit
+    v = defaults();
+    v[saturation] = 150; v[vibrance] = 110; v[shadows] = 40;
+    { const auto c = capped(v, 120); assert(c[saturation] == 120 && c[vibrance] == 110 && c[shadows] == 40 && capped(v, 150) == v); }
+
+    // Premium: saturation and vibrance go to 150, and greys still stay grey there
     for (int id : { saturation, vibrance }) assert(params[id].hi == 150);
     v = defaults();
     v[saturation] = v[vibrance] = 150;

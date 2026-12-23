@@ -44,8 +44,9 @@ struct AccountSheet : juce::Component, private juce::Timer
 {
     enum Rank { basic, booster, premium };
     struct Perk { juce::String text; Rank from; };
+    std::vector<Perk> perks;
 
-    AccountSheet(vx::Account& a, bool soundApp, std::vector<Perk> p) : account(a), sound(soundApp), perks(std::move(p))
+    AccountSheet(vx::Account& a, bool soundApp, std::vector<Perk> p) : perks(std::move(p)), account(a), sound(soundApp)
     {
         styleLabel(title, 27.0f, text, true);
         styleLabel(sub, 14.0f, muted, false, juce::Justification::topLeft);
@@ -352,7 +353,6 @@ private:
 
     vx::Account& account;
     const bool sound;
-    const std::vector<Perk> perks;
     juce::Label title, sub;
     ProviderButton discordBtn { true }, googleBtn { false };
     Pill main { "", Pill::Look::grad }, second { "" }, out { tx("Se déconnecter") };
