@@ -89,3 +89,6 @@ ecrire('7-patch-notes', [['POST', `/channels/${id('patch-notes')}/messages`, { f
   t(`## Les grades\n- Nouveau grade **Staff**, et CEO devient **Creator**\n- Une couleur chacun, la même dans les applis, sur le site et ici : <@&${R.creator}> <@&${R.staff}> <@&${R.premium}> <@&${R.booster}>\n\n**Corrigé**\n- Les avis envoyés depuis l\'appli arrivent maintenant dans ${s('avis-appli')}`),
   ligne,
   t(`**Déjà installé ?** Clique sur **↻** en haut de l\'appli.\n**Nouveau ?** C\'est par ici : ${s('téléchargement')}\n-# Macros et réticule : certains anti-triche ne les aiment pas, à tes risques.`)] }] }, undefined, ['patch-notes.jpg', 'patch-optic.jpg', 'logo-optic.png', 'logo-audio.png']]]);
+
+// Le grade Streamer dans la liste des rangs, sous la page de téléchargement
+ecrire('8-streamer', relire('4-messages', id('téléchargement')));
