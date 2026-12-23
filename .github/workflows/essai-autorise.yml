@@ -14,8 +14,9 @@ jobs:
           $e = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $c = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
           function ouvrir($nav, $dossier, $appli) { $a = @("--no-first-run","--no-default-browser-check","--user-data-dir=$env:RUNNER_TEMP\$dossier"); if ($appli) { $a += "--app=$u" } else { $a += $u }; Start-Process $nav $a; Start-Sleep 6 }
           function fermer { Get-Process msedge,chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
-          & $x acces | Out-Null
-          Get-Service WpnService,WpnUserService* | Start-Service -ErrorAction Continue; Get-Service WpnService,WpnUserService* | Format-Table Name,Status
-          "== a chaud"; ouvrir $e e1 $true; & $x page avant; & $x admin; & $x fermer msedge; "edge encore en vie : " + @(Get-Process msedge -ErrorAction SilentlyContinue).Count
-          ouvrir $e e1 $true; & $x page relance; & $x notif permis; & $x notif permis2
-          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces | Out-Null; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; & $x notif windows-remis; fermer; exit 0
+          Get-Service WpnUserService* | Start-Service
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"; Set-ItemProperty $k Value Allow
+          "== a chaud"; & $x forcer msedge; & $x forcer chrome
+          ouvrir $e e1 $false; & $x notif edge-onglet; & $x notif edge-onglet2; fermer; ouvrir $e e1 $true; & $x notif edge-appli; & $x acces | Out-Null; & $x notif edge-appli-apres-acces; fermer
+          ouvrir $c c1 $false; & $x notif chrome-onglet
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces | Out-Null; & $x notif windows-remis; fermer; exit 0

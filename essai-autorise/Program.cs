@@ -9,7 +9,7 @@ static class P
     const string T = "Essai liste", C = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener";
     static string Page() => string.Join(" ; ", Fenetres.Lire(T).Select(x => x.texte).Where(t => t.StartsWith("etat")));
     static R Att<R>(Windows.Foundation.IAsyncOperation<R> o) { for (int i = 0; i < 100 && o.Status == Windows.Foundation.AsyncStatus.Started; i++) Thread.Sleep(50); return o.GetResults(); }
-    static string Vues() { try { return UserNotificationListener.Current.GetAccessStatus() + " " + Att(UserNotificationListener.Current.GetNotificationsAsync(NotificationKinds.Toast)).Count + " notifs"; } catch (Exception e) { return e.Message; } }
+    static string Vues() { try { var l = Att(UserNotificationListener.Current.GetNotificationsAsync(NotificationKinds.Toast)); return UserNotificationListener.Current.GetAccessStatus() + " " + l.Count + " [" + string.Join(" / ", l.Select(n => { try { return n.AppInfo.DisplayInfo.DisplayName; } catch (Exception) { return "?"; } })) + "]"; } catch (Exception e) { return e.Message; } }
     static void Main(string[] a)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
