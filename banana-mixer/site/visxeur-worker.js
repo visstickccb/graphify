@@ -498,7 +498,7 @@ async function vxForum(env, request, m, p) {
     const q = new URL(request.url).searchParams, app = q.get("app");
     const types = app === "vision" ? ["vision", "vision"] : app === "cross" ? ["cross", "cross"] : app === "core" ? ["core", "core"] : app === "clip" ? ["clip", "clip"] : ["config", "soundboard"];  // one forum per app
     const ordre = q.get("tri") === "populaires" ? "likes DESC, f.installs DESC, f.id DESC" : "f.id DESC";  // never user text in the SQL
-    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, f.officiel, k.duree, c.nom, c.discord_nom, " +
+    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, f.officiel, CASE WHEN f.type = 'vision' THEN f.reglages END AS reglages, k.duree, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
       "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +
@@ -506,11 +506,12 @@ async function vxForum(env, request, m, p) {
       "FROM vx_configs f LEFT JOIN vx_comptes c ON c.id = f.compte_id LEFT JOIN vx_clips k ON k.config_id = f.id " +
       "WHERE (c.id IS NOT NULL OR f.officiel = 1) AND COALESCE(f.type, 'config') IN (?, ?) AND (COALESCE(f.type, 'config') <> 'clip' OR k.message IS NOT NULL) ORDER BY " + ordre + " LIMIT 100")
       .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, types[0], types[1]).all();
-    const ceo = vxEstCeo(env, c);
+    const ceo = vxEstCeo(env, c), premium = c ? await vxPremium(env, c) : false;
     return json({
-      premium: c ? await vxPremium(env, c) : false,
+      premium,
       configs: r.results.map(x => ({ id: x.id, type: x.type || "config", sons: x.nb_sons || 0, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
-        duree: x.duree || 0, likes: x.likes, aime: !!x.aime, officiel: !!x.officiel, auteur: x.officiel ? "Visxeur" : x.nom || x.discord_nom || "Membre", rang: x.officiel ? "ceo" : x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
+        duree: x.duree || 0, likes: x.likes, aime: !!x.aime, officiel: !!x.officiel, auteur: x.officiel ? "Visxeur" : x.nom || x.discord_nom || "Membre", rang: x.officiel ? "ceo" : x.rang, supprimable: !!c && (ceo || x.compte_id === c.id),
+        ...(x.reglages && (x.officiel || premium) ? { reglages: JSON.parse(x.reglages) } : {}) })),  // l'aperçu dans l'appli : seulement ce que ce compte peut installer
     });
   }
   let r;

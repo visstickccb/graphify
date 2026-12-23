@@ -224,6 +224,11 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   const vus = (await call("GET", "/visxeur/api/forum?app=vision")).data.configs;
   assert.deepEqual([vus.length, vus[0].officiel, vus[0].auteur, vus[0].rang, vus[0].supprimable], [officiels.length + 1, true, "Visxeur", "ceo", false]);
   assert.equal(vus.at(-1).officiel, false);
+  // What a profile does to a picture: the official ones for everyone, the others for those who can install them, never the Audio ones
+  assert.deepEqual(vus[0].reglages, officiels.at(-1).reglages);
+  const apercus = async bearer => Object.fromEntries([...(await call("GET", "/visxeur/api/forum?app=vision", { bearer })).data.configs, ...(await call("GET", "/visxeur/api/forum", { bearer })).data.configs].map(c => [c.id, "reglages" in c]));
+  const [libre, paye] = [await apercus(freeTok), await apercus(ceoTok)];
+  assert.deepEqual([libre[vus[0].id], libre[vis.data.id], paye[vis.data.id], paye[audio.data.id]], [true, false, true, false]);
   const pris = await call("GET", "/visxeur/api/forum/" + vus[0].id);
   assert.deepEqual([pris.status, pris.data.type, pris.data.reglages], [200, "vision", officiels.at(-1).reglages]);
   assert.equal((await call("GET", "/visxeur/api/forum?app=vision")).data.configs[0].installs, 1);

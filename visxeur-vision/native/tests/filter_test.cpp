@@ -9,6 +9,8 @@
 #include "Sight.h"
 #include "Chime.h"
 #include "Cut.h"
+#include "Look.h"
+#include "Games.h"
 #include <random>
 #include <sstream>
 #include <tuple>
@@ -441,6 +443,43 @@ int main()
             assert(s.vision == (t != Trouble::day));
             if (s.vision) assert(ramp(seen(presetValues(*p), 1.0f, 0.5f))[1][8] > 1.5f * 8 / 255.0f);  // the darkest corners do open
         }
+
+    // Copy a look: from a made-up scene, the look of a profile is found again, inside what the account may use
+    {
+        std::mt19937 rnd(3);
+        Pixels scene;
+        for (int i = 0; i < 2304; ++i)  // sky, grass, stone, in every light
+        {
+            const float l = 20.0f + (float) (rnd() % 200), tone[3][3] { { 0.8f, 0.9f, 1.1f }, { 0.8f, 1.0f, 0.5f }, { 1.0f, 0.85f, 0.75f } };
+            const auto& c = tone[i % 3];
+            scene.push_back({ (unsigned char) std::min(255.0f, l * c[0]), (unsigned char) std::min(255.0f, l * c[1]), (unsigned char) std::min(255.0f, l * c[2]) });
+        }
+        assert(apart(lookOf(scene, copyLook(scene, lookOf(scene), true, 150)), lookOf(scene)) < 1e-6f);  // already the same: nothing moves
+        for (auto& p : presets)
+            for (const bool premium : { false, true })
+            {
+                const auto want = lookOf(scene, presetValues(p));
+                const float cap = premium ? 150.0f : 50.0f;
+                const auto v = copyLook(scene, want, premium, cap);
+                assert(v == (premium ? capped(v, cap) : basic(v, cap)));
+                assert(apart(lookOf(scene, v), want) < 0.3f * apart(lookOf(scene), want) + 0.0004f);
+                for (int i = 0; i < count; ++i) assert(v[(size_t) i] >= params[(size_t) i].lo && v[(size_t) i] <= params[(size_t) i].hi);
+            }
+    }
+
+    // The strength of a profile: nothing at 0, itself at 1, half way in between, the hue by its shorter way
+    for (auto& p : presets) assert(faded(presetValues(p), 0) == defaults() && faded(presetValues(p), 1) == presetValues(p));
+    {
+        auto v = defaults();
+        v[saturation] = 40; v[vv::gamma] = 1.5f; v[hue] = 340;
+        const auto h = faded(v, 0.5f);
+        assert(h[saturation] == 20 && h[vv::gamma] == 1.25f && h[hue] == 350);
+    }
+
+    // Games, by their program or by the window of their engine; a browser or a video in full screen is not one
+    assert(gameOf("RustClient.exe", "UnityWndClass") == "Rust" && gameOf("VALORANT-Win64-Shipping.exe", "VALORANTUnrealWindow") == "Valorant" && gameOf("FiveM_b2802_GTAProcess.exe", "grcWindow") == "GTA V");
+    assert(gameOf("javaw.exe", "GLFW30") == "Minecraft" && gameOf("javaw.exe", "SunAwtFrame").empty() && gameOf("chrome.exe", "Chrome_WidgetWin_1").empty() && gameOf("", "").empty());
+    assert(gameOf("Palworld-Win64-Shipping.exe", "UnrealWindow") == "Palworld" && gameOf("hollow_knight.exe", "UnityWndClass") == "Hollow_knight");
 
     std::puts("filter ok");
 }

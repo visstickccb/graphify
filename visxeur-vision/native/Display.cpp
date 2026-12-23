@@ -110,6 +110,51 @@ juce::String fullScreenGame()
          + juce::String((int) (s.bottom - s.top)) + (exclusive() ? " exclusif" : "");
 }
 
+// Name of the program in front, without opening it (an anti-cheat watches who opens its game)
+juce::String frontProgram()
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return {};
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof(e);
+    juce::String name;
+    for (BOOL ok = Process32FirstW(snap, &e); ok && name.isEmpty(); ok = Process32NextW(snap, &e))
+        if (e.th32ProcessID == pid) name = e.szExeFile;
+    CloseHandle(snap);
+    return name;
+}
+
+// A picture copied anywhere (Win+Shift+S, "copy image" in a browser): Windows gives it as a bitmap whatever it was
+juce::Image copiedPicture()
+{
+    juce::Image out;
+    if (!IsClipboardFormatAvailable(CF_BITMAP) || !OpenClipboard(nullptr)) return out;
+    BITMAP b {};
+    if (auto h = (HBITMAP) GetClipboardData(CF_BITMAP); h != nullptr && GetObjectW(h, sizeof(b), &b) != 0 && b.bmWidth > 0 && b.bmHeight > 0 && (juce::int64) b.bmWidth * b.bmHeight <= 64000000)
+    {
+        BITMAPINFO info {};
+        info.bmiHeader = { sizeof(BITMAPINFOHEADER), b.bmWidth, -b.bmHeight, 1, 32, BI_RGB, 0, 0, 0, 0, 0 };
+        std::vector<juce::uint32> px((size_t) b.bmWidth * (size_t) b.bmHeight);
+        HDC dc = GetDC(nullptr);
+        if (GetDIBits(dc, h, 0, (UINT) b.bmHeight, px.data(), &info, DIB_RGB_COLORS) == b.bmHeight)
+        {
+            out = juce::Image(juce::Image::RGB, b.bmWidth, b.bmHeight, false, juce::SoftwareImageType());
+            juce::Image::BitmapData to(out, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < b.bmHeight; ++y)
+                for (int x = 0; x < b.bmWidth; ++x)
+                {
+                    const auto p = px[(size_t) y * (size_t) b.bmWidth + (size_t) x];
+                    ((juce::PixelRGB*) to.getPixelPointer(x, y))->setARGB(255, (juce::uint8) (p >> 16), (juce::uint8) (p >> 8), (juce::uint8) p);
+                }
+        }
+        ReleaseDC(nullptr, dc);
+    }
+    CloseClipboard();
+    return out;
+}
+
 juce::String frontScreen()
 {
     MONITORINFOEXW mi {};
@@ -674,7 +719,19 @@ void Display::off() { on = false; }
 void Display::keep(bool) {}
 void Display::save() {}
 void Display::colours() {}
-juce::String fullScreenGame() { return {}; }
+// shortcut: a make-believe game in front (VXOPTIC_FAKE_GAME="UnityWndClass RustClient.exe") and copied picture (VXOPTIC_FAKE_CLIP=file), for testing only
+static juce::StringArray fakeGame()
+{
+    const auto v = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_GAME", {});  // or the path of a file that says it, to start and stop the game
+    return juce::StringArray::fromTokens(v.startsWithChar('/') ? juce::File(v).loadFileAsString().trim() : v, " ", "");
+}
+juce::String fullScreenGame() { return fakeGame().isEmpty() ? juce::String() : fakeGame()[0] + " 1 2560x1440"; }
+juce::String frontProgram() { return fakeGame().size() > 1 ? fakeGame().joinIntoString(" ", 1) : juce::String(); }
+juce::Image copiedPicture()
+{
+    const auto f = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_CLIP", {});
+    return f.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(juce::File(f)).convertedToFormat(juce::Image::RGB);
+}
 bool hdrOn(const juce::StringArray&) { return false; }
 const char* driverSaturation(const juce::String&, float&, bool, juce::String*) { return nullptr; }
 bool unlockGammaRange() { return false; }

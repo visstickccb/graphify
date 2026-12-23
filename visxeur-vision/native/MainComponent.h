@@ -22,6 +22,8 @@ struct FilterCard;
 struct VisionCard;
 struct BlindCard;
 struct SightPage;
+struct LookPage;
+struct WeekPage;
 struct NewsPage;
 struct GuidePage;
 struct KeysPage;
@@ -36,7 +38,7 @@ juce::Image smallLogo();  // kept in ordinary memory: a picture of the graphics 
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
-class MainComponent : public juce::Component, private juce::Timer
+class MainComponent : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     MainComponent();
@@ -47,6 +49,11 @@ public:
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+    bool isInterestedInFileDrag(const juce::StringArray&) override;
+    void fileDragEnter(const juce::StringArray&, int, int) override;
+    void fileDragExit(const juce::StringArray&) override;
+    void filesDropped(const juce::StringArray&, int, int) override;
     void windowShown(bool on);  // on the screen, or in the tray or the taskbar
 
 private:
@@ -73,6 +80,11 @@ private:
     void trayMenu();
     void linkGame(const juce::String& profile);
     void watchGames();
+    void seeGame();
+    void offerProfile();
+    void openWeek();
+    juce::Image thumbnail(const juce::var& settings);
+    void savePicture(const juce::Image& img, const juce::String& name);
     juce::StringArray devices() const;
     void appear(juce::Component& c);
     void showScreens();
@@ -109,11 +121,22 @@ private:
     void askPremium(const juce::String& why);
     void forumRefresh();
     void forumShare();
-    void forumInstall(int id, const juce::String& title);
+    void forumInstall(int id, const juce::String& title, const juce::String& exe = {});
     void forumDelete(int id, const juce::String& title);
     void checkUpdate(bool manual);
     void downloadUpdate(const juce::String& url, const juce::String& version);
+    vv::Values allowed() const;
     vv::Values effective() const;
+    float strengthOf(const juce::String& name) const;
+    void setStrength(float s);
+    struct Step { juce::String profile; vv::Values values, custom; float strength; };
+    Step now() const;
+    void remember();
+    void undo(bool back = true);
+    ui::LookPage* openLook();
+    void readProfile(const juce::File& f);
+    void renameProfile(const juce::String& name);
+    bool addShots(const juce::Array<juce::File>& files);
     float colourCap() const;
     juce::String premiumPerk() const;
     juce::StringArray names() const;
@@ -132,6 +155,16 @@ private:
     vv::Values values, custom;                                // custom: the "Personnalisé" profile
     std::vector<std::pair<juce::String, vv::Values>> user;    // profiles made with "+" or imported
     juce::String selected;
+    std::map<juce::String, float> strengths;                  // how strong each profile is, those under 100 % only
+    std::vector<Step> past, future;                           // for Ctrl + Z and Ctrl + Y
+    double lastChange = 0;
+    bool undoing = false;
+    juce::String inFront, playing, playingExe;                // the full screen window, and the game it is
+    double looked = 0, unsaved = 0;                           // when that was last checked; seconds not written yet
+    std::map<juce::String, std::map<juce::String, int>> played;  // seconds by day, then by game (ui::Played)
+    std::pair<juce::String, juce::String> offered;            // game and exe whose official profile is still to be offered
+    std::array<juce::Image, 2> scenes;                        // small pictures for the forum: by day, in the dark
+    juce::StringArray met;                                    // games whose official profile was already offered
     juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
     bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
@@ -161,7 +194,7 @@ private:
         closeBtn { ui::CaptionButton::Kind::close };
     ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, shareBtn { ui::tx("Partager") }, accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
-    std::unique_ptr<juce::Button> soundBtn;
+    std::unique_ptr<juce::Button> soundBtn, undoBtn;
     ui::Flags flags { [this](bool english) { speak(english); } };
     std::unique_ptr<ui::Sounds> sounds;
     std::unique_ptr<ui::PageIn> pageIn;
@@ -218,10 +251,12 @@ private:
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
     std::unique_ptr<ui::SightPage> sight;     // the vision test, while it runs
     std::unique_ptr<ui::GuidePage> guide;     // the first start's questions
+    std::unique_ptr<ui::WeekPage> week;       // the play time recap
+    std::unique_ptr<ui::LookPage> look;       // "Copier un look"
     std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start
-    static constexpr const char* kNews = "1.5";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.6";  // the last news page; to change when there is something worth showing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

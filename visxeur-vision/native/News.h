@@ -7,7 +7,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component, private juce::Timer
 {
-    enum Art { vision, test, wheel, reel, code, photo, obs, blind };
+    enum Art { vision, test, wheel, reel, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;
 
@@ -116,13 +116,25 @@ private:
         eyes = pair(a.getWidth(), a.getHeight(), 0.62f);
         const auto p = phone(a.toFloat()).toNearestInt();
         video = pair(p.getWidth(), p.getHeight() / 2, 0.7f);
-        auto vivid = [&](int w, int h)  // in daylight, with a profile everyone has
+        const auto &warm = vv::presets[2], &vivid = vv::presets[4];
+        auto with = [](const juce::Image& i, const vv::Preset& p) { return filtered(i, vv::presetValues(p)); };
+        const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
+        const auto tunnel = load(BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize);
+        const int w = a.getWidth() - 32, h = a.getHeight() / 2 - 22;
+        liked = with(with(part(rust, w, h, 1.0f), warm), warm);
+        game.first = part(rust, w, h, 0.15f);
+        game.second = with(with(game.first, warm), warm);
+        whole.first = part(rust, a.getWidth(), a.getHeight(), 0.6f);
+        whole.second = with(whole.first, vivid);
+        for (size_t i = 0; i < cards_.size(); ++i)
         {
-            const auto day = part(rust, w, h, 0.6f);
-            return std::pair { day, filtered(day, vv::presetValues(vv::presets[4])) };
-        };
-        cutInTwo = vivid(a.getWidth(), a.getHeight());
-        game = vivid(a.getWidth() - 36, a.getHeight() * 3 / 5);
+            const auto scene = part(i == 1 ? tunnel : rust, 104, 64, 0.5f);
+            cards_[i] = scene.createCopy();
+            juce::Graphics g(cards_[i]);
+            g.drawImage(with(scene, i == 0 ? vivid : i == 1 ? vv::presets[7] : vv::presets[3]), 52, 0, 52, 64, 52, 0, 52, 64);
+            g.setColour(juce::Colours::white);
+            g.fillRect(51, 0, 2, 64);
+        }
         hide();
     }
     void hide()
@@ -137,7 +149,7 @@ private:
         if (!juce::Process::isForegroundProcess()) return;  // left open behind a game, it costs nothing
         if (++ticks % 45 == 0) hot = (hot + 1) % kSlices;
         const float a = juce::MathConstants<float>::twoPi * (float) hot / (float) kSlices;
-        const bool turning = look.step(hot, { std::sin(a), -std::cos(a) });
+        const bool turning = turn.step(hot, { std::sin(a), -std::cos(a) });
         if (now() - hidden > 2.6) hide();
         const double t = std::fmod(now(), 5.2);
         const float wasLit = lit, wasFound = seen;
@@ -147,7 +159,7 @@ private:
         for (size_t i = 0; i < items.size(); ++i)
         {
             const auto k = items[i].art;
-            if (k == test ? !juce::approximatelyEqual(seen, wasFound) : k == wheel ? turning : k >= code || !juce::approximatelyEqual(lit, wasLit)) repaint(arts[i]);
+            if (k == test ? !juce::approximatelyEqual(seen, wasFound) : k == wheel ? turning : k >= look || !juce::approximatelyEqual(lit, wasLit)) repaint(arts[i]);
         }
     }
 
@@ -173,71 +185,86 @@ private:
     {
         const double t = std::fmod(now(), 5.0);
         const float out = 1.0f - ease((t - 4.6) / 0.35);  // everything leaves, then starts again
-        if (i >= code)
+        if (i >= look)
         {
             g.setGradientFill(juce::ColourGradient(juce::Colour(0xff232838), a.getTopLeft(), juce::Colour(0xff14161b), a.getBottomRight(), false));
             g.fillRect(a);
         }
         const float there = ease((t - 1.6) / 0.5) * out;
-        if (i == code)  // the letters arrive one by one, then the profile is there
+        if (i == look)  // the picture someone likes, then the game with its colours
         {
-            const juce::String letters("VX-7K2M");
-            const float w = juce::jmin(34.0f, (a.getWidth() - 36.0f) / 7.0f);
-            for (int k = 0; k < letters.length(); ++k)
+            const auto small = a.withSizeKeepingCentre((float) liked.getWidth(), (float) liked.getHeight());
+            for (bool mine : { false, true })
             {
-                const float in = ease((t - 0.3 - 0.13 * k) / 0.22) * out;
-                if (in <= 0.0f) continue;
-                const auto c = juce::Rectangle<float>(w - 4.0f, w * 1.35f).withCentre({ a.getCentreX() + ((float) k - 3.0f) * w, a.getCentreY() - 16.0f - 14.0f * (1.0f - in) });
-                if (k != 2) { g.setColour(juce::Colours::white.withAlpha(0.09f * in)); g.fillRoundedRectangle(c, 8.0f); }
-                g.setColour((k < 3 ? muted : cyan).withMultipliedAlpha(in));
-                g.setFont(font(w * 0.68f, true));
-                g.drawText(letters.substring(k, k + 1), c, juce::Justification::centred, false);
-            }
-            badge(g, { a.getCentreX(), a.getBottom() - 34.0f }, tx("Profil ajouté"), juce::Colour(0xff5ee6a8), ease((t - 1.9) / 0.25) * out);
-        }
-        else if (i == photo)  // the line crosses the picture
-        {
-            const float x = a.getX() + a.getWidth() * (1.0f - 0.5f * ease((t - 0.4) / 1.1) * out);
-            g.drawImageAt(cutInTwo.first, (int) a.getX(), (int) a.getY());
-            {
-                juce::Graphics::ScopedSaveState s(g);
-                g.reduceClipRegion(a.withLeft(x).toNearestInt());
-                g.drawImageAt(cutInTwo.second, (int) a.getX(), (int) a.getY());
-            }
-            g.setColour(juce::Colours::white);
-            g.fillRect(x - 1.5f, a.getY(), 3.0f, a.getHeight());
-            badge(g, { a.getCentreX(), a.getBottom() - 34.0f }, "VX OPTIC", cyan, there);
-        }
-        else if (i == obs)  // what the viewers see
-        {
-            const auto pic = a.withSizeKeepingCentre((float) game.first.getWidth(), (float) game.first.getHeight());
-            juce::Path round;
-            round.addRoundedRectangle(pic, 12.0f);
-            {
+                const auto r = small.withY(mine ? a.getCentreY() + 7.0f : a.getCentreY() - 7.0f - small.getHeight());
+                juce::Path round;
+                round.addRoundedRectangle(r, 12.0f);
                 juce::Graphics::ScopedSaveState s(g);
                 g.reduceClipRegion(round);
-                g.drawImageAt(game.first, (int) pic.getX(), (int) pic.getY());
+                g.drawImageAt(mine ? game.first : liked, (int) r.getX(), (int) r.getY());
+                if (!mine) continue;
                 g.setOpacity(there);
-                g.drawImageAt(game.second, (int) pic.getX(), (int) pic.getY());
+                g.drawImageAt(game.second, (int) r.getX(), (int) r.getY());
             }
-            g.setColour(juce::Colours::white.withAlpha(0.2f));
-            g.drawRoundedRectangle(pic, 12.0f, 1.5f);
-            badge(g, { pic.getX() + 46.0f, pic.getY() + 26.0f }, "LIVE", juce::Colour(0xffff6b78), 1.0f);
+            const float drop = ease((t - 0.7) / 0.8);
+            const auto dot = juce::Rectangle<float>(38.0f, 38.0f).withCentre({ a.getCentreX(), a.getCentreY() - 12.0f + 12.0f * drop });
+            g.setColour(cyan.withAlpha(drop * out));
+            g.fillEllipse(dot);
+            drawIcon(g, "down", dot.reduced(9.0f), dark.withAlpha(drop * out));
         }
-        else if (i == blind)  // a ring lost among the dots, then not
+        else if (i == strength_)  // the slider goes up and down, the picture follows
         {
-            juce::Random dots(11);
-            const float r = juce::jmin(a.getWidth(), a.getHeight()) * 0.42f, dot = r * 0.075f;
-            for (float y = -r; y < r; y += dot * 2.3f)
-                for (float x = -r; x < r; x += dot * 2.3f)
-                {
-                    const float px = x + (dots.nextFloat() - 0.5f) * dot, py = y + (dots.nextFloat() - 0.5f) * dot, d = std::hypot(px, py);
-                    const float size = dot * (0.7f + 0.3f * dots.nextFloat()), shade = 0.85f + 0.3f * dots.nextFloat();
-                    if (d > r) continue;
-                    const bool ring = d > r * 0.38f && d < r * 0.7f && !(px > 0.0f && std::abs(py) < r * 0.14f);
-                    g.setColour(juce::Colour(0xffa8853f).interpolatedWith(juce::Colour(ring ? 0xff4f8dff : 0xffe0a040), there).withMultipliedBrightness(shade));
-                    g.fillEllipse(juce::Rectangle<float>(2.0f * size, 2.0f * size).withCentre(a.getCentre().translated(px, py)));
-                }
+            const float k = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float) t / 5.0f);
+            g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
+            g.setOpacity(k);
+            g.drawImageAt(whole.second, (int) a.getX(), (int) a.getY());
+            g.setOpacity(1.0f);
+            const auto box = a.reduced(16.0f).removeFromBottom(46.0f);
+            g.setColour(dark.withAlpha(0.8f));
+            g.fillRoundedRectangle(box, 23.0f);
+            g.setColour(text);
+            g.setFont(font(13.0f, true));
+            g.drawText(juce::String(juce::roundToInt(k * 100.0f)) + " %", box.withTrimmedLeft(box.getWidth() - 62.0f), juce::Justification::centredLeft, false);
+            const auto line = box.withTrimmedLeft(22.0f).withTrimmedRight(76.0f).withSizeKeepingCentre(box.getWidth() - 98.0f, 4.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.2f));
+            g.fillRoundedRectangle(line, 2.0f);
+            g.setColour(cyan);
+            g.fillRoundedRectangle(line.withWidth(line.getWidth() * k), 2.0f);
+            g.setColour(text);
+            g.fillEllipse(juce::Rectangle<float>(16.0f, 16.0f).withCentre({ line.getX() + line.getWidth() * k, line.getCentreY() }));
+        }
+        else if (i == forum)  // profiles go by, each with its before / after
+        {
+            const float h = 92.0f, pw = (float) cards_[0].getWidth(), move = (float) std::fmod(now() * 0.32, 3.0) * h;
+            juce::Graphics::ScopedSaveState s(g);
+            for (int k = -1; k < (int) (a.getHeight() / h) + 2; ++k)
+            {
+                const auto r = juce::Rectangle<float>(a.getX() + 14.0f, a.getY() + (float) k * h - std::fmod(move, h) + h, a.getWidth() - 28.0f, h - 10.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.06f));
+                g.fillRoundedRectangle(r, 14.0f);
+                const auto& pic = cards_[(size_t) ((k + 3 + (int) (move / h)) % 3)];
+                g.setOpacity(1.0f);
+                g.drawImageAt(pic, (int) r.getX() + 9, (int) r.getY() + 9);
+                const float x = r.getX() + 24.0f + pw;
+                g.setColour(juce::Colours::white.withAlpha(0.7f));
+                g.fillRoundedRectangle(x, r.getY() + 22.0f, (r.getRight() - x) * 0.72f, 8.0f, 4.0f);
+                g.setColour(juce::Colours::white.withAlpha(0.22f));
+                g.fillRoundedRectangle(x, r.getY() + 40.0f, (r.getRight() - x) * 0.45f, 7.0f, 3.5f);
+            }
+        }
+        else if (i == week)  // a week of play, bar after bar
+        {
+            static constexpr float tall[] { 0.35f, 0.62f, 0.28f, 0.0f, 0.95f, 0.5f, 0.74f };
+            const float gap = 8.0f, w = (a.getWidth() - 48.0f - 6.0f * gap) / 7.0f, base = a.getBottom() - 34.0f, high = a.getHeight() - 116.0f;
+            g.setColour(text.withAlpha(there));
+            g.setFont(font(34.0f, true));
+            g.drawText("21 h 40", a.withTrimmedTop(20.0f).withHeight(42.0f), juce::Justification::centred, false);
+            for (int k = 0; k < 7; ++k)
+            {
+                const float up = ease((t - 0.25 - 0.13 * k) / 0.5) * out, h = juce::jmax(5.0f, high * tall[k] * up);
+                g.setColour(k == 4 ? cyan : cyan.withAlpha(0.4f));
+                g.fillRoundedRectangle(a.getX() + 24.0f + (float) k * (w + gap), base - h, w, h, juce::jmin(7.0f, h * 0.5f));
+            }
         }
         else if (i == vision)
         {
@@ -270,7 +297,7 @@ private:
             g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2a3040), a.getCentre(), juce::Colour(0xff14161b), a.getTopLeft(), true));
             g.fillRect(a);
             const float s = juce::jmin(a.getWidth(), a.getHeight()) * 1.02f;
-            drawWheel(g, juce::Rectangle<float>(s, s).withCentre(a.getCentre()), deeds, look, hot);
+            drawWheel(g, juce::Rectangle<float>(s, s).withCentre(a.getCentre()), deeds, turn, hot);
         }
         else
         {
@@ -300,12 +327,14 @@ private:
     std::array<Pill, kArts> tries { Pill(""), Pill(""), Pill(""), Pill("") };
     Pill done { tx("C'est parti"), Pill::Look::grad };
     std::array<juce::Rectangle<int>, kArts> cards, arts;
-    std::pair<juce::Image, juce::Image> eyes, video, cutInTwo, game;  // the same picture at night, without and with the filter
+    std::pair<juce::Image, juce::Image> eyes, video, game, whole;  // the same picture, without and with the filter
+    juce::Image liked;                    // the one whose look is copied
+    std::array<juce::Image, 3> cards_;    // forum profiles
     std::vector<juce::Image> marks = [] { std::vector<juce::Image> m; for (int i = 0; i <= 12; ++i) m.push_back(reelMark((float) i / 12.0f)); return m; }();
     NightScene night;
     juce::Image nightPicture;
     juce::Random dice;
-    WheelLook look;
+    WheelLook turn;
     double hidden = 0;
     float lit = 0, seen = 0;  // the filter on the pictures, the hidden player found; 0..1
     int ticks = 0, hot = 0;

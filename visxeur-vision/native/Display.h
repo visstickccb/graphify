@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
 #include <map>
 #include "Filter.h"
 #include "Modes.h"
@@ -32,6 +32,8 @@ juce::StringArray runningPrograms();
 void trimMemory();
 // What fills the screen now ("" when it is only the desktop or a normal window): changes when a game opens, closes or switches mode
 juce::String fullScreenGame();
+juce::String frontProgram();  // its exe, found without opening it
+juce::Image copiedPicture();  // what was last copied, when it is a picture
 juce::String frontScreen();  // the screen of the window in front
 bool hdrOn(const juce::StringArray& devices);  // Windows may ignore the tone curve on an HDR screen
 // The graphics driver's own saturation for one screen (1 = untouched, up to 2): the driver's name, or nullptr when there is no

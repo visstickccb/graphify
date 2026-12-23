@@ -8,6 +8,9 @@
 #include "KeysPage.h"
 #include "News.h"
 #include "Guide.h"
+#include "LookPage.h"
+#include "WeekPage.h"
+#include "Games.h"
 
 namespace ui
 {
@@ -73,7 +76,7 @@ struct VisionLook : Theme
             g.setColour(juce::Colours::white.withAlpha(0.12f * on));
             g.fillRoundedRectangle(track, 2.0f);
             g.setColour(cyan.withAlpha(on));
-            g.fillRoundedRectangle(track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);
+            g.fillRoundedRectangle(id < 0 ? track.withRight(pos) : track.withLeft(juce::jmin(zero, pos)).withRight(juce::jmax(zero, pos)), 2.0f);  // below 0: how strong, from nothing
         }
         g.setColour(juce::Colours::white.withAlpha(0.3f * on));
         g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
@@ -476,10 +479,27 @@ struct BlindCard : Card
     juce::String line;
 };
 
+// The whole profile, stronger or softer, without touching its settings
+struct StrengthCard : Card
+{
+    static constexpr vv::Param kStrength { "strength", "Intensité du profil", 0, 100, 100 };
+    static constexpr int kHeight = Section::kRow + 10;
+
+    explicit StrengthCard(std::function<void(int, float)> onChange) : row(-1, kStrength, std::move(onChange))
+    {
+        row.slider.setTextValueSuffix(" %");
+        row.slider.setTooltip(tx("Trop fort ? Baisse tout le profil d'un coup, ses réglages restent"));
+        addAndMakeVisible(row);
+    }
+    void resized() override { row.setBounds(getLocalBounds().reduced(12, 5)); }
+    Row row;
+};
+
 struct Editor : juce::Component
 {
-    explicit Editor(std::function<void(int, float)> onChange)
+    Editor(std::function<void(int, float)> onChange, std::function<void(int, float)> onStrength) : strength(std::move(onStrength))
     {
+        addAndMakeVisible(strength);
         addAndMakeVisible(blind);
         for (auto& s : vv::sections)
         {
@@ -498,7 +518,8 @@ struct Editor : juce::Component
 
     void resized() override
     {
-        int y = 0;
+        strength.setBounds(0, 0, getWidth(), StrengthCard::kHeight);
+        int y = StrengthCard::kHeight + 10;
         for (auto& c : cards)
         {
             c->setBounds(0, y, getWidth(), c->preferredHeight());
@@ -510,6 +531,7 @@ struct Editor : juce::Component
     }
 
     std::vector<std::unique_ptr<Section>> cards;
+    StrengthCard strength;
     BlindCard blind;
     Unpick unpick;
 };
@@ -643,6 +665,22 @@ struct SoundButton : juce::Button
     Feel feel { *this };
 };
 
+// Takes back the last change; only there when there is one
+struct UndoButton : juce::Button
+{
+    UndoButton() : juce::Button(tx("Annuler")) { setTooltip(tx("Revenir en arrière (Ctrl + Z)")); }
+    void buttonStateChanged() override { feel.changed(); }
+    void paintButton(juce::Graphics& g, bool, bool) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(1.0f);
+        g.addTransform(feel.press(0.06f));
+        g.setColour(juce::Colours::white.withAlpha(0.06f + 0.06f * feel.over));
+        g.fillRoundedRectangle(r, 14.0f);
+        drawIcon(g, "undo", r.withSizeKeepingCentre(20.0f, 20.0f), muted.interpolatedWith(ui::text, feel.over));
+    }
+    Feel feel { *this };
+};
+
 } // namespace ui
 
 using ui::tx;
@@ -722,6 +760,15 @@ MainComponent::MainComponent()
     if (auto* list = saved.getArray())
         for (auto& p : *list)
             if (p["name"].toString().isNotEmpty()) user.push_back({ p["name"].toString(), fromVar(p["values"]) });
+    const auto softer = juce::JSON::parse(props->getValue("strength"));
+    if (auto* o = softer.getDynamicObject())
+        for (auto& p : o->getProperties()) strengths[p.name.toString()] = juce::jlimit(0.0f, 1.0f, (float) p.value);
+    met.addLines(props->getValue("met"));
+    const auto times = juce::JSON::parse(props->getValue("played"));
+    if (auto* o = times.getDynamicObject())
+        for (auto& day : o->getProperties())
+            if (auto* g = day.value.getDynamicObject(); g != nullptr && day.name.toString() >= ui::dayKey(juce::Time::getCurrentTime() - juce::RelativeTime::days(31)))
+                for (auto& p : g->getProperties()) played[day.name.toString()][p.name.toString()] = (int) p.value;
     monitorsOff.addLines(props->getValue("monitorsOff"));
     monitorsOff.removeEmptyStrings();
     selected = props->getValue("selected", customName());
@@ -749,6 +796,10 @@ MainComponent::MainComponent()
     shareBtn.setTooltip(tx("Un code, une image ou un fichier pour OBS avec tes réglages"));
     shareBtn.onClick = [this] { shareMenu(); };
     addAndMakeVisible(shareBtn);
+    undoBtn = std::make_unique<ui::UndoButton>();
+    undoBtn->onClick = [this] { undo(); };
+    addChildComponent(*undoBtn);
+    setWantsKeyboardFocus(true);  // Ctrl + Z, Ctrl + V
     ui::momentary(power);
     power.getProperties().set("chime", -1);
     power.onClick = [this] { setActive(!active); ui::chime(active ? vv::Chime::start : vv::Chime::stop); };
@@ -800,7 +851,7 @@ MainComponent::MainComponent()
     vision->on.onClick = [this] { setVision(vision->on.getToggleState()); };
     vision->test.onClick = [this] { openSight(); };
     addAndMakeVisible(*vision);
-    editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); });
+    editor = std::make_unique<ui::Editor>([this](int id, float v) { changed(id, v); }, [this](int, float v) { setStrength(v / 100.0f); });
     editor->setAuto(vision->on.getToggleState());
     editor->blind.onPick = [this](int kind) { setBlind(kind); };
     editorView.setViewedComponent(editor.get(), false);
@@ -821,6 +872,7 @@ MainComponent::MainComponent()
     forumPage->onShare = [this](bool) { if (forumPage->clips) selectTab(6); else forumShare(); };
     forumPage->image = [this](const juce::String& p, std::function<void(juce::Image)> done) { account->image(p, done); };
     forumPage->onReload = [this] { forumRefresh(); };
+    forumPage->draw = [this](const juce::var& settings) { return thumbnail(settings); };
     forumPage->onInstall = [this](int id, juce::String t, bool)
     {
         if (forumPage->clips) juce::URL(vx::Account::link("/visxeur/clip/" + juce::String(id))).launchInDefaultBrowser();
@@ -853,6 +905,7 @@ MainComponent::MainComponent()
         modeChanged();
     };
     performancePage = std::make_unique<ui::PerformancePage>(*props);
+    performancePage->week.onClick = [this] { openWeek(); };
     performancePage->onFaster = [this](const juce::String& d, vv::Mode m) { changeMode(d, m, true); };
     addChildComponent(*performancePage);
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
@@ -896,7 +949,7 @@ MainComponent::MainComponent()
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     cross = CrossPage::create(*account, ui::still);
     addChildComponent(cross->component());
-    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind" };
+    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength" };
     auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
     backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
     backup->beforeSave = [this] { save(); cross->settings(); };
@@ -1005,12 +1058,14 @@ void MainComponent::select(const juce::String& name)
 {
     if (name != selected)
     {
+        remember();
         previous = selected;
         if (!isMouseButtonDownAnywhere()) shots->soften();  // not under a slider being dragged
     }
     selected = name;
     values = valuesOf(name);
     editor->show(values);
+    editor->strength.row.slider.setValue(strengthOf(name) * 100.0f, juce::dontSendNotification);
     // The whole window takes the colour of the profile
     tintTo = ui::markOf(name).colour;
     tintFrom = ui::cyan;
@@ -1025,7 +1080,7 @@ void MainComponent::select(const juce::String& name)
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
                                                 : tx("Tes réglages · enregistre-les comme profil avec +"),
                 juce::dontSendNotification);
-    if (effective() != values)
+    if (allowed() != values)
         sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec ton grade"), juce::dontSendNotification);
     apply();
     save();
@@ -1043,6 +1098,7 @@ void MainComponent::retint()
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
 void MainComponent::changed(int id, float value)
 {
+    remember();
     const float cap = colourCap();
     if ((id == vv::saturation || id == vv::vibrance) && value > cap)
     {
@@ -1070,10 +1126,111 @@ void MainComponent::changed(int id, float value)
 }
 
 // What reaches the screen: Basic accounts get the free part only, every grade stops at its colour limit; the built-in profiles (except Mode nuit) stay whole
-vv::Values MainComponent::effective() const
+vv::Values MainComponent::allowed() const
 {
     const bool freePreset = findPreset(selected) != nullptr && !vv::premiumPreset(selected.toStdString());
     return freePreset ? values : account != nullptr && account->premium() ? vv::capped(values, colourCap()) : vv::basic(values, colourCap());
+}
+
+// The same, as strong as the player wants this profile
+vv::Values MainComponent::effective() const { return vv::faded(allowed(), strengthOf(selected)); }
+
+float MainComponent::strengthOf(const juce::String& name) const { const auto it = strengths.find(name); return it != strengths.end() ? it->second : 1.0f; }
+
+void MainComponent::setStrength(float s)
+{
+    remember();
+    if (s >= 1.0f) strengths.erase(selected); else strengths[selected] = juce::jmax(0.0f, s);
+    editor->strength.row.slider.setValue(s * 100.0f, juce::dontSendNotification);
+    apply();
+}
+
+// ---------------------------------------------------------------- Undo
+
+MainComponent::Step MainComponent::now() const { return { selected, values, custom, strengthOf(selected) }; }
+
+// Before a change. A slider being dragged, or a whole section reset, is one change
+void MainComponent::remember()
+{
+    const auto t = juce::Time::getMillisecondCounterHiRes();
+    if (std::exchange(lastChange, t) > t - 700.0 || undoing) return;
+    past.push_back(now());
+    if (past.size() > 60) past.erase(past.begin());
+    future.clear();
+    undoBtn->setVisible(tab == 0);
+}
+
+void MainComponent::undo(bool back)
+{
+    auto &from = back ? past : future, &to = back ? future : past;
+    if (from.empty()) return;
+    const juce::ScopedValueSetter<bool> busy(undoing, true);
+    const auto s = from.back();
+    from.pop_back();
+    to.push_back(now());
+    custom = s.custom;
+    if (auto* u = findUser(s.profile)) u->second = s.values;
+    else if (!names().contains(s.profile)) user.push_back({ s.profile, s.values });  // it was deleted since
+    if (s.strength >= 1.0f) strengths.erase(s.profile); else strengths[s.profile] = s.strength;
+    select(s.profile);
+    lastChange = 0;
+    undoBtn->setVisible(tab == 0 && !past.empty());
+}
+
+bool MainComponent::keyPressed(const juce::KeyPress& k)
+{
+    using M = juce::ModifierKeys;
+    if (tab != 0 || sheet != nullptr || sight != nullptr || guide != nullptr || news != nullptr || look != nullptr || week != nullptr) return false;
+    if (k == juce::KeyPress('z', M::commandModifier, 0)) { undo(); return true; }
+    if (k == juce::KeyPress('y', M::commandModifier, 0) || k == juce::KeyPress('z', M::commandModifier | M::shiftModifier, 0)) { undo(false); return true; }
+    if (k == juce::KeyPress('v', M::commandModifier, 0) && vv::copiedPicture().isValid()) { openLook()->paste(false); return true; }
+    return false;
+}
+
+// ---------------------------------------------------------------- Copy a look
+
+ui::LookPage* MainComponent::openLook()
+{
+    if (look != nullptr) return look.get();
+    selectTab(0);
+    look = std::make_unique<ui::LookPage>(shots->shots, account->premium(), colourCap());
+    look->onKeep = [this](const vv::Values& v)
+    {
+        adopt(tx("Mon look"), toVar(v));
+        if (!active) setActive(true);
+    };
+    look->onBrowse = [this]
+    {
+        chooser = std::make_unique<juce::FileChooser>(tx("Copier un look"), juce::File::getSpecialLocation(juce::File::userPicturesDirectory), "*.png;*.jpg;*.jpeg");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc)
+        {
+            if (look != nullptr && fc.getResult() != juce::File()) look->use(fc.getResult());
+        });
+    };
+    look->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->look = nullptr; }); };
+    appear(*look);
+    look->grabKeyboardFocus();
+    return look.get();
+}
+
+// A picture dropped on the window: its look, or a scene to see the filter on. A profile file is added
+bool MainComponent::isInterestedInFileDrag(const juce::StringArray& files)
+{
+    return files.size() == 1 && juce::File(files[0]).hasFileExtension("png;jpg;jpeg;vxvision") && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && week == nullptr;
+}
+void MainComponent::fileDragEnter(const juce::StringArray&, int, int) { if (look != nullptr) look->setOver(true); }
+void MainComponent::fileDragExit(const juce::StringArray&) { if (look != nullptr) look->setOver(false); }
+void MainComponent::filesDropped(const juce::StringArray& files, int, int)
+{
+    const juce::File f(files[0]);
+    if (f.hasFileExtension("vxvision")) { readProfile(f); return; }
+    if (look != nullptr) { look->setOver(false); look->use(f); return; }
+    dialog(tx("Que faire de cette image ?"), tx("Copier ses couleurs sur ton jeu, ou voir le filtre dessus."), { tx("Copier son look"), tx("Voir le filtre dessus"), tx("Annuler") },
+           [this, f](int r, const juce::StringArray&)
+           {
+               if (r == 1) openLook()->use(f);
+               if (r == 2) { selectTab(0); addShots({ f }); }
+           });
 }
 
 // Saturation and vibrance limit of this account
@@ -1225,10 +1382,10 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
-            { ui::NewsPage::code, tx("Code de profil"), tx("Tes réglages en un code court. Tes potes le collent dans l'appli, sans compte."), tx("Créer un code"), [this] { selectTab(0); makeCode(); } },
-            { ui::NewsPage::photo, tx("Image avant / après"), tx("Ta partie coupée en deux, sans et avec le filtre, prête à poster."), tx("Faire une image"), [this] { selectTab(0); makePoster(); } },
-            { ui::NewsPage::obs, tx("Filtre pour OBS"), tx("Tes viewers voient enfin les mêmes couleurs que toi, en live comme en vidéo."), tx("Exporter"), [this] { selectTab(0); exportObs(); } },
-            { ui::NewsPage::blind, tx("Mode daltonien"), tx("Rouge, vert ou bleu : les couleurs que tu confonds se séparent. Tout en bas des réglages."), tx("Voir"), [this] { selectTab(0); editorView.setViewPosition(0, editor->getHeight()); } } } }
+            { ui::NewsPage::look, tx("Copier un look"), tx("Montre une image dont tu aimes les couleurs : VX Optic trouve les réglages pour ton jeu."), tx("Essayer"), [this] { openLook(); } },
+            { ui::NewsPage::strength_, tx("Intensité du profil"), tx("Trop fort ? Un seul curseur l'adoucit. Marche aussi en jeu, avec une touche ou la roue."), tx("Voir"), [this] { selectTab(0); } },
+            { ui::NewsPage::forum, tx("Forum en images"), tx("Tu vois ce que fait un profil avant de l'installer. Ceux des jeux connus te sont proposés tout seuls."), tx("Ouvrir le forum"), [this] { selectTab(1); } },
+            { ui::NewsPage::week, tx("Ta semaine de jeu"), tx("Ton temps sur chaque jeu, compté tout seul et gardé sur ton PC, avec une image à poster."), tx("Voir ma semaine"), [this] { openWeek(); } } } }
         : std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1640,15 +1797,17 @@ void MainComponent::addMenu()
     m.addItem(2, tx("Importer un profil…"));
     m.addItem(4, tx("J'ai un code…"));
     m.addItem(3, tx("Me régler avec 3 questions"));
+    m.addItem(5, tx("Copier le look d'une image…"));
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&profiles->add).withStandardItemHeight(32), [this](int r)
     {
+        if (r == 5) { openLook(); return; }
         if (r == 2) { importProfile(); return; }
         if (r == 3) { openGuide(); return; }
         if (r == 4) { useCode(); return; }
         if (r != 1) return;
         dialog(tx("Nouveau profil"), {}, { tx("Créer"), tx("Annuler") }, [this](int b, const juce::StringArray& v)
         {
-            if (b == 1 && !v.isEmpty() && v[0].isNotEmpty()) adopt(v[0], toVar(values));
+            if (b == 1 && !v.isEmpty() && v[0].isNotEmpty()) adopt(v[0], toVar(vv::faded(values, strengthOf(selected))));
         }, { { tx("Nom"), "" } });
     });
 }
@@ -1657,6 +1816,7 @@ void MainComponent::profileMenu(const juce::String& name)
 {
     juce::PopupMenu m;
     m.addItem(1, tx("Exporter…"));
+    m.addItem(5, tx("Renommer…"), findUser(name) != nullptr);
     m.addItem(2, tx("Supprimer"), findUser(name) != nullptr);
     m.addSeparator();
     juce::String linked;
@@ -1669,15 +1829,43 @@ void MainComponent::profileMenu(const juce::String& name)
         if (r == 1) exportProfile(name);
         if (r == 3) linkGame(name);
         if (r == 4) { games.erase(linked); save(); }
+        if (r == 5) renameProfile(name);
         if (r != 2) return;
         dialog(tx("Supprimer le profil ?"), tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { tx("Supprimer"), tx("Annuler") },
                [this, name](int b, const juce::StringArray&)
                {
                    if (b != 1) return;
+                   lastChange = 0;
+                   remember();
+                   past.back() = { name, valuesOf(name), custom, strengthOf(name) };  // Ctrl + Z brings it back
                    user.erase(std::remove_if(user.begin(), user.end(), [&](auto& u) { return u.first == name; }), user.end());
                    select(selected == name ? customName() : selected);
                });
     });
+}
+
+// Everything that calls this profile by its name follows: games, keys, wheel
+void MainComponent::renameProfile(const juce::String& name)
+{
+    dialog(tx("Renommer"), {}, { tx("Renommer"), tx("Annuler") }, [this, name](int r, const juce::StringArray& v)
+    {
+        auto* u = findUser(name);
+        const auto to = v.isEmpty() ? juce::String() : v[0].trim().substring(0, 40);
+        if (r != 1 || u == nullptr || to.isEmpty() || to == name) return;
+        if (names().contains(to)) { dialog(tx("Renommer"), tx("Un profil porte déjà ce nom."), { "OK" }); return; }
+        u->first = to;
+        for (auto& g : games) if (g.second == name) g.second = to;
+        if (auto s = strengths.extract(name)) { s.key() = to; strengths.insert(std::move(s)); }
+        for (auto& s : slices) if (s == "p:" + name) s = "p:" + to;
+        auto& keys = keysPage->keys;
+        if (const auto k = keys.find("p:" + name); k != keys.end()) { keys["p:" + to] = k->second; keys.erase(k); }
+        readKeys();
+        for (auto* list : { &past, &future }) for (auto& s : *list) if (s.profile == name) s.profile = to;
+        if (previous == name) previous = to;
+        if (beforeGame == name) beforeGame = to;
+        if (selected == name) selected = to;
+        select(selected);
+    }, { { tx("Nom"), name } });
 }
 
 void MainComponent::exportProfile(const juce::String& name)
@@ -1693,7 +1881,7 @@ void MainComponent::exportProfile(const juce::String& name)
         auto* o = new juce::DynamicObject();
         o->setProperty("app", "VX Optic");
         o->setProperty("nom", name);
-        o->setProperty("reglages", toVar(valuesOf(name)));
+        o->setProperty("reglages", toVar(vv::faded(valuesOf(name), strengthOf(name))));
         if (!file.replaceWithText(juce::JSON::toString(juce::var(o))))
             dialog(tx("Export impossible"), tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
     });
@@ -1755,8 +1943,9 @@ void MainComponent::makeCode()
                if (r != 1) return;
                auto* o = new juce::DynamicObject();
                o->setProperty("nom", v[0].trim());
-               o->setProperty("reglages", toVar(values));
-               const bool partly = vv::basic(values) != values;
+               const auto given = vv::faded(values, strengthOf(selected));
+               o->setProperty("reglages", toVar(given));
+               const bool partly = vv::basic(given) != given;
                juce::Component::SafePointer<MainComponent> self(this);
                account->call("/visxeur/api/profil", juce::var(o), [self, partly](int st, juce::var res)
                {
@@ -1787,7 +1976,7 @@ void MainComponent::useCode()
                    if (st != 200 || !res["reglages"].isObject()) { self->dialog(tx("J'ai un code"), apiError(st, res), { "OK" }); return; }
                    const auto name = self->adopt(res["nom"].toString(), res["reglages"]);
                    self->dialog(name, tx("Ce profil est ajouté aux tiens, et sélectionné.")
-                                          + (self->effective() != self->values ? tx("\n\nTon grade ne permet pas tous ses réglages : une partie ne s'applique pas.") : juce::String()),
+                                          + (self->allowed() != self->values ? tx("\n\nTon grade ne permet pas tous ses réglages : une partie ne s'applique pas.") : juce::String()),
                                 self->active ? juce::StringArray { "OK" } : juce::StringArray { tx("Activer le filtre"), tx("Plus tard") },
                                 [self](int b, const juce::StringArray&) { if (self != nullptr && b == 1 && !self->active) self->setActive(true); });
                });
@@ -1808,13 +1997,17 @@ void MainComponent::makePoster()
 
 void MainComponent::savePoster()
 {
+    savePicture(shots->poster(vision->on.getToggleState() ? vv::seen(effective(), vv::need(shots->light), reach()) : effective()), tx(selected));
+}
+
+void MainComponent::savePicture(const juce::Image& img, const juce::String& name)
+{
     chooser = std::make_unique<juce::FileChooser>(tx("Enregistrer l'image"),
-        juce::File::getSpecialLocation(juce::File::userPicturesDirectory).getChildFile("VX Optic - " + juce::File::createLegalFileName(tx(selected)) + ".jpg"), "*.jpg");
-    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc)
+        juce::File::getSpecialLocation(juce::File::userPicturesDirectory).getChildFile("VX Optic - " + juce::File::createLegalFileName(name) + ".jpg"), "*.jpg");
+    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this, img](const juce::FileChooser& fc)
     {
         const auto file = fc.getResult();
         if (file == juce::File()) return;
-        const auto img = shots->poster(vision->on.getToggleState() ? vv::seen(effective(), vv::need(shots->light), reach()) : effective());
         juce::MemoryOutputStream out;
         juce::JPEGImageFormat jpg;
         jpg.setQuality(0.92f);
@@ -1848,17 +2041,21 @@ void MainComponent::importProfile()
                                                   "*.vxvision;*.json");
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc)
     {
-        const auto file = fc.getResult();
-        if (file == juce::File()) return;
-        const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
-        if (!json.hasProperty("reglages"))
-        {
-            dialog(tx("Profil illisible"), tx("Ce fichier n'est pas un profil VX Optic."), { "OK" });
-            return;
-        }
-        const auto name = json["nom"].toString().trim();
-        adopt(name.isEmpty() ? file.getFileNameWithoutExtension() : name, json["reglages"]);
+        if (fc.getResult() != juce::File()) readProfile(fc.getResult());
     });
+}
+
+void MainComponent::readProfile(const juce::File& file)
+{
+    const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
+    if (!json.hasProperty("reglages"))
+    {
+        dialog(tx("Profil illisible"), tx("Ce fichier n'est pas un profil VX Optic."), { "OK" });
+        return;
+    }
+    selectTab(0);
+    const auto name = json["nom"].toString().trim();
+    adopt(name.isEmpty() ? file.getFileNameWithoutExtension() : name, json["reglages"]);
 }
 
 void MainComponent::importShots(std::function<void()> then)
@@ -1869,19 +2066,24 @@ void MainComponent::importShots(std::function<void()> then)
                              | juce::FileBrowserComponent::canSelectMultipleItems,
                          [this, then](const juce::FileChooser& fc)
     {
-        if (fc.getResults().isEmpty()) return;
-        int bad = 0;
-        for (auto& f : fc.getResults())
-        {
-            if (shots->files().contains(f.getFullPathName())) continue;
-            if (juce::ImageFileFormat::loadFrom(f).isValid()) shots->add(f);
-            else ++bad;
-        }
-        if (bad > 0) dialog(tx("Image illisible"), juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
-        shots->pick((int) shots->shots.size() - 1);
-        shots->onChange(true);
-        if (then && bad == 0) then();
+        if (!fc.getResults().isEmpty() && addShots(fc.getResults()) && then) then();
     });
+}
+
+// false when one of them could not be opened
+bool MainComponent::addShots(const juce::Array<juce::File>& files)
+{
+    int bad = 0;
+    for (auto& f : files)
+    {
+        if (shots->files().contains(f.getFullPathName())) continue;
+        if (juce::ImageFileFormat::loadFrom(f).isValid()) shots->add(f);
+        else ++bad;
+    }
+    if (bad > 0) dialog(tx("Image illisible"), juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
+    shots->pick((int) shots->shots.size() - 1);
+    shots->onChange(true);
+    return bad == 0;
 }
 
 void MainComponent::save()
@@ -1897,6 +2099,9 @@ void MainComponent::save()
     }
     props->setValue("profiles", juce::JSON::toString(juce::var(list), true));
     props->setValue("selected", selected);
+    auto* soft = new juce::DynamicObject();
+    for (auto& [n, k] : strengths) soft->setProperty(n, k);
+    props->setValue("strength", juce::JSON::toString(juce::var(soft), true));
     props->setValue("monitorsOff", monitorsOff.joinIntoString("\n"));
     props->setValue("shots", shots->files().joinIntoString("\n"));
     auto* g = new juce::DynamicObject();
@@ -1944,6 +2149,8 @@ void MainComponent::timerCallback()
     if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (ticks % 30 == 0) watchGames();
+    if (offered.first.isNotEmpty() && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
+        && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr) offerProfile();
 }
 
 // Something that covers the page: it fades in
@@ -1994,6 +2201,7 @@ void MainComponent::selectTab(int index)
     for (juce::Component* c : { (juce::Component*) &heading, (juce::Component*) &sub, (juce::Component*) &editorView, (juce::Component*) shots.get(),
                                 (juce::Component*) card.get(), (juce::Component*) vision.get(), (juce::Component*) &screensBtn, (juce::Component*) &shareBtn, (juce::Component*) profiles.get(), (juce::Component*) &power })
         c->setVisible(index == 0);
+    undoBtn->setVisible(index == 0 && !past.empty());
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
     if (other && pageIn != nullptr) pageIn->play(*this, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader));
@@ -2060,6 +2268,29 @@ void MainComponent::forumRefresh()
     });
 }
 
+// The Rust picture with half of it through a shared profile. A padlock when this account does not get its settings
+juce::Image MainComponent::thumbnail(const juce::var& settings)
+{
+    constexpr int w = 270, h = 152;
+    const bool known = settings.isObject();
+    const auto v = known ? fromVar(settings) : vv::defaults();
+    const bool opens = vv::ramp(v)[1][40] > 1.4f * 40.0f / 255.0f;  // made for the dark: shown in the dark
+    auto& scene = scenes[opens];
+    if (scene.isNull()) scene = ui::Preview::crop(ui::Preview::load(shots->shots[opens ? 2 : 1], 640), w, h);
+    auto out = scene.createCopy();
+    juce::Graphics g(out);
+    if (!known)
+    {
+        g.fillAll(ui::bg.withAlpha(0.6f));
+        ui::drawIcon(g, "lock", out.getBounds().toFloat().withSizeKeepingCentre(48.0f, 48.0f), ui::text, 2.0f);
+        return out;
+    }
+    g.drawImage(ui::filtered(scene, v), w / 2, 0, w / 2, h, w / 2, 0, w / 2, h);
+    g.setColour(juce::Colours::white);
+    g.fillRect(w / 2 - 1, 0, 3, h);
+    return out;
+}
+
 void MainComponent::forumShare()
 {
     if (!account->premium()) { askPremium(tx("Partager un profil sur le forum est réservé au Premium.")); return; }
@@ -2073,7 +2304,7 @@ void MainComponent::forumShare()
                auto* o = new juce::DynamicObject();
                o->setProperty("type", "vision");
                o->setProperty("titre", v[0]);
-               o->setProperty("reglages", toVar(values));
+               o->setProperty("reglages", toVar(vv::faded(values, strengthOf(selected))));
                juce::Component::SafePointer<MainComponent> self(this);
                account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
                {
@@ -2086,12 +2317,12 @@ void MainComponent::forumShare()
 }
 
 // Installing adds the profile to the list on the left: nothing the user made is replaced
-void MainComponent::forumInstall(int id, const juce::String& title)
+void MainComponent::forumInstall(int id, const juce::String& title, const juce::String& exe)
 {
-    const bool open = std::any_of(forumPage->items.begin(), forumPage->items.end(), [id](auto& i) { return i->id == id && i->open; });
+    const bool open = exe.isNotEmpty() || std::any_of(forumPage->items.begin(), forumPage->items.end(), [id](auto& i) { return i->id == id && i->open; });
     if (!account->premium() && !open) { askPremium(tx("Installer les profils des autres est réservé au Premium.")); return; }
     juce::Component::SafePointer<MainComponent> self(this);
-    account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title](int st, juce::var res)
+    account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title, exe](int st, juce::var res)
     {
         if (self == nullptr) return;
         if (st != 200 || res["type"].toString() != "vision" || !res["reglages"].isObject())
@@ -2100,6 +2331,12 @@ void MainComponent::forumInstall(int id, const juce::String& title)
             return;
         }
         const auto name = self->adopt(title, res["reglages"]);
+        if (exe.isNotEmpty())  // from the game itself: on, and with this game from now on
+        {
+            if (self->account->premium()) { self->games[exe] = name; self->save(); }
+            if (!self->active) self->setActive(true);
+            return;
+        }
         self->forumRefresh();
         self->dialog("Forum", tx("« ") + name + tx(" » est ajouté à tes profils, et sélectionné."), { "OK" });
     });
@@ -2140,6 +2377,8 @@ void MainComponent::resized()
     if (sight != nullptr) sight->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     if (news != nullptr) news->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     if (guide != nullptr) guide->setBounds(getLocalBounds().withTrimmedTop(kHeader));
+    if (look != nullptr) look->setBounds(getLocalBounds().withTrimmedTop(kHeader));
+    if (week != nullptr) week->setBounds(getLocalBounds().withTrimmedTop(kHeader));
     const int n = (int) nav.size() - 1, step = juce::jmin(74, (h - 72 - 82) / n);
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);
@@ -2159,6 +2398,7 @@ void MainComponent::resized()
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
     shareBtn.setBounds(head.removeFromRight(116).withSizeKeepingCentre(116, 50));
+    if (undoBtn != nullptr) undoBtn->setBounds(head.removeFromRight(52).withSizeKeepingCentre(44, 44));
     heading.setBounds(head.removeFromTop(36));
     sub.setBounds(head.removeFromTop(22));
     body.removeFromTop(16);
@@ -2376,6 +2616,7 @@ void MainComponent::windowShown(bool on)
         if (self == nullptr || self->isShowing()) return;
         self->shots->forget();
         self->clipsPage->forget();
+        self->scenes = {};
         for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) draw(*juce::Desktop::getInstance().getComponent(i), false);
         juce::ImageCache::releaseUnusedImages();
         vv::trimMemory();
@@ -2434,9 +2675,74 @@ void MainComponent::linkGame(const juce::String& profile)
     });
 }
 
+// Every 3 s: which game fills the screen? Its time is counted, and its official profile offered once
+void MainComponent::seeGame()
+{
+    if (const auto front = vv::fullScreenGame(); front != inFront)
+    {
+        inFront = front;
+        const auto window = front.upToLastOccurrenceOf(" ", false, false);  // "class handle size", then maybe " exclusif"
+        const auto cls = (front.endsWith(" exclusif") ? window.upToLastOccurrenceOf(" ", false, false) : window).upToLastOccurrenceOf(" ", false, false);
+        playingExe = front.isEmpty() ? juce::String() : vv::frontProgram().toLowerCase();
+        playing = front.isEmpty() ? juce::String() : ui::raw(vv::gameOf(playingExe.toStdString(), cls.toStdString()).c_str());
+    }
+    const auto t = juce::Time::getMillisecondCounterHiRes();
+    const double since = std::exchange(looked, t);
+    if (playing.isEmpty()) return;
+    unsaved += juce::jlimit(0.0, 6.0, (t - since) / 1000.0);  // the PC may have slept
+    if (unsaved >= 60.0)
+    {
+        played[ui::dayKey(juce::Time::getCurrentTime())][playing] += (int) std::exchange(unsaved, 0.0);
+        auto* days = new juce::DynamicObject();
+        for (auto& [day, list] : played)
+        {
+            auto* o = new juce::DynamicObject();
+            for (auto& [name, s] : list) o->setProperty(name, s);
+            days->setProperty(day, juce::var(o));
+        }
+        props->setValue("played", juce::JSON::toString(juce::var(days), true));
+    }
+    if (!met.contains(playing) && games.count(playingExe) == 0) offered = { playing, playingExe };
+}
+
+// Back from a game that has its official profile: said once per game
+void MainComponent::offerProfile()
+{
+    const auto [name, exe] = std::exchange(offered, {});
+    account->call("/visxeur/api/forum?app=vision", {}, [self = juce::Component::SafePointer<MainComponent>(this), name = name, exe = exe](int st, juce::var r)
+    {
+        if (self == nullptr || st != 200) return;  // no connection: at the next game
+        self->met.addIfNotAlreadyThere(name);
+        self->props->setValue("met", self->met.joinIntoString("\n"));
+        const auto configs = r["configs"];
+        if (auto* list = configs.getArray())
+            for (auto& c : *list)
+                if (const auto title = c["titre"].toString(); (bool) c["officiel"] && title.startsWith(name + " "))
+                {
+                    self->dialog(tx("Tu joues à ") + name, tx("Un profil gratuit est réglé pour ce jeu : « ") + title + tx(" ». L'essayer ?")
+                                     + (self->account->premium() ? tx("\n\nIl s'activera tout seul à chaque partie.") : juce::String()),
+                                 { tx("L'essayer"), tx("Non merci") }, [self, id = (int) c["id"], title, exe](int b, const juce::StringArray&) { if (self != nullptr && b == 1) self->forumInstall(id, title, exe); });
+                    return;
+                }
+    });
+}
+
+void MainComponent::openWeek()
+{
+    if (week != nullptr) return;
+    week = std::make_unique<ui::WeekPage>(played, [this](const juce::Image& img)
+    {
+        savePicture(img, tx("Ma semaine de jeu"));
+    });
+    week->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->week = nullptr; }); };
+    appear(*week);
+    week->grabKeyboardFocus();
+}
+
 // Every 3 s: a linked game started or stopped? (one process snapshot, nothing when no game is linked)
 void MainComponent::watchGames()
 {
+    seeGame();
     if (games.empty() || !account->premium()) return;
     const auto running = vv::runningPrograms();
     juce::String found;
@@ -2469,6 +2775,8 @@ std::vector<ui::Deed> MainComponent::deeds() const
         { "toggle", tx("Filtre"), active ? tx("Arrêter") : tx("Activer"), "power", juce::Colour(0xfff3f5f8), active },
         { "vision", tx("Vision auto"), sees ? tx("Arrêter") : tx("Activer"), "eye", juce::Colour(0xff8ea6ff), sees },
         { "compare", tx("Comparer (maintenir)"), {}, "half", juce::Colour(0xffc3c8d2) },
+        { "more", tx("Plus fort"), tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %", "up", juce::Colour(0xffffa14d) },
+        { "less", tx("Plus doux"), tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %", "down", juce::Colour(0xffb3a1ff) },
         { "last", tx("Profil précédent"), tx(names().contains(previous) ? previous : customName()), "back", juce::Colour(0xff7fd0ff) },
         { "clip", tx("Sauver le clip"), tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
         { "cross", tx("Réticule"), aims ? tx("Cacher") : tx("Afficher"), "cross", juce::Colour(0xff5ee6a8), aims } };
@@ -2580,6 +2888,11 @@ void MainComponent::act(const juce::String& id)
         setVision(on);
         if (on && !active) setActive(true);
         tell(id, on ? tx("Vision auto activée") : tx("Vision auto arrêtée"));
+    }
+    else if (id == "more" || id == "less")
+    {
+        setStrength(juce::jlimit(0.0f, 1.0f, (float) (juce::roundToInt(strengthOf(selected) * 10.0f) + (id == "more" ? 1 : -1)) / 10.0f));
+        tell(id, tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %");
     }
     else if (id == "last") act("p:" + (names().contains(previous) ? previous : customName()));
     else if (id == "cross")

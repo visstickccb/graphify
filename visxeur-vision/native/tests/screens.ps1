@@ -58,18 +58,19 @@ Shot "1-appli"
 
 $night = (Resolve-Path "visxeur-vision\native\assets\rust_nuit.jpg").Path
 $day = (Resolve-Path "visxeur-vision\native\assets\rust_jour.jpg").Path
-@"
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-`$f = New-Object System.Windows.Forms.Form
-`$f.FormBorderStyle = 'None'; `$f.WindowState = 'Maximized'; `$f.BackgroundImageLayout = 'Stretch'
-`$f.BackgroundImage = [System.Drawing.Image]::FromFile('$day')
-`$t = New-Object System.Windows.Forms.Timer; `$t.Interval = 6000
-`$t.Add_Tick({ `$f.BackgroundImage = [System.Drawing.Image]::FromFile('$night'); `$t.Stop() }); `$t.Start()
-`$f.Add_Shown({ `$f.Activate() })
-[System.Windows.Forms.Application]::Run(`$f)
-"@ | Set-Content -Encoding utf8 game.ps1
+# A real program named like the game, so that it is recognised as on a player's PC (Windows PowerShell can build one, PowerShell 7 cannot)
+@'
+using System; using System.Drawing; using System.Windows.Forms;
+class G { [STAThread] static void Main(string[] a) {
+  var f = new Form { FormBorderStyle = FormBorderStyle.None, WindowState = FormWindowState.Maximized, BackgroundImageLayout = ImageLayout.Stretch, BackgroundImage = Image.FromFile(a[0]) };
+  var t = new Timer { Interval = 6000 };
+  t.Tick += delegate { f.BackgroundImage = Image.FromFile(a[1]); t.Stop(); }; t.Start();
+  f.Shown += delegate { f.Activate(); };
+  Application.Run(f); } }
+'@ | Set-Content -Encoding utf8 game.cs
+powershell -NoProfile -Command "Add-Type -Path game.cs -OutputAssembly RustClient.exe -OutputType WindowsApplication -ReferencedAssemblies System.Windows.Forms, System.Drawing"
 Key 0x12 $true  # Windows only lets a window come in front after a key
-$game = Start-Process pwsh "-NoProfile -File game.ps1" -PassThru
+$game = Start-Process "$pwd\RustClient.exe" "`"$day`" `"$night`"" -PassThru
 Start-Sleep 3
 Key 0x12 $false
 Start-Sleep 2
@@ -90,7 +91,19 @@ Shot "5-bulle"
 Start-Sleep 3
 Shot "6-apres"
 Get-Content "$dir\ecrans.txt" -ErrorAction SilentlyContinue | Add-Content screens-test.txt
-Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|wheel|hotkeys|vision)"' | ForEach-Object { $_.Line.Trim() } | Add-Content screens-test.txt
 "cpu seconds of the app: $((Get-Process -Id $app.Id).CPU), memory MB: $([int]((Get-Process -Id $app.Id).WorkingSet64 / 1MB))" | Add-Content screens-test.txt
+
+# The game is closed: its official profile is offered (from the real site), then a copied picture gives its look
+Stop-Process -Id $game.Id
+Start-Sleep 7
+Shot "7-profil-du-jeu"
+Key 0x1B $true; Key 0x1B $false
+Start-Sleep 1
+[System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))
+Key 0x11 $true; Key 0x56 $true; Key 0x56 $false; Key 0x11 $false
+Start-Sleep 3
+Shot "8-look"
+Start-Sleep 3  # the settings are written a few seconds after the last change
+Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|wheel|hotkeys|vision|met)"' | ForEach-Object { $_.Line.Trim() } | Add-Content screens-test.txt
 Get-Content screens-test.txt
-Stop-Process -Id $game.Id, $app.Id -ErrorAction SilentlyContinue
+Stop-Process -Id $app.Id -ErrorAction SilentlyContinue

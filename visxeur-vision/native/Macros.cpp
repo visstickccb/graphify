@@ -7,7 +7,6 @@
 #if JUCE_WINDOWS
  #define NOMINMAX
  #include <windows.h>
- #include <tlhelp32.h>
 #endif
 
 namespace vv
@@ -148,22 +147,6 @@ static void pressKey(int vk, bool down, ULONG_PTR mark)
     in.ki.dwFlags = (scan == 0 ? 0u : KEYEVENTF_SCANCODE) | (extended ? KEYEVENTF_EXTENDEDKEY : 0u) | (down ? 0u : KEYEVENTF_KEYUP);
     in.ki.dwExtraInfo = mark;
     SendInput(1, &in, sizeof(in));
-}
-
-// Name of the program in front, without opening it (an anti-cheat watches who opens its game)
-static juce::String frontProgram()
-{
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return {};
-    PROCESSENTRY32W e {};
-    e.dwSize = sizeof(e);
-    juce::String name;
-    for (BOOL ok = Process32FirstW(snap, &e); ok && name.isEmpty(); ok = Process32NextW(snap, &e))
-        if (e.th32ProcessID == pid) name = e.szExeFile;
-    CloseHandle(snap);
-    return name;
 }
 
 bool MacroRunner::allowed()

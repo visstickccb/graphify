@@ -22,7 +22,8 @@ struct PerformancePage : juce::Component, private juce::Timer
         momentary(faster);
         faster.setToggleState(true, juce::dontSendNotification);  // filled look
         faster.onClick = [this] { if (onFaster) onFaster(slow, best); };
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &winTitle, &name, &note }) addAndMakeVisible(c);
+        momentary(week);
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &winTitle, &name, &note, &week }) addAndMakeVisible(c);
         for (auto* c : std::initializer_list<juce::Component*> { &screenNote, &faster, &limit }) addChildComponent(c);
         for (size_t i = 0; i < win.size(); ++i)
         {
@@ -165,6 +166,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     void resized() override
     {
         auto r = getLocalBounds();
+        week.setBounds(r.withHeight(58).removeFromRight(170).withSizeKeepingCentre(170, 50));
         heading.setBounds(r.removeFromTop(36));
         sub.setBounds(r.removeFromTop(22));
         r.removeFromTop(16);
@@ -199,6 +201,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     }
 
     std::function<void(const juce::String&, vv::Mode)> onFaster;
+    Pill week { tx("Ta semaine de jeu") };
 
 private:
     juce::PropertiesFile& props;

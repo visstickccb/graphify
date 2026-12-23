@@ -73,7 +73,7 @@ jobs:
       - name: Pictures over a game
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1

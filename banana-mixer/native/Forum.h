@@ -149,7 +149,7 @@ struct ForumItem : juce::Component
         const auto r = getLocalBounds().toFloat().reduced(2.0f, 6.0f);
         paintCard(g, r);
         auto t = r.reduced(22.0f, 14.0f).withTrimmedRight(clip ? 300.0f : 340.0f);
-        if (clip)
+        if (clip || picture.isValid())
         {
             const auto pic = juce::Rectangle<float>(r.getX() + 8.0f, r.getY() + 8.0f, (r.getHeight() - 16.0f) * 16.0f / 9.0f, r.getHeight() - 16.0f);
             t.setLeft(pic.getRight() + 18.0f);
@@ -160,6 +160,7 @@ struct ForumItem : juce::Component
             g.setColour(juce::Colours::black.withAlpha(0.45f));
             g.fillRect(pic);
             g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.setOpacity(1.0f);
             if (picture.isValid()) g.drawImage(picture, pic, juce::RectanglePlacement::fillDestination);
         }
         g.setColour(text);
@@ -183,7 +184,7 @@ struct ForumItem : juce::Component
 
     int id = 0;
     bool sound = false, clip = false, open = false;  // open: anyone can install it
-    juce::Image picture;  // clips only
+    juce::Image picture;  // a clip's, or what a screen profile does
     juce::String title, author, rank, info;
     Pill installBtn;
     TrashButton delBtn;
@@ -251,6 +252,7 @@ struct ForumPage : juce::Component
                     juce::Component::SafePointer<ForumItem> safe(it.get());
                     image("/visxeur/clip/" + juce::String(it->id) + ".jpg", [safe](juce::Image i) { if (safe != nullptr) { safe->picture = i; safe->repaint(); } });
                 }
+                if (!it->clip && draw) it->picture = draw(c["reglages"]);
                 list.addAndMakeVisible(*it);
                 items.push_back(std::move(it));
             }
@@ -351,6 +353,7 @@ struct ForumPage : juce::Component
     bool premium = false, popular = false, clips = false;  // clips: the shown list
     Pill profilesBtn { tx("Profils"), Pill::Look::chan }, clipsBtn { "Clips", Pill::Look::chan };
     const bool sounds;
+    std::function<juce::Image(const juce::var& settings)> draw;  // what a profile does to a picture (void: settings this account does not get)
     std::function<void(const juce::String&, std::function<void(juce::Image)>)> image;  // the account's picture call
     std::function<void(const juce::String&, const juce::var&, std::function<void(int, juce::var)>)> call;  // the account's site call
     std::function<void(const juce::String&)> onError;
