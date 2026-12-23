@@ -39,11 +39,15 @@ async function noter() {}
 async function invitationsServeur() { return globalThis.__liens || null; }
 async function estFondateur(env, it) { return it.member.user.id === "chef"; }
 async function repondre(env, it, t) { globalThis.__reponse = t; }
-async function log(env, t) { (globalThis.__logs ||= []).push(t); }
+const VERT = 0x5EE6A8;
+async function log(env, t, couleur, salon) { (globalThis.__logs ||= []).push([salon, t]); }
+async function pingBienvenue(env, ids) { if (ids.length) (globalThis.__arrives ||= []).push(ids); }
+async function quiAInvite() {}
+const oublier = async (env, k) => { delete globalThis.__config[k]; };
 const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.id; };
 const MEMOIRE = {};
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, arrivees, sanctions };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -69,6 +73,7 @@ assert.equal((await call("POST", "/visxeur/api/discord", { body: { token: "abcde
 const login = await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" } });
 assert.equal(login.status, 200);
 const cookie = login.cookie.split(";")[0];
+assert.deepEqual(globalThis.__logs, [["1585340445540749472", "👤 **Nouveau compte** n° 1 : <@4242> (vis), avec Discord"]]);
 // Page validates the app code, the app picks the token up once
 assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code: dev.data.code }, cookie })).status, 200);
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
@@ -555,10 +560,11 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 }
 // The bot's buttons: tickets, roles to pick, thanks for a boost, patch notes published by the Creator only
 {
-  const avantD = globalThis.__discord, avantF = globalThis.fetch, appels = []; let refus = null, n = 0;
+  const avantD = globalThis.__discord, avantF = globalThis.fetch, appels = []; let refus = null, n = 0, fil = [];
   globalThis.__discord = async (chemin, corps, methode) => {
     appels.push({ chemin, corps, methode });
     if (refus && refus(chemin, methode)) return { ok: false, code: refus(chemin, methode), data: null };
+    if (methode === "GET" && /^\/channels\/\d+\/messages\?limit=100$/.test(chemin)) return { ok: true, code: 200, data: fil };
     return { ok: true, code: 200, data: { id: String(5000 + ++n) } };
   };
   const E = { ...env, GUILD_ID: "G", PROPRIO: "805183404056379463", BOT_TOKEN: "T" };
@@ -582,9 +588,20 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.match((await clic("ticket_sujet", "11", { values: ["bot"] })).dit, /Ton ticket est ouvert/);
   assert.deepEqual([vers("POST", "/channels/1578930924823777320/threads")[0].corps.type, vers("POST", "/channels/1578930924823777320/threads")[0].corps.invitable], [12, false]);
   assert.match((await clic("ticket_fermer:" + t1.id, "11")).dit, /Seuls/);
-  refus = (c, m) => m === "PATCH" && c === "/channels/" + t1.salon ? 500 : 0; assert.match((await clic("ticket_fermer:" + t1.id, "10")).dit, /refuse de fermer/); refus = null;
-  globalThis.__logs = []; assert.match((await clic("ticket_fermer:" + t1.id, "99", { roles: ["1578930907983777853"] })).dit, /Ticket fermé/);
-  assert.deepEqual(vers("PATCH", "/channels/")[0].corps, { archived: true, locked: true }); assert.match(globalThis.__logs[0], new RegExp("<#" + t1.salon + ">"));
+  // Closing: the thread goes away only once its copy is in the logs, with the names, the pictures and what could not be kept
+  const auteur = { id: "10", username: "u10", global_name: "Léa" }, msg = (id, content, o = {}) => ({ id, content, author: auteur, timestamp: "2026-12-23T16:30:00Z", mentions: [], attachments: [], ...o });
+  fil = [msg("3", "", { attachments: [{ filename: "bug.png", size: 2000, url: "https://cdn/bug.png" }, { filename: "gros.mp4", size: 2e7, url: "https://cdn/gros.mp4" }] }), msg("2", "salut <@77> ça marche pas", { mentions: [{ id: "77", username: "staff" }] }),
+    msg("1", "<@10> <@&1>", { author: { id: "BOT", username: "bot", bot: true } })];
+  const copies = []; let logs = 500;
+  globalThis.fetch = async (url, o = {}) => {
+    if (url === "https://cdn/bug.png") return new Response("image");
+    if (/\/channels\/1585340442734624979\/messages$/.test(url)) { if (logs === 200) copies.push({ c: JSON.parse(o.body.get("payload_json")), txt: await o.body.get("files[0]").text(), image: o.body.get("files[1]").name }); return Response.json({ id: "1" }, { status: logs }); }
+    throw new Error("unexpected fetch " + url);
+  };
+  assert.match((await clic("ticket_fermer:" + t1.id, "10")).dit, /pas fermé/); assert.equal(vers("DELETE", "/channels/").length, 0, "nothing is deleted without its copy");
+  logs = 200; assert.match((await clic("ticket_fermer:" + t1.id, "99", { roles: ["1578930907983777853"] })).dit, /ce fil disparaît/);
+  assert.equal(vers("DELETE", "/channels/" + t1.salon).length, 1); assert.match(copies[0].txt, /Léa : salut @staff ça marche pas\n.*Léa : \[fichier : bug.png\] \[fichier : gros.mp4\]$/); assert.equal(copies[0].image, "1-bug.png");
+  assert.match(copies[0].c.embeds[0].fields[2].value, /^2\n1 fichier trop lourd/); globalThis.fetch = avantF;
   assert.match((await clic("ticket_fermer:" + t1.id, "10")).dit, /déjà fermé/);
   refus = (c, m) => m === "POST" && c.endsWith("/threads") ? 403 : 0; assert.match((await clic("ticket_sujet", "10", { values: ["bot"] })).dit, /refuse d'ouvrir/); refus = null;
   assert.equal(db.prepare("SELECT COUNT(*) n FROM tickets WHERE membre = '10'").get().n, 1, "a refused ticket leaves nothing behind");
@@ -600,8 +617,29 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.match((await clic("role:rust", "12", { roles: [RUST] })).dit, /retiré/); assert.equal(appels[0].methode, "DELETE");
   assert.match((await clic("role:en", "12", { roles: [FR, RUST] })).dit, /added.\nYour roles: English, Rust/); assert.deepEqual(appels.map(a => a.methode), ["PUT", "DELETE"]);
 
+  assert.match((await clic("role:client", "12")).dit, /Client\*\* ajouté/); assert.equal(appels[0].chemin, "/guilds/G/members/12/roles/1578930908805726341");
+
+  // Arrivals: no role given; those already there are only noted, each new member is welcomed once, twenty at a time
+  const J = (id, s) => ({ user: { id }, joined_at: new Date(1.79e12 + s * 1000).toISOString(), roles: [] }); let membres = [J("1", 0), J("2", 5)];
+  const avantA = globalThis.__discord; globalThis.__discord = async (chemin, corps, methode) => { appels.push({ chemin, corps, methode }); return { ok: true, code: 200, data: membres }; };
+  appels.length = 0; globalThis.__arrives = []; await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives, []);
+  membres = [J("3", 9), ...membres, { ...J("4", 9), user: { id: "4", bot: true } }]; await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives, [["3"]]);
+  membres = membres.concat(Array.from({ length: 25 }, (_, i) => J("r" + i, 20 + i))); await mod.arrivees(E); await mod.arrivees(E); await mod.arrivees(E); assert.deepEqual(globalThis.__arrives.slice(1).map(x => x.length), [20, 5]);
+  assert.ok(appels.every(a => a.methode === "GET"), "nobody gets a role by itself");
+
+  // Sanctions made by hand in Discord: only from now on, not those of the bot, once
+  let journal = [{ id: "100", action_type: 22, user_id: "1", target_id: "2" }]; const vus = [];
+  globalThis.__discord = async chemin => { vus.push(chemin); const ap = BigInt(chemin.match(/after=(\d+)/)?.[1] || 0); return { ok: true, code: 200, data: { audit_log_entries: journal.filter(e => BigInt(e.id) > ap) } }; };
+  globalThis.__logs = []; await mod.sanctions(E); assert.deepEqual(globalThis.__logs, []);
+  const mute = v => [{ key: "communication_disabled_until", new_value: v }];
+  journal = journal.concat([{ id: "103", action_type: 24, user_id: "1", target_id: "6", changes: mute() }, { id: "101", action_type: 22, user_id: "1", target_id: "5", reason: "triche" }, { id: "102", action_type: 24, user_id: "1", target_id: "6", changes: mute(new Date(Date.now() + 6e5).toISOString()) },
+    { id: "104", action_type: 22, user_id: "BOT", target_id: "7" }, { id: "105", action_type: 24, user_id: "1", target_id: "8", changes: [{ key: "nick" }] }, { id: "106", action_type: 145, user_id: "9", target_id: "9", options: { auto_moderation_rule_name: "VX · Mentions" } }]);
+  await mod.sanctions(E); await mod.sanctions(E); assert.equal(globalThis.__logs.length, 1); assert.equal(globalThis.__logs[0][0], "1585340446610039014");
+  assert.match(globalThis.__logs[0][1], /^🔨 \*\*Ban\*\* : <@5> \(`5`\) par <@1>\nRaison : triche\n\n🔇 \*\*Mute\*\* jusqu'au .*<@6>.*\n\n🔊 \*\*Démute\*\*.*\n\n🔇 \*\*Mute automatique\*\* \(VX · Mentions\) : <@9> \(`9`\)$/);
+  globalThis.__discord = avantA;
+
   // Boosts: those already there are only noted, a new one is thanked once
-  const b = (id, d) => ({ user: { id }, premium_since: d }); appels.length = 0;
+  const b = (id, d) => ({ user: { id }, premium_since: d }); appels.length = 0; delete globalThis.__config.boosts;
   await mod.boosts(E, [b("20", "2026-12-01"), b("21", null)]); assert.equal(appels.length, 0);
   await mod.boosts(E, [b("20", "2026-12-01"), b("21", "2026-12-23")]); await mod.boosts(E, [b("20", "2026-12-01"), b("21", "2026-12-23")]);
   await mod.boosts(E, [b("20", "2026-12-01")]); await mod.boosts(E, [b("20", "2026-12-01"), b("21", "2026-12-23")]);

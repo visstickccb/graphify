@@ -144,6 +144,7 @@ async function vxIdentite(env, request, cle, valeur, infos) {
   const r = await env.DB.prepare("INSERT INTO vx_comptes (" + cle + ", " + champs.join(", ") + ", cree, vu) VALUES (?" + ", ?".repeat(champs.length) + ", ?, ?) RETURNING id")
     .bind(valeur, ...champs.map(k => infos[k]), Date.now(), Date.now()).first();
   await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + VX_ESSAI_MS, r.id).run();
+  await log(env, "👤 **Nouveau compte** n° " + r.id + " : " + (cle === "discord_id" ? "<@" + valeur + "> (" + infos.discord_nom + "), avec Discord" : infos.nom.split("@")[0] + ", avec Google"), VERT, LOG_COMPTES).catch(() => {}); // un log raté n'empêche pas la connexion
   return { compteId: r.id, session: await vxNouvelleSession(env, r.id, "web") };
 }
 
@@ -1158,6 +1159,58 @@ async function tiktokPanel(env, request) {
   return json({ ok: true });
 }
 
+// ---------- Salons de logs, réservés au staff (le reste va dans #logs) ----------
+const LOG_TICKETS = "1585340442734624979", LOG_INVITATIONS = "1585340444290715888", LOG_COMPTES = "1585340445540749472", LOG_SANCTIONS = "1585340446610039014";
+
+async function posterFichiers(env, salon, corps, fichiers) {
+  const f = new FormData();
+  f.append("payload_json", JSON.stringify(Object.assign({ attachments: fichiers.map(([filename], id) => ({ id, filename })) }, corps)));
+  for (const [i, [nom, blob]] of fichiers.entries()) f.append("files[" + i + "]", blob, nom);
+  const r = await fetch(API + "/channels/" + salon + "/messages", { method: "POST", headers: { Authorization: "Bot " + env.BOT_TOKEN, "User-Agent": "DiscordBot (https://visstick, 1.0)" }, body: f });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error("Discord a refusé (" + r.status + ") " + JSON.stringify(data).slice(0, 200));
+  return data;
+}
+
+// Les sanctions faites à la main dans Discord, lues dans son journal. Celles du bot et du panel sont notées au moment où elles sont faites.
+async function sanctions(env) {
+  const vu = await lire(env, "audit_vu"), noms = { 20: "👢 **Expulsion**", 22: "🔨 **Ban**", 23: "♻️ **Déban**" };
+  const r = await discord(env, "GET", "/guilds/" + env.GUILD_ID + "/audit-logs?limit=100" + (vu ? "&after=" + vu : ""));
+  if (!r.ok) throw new Error("journal Discord illisible (" + r.code + ")");
+  const l = r.data.audit_log_entries.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1)), lignes = [];
+  if (!l.length) return;
+  await ecrire(env, "audit_vu", l.at(-1).id);
+  if (!vu) return; // premier passage : seulement ce qui arrive à partir de maintenant
+  for (const e of l) {
+    const muet = e.action_type === 24 && (e.changes || []).find(c => c.key === "communication_disabled_until"), fin = muet && Date.parse(muet.new_value || "");
+    const quoi = e.action_type === 145 ? "🔇 **Mute automatique** (" + ((e.options || {}).auto_moderation_rule_name || "AutoMod") + ")" : muet ? (fin > Date.now() ? "🔇 **Mute** jusqu'au <t:" + Math.floor(fin / 1000) + ":f>" : "🔊 **Démute**") : noms[e.action_type];
+    const id = e.target_id || e.user_id;
+    if (quoi && e.user_id !== env.BOT_ID) lignes.push(quoi + " : <@" + id + "> (`" + id + "`)" + (e.action_type === 145 ? "" : " par <@" + e.user_id + ">") + (e.reason && e.action_type !== 145 ? "\nRaison : " + e.reason : ""));
+  }
+  for (let i = 0; i < lignes.length; i += 6) await log(env, lignes.slice(i, i + 6).join("\n\n"), undefined, LOG_SANCTIONS); // une raison peut faire 512 caractères
+}
+
+// ---------- Arrivées : mot de bienvenue et invitations. Aucun rôle n'est donné : chacun choisit les siens ----------
+// shortcut: seulement les 1000 premiers membres de la liste, ajouter la pagination (after=) au-delà de 1000 membres
+async function arrivees(env) {
+  const r = await discord(env, "GET", "/guilds/" + env.GUILD_ID + "/members?limit=1000");
+  if (!r.ok || !Array.isArray(r.data)) {
+    MEMOIRE.erreurArrivee = true;
+    return ecrire(env, "erreur_arrivee", r.code + " " + JSON.stringify(r.data).slice(0, 150));
+  }
+  if (MEMOIRE.erreurArrivee !== false) { if (await lire(env, "erreur_arrivee")) await oublier(env, "erreur_arrivee"); MEMOIRE.erreurArrivee = false; }
+  await boosts(env, r.data).catch(err => ecrire(env, "erreur_boosts", new Date().toISOString() + " " + String(err && err.message || err).slice(0, 300)));
+  const date = m => Date.parse(m.joined_at), depuis = t => r.data.filter(m => m.user && !m.user.bot && date(m) > t).sort((a, b) => date(a) - date(b));
+  let ids = [];
+  if (depuis(MEMOIRE.arrivee || 0).length) { // la base n'est relue que si quelqu'un semble nouveau
+    const vue = Number(await lire(env, "arrivee_vue")), nouveaux = depuis(vue), servis = vue ? nouveaux.slice(0, 20) : nouveaux; // les suivants au prochain passage
+    MEMOIRE.arrivee = servis.length ? date(servis.at(-1)) : vue;
+    if (servis.length) await ecrire(env, "arrivee_vue", String(MEMOIRE.arrivee)); // avant d'écrire : jamais deux bienvenues
+    if (vue) ids = servis.map(m => m.user.id); // premier passage : ceux qui sont déjà là sont seulement notés
+  }
+  await Promise.all([pingBienvenue(env, ids), quiAInvite(env, ids)]);
+}
+
 // ---------- Boutons du bot : tickets, rôles à choisir, patch-notes ----------
 const VX_ROLE_CREATOR = "1578930906968887299", VX_SALON_SUPPORT = "1578930924823777320";
 const editer = (env, it, content, components = []) => discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { content, components, allowed_mentions: { parse: [] } });
@@ -1179,7 +1232,7 @@ function botClic(env, it, ctx) {
   return null;
 }
 
-// Un ticket est un fil privé de #support : seuls la personne et le staff le voient. Fermé, il est verrouillé et reste lisible, images comprises.
+// Un ticket est un fil privé de #support : seuls la personne et le staff le voient. Fermé, sa copie part dans #logs-tickets et le fil est supprimé.
 const TICKET_SUJETS = {
   optic: ["🖥️", "VX Optic", "Filtre, clips, réticule, performance"], audio: ["🎙️", "Visxeur Audio", "Micro, voix, soundboard"],
   premium: ["👑", "Premium", "Obtenir un grade, ou grade non reconnu"], bot: ["🤖", "Bot sur mesure", "Un bot pour ton serveur, une démo, un devis"],
@@ -1202,7 +1255,7 @@ async function ticketOuvrir(env, it, sujet) {
   const f = await discord(env, "POST", "/channels/" + VX_SALON_SUPPORT + "/threads", { name: emoji + " " + nom + " · " + texte(u.global_name || u.username, 60), type: 12, invitable: false, auto_archive_duration: 10080 }, "Ticket " + t.id);
   // Citer quelqu'un dans un fil privé l'y fait entrer : la personne et le staff sont prévenus par ce premier message
   const m = f.ok ? await discord(env, "POST", "/channels/" + f.data.id + "/messages", { content: "<@" + u.id + "> <@&" + VX_ROLE_STAFF + "> <@&" + VX_ROLE_CREATOR + ">", allowed_mentions: { users: [u.id], roles: [VX_ROLE_STAFF, VX_ROLE_CREATOR] },
-    embeds: [{ color: BLEU, title: emoji + " " + nom, description: "Explique ce qu'il te faut, avec une capture d'écran si tu peux. Le Staff te répond ici.\n\nSeuls toi et le Staff voyez ce fil. La conversation est gardée après la fermeture.", footer: { text: "Ticket " + t.id } }],
+    embeds: [{ color: BLEU, title: emoji + " " + nom, description: "Explique ce qu'il te faut, avec une capture d'écran si tu peux. Le Staff te répond ici.\n\nSeuls toi et le Staff voyez ce fil. À la fermeture, il est supprimé et le Staff garde une copie de la conversation.", footer: { text: "Ticket " + t.id } }],
     components: [{ type: 1, components: [{ type: 2, style: 2, custom_id: "ticket_fermer:" + t.id, emoji: { name: "🔒" }, label: "Fermer le ticket" }] }] }) : f;
   if (!m.ok) {
     if (f.ok) await discord(env, "DELETE", "/channels/" + f.data.id, undefined, "Ticket impossible à ouvrir");
@@ -1219,18 +1272,44 @@ async function ticketFermer(env, it, id) {
   if (!t || t.statut !== "ouvert") return repondre(env, it, "Ce ticket est déjà fermé.", false);
   if (u.id !== t.membre && !(it.member.roles || []).includes(VX_ROLE_STAFF) && !(await estFondateur(env, it))) return repondre(env, it, "Seuls la personne du ticket et le Staff peuvent le fermer.", false);
   if (!(await env.DB.prepare("UPDATE tickets SET statut = 'ferme' WHERE id = ? AND statut = 'ouvert' RETURNING id").bind(id).first())) return repondre(env, it, "Ce ticket est déjà fermé.", false);
-  await discord(env, "POST", "/channels/" + t.salon + "/messages", { content: "🔒 Ticket fermé par <@" + u.id + ">.", allowed_mentions: { parse: [] } });
-  await repondre(env, it, "🔒 Ticket fermé. La conversation reste lisible ici.", true); // avant de ranger le fil : on ne répond plus dans un fil rangé
-  const r = await discord(env, "PATCH", "/channels/" + t.salon, { archived: true, locked: true }, "Ticket " + id + " fermé");
-  if (!r.ok) {
-    await env.DB.prepare("UPDATE tickets SET statut = 'ouvert' WHERE id = ?").bind(id).run();
-    return repondre(env, it, "⚠️ Discord refuse de fermer le fil (" + r.code + "). Réessaie.", false);
+  await repondre(env, it, "🔒 Je garde une copie de la conversation, puis ce fil disparaît.", true);
+  const err = await ticketRanger(env, t, u.id).then(() => null, e => e.message);
+  if (!err) return;
+  await env.DB.prepare("UPDATE tickets SET statut = 'ouvert' WHERE id = ?").bind(id).run();
+  await repondre(env, it, "⚠️ Ticket pas fermé : " + err + ". Réessaie.", false);
+}
+
+// Le fil n'est supprimé qu'une fois sa copie arrivée dans #logs-tickets : le texte dans un fichier, et les images jointes
+// shortcut: les 3000 derniers messages et 9 fichiers pour 9 Mo en tout (limite d'un envoi Discord) ; le nombre de fichiers perdus est écrit
+async function ticketRanger(env, t, par) {
+  let l = [], avant = "";
+  for (let page = 0; page < 30; page++) {
+    const r = await discord(env, "GET", "/channels/" + t.salon + "/messages?limit=100" + avant);
+    if (!r.ok) throw new Error("conversation illisible (" + r.code + ")");
+    l = l.concat(r.data);
+    if (r.data.length < 100) break;
+    avant = "&before=" + r.data.at(-1).id;
   }
-  await log(env, "🎫 **Ticket " + id + " · " + TICKET_SUJETS[t.sujet][1] + "** de <@" + t.membre + ">, fermé par <@" + u.id + ">.\nToute la conversation : <#" + t.salon + ">", BLEU);
+  l = l.reverse().filter(m => !m.author.bot && (m.content || (m.attachments || []).length));
+  const nom = u => u.global_name || u.username, fichiers = [];
+  let octets = 0, perdus = 0;
+  const lignes = l.map(m => "[" + new Date(m.timestamp).toLocaleString("fr-FR", { timeZone: "Europe/Paris" }) + "] " + nom(m.author) + " : " +
+    [m.content.replace(/<@!?(\d+)>/g, (x, id) => { const u = (m.mentions || []).find(y => y.id === id); return u ? "@" + nom(u) : x; })].concat((m.attachments || []).map(a => "[fichier : " + a.filename + "]")).filter(Boolean).join(" "));
+  if (lignes.length) fichiers.push(["ticket-" + t.id + ".txt", new Blob([lignes.join("\n")], { type: "text/plain; charset=utf-8" })]);
+  for (const a of l.flatMap(m => m.attachments || [])) {
+    const r = fichiers.length < 10 && octets + a.size <= 9e6 ? await fetch(a.url, { signal: AbortSignal.timeout(8000) }).catch(() => null) : null;
+    if (r && r.ok) { fichiers.push([fichiers.length + "-" + a.filename, await r.blob()]); octets += a.size; } else perdus++;
+  }
+  const s = x => "<t:" + Math.floor(x / 1000) + ":f>";
+  await posterFichiers(env, LOG_TICKETS, { allowed_mentions: { parse: [] }, embeds: [{ color: BLEU, title: "🎫 Ticket " + t.id + " · " + TICKET_SUJETS[t.sujet][1], description: "De <@" + t.membre + ">, fermé par <@" + par + ">.",
+    fields: [{ name: "Ouvert", value: s(t.cree), inline: true }, { name: "Fermé", value: s(Date.now()), inline: true }, { name: "Messages", value: String(l.length) + (perdus ? "\n" + gwNombre(perdus, "fichier") + " trop lourd" + (perdus > 1 ? "s" : "") + " ou illisible" + (perdus > 1 ? "s" : "") + ", pas gardé" + (perdus > 1 ? "s" : "") : ""), inline: true }] }] }, fichiers);
+  const r = await discord(env, "DELETE", "/channels/" + t.salon, undefined, "Ticket " + t.id + " fermé");
+  if (!r.ok && r.code !== 404) throw new Error("la copie est gardée, mais Discord refuse de supprimer le fil (" + r.code + ")");
 }
 
 // Rôles à choisir : sans aucun droit, ils servent à ne prévenir que les personnes concernées (liste « Mentionner » du panel)
 const ROLES_CHOIX = {
+  client: ["Client", VX_ROLE_CLIENT], // prévenu des annonces, des patch-notes et des giveaways
   fr: ["Français", "1585330128102236220"], en: ["English", "1585330129742336065"],
   rust: ["Rust", "1585330130559967344"], valorant: ["Valorant", "1585330131759530084"], cs2: ["CS2", "1585330133110235146"], fortnite: ["Fortnite", "1585330134322249829"], apex: ["Apex Legends", "1585330137770102986"],
   warzone: ["Warzone", "1585330138831397068"], tarkov: ["Tarkov", "1585330140064522402"], minecraft: ["Minecraft", "1585330143017181276"], gta: ["GTA V", "1585330145777029150"], lol: ["League of Legends", "1585330146855100567"],
@@ -1269,24 +1348,20 @@ async function boosts(env, membres) {
 const PN_DOSSIER = "https://raw.githubusercontent.com/" + VX_DEPOT + "/claude/install-3-skills-ac5f0i/visxeur-discord/", PN_SALON = "1581029739085176944";
 
 async function pnEnvoyer(env, salon, n, ping) {
-  const images = ["patch-notes.jpg"].concat(n.logo || []), f = new FormData(), dit = content => ({ type: 10, content }), trait = { type: 14, divider: true, spacing: 2 };
+  const dit = content => ({ type: 10, content }), trait = { type: 14, divider: true, spacing: 2 };
   const [debut, ...suite] = n.textes, premier = n.logo ? { type: 9, components: [dit(debut)], accessory: { type: 11, media: { url: "attachment://" + n.logo } } } : dit(debut);
-  f.append("payload_json", JSON.stringify({
-    flags: 32768, allowed_mentions: { roles: ping ? [VX_ROLE_CLIENT] : [] }, attachments: images.map((filename, id) => ({ id, filename })),
+  const images = await Promise.all(["patch-notes.jpg"].concat(n.logo || []).map(async nom => {
+    const r = await fetch(PN_DOSSIER + "images/" + nom, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(nom + " : " + r.status);
+    return [nom, await r.blob()];
+  }));
+  return posterFichiers(env, salon, {
+    flags: 32768, allowed_mentions: { roles: ping ? [VX_ROLE_CLIENT] : [] },
     components: (ping ? [dit("<@&" + VX_ROLE_CLIENT + ">")] : []).concat({ type: 17, accent_color: BLEU, components: [
       { type: 12, items: [{ media: { url: "attachment://patch-notes.jpg" } }] }, premier, ...suite.flatMap(t => [trait, dit(t)]),
       trait, dit("**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>"),
     ] }),
-  }));
-  for (const [i, nom] of images.entries()) {
-    const r = await fetch(PN_DOSSIER + "images/" + nom, { signal: AbortSignal.timeout(8000) });
-    if (!r.ok) throw new Error(nom + " : " + r.status);
-    f.append("files[" + i + "]", await r.blob(), nom);
-  }
-  const r = await fetch(API + "/channels/" + salon + "/messages", { method: "POST", headers: { Authorization: "Bot " + env.BOT_TOKEN, "User-Agent": "DiscordBot (https://visstick, 1.0)" }, body: f });
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error("Discord a refusé (" + r.status + ") " + JSON.stringify(data).slice(0, 200));
-  return data;
+  }, images);
 }
 
 // Toutes les 10 minutes

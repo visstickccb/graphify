@@ -52,8 +52,8 @@
   ]
  ],
  [
-  "POST",
-  "/channels/1578930911041294438/messages",
+  "PATCH",
+  "/channels/1578930911041294438/messages/1585331143471931476",
   {
    "flags": 32768,
    "allowed_mentions": {
@@ -66,11 +66,20 @@
      "components": [
       {
        "type": 10,
-       "content": "### Choisis tes rôles\nTa langue et tes jeux : tu seras prévenu seulement pour ce qui te concerne. Reclique pour en retirer un.\n-# Pick your language and your games. Click again to remove one."
+       "content": "### Choisis tes rôles\n**Client** te prévient des annonces et des giveaways. Ta langue et tes jeux, seulement pour ce qui te concerne. Reclique pour en retirer un.\n-# Pick what you want to hear about, your language and your games. Click again to remove one."
       },
       {
        "type": 1,
        "components": [
+        {
+         "type": 2,
+         "style": 1,
+         "custom_id": "role:client",
+         "label": "Client · annonces",
+         "emoji": {
+          "name": "🔔"
+         }
+        },
         {
          "type": 2,
          "style": 2,
