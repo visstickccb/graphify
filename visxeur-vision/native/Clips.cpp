@@ -1581,14 +1581,15 @@ static juce::String editTest(const juce::File& dir, const juce::File& night)
     }
     const Cut cut { 1, 4, 1.5, 2, 0.5 };
     count = 0;
+    const double begun = juce::Time::getMillisecondCounterHiRes();
     p.play(0, cut);
     pump(2000, [] { return false; });
-    const double at = p.position();
+    const double at = p.position(), real = (juce::Time::getMillisecondCounterHiRes() - begun) / 1000;  // a build machine may freeze for a moment: 2 s asked for can last 2.5
     const int late = lateBy(cut.source(at));
     p.stop();
-    const auto report = "cut " + juce::String(worst) + " away, sound " + notes + ", played " + juce::String(count) + " pictures in " + juce::String(at, 2) + " s, " + juce::String(late) + " pictures late";
+    const auto report = "cut " + juce::String(worst) + " away, sound " + notes + ", played " + juce::String(count) + " pictures in " + juce::String(at, 2) + " s of " + juce::String(real, 2) + ", " + juce::String(late) + " pictures late";
     dir.getChildFile("edit-test.txt").replaceWithText(report);
-    if (count < 25 || at < 1.2 || at > 2.3 || late > 8) return "player: " + report;
+    if (count < 25 || at < real - 0.8 || at > real + 0.1 || late > 8) return "player: " + report;
     return {};
 }
 
