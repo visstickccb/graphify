@@ -1,5 +1,13 @@
 [
  {
+   "id": "optic-1.6.2",
+   "fichier": "optic-v1.6.2/VXOptic.exe",
+   "logo": "logo-optic.png",
+   "textes": [
+     "## VX Optic 1.6.2 et Visxeur Audio 1.2.1\n- **Ton grade suit ton rôle Discord** : dès que ton rôle change, l'appli change aussi, sans te reconnecter\n- **Staff** : saturation et vibrance jusqu'à 150"
+   ]
+ },
+ {
   "id": "optic-1.6.1",
   "fichier": "optic-v1.6.1/VXOptic.exe",
   "logo": "logo-optic.png",

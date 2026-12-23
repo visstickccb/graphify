@@ -6,9 +6,9 @@ namespace vx {
 
 // Visxeur account on the site (worker visstick-communaute, routes /visxeur/api/...).
 // Login: the app asks for a device code, opens /visxeur?code=... in the browser, then polls until the page validates it
-// and hands back a token. Premium = Discord role, checked by the site; the app re-asks every 10 minutes.
+// and hands back a token. Premium = Discord role, checked by the site; the app asks again on its own (timerCallback).
 // shortcut: the Premium flag lives on the client, so a patched exe can unlock it; move features server-side if that matters.
-class Account : private juce::Timer
+class Account : private juce::Timer, private juce::FocusChangeListener
 {
 public:
     static constexpr const char* site = "https://visstick-communaute.visstickcb.workers.dev";
@@ -45,20 +45,22 @@ public:
             prem = fake == "premium" || fake == "staff" || fake == "streamer";
             staffFlag = fake == "staff";
             streamerFlag = fake == "streamer";
-            colourMax = staffFlag ? 100 : streamerFlag ? 120 : 150;
+            colourMax = streamerFlag ? 120 : 150;
             ceoFlag = fake == "ceo";
             boosterFlag = fake == "booster";
             answered = true;
             return;
         }
        #endif
+        juce::Desktop::getInstance().addFocusChangeListener(this);
+        startTimer(kClosed);
         if (token.isNotEmpty()) refresh();
-        startTimer(10 * 60 * 1000);
     }
 
     ~Account() override
     {
         stopTimer();
+        juce::Desktop::getInstance().removeFocusChangeListener(this);
         quit = true;
         wake.signal();
         pool.removeAllJobs(true, 20000);
@@ -71,7 +73,7 @@ public:
     // As the site says it: "ceo" (Creator), "staff", "streamer", "premium", "booster" or "basic", for ui::gradeOf
     juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : streamerFlag ? "streamer" : "premium") : booster() ? "booster" : "basic"; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
-    // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 150 Premium and Creator, 120 Streamer, 100 Staff
+    // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 150 Premium, Staff and Creator, 120 Streamer
     float colours() const { return premium() ? (float) colourMax : booster() ? 62.0f : 50.0f; }
     bool busy() const { return loggingIn; }
     bool known() const { return answered; }            // the site has answered since the app started
@@ -140,6 +142,8 @@ public:
     void refresh()
     {
         const auto t = token;
+        asked = juce::Time::getMillisecondCounter();
+        startTimer(windowOpen() ? kOpen : kClosed);
         pool.addJob([this, t]
         {
             int st = 0;
@@ -154,7 +158,7 @@ public:
                     return;
                 }
                 if (st != 200 || !r.isObject()) return;  // offline: keep the last known state
-                a.answered = true;
+                const auto before = a.state();
                 a.name = r["nom"].toString();
                 a.discord = r["discord"].toString();
                 a.prem = (bool) r["premium"];
@@ -162,12 +166,14 @@ public:
                 a.boosterFlag = (bool) r["booster"];
                 a.staffFlag = (bool) r["staff"];
                 a.streamerFlag = (bool) r["streamer"];
+                a.answered = true;
                 a.colourMax = juce::jlimit(50, 150, (int) r["couleurs"]);
                 a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
                 // Ask again right when the trial ends, so Premium goes away then and not up to 10 min later
                 const auto left = a.trialEnd - juce::Time::currentTimeMillis();
-                a.startTimer(left > 0 && left < 10 * 60 * 1000 ? (int) left + 2000 : 10 * 60 * 1000);
+                if (left > 0 && left < a.getTimerInterval()) a.startTimer((int) left + 2000);
                 if (r["invitation"].toString().startsWith("https://")) a.invite = r["invitation"].toString();
+                if (a.state() == before) return;  // asked every minute: nothing to write or draw again
                 a.save();
                 a.changed();
             });
@@ -245,7 +251,27 @@ public:
     static juce::String link(const juce::String& path) { return base() + path; }
 
 private:
+    // The grade follows the Discord roles: asked again when the player comes back to the window, every minute while it is open, every 10 min in the tray
+    static constexpr int kOpen = 60 * 1000, kClosed = 10 * 60 * 1000;
     void timerCallback() override { if (token.isNotEmpty()) refresh(); }
+    void globalFocusChanged(juce::Component* focused) override
+    {
+        if (focused != nullptr && away && token.isNotEmpty() && juce::Time::getMillisecondCounter() - asked > 5000) refresh();
+        away = focused == nullptr;
+    }
+    static bool windowOpen()
+    {
+        auto& d = juce::Desktop::getInstance();
+        for (int i = d.getNumComponents(); --i >= 0;)
+            if (auto* w = dynamic_cast<juce::DocumentWindow*>(d.getComponent(i)); w != nullptr && w->isVisible() && !w->isMinimised()) return true;
+        return false;
+    }
+    juce::String state() const
+    {
+        juce::StringArray s { name, discord, invite, juce::String(colourMax), juce::String(trialEnd) };
+        for (const bool b : { answered, prem, ceoFlag, boosterFlag, staffFlag, streamerFlag }) s.add(b ? "1" : "0");
+        return s.joinIntoString("\n");
+    }
 
     static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
                           const juce::String& body = "{}")
@@ -291,7 +317,8 @@ private:
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite, deviceCode, deviceLink;
-    bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, streamerFlag = false, loggingIn = false, answered = false, googleOn = false;
+    bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, streamerFlag = false, loggingIn = false, answered = false, googleOn = false, away = false;
+    juce::uint32 asked = 0;  // when the site was last asked for the grade
     int colourMax = 150;
     juce::int64 deviceEnd = 0;
     juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none

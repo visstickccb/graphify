@@ -44,7 +44,7 @@ async function log(env, t, couleur, salon) { (globalThis.__logs ||= []).push([sa
 const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.id; };
 const MEMOIRE = {};
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, sanctions };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, sanctions, vxSynchro, MEMOIRE };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -110,12 +110,12 @@ db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.deepEqual([moi.data.premium, moi.data.staff, moi.data.ceo, moi.data.rang, moi.data.limites.sons], [true, true, false, "staff", null]);
 assert.equal((await mod.vxPanel(env)).comptes[0].rang, "staff");
-// Set by hand from the panel: "booster" stays Booster even with the Premium role, "" goes back to the Discord roles
+// Set from the panel: Booster is only in the apps (Discord alone gives that role)
 assert.equal((await mod.vxDefinirRang(env, 1, "booster")).ok, true);
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.deepEqual([moi.data.premium, moi.data.booster, moi.data.rang], [false, true, "booster"]);
 assert.equal((await mod.vxPanel(env)).comptes[0].rang, "booster");
-assert.equal((await mod.vxDefinirRang(env, 1, "")).ok, true);
+assert.equal((await mod.vxDefinirRang(env, 1, "basic")).ok, true);
 assert.ok((await mod.vxDefinirRang(env, 1, "vip")).erreur);
 roles = [];
 db.prepare("UPDATE vx_comptes SET premium_verifie = 0").run();
@@ -488,19 +488,40 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 {
   db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('live', '31337', 1)").run();
   const { id } = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '31337'").get(), avant = roles, d0 = globalThis.__discord;
-  globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles } });
+  let refus = 0; const gestes = [];
+  globalThis.__discord = async (chemin, corps, methode) => {
+    const r = chemin.match(/\/members\/31337\/roles\/(\d+)$/);
+    if (r) { gestes.push(methode + " " + r[1]); if (refus) return { ok: false, code: refus }; roles = methode === "PUT" ? roles.concat(r[1]) : roles.filter(x => x !== r[1]); }
+    return { ok: true, code: 200, data: { roles } };
+  };
   const jeton = "c".repeat(64), empreinte = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(jeton)))].map(b => b.toString(16).padStart(2, "0")).join("");
   db.prepare("INSERT INTO vx_sessions VALUES (?, ?, ?, 'app')").run(empreinte, id, Date.now() + 1e9);
   const moi = async () => { db.prepare("UPDATE vx_comptes SET premium_verifie = 0 WHERE id = ?").run(id); return (await call("GET", "/visxeur/api/moi", { bearer: jeton })).data; };
   roles = ["1585084756213637315"]; let d = await moi(); assert.deepEqual([d.rang, d.premium, d.streamer, d.staff, d.limites.sons, d.couleurs], ["streamer", true, true, false, null, 120]);
   assert.equal((await mod.vxPanel(env)).comptes.find(c => c.id === id).rang, "streamer");
-  roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer, d.couleurs], ["staff", false, 120]);
+  roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer, d.couleurs], ["staff", false, 150]);
   // Colour limit: the best of the roles, whatever the name shown; the trial gives Premium's, a grade set from the panel its own
-  for (const [r, n] of [[["1578930907983777853"], 100], [["1578930907983777853", "1579610610432217209"], 150], [["1579610610432217209"], 150], [["1580993369331470487"], 62], [[], 50]]) { roles = r; assert.equal((await moi()).couleurs, n); }
+  for (const [r, n] of [[["1578930907983777853"], 150], [["1585084756213637315"], 120], [["1578930907983777853", "1579610610432217209"], 150], [["1579610610432217209"], 150], [["1580993369331470487"], 62], [[], 50]]) { roles = r; assert.equal((await moi()).couleurs, n); }
   db.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").run(Date.now() + 1e6, id); assert.equal((await moi()).couleurs, 150); db.prepare("UPDATE vx_comptes SET essai_fin = NULL WHERE id = ?").run(id);
-  await mod.vxDefinirRang(env, id, "staff"); assert.equal((await moi()).couleurs, 100); await mod.vxDefinirRang(env, id, "");
-  roles = []; assert.equal((await moi()).rang, "basic");
-  assert.ok((await mod.vxDefinirRang(env, id, "streamer")).ok); assert.equal((await moi()).rang, "streamer"); await mod.vxDefinirRang(env, id, "");
+  // Grades and Discord roles follow each other, both ways; the last change wins. lu: what the app gets, without asking Discord again
+  const [PREMIUM, STAFF, STREAMER, CREATOR, BOOST] = ["1579610610432217209", "1578930907983777853", "1585084756213637315", "1578930906968887299", "1580993369331470487"];
+  const lu = async () => (await call("GET", "/visxeur/api/moi", { bearer: jeton })).data, choisir = async r => { gestes.length = 0; return mod.vxDefinirRang(env, id, r); };
+  const tour = async (minute = true) => { if (minute) mod.MEMOIRE.comptesLus = 0; await mod.vxSynchro(env, [{ user: { id: "31337" }, roles }]); return (await lu()).rang; }, manuel = () => db.prepare("SELECT rang_manuel m FROM vx_comptes WHERE id = ?").get(id).m;
+  roles = [PREMIUM]; assert.equal(await tour(), "premium"); roles = [PREMIUM, STAFF]; assert.equal(await tour(false), "staff", "seen within 5 s, accounts not read again"); roles = [CREATOR]; assert.equal(await tour(), "ceo"); assert.equal((await lu()).ceo, true);
+  roles = [PREMIUM]; assert.equal(await tour(), "premium");
+  assert.deepEqual(await choisir("staff"), { ok: true, discord: true }); assert.deepEqual(gestes, ["PUT " + STAFF], "the Premium someone has is kept under Staff"); assert.equal((await lu()).rang, "staff"); assert.equal(manuel(), null);
+  roles = roles.filter(r => r !== STAFF); assert.equal(await tour(), "premium", "taken back on Discord: the panel's choice does not hold it");
+  await choisir("streamer"); assert.deepEqual(gestes, ["PUT " + STREAMER]); await choisir("premium"); assert.deepEqual(gestes, ["DELETE " + STREAMER]); assert.equal(await tour(), "premium");
+  await choisir("booster"); assert.deepEqual(gestes, ["DELETE " + PREMIUM]); assert.equal(await tour(), "booster"); assert.equal(await tour(), "booster"); assert.equal(manuel(), "booster");
+  roles = [STREAMER]; assert.equal(await tour(), "streamer"); assert.equal(manuel(), null);
+  assert.deepEqual(await choisir("ceo"), { ok: true, discord: false }); assert.deepEqual(gestes, [], "Creator would open the whole server"); assert.equal(await tour(), "ceo"); roles = [BOOST]; assert.equal(await tour(), "booster");
+  await choisir("basic"); assert.equal(await tour(), "basic"); roles = []; assert.equal(await tour(), "basic"); assert.equal(manuel(), null);
+  refus = 403; assert.match((await choisir("premium")).erreur, /403/); assert.equal((await lu()).rang, "basic", "nothing changes when Discord refuses"); refus = 0;
+  db.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").run(Date.now() + 1e6, id); assert.equal((await lu()).rang, "premium"); roles = [STAFF]; assert.equal(await tour(), "staff", "a role given during the trial shows"); assert.equal((await lu()).essai_fin, null);
+  await choisir("basic"); assert.equal((await lu()).rang, "basic", "Basic ends the trial too");
+  await mod.vxSynchro(env, Array.from({ length: 1000 }, (_, i) => ({ user: { id: "x" + i }, roles: [] }))); roles = [PREMIUM]; await tour(); await mod.vxSynchro(env, Array.from({ length: 1000 }, (_, i) => ({ user: { id: "x" + i }, roles: [] })));
+  assert.equal((await lu()).rang, "premium", "a list cut at 1000 does not mean gone"); await mod.vxSynchro(env, []); assert.equal((await lu()).rang, "basic", "left the server");
+  const moiMeme = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '805183404056379463'").get(); if (moiMeme) assert.match((await mod.vxDefinirRang(env, moiMeme.id, "basic")).erreur, /ton compte/);
   roles = avant; globalThis.__discord = d0;
 }
 // Invitations: tiers given once, now or at the first sign-in; the leaderboard message is edited only when it changes; /moncompte

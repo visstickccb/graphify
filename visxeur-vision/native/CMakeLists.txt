@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 1.6.1)
+project(VisxeurVision VERSION 1.6.2)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)

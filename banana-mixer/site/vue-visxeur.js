@@ -61,7 +61,7 @@ function vueVisxeur() {
         sel.addEventListener("change", function () {
           sel.disabled = true;
           api("/api/visxeur/rang", { methode: "POST", corps: { id: Number(sel.dataset.id), rang: sel.value } })
-            .then(function () { toast("Statut mis à jour."); charger(); })
+            .then(function (r) { toast(r.discord ? "Grade changé, sur Discord aussi." : "Grade changé dans les applis."); charger(); })
             .catch(function (err) { sel.disabled = false; toast(err.message, true); });
         });
       });

@@ -10,10 +10,10 @@ const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus d
 const VX_ROLE_STAFF = "1578930907983777853";    // Staff : tout ouvert comme Premium, sous son propre nom
 const VX_ROLE_STREAMER = "1585084756213637315"; // Streamer : tout ouvert comme Premium, sous son propre nom
 // Saturation et vibrance maximum dans VX Optic. Avec plusieurs rôles, le plus haut compte
-const VX_COULEURS = { ceo: 150, premium: 150, streamer: 120, staff: 100, booster: 62, basic: 50 };
+const VX_COULEURS = { ceo: 150, premium: 150, streamer: 120, staff: 150, booster: 62, basic: 50 };
 const VX_SALON_AVIS = "1581349642166341712";    // #avis-appli : par son numéro, le salon peut changer de nom
 // Le grade d'un compte, du plus haut au plus bas (deux ? : les comptes Discord du propriétaire). "ceo" s'affiche « Creator » : les applis déjà installées connaissent ce mot-là
-const VX_RANG = "CASE WHEN c.rang_manuel = 'ceo' OR c.discord_id IN (?, ?) THEN 'ceo' " +
+const VX_RANG = "CASE WHEN c.rang_manuel = 'ceo' OR c.discord_id IN (?, ?) OR (c.rang_manuel IS NULL AND c.createur = 1) THEN 'ceo' " +
   ["staff", "streamer", "premium", "booster"].map(r => "WHEN c.rang_manuel = '" + r + "' OR (c.rang_manuel IS NULL AND c." + r + " = 1) THEN '" + r + "' ").join("") + "ELSE 'basic' END AS rang ";
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
@@ -49,6 +49,7 @@ async function vxTables(env) {
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN staff INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN streamer INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN couleurs INTEGER").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN createur INTEGER DEFAULT 0").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -73,25 +74,46 @@ async function vxNouvelleSession(env, compteId, type) {
   return jeton;
 }
 
-// Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
-async function vxPremium(env, c) {
-  if (["ceo", "staff", "streamer", "premium"].includes(c.rang_manuel)) return true;   // statut fixé depuis le panel
-  if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
-  if ((c.essai_fin || 0) > Date.now()) return true;  // 2 h à la création du compte, 24 h par ami invité
-  if (!c.discord_id) return false;
-  if (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO) { // Creator : accès complet sans rôle
-    if (!c.premium) await env.DB.prepare("UPDATE vx_comptes SET premium = 1, premium_verifie = ? WHERE id = ?").bind(Date.now(), c.id).run();
-    return true;
+// ---------- Les grades suivent les rôles Discord, dans les deux sens : un rôle changé sur Discord change le grade, un grade choisi sur le panel change le rôle ----------
+function vxDesRoles(roles) {
+  const a = r => roles.includes(r) ? 1 : 0, l = VX_COULEURS;
+  const createur = a(VX_ROLE_CREATOR), staff = a(VX_ROLE_STAFF), streamer = a(VX_ROLE_STREAMER), achete = a(VX_ROLE_PREMIUM), booster = a(VX_ROLE_BOOSTER);
+  return { premium: createur | staff | streamer | achete, booster, staff, streamer, createur, rang: createur ? "ceo" : staff ? "staff" : streamer ? "streamer" : achete ? "premium" : booster ? "booster" : "basic",
+    couleurs: Math.max(createur * l.ceo, staff * l.staff, streamer * l.streamer, achete * l.premium, booster * l.booster, l.basic) };
+}
+
+// Le dernier changement compte : si les rôles ont bougé, le grade fixé depuis le panel (rang_manuel) est oublié
+async function vxNoterRoles(env, c, roles) {
+  const d = vxDesRoles(roles), k = ["premium", "booster", "staff", "streamer", "createur"];
+  const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = CASE WHEN " + k.map(x => "COALESCE(" + x + ", 0) = ?").join(" AND ") + " THEN rang_manuel END, " + k.map(x => x + " = ?").join(", ") +
+    ", couleurs = ?, premium_verifie = ? WHERE id = ? RETURNING *").bind(...k.map(x => d[x]), ...k.map(x => d[x]), d.couleurs, Date.now(), c.id).first();
+  if (r) Object.assign(c, r);
+}
+
+// Appelée avec la liste des membres, lue toutes les 5 s pour les arrivées. Les comptes ne sont relus qu'une fois par minute, et écrits seulement si un rôle a changé
+async function vxSynchro(env, membres) {
+  if (Date.now() - (MEMOIRE.comptesLus || 0) > 55000) {
+    await vxTables(env);
+    MEMOIRE.comptes = (await env.DB.prepare("SELECT id, discord_id, premium, booster, staff, streamer, createur, couleurs FROM vx_comptes WHERE discord_id IS NOT NULL").all()).results;
+    MEMOIRE.comptesLus = Date.now();
   }
-  if (Date.now() - (c.premium_verifie || 0) < 120000) return !!c.premium;
-  const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
-  if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
-  const roles = r.ok && Array.isArray(r.data && r.data.roles) ? r.data.roles : [];
-  const s = roles.includes(VX_ROLE_STAFF), t = roles.includes(VX_ROLE_STREAMER), achete = roles.includes(VX_ROLE_PREMIUM), p = s || t || achete, b = roles.includes(VX_ROLE_BOOSTER);
-  const l = VX_COULEURS, couleurs = achete ? l.premium : t ? l.streamer : s ? l.staff : b ? l.booster : l.basic;
-  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, streamer = ?, couleurs = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, t ? 1 : 0, couleurs, Date.now(), c.id).run();
-  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0; c.streamer = t ? 1 : 0; c.couleurs = couleurs;
-  return p;
+  const de = new Map(membres.map(m => [m.user.id, m.roles || []]));
+  for (const c of MEMOIRE.comptes) {
+    if (!de.has(c.discord_id) && membres.length >= 1000) continue; // liste coupée à 1000 : absent ne veut pas dire parti
+    const roles = de.get(c.discord_id) || [], d = vxDesRoles(roles);
+    if (["premium", "booster", "staff", "streamer", "createur", "couleurs"].some(k => (c[k] || 0) !== d[k])) await vxNoterRoles(env, c, roles);
+  }
+}
+
+async function vxPremium(env, c) {
+  // Le bot tient les grades à jour ; ceci sert à la première connexion, ou s'il est arrêté depuis 10 minutes
+  if (c.discord_id && Date.now() - (c.premium_verifie || 0) > 600000) {
+    const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
+    if (r.ok || r.code === 404) await vxNoterRoles(env, c, (r.ok && r.data.roles) || []); // Discord indisponible : on garde le dernier état connu
+  }
+  if (vxEstCeo(env, c)) return true; // Creator : accès complet, même sans rôle pour le propriétaire
+  if (c.rang_manuel) return ["staff", "streamer", "premium"].includes(c.rang_manuel); // fixé depuis le panel, sans rôle Discord correspondant
+  return (!!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : 2 h à la création du compte, 24 h par ami invité
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
@@ -103,13 +125,13 @@ async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
   const booster = !premium && vxBooster(c), staff = premium && vxStaff(c), streamer = premium && !staff && vxStreamer(c);
   const rang = vxEstCeo(env, c) ? "ceo" : staff ? "staff" : streamer ? "streamer" : premium ? "premium" : booster ? "booster" : "basic";
-  const essai = (c.essai_fin || 0) > Date.now() && !c.rang_manuel;
+  const essai = (c.essai_fin || 0) > Date.now() && !c.rang_manuel && !c.premium && rang === "premium"; // un rôle reçu pendant l'essai passe devant
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
     essai_fin: essai ? c.essai_fin : null,
     booster, staff, streamer, rang,
-    couleurs: essai ? VX_COULEURS.premium : rang === "ceo" || c.rang_manuel || !c.discord_id ? VX_COULEURS[rang] : c.couleurs || VX_COULEURS[rang],
+    couleurs: Math.max(VX_COULEURS[rang], c.rang_manuel ? 0 : c.couleurs || 0), // avec plusieurs rôles, le plus haut
     limites: { sons: premium ? null : booster ? VX_SONS_BOOSTER : VX_SONS_GRATUITS, voix: premium ? "toutes" : booster ? "grave et UHQ" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
@@ -362,7 +384,7 @@ async function vxAvis(env, request) {
 }
 
 // Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le Creator peut tout supprimer.
-const vxEstCeo = (env, c) => !!c && (c.rang_manuel === "ceo" || (!!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO)));
+const vxEstCeo = (env, c) => !!c && (c.rang_manuel === "ceo" || (!c.rang_manuel && !!c.createur) || (!!c.discord_id && (c.discord_id === VX_CEO || c.discord_id === env.PROPRIO)));
 
 // Réglages d'une config : uniquement des nombres et des booléens sous des noms simples (l'appli borne chaque valeur)
 function vxReglages(r) {
@@ -608,17 +630,34 @@ async function vxPanel(env) {
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
-    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
+    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: c.rang === "basic" && !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, amis.results[0], chiffres.results[0]);
 }
 
-// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "booster", "premium", "streamer", "staff", "ceo" (Creator), ou "" pour revenir au rôle Discord
+// Le propriétaire choisit le grade d'un compte depuis le panel, et le rôle Discord suit. Les rôles au-dessus sont retirés, ceux en dessous restent (un Premium nommé Staff garde son Premium).
+// Restent seulement dans les applis (rang_manuel) : Booster, que seul Discord donne ; Creator, dont le rôle ouvrirait tout le serveur ; et les comptes qui ne sont pas sur le Discord
+const VX_ECHELLE = ["ceo", "staff", "streamer", "premium"];
 async function vxDefinirRang(env, id, rang) {
   await vxTables(env);
-  if (!["", "basic", "booster", "premium", "streamer", "staff", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
-  const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium_verifie = 0 WHERE id = ?").bind(rang || null, Number(id)).run();
-  if (!r.meta || !r.meta.changes) return { erreur: "Compte introuvable." };
-  return { ok: true };
+  if (!["basic", "booster"].concat(VX_ECHELLE).includes(rang)) return { erreur: "Grade inconnu." };
+  const c = await env.DB.prepare("SELECT * FROM vx_comptes WHERE id = ?").bind(Number(id)).first();
+  if (!c) return { erreur: "Compte introuvable." };
+  if (c.discord_id && [VX_CEO, env.PROPRIO].includes(c.discord_id)) return { erreur: "C'est ton compte : il reste Creator." };
+  const g = "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id, m = c.discord_id ? await discord(env, "GET", g) : null, de = [VX_ROLE_CREATOR, VX_ROLE_STAFF, VX_ROLE_STREAMER, VX_ROLE_PREMIUM];
+  if (m && !m.ok && m.code !== 404) return { erreur: "Discord ne répond pas (" + m.code + "), réessaie." };
+  let roles = (m && m.ok && m.data.roles) || [], change = false;
+  if (m && m.ok && rang !== "ceo") {
+    const i = VX_ECHELLE.indexOf(rang), faire = de.slice(0, i < 0 ? 4 : i).filter(r => roles.includes(r)).map(r => ["DELETE", r]).concat(i < 0 || roles.includes(de[i]) ? [] : [["PUT", de[i]]]);
+    for (const [methode, r] of faire) {
+      const x = await discord(env, methode, g + "/roles/" + r, undefined, "Grade changé depuis le panel");
+      if (!x.ok) return { erreur: "Discord a refusé de changer le rôle (" + x.code + ")." };
+      roles = methode === "PUT" ? roles.concat(r) : roles.filter(y => y !== r); change = true;
+    }
+  }
+  const d = vxDesRoles(roles);
+  await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium = ?, booster = ?, staff = ?, streamer = ?, createur = ?, couleurs = ?, premium_verifie = ?, essai_fin = CASE WHEN ? THEN 0 ELSE essai_fin END WHERE id = ?")
+    .bind(d.rang === rang ? null : rang, d.premium, d.booster, d.staff, d.streamer, d.createur, d.couleurs, Date.now(), rang === "basic" ? 1 : 0, c.id).run(); // Basic arrête aussi l'essai
+  return { ok: true, discord: change };
 }
 
 const VX_ENTETES = Object.assign({}, ENTETES_PAGE, {
@@ -1090,7 +1129,7 @@ async function moncompte(env, it) {
   const [c, inv, attente] = [await env.DB.prepare("SELECT * FROM vx_comptes WHERE discord_id = ?").bind(u.id).first(), await gwInvitations(env),
     await env.DB.prepare("SELECT COALESCE(SUM(g.jours), 0) AS j FROM gw_participants p JOIN gw g ON g.id = p.gw_id WHERE p.membre = ? AND p.gagne = 1 AND p.donne = 0").bind(u.id).first()];
   const moi = c && await vxMoi(env, c), par = { staff: VX_ROLE_STAFF, streamer: VX_ROLE_STREAMER, premium: VX_ROLE_PREMIUM, booster: VX_ROLE_BOOSTER };
-  const rang = moi ? moi.rang : vxEstCeo(env, { discord_id: u.id }) ? "ceo" : Object.keys(par).find(r => roles.includes(par[r])) || "basic";
+  const rang = moi ? moi.rang : vxEstCeo(env, { discord_id: u.id, createur: roles.includes(VX_ROLE_CREATOR) }) ? "ceo" : Object.keys(par).find(r => roles.includes(par[r])) || "basic";
   const [nom, couleur] = { ceo: ["Creator", 0xFF4D5E], staff: ["Staff", 0x7FD0FF], streamer: ["Streamer", 0xFF8A3D], premium: ["Premium", 0xFFC857], booster: ["Booster", 0xB44CFF], basic: ["Basic", 0x5B616D] }[rang];
   const n = inv ? inv.n[u.id] || 0 : null, suivant = INV_PALIERS.find(([a]) => a > n), fin = moi && moi.essai_fin && Math.floor(moi.essai_fin / 1000);
   const champs = [{ name: "Grade", value: nom + (fin && rang === "premium" ? " offert, jusqu'au <t:" + fin + ":f> (<t:" + fin + ":R>)" : "") }];
