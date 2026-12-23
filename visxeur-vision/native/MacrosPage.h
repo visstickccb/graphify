@@ -440,7 +440,7 @@ private:
     juce::Label heading, sub;
     Pill create { tx("Nouvelle macro"), Pill::Look::grad };
     Switch onlyFull { tx("Seulement en plein écran") }, everywhere { tx("Aussi dans les jeux compétitifs") };
-    juce::Viewport view;
+    Scroller view;
     juce::Component list;
     std::vector<std::unique_ptr<MacroCard>> cards;
     std::function<void(int)> ending;

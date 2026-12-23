@@ -86,7 +86,7 @@ struct WheelLook
     float grow = 1.0f;                   // 0..1 as the wheel opens
     juce::Point<float> gaze;
     // One step towards the slice picked (-1: none) and where the mouse is pushed; false once there
-    bool step(int hot, juce::Point<float> to)
+    bool step(int hot, juce::Point<float> to, float seconds)
     {
         bool moving = false;
         for (int i = 0; i < kSlices; ++i)
@@ -94,10 +94,10 @@ struct WheelLook
             auto& v = glow[(size_t) i];
             const float want = i == hot ? 1.0f : 0.0f;
             if (std::abs(want - v) < 0.02f) { moving = moving || v != want; v = want; continue; }
-            v += (want - v) * 0.38f;
+            v += (want - v) * towards(seconds, 0.033f);
             moving = true;
         }
-        if (gaze.getDistanceFrom(to) > 0.02f) { gaze += (to - gaze) * 0.4f; moving = true; }
+        if (gaze.getDistanceFrom(to) > 0.02f) { gaze += (to - gaze) * towards(seconds, 0.031f); moving = true; }
         return moving;
     }
 };

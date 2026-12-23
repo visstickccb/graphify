@@ -380,7 +380,7 @@ private:
     Pill stretched { tx("Étiré"), Pill::Look::chan }, ratioKept { tx("Proportions"), Pill::Look::chan }, centred { tx("Centré"), Pill::Look::chan };
     ScreenMap map;
     Pill back { tx("Revenir à la normale"), Pill::Look::grad };
-    juce::Viewport view;
+    Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<RatioButton>> shapes;
     std::vector<std::unique_ptr<ModeButton>> sizes;

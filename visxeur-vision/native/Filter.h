@@ -2,9 +2,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <regex>
 #include <string>
+#include <vector>
 
 // Screen filter maths, without JUCE (tested in tests/filter_test.cpp).
 // Two parts, as Windows applies them: a 3x3 colour matrix (saturation, hue) on the desktop image,
@@ -215,19 +217,26 @@ inline void pixel(const Matrix& m, const Ramp& r, unsigned char& R, unsigned cha
 // The same as pixel() with everything worked out beforehand, for whole images
 struct Table
 {
-    Table(const Matrix& m, const Ramp& r)
+    // The three colours are added up at once: 21 bits each, the last 8 after the point, from kZero so that no sum is below 0
+    static constexpr int kLane = 21, kPoint = 8, kZero = 2048, kSize = 8192;
+    Table(const Matrix& m, const Ramp& r) : out(3 * kSize)
     {
-        for (int k = 0; k < 9; ++k)
-            for (int i = 0; i < 256; ++i) mul[k][i] = (int) std::lround(m[k] * i * 65536.0f);
+        for (int from = 0; from < 3; ++from)
+            for (int i = 0; i < 256; ++i)
+            {
+                int64_t all = 0;
+                for (int c = 0; c < 3; ++c)
+                    all += (std::lround(m[(size_t) (c * 3 + from)] * (float) (i << kPoint)) + (from == 0 ? (kZero << kPoint) + (1 << (kPoint - 1)) : 0)) * ((int64_t) 1 << (kLane * c));
+                part[from][i] = (uint64_t) all;
+            }
         for (int c = 0; c < 3; ++c)
-            for (int i = 0; i < 256; ++i) out[c][i] = (unsigned char) std::lround(r[c][i] * 255.0f);
+            for (int i = 0; i < kSize; ++i) out[(size_t) (c * kSize + i)] = (unsigned char) std::lround(r[(size_t) c][(size_t) std::clamp(i - kZero, 0, 255)] * 255.0f);
     }
-    unsigned char operator()(int c, int R, int G, int B) const
-    {
-        return out[c][std::clamp((mul[c * 3][R] + mul[c * 3 + 1][G] + mul[c * 3 + 2][B] + 32768) >> 16, 0, 255)];
-    }
-    int mul[9][256];
-    unsigned char out[3][256];
+    uint64_t sum(int R, int G, int B) const { return part[0][R] + part[1][G] + part[2][B]; }
+    unsigned char of(uint64_t sum, int c) const { return out[(size_t) c * kSize + ((sum >> (kLane * c + kPoint)) & (kSize - 1))]; }
+    unsigned char operator()(int c, int R, int G, int B) const { return of(sum(R, G, B), c); }
+    uint64_t part[3][256];
+    std::vector<unsigned char> out;
 };
 
 // Built-in profiles: only the values that differ from the defaults

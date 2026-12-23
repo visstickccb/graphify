@@ -112,7 +112,7 @@ struct Card : juce::Component
 };
 
 // One line under the picture: is the filter on, and who puts the colours on the screen
-struct FilterCard : Card, private juce::Timer
+struct FilterCard : Card
 {
     FilterCard()
     {
@@ -131,7 +131,7 @@ struct FilterCard : Card, private juce::Timer
                          : tx("Couleurs : x") + juce::String(lost ? s / beyond : s, 2) + tx(" par ta carte ") + by
                                + (lost ? tx(", le maximum avec un écran décoché") : beyond > 1.0f ? tx(" (x2) et Windows, moins fort dans certains jeux") : tx(", jeux en plein écran compris"));
         if (on == isOn && line == how) return;
-        if (isOn && !on && !still && isShowing()) { ring = 0.0f; startTimerHz(60); }
+        if (isOn && !on && !still && isShowing()) { ring = 0.0f; move.start(); }
         on = isOn;
         line = how;
         repaint();
@@ -161,15 +161,9 @@ struct FilterCard : Card, private juce::Timer
         g.drawText(line, r, juce::Justification::centredLeft, true);
     }
 
-    void timerCallback() override
-    {
-        ring = juce::jmin(1.0f, ring + 1.0f / 42.0f);  // 0.7 s
-        if (ring >= 1.0f) stopTimer();
-        repaint(getLocalBounds().removeFromLeft(48));
-    }
-
     bool on = false;
     float ring = 1.0f;
+    Motion move { *this, [this](float seconds) { ring = juce::jmin(1.0f, ring + seconds / 0.7f); repaint(getLocalBounds().removeFromLeft(48)); return ring < 1.0f; } };
     juce::String line;
     Switch autoApply { tx("Lancer avec Windows") };
 };
@@ -253,7 +247,7 @@ struct Row : juce::Component
 };
 
 // One section in a glass card; a click on its header folds it
-struct Section : Card, private juce::Timer
+struct Section : Card
 {
     static constexpr int kHead = 50, kRow = 58;
 
@@ -329,21 +323,21 @@ struct Section : Card, private juce::Timer
         folded = !folded;
         chime(vv::Chime::tap);
         if (!folded) for (auto& row : rows) row->setVisible(true);
-        if (still) timerCallback(); else startTimerHz(60);
+        if (still) step(1.0f); else move.start();
     }
 
-    void timerCallback() override
+    bool step(float part)
     {
         const float to = folded ? 0.0f : 1.0f;
-        open += (to - open) * 0.26f;
-        if (still || std::abs(to - open) < 0.004f)
+        open += (to - open) * part;
+        if (std::abs(to - open) < 0.004f)
         {
             open = to;
-            stopTimer();
             for (auto& row : rows) row->setVisible(!folded);
         }
         repaint();
         if (onFold) onFold();
+        return open != to;
     }
 
     juce::Label title;
@@ -353,11 +347,12 @@ struct Section : Card, private juce::Timer
     const bool premiumOnly;
     bool folded, locked = false, handled = false;
     float open;  // 0 folded .. 1
+    Motion move { *this, [this](float seconds) { return step(towards(seconds, 0.055f)); } };
     std::function<void()> onFold, onLocked;
 };
 
 // Vision auto: the logo as an eye that opens with the dark, its switch, and how far it may go
-struct VisionCard : Card, private juce::Timer
+struct VisionCard : Card
 {
     static constexpr vv::Param kForce { "force", "Force", 0, 100, 50 };
     static constexpr int kEye = 58, kTop = 84;
@@ -382,15 +377,16 @@ struct VisionCard : Card, private juce::Timer
         force.setVisible(lit);
         if (line != what || awake != lit) { line = what; awake = lit; repaint(); }
         target = lit ? level : -1.0f;
-        if (std::abs(target - open) > 0.004f && !isTimerRunning()) startTimerHz(60);
+        if (std::abs(target - open) > 0.004f) move.start();
     }
 
-    void timerCallback() override
+    Motion move { *this, [this](float seconds)
     {
-        open += (target - open) * 0.2f;
-        if (std::abs(target - open) < 0.004f) { open = target; stopTimer(); }
+        open += (target - open) * towards(seconds, 0.075f);
+        if (std::abs(target - open) < 0.004f) open = target;
         repaint(0, 0, kEye + 30, kTop);
-    }
+        return open != target;
+    } };
 
     void paint(juce::Graphics& g) override
     {
@@ -645,7 +641,7 @@ struct ProfilesPanel : juce::Component
             drawIcon(g, "plus", r.withSizeKeepingCentre(24.0f, 24.0f), over ? ui::text : muted);
         }
     } add;
-    juce::Viewport list;
+    Scroller list;
     juce::Component content;
     std::vector<std::unique_ptr<ProfileRow>> rows;
     bool premium = false;
@@ -750,7 +746,6 @@ MainComponent::MainComponent()
     : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
 {
     setOpaque(true);
-    vv::lowFootprint();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
     ui::still = vv::animationsOff();
 
@@ -1021,6 +1016,9 @@ MainComponent::MainComponent()
     tray = std::make_unique<Tray>(*this);
     tray->setIconImage(logo, logo);
     tray->setIconTooltip("VX Optic");
+   #if JUCE_WINDOWS
+    tray->setTopLeftPosition(-16000, -16000);  // its window, never seen: on no screen, JUCE has no refresh of a screen to wait for
+   #endif
     newsDue = props->getValue("news") != kNews;
     startTimer(100);
 }
@@ -1080,7 +1078,7 @@ void MainComponent::select(const juce::String& name)
     tintFrom = ui::cyan;
     tintSince = juce::Time::getMillisecondCounterHiRes();
     if (ui::still || !isShowing()) tintSince = 0;
-    if (tintFrom != tintTo) tinting.startTimerHz(60);
+    if (tintFrom != tintTo) tinting.start();
     retint();
     profiles->setNames(names(), selected);
     repaint();
@@ -1095,13 +1093,13 @@ void MainComponent::select(const juce::String& name)
     save();
 }
 
-void MainComponent::retint()
+bool MainComponent::retint()
 {
     const float t = (float) (juce::Time::getMillisecondCounterHiRes() - tintSince) / 260.0f;
     ui::magenta = ui::cyan = t >= 1.0f ? tintTo : tintFrom.interpolatedWith(tintTo, ui::easeOut(t));
     ui::look().setColour(juce::CaretComponent::caretColourId, ui::cyan);
-    if (t >= 1.0f) tinting.stopTimer();
     repaint();
+    return t < 1.0f;
 }
 
 // A slider moved: built-in profiles never change, the edit goes to the user's profile or to "Personnalisé"
@@ -1263,18 +1261,24 @@ juce::String MainComponent::premiumPerk() const
     return tx("Couleurs jusqu'à ") + juce::String(account->premium() ? (int) colourCap() : 150) + tx(", tous les réglages, profils nuit, forum");
 }
 
-// A slider being dragged asks for this far more often than a screen can show it: 40 times a second is enough
+// A slider being dragged asks for this at every move of the mouse. The picture follows once per refresh of the screen, the filter 40 times a second
 void MainComponent::apply()
 {
     if (!refresh.isTimerRunning()) refresh.startTimer(25);
+    preview.start();
+}
+
+void MainComponent::send()
+{
+    refresh.stopTimer();
+    if (active) glide();
+    saving.startTimer(500);
 }
 
 void MainComponent::flush()
 {
-    refresh.stopTimer();
-    if (active) glide();
+    send();
     showPreview();
-    save();
 }
 
 // How far Vision auto may go: 0..1, the same limits as the saturation
@@ -1297,8 +1301,16 @@ void MainComponent::glide()
     auto to = wanted();
     for (auto it = lit.begin(); it != lit.end();) it = to.count(it->first) ? std::next(it) : lit.erase(it);
     for (auto& [d, v] : to) v = vv::toward(lit.emplace(d, vv::defaults()).first->second, v, 0.0f);
-    display.blind = active && !comparing ? blind() : vv::seesAll;
-    display.apply(to);
+    // The colours go through the driver, which takes its time: only when they change. The light alone is for follow()
+    const int eyes = active && !comparing ? blind() : vv::seesAll;
+    std::map<juce::String, vv::Matrix> colours;
+    for (auto& [d, v] : to) colours[d] = vv::matrix(v);
+    if (!display.isOn() || colours != inked || display.blind != eyes)
+    {
+        display.blind = eyes;
+        display.apply(to);
+        inked = std::move(colours);
+    }
     settling = true;
     moved = juce::Time::getMillisecondCounterHiRes();
     light.startTimer(16);
@@ -2110,6 +2122,7 @@ bool MainComponent::addShots(const juce::Array<juce::File>& files)
 
 void MainComponent::save()
 {
+    saving.stopTimer();
     props->setValue("custom", juce::JSON::toString(toVar(custom), true));
     juce::Array<juce::var> list;
     for (auto& [n, v] : user)
@@ -2180,8 +2193,12 @@ void MainComponent::appear(juce::Component& c)
 {
     addChildComponent(c);
     resized();  // the fade below keeps the place it finds
-    if (ui::still) c.setVisible(true);
-    else juce::Desktop::getInstance().getAnimator().fadeIn(&c, 140);
+    c.setVisible(true);
+    if (ui::still) return;
+    if (entering != nullptr) entering->setAlpha(1.0f);
+    c.setAlpha(0.0f);
+    entering = &c;
+    entrance.start();
 }
 
 void MainComponent::dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -2388,8 +2405,9 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
     g.fillRect(0, 0, kRail, getHeight());
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
+    const int size = juce::roundToInt(38.0f * g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (mark.getWidth() != size) mark = juce::NativeImageType().convert(logo.rescaled(size, size, juce::Graphics::highResamplingQuality));
+    g.drawImage(mark, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
 }
 
 void MainComponent::resized()
@@ -2639,6 +2657,8 @@ void MainComponent::windowShown(bool on)
         self->shots->forget();
         self->clipsPage->forget();
         self->scenes = {};
+        // Hidden, a window still wakes the app at every refresh of its screen: 240 times a second for nothing. MainWindow makes it again
+        if (auto* w = self->getTopLevelComponent(); !w->isVisible()) w->removeFromDesktop();
         for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) draw(*juce::Desktop::getInstance().getComponent(i), false);
         juce::ImageCache::releaseUnusedImages();
         vv::trimMemory();

@@ -66,6 +66,7 @@ private:
     void setActive(bool on);
     void apply();
     void flush();
+    void send();
     std::map<juce::String, vv::Values> wanted() const;
     void glide();
     void follow();
@@ -173,6 +174,7 @@ private:
     bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
     bool active = false;                                      // the filter as the user wants it; on the screen it fades in and out
     std::map<juce::String, vv::Values> lit;                   // what each screen has now, on its way to wanted()
+    std::map<juce::String, vv::Matrix> inked;                 // the colours each screen has
     juce::TimedCallback light { [this] { follow(); } };       // only while something moves
     double moved = 0;                                         // time of the last step
     bool settling = false, refused = false;                   // a new filter is on its way; Windows softened one while in a game
@@ -182,16 +184,25 @@ private:
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
-    juce::TimedCallback refresh { [this] { flush(); } };
-    juce::TimedCallback tinting { [this] { retint(); } };  // the window going from one profile's colour to the next
-    void retint();
+    juce::TimedCallback refresh { [this] { send(); } };
+    juce::TimedCallback saving { [this] { save(); } };        // once the slider has stopped
+    ui::Motion preview { *this, [this](float) { showPreview(); return false; } };
+    ui::Motion tinting { *this, [this](float) { return retint(); }, true };  // the window going from one profile's colour to the next
+    ui::Motion entrance { *this, [this](float seconds)        // what covers the page, fading in
+    {
+        if (entering == nullptr) return false;
+        entering->setAlpha(juce::jmin(1.0f, entering->getAlpha() + seconds / 0.14f));
+        return entering->getAlpha() < 1.0f;
+    } };
+    juce::Component::SafePointer<juce::Component> entering;
+    bool retint();
     juce::Colour tintFrom, tintTo;
     double tintSince = 0;
     int ticks = 0;
     juce::String game;      // what fills the screen (vv::fullScreenGame)
     int gameTicks = 1000;   // since that changed
 
-    juce::Image logo;
+    juce::Image logo, mark;  // mark: at its size in the corner
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
@@ -239,7 +250,7 @@ private:
     std::unique_ptr<ui::ProfilesPanel> profiles;
     std::unique_ptr<ui::Editor> editor;
     std::unique_ptr<ui::Preview> shots;
-    juce::Viewport editorView;
+    ui::Scroller editorView;
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;
     bool toldTray = false;

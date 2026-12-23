@@ -59,11 +59,11 @@ void colourEffect(const Matrix& m)
 }
 }
 
-void lowFootprint()
+void lowFootprint(bool on)
 {
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    SetPriorityClass(GetCurrentProcess(), on ? BELOW_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
     // EcoQoS (Windows 10 1709+): Windows runs this process on efficient cores and low clocks, away from the game
-    struct { ULONG version, controlMask, stateMask; } eco { 1, 1, 1 };  // PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+    struct { ULONG version, controlMask, stateMask; } eco { 1, on ? 1u : 0u, on ? 1u : 0u };  // PROCESS_POWER_THROTTLING_EXECUTION_SPEED, or as Windows sees fit
     using SetInfo = BOOL (WINAPI*)(HANDLE, int, LPVOID, DWORD);
     if (auto f = (SetInfo) (void*) GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))
         f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
@@ -695,7 +695,7 @@ static std::map<uint32_t, uint32_t> fakePanel;
 Panel nvidiaRead(uint32_t id, uint32_t& v) { if (fakePanel.count(id) == 0) return Panel::notSet; v = fakePanel[id]; return Panel::set; }
 bool nvidiaWrite(uint32_t id, const uint32_t* v) { if (v != nullptr) fakePanel[id] = *v; else fakePanel.erase(id); return true; }
 Panel amdScaling(bool&, bool) { return Panel::missing; }
-void lowFootprint() {}
+void lowFootprint(bool) {}
 void trimMemory() {}
 // The function keys, while our window has the keyboard
 bool keyHeld(int vk) { return vk >= 0x70 && vk < 0x7c && juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::F1Key + vk - 0x70); }

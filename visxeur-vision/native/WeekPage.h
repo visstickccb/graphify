@@ -118,7 +118,7 @@ inline juce::Image weekPicture(const Week& week)
     return out;
 }
 
-struct WeekPage : juce::Component, private juce::Timer
+struct WeekPage : juce::Component
 {
     WeekPage(const Played& played, std::function<void(const juce::Image&)> save) : week(played, juce::Time::getCurrentTime())
     {
@@ -133,11 +133,11 @@ struct WeekPage : juce::Component, private juce::Timer
         post.onClick = [this, save] { save(weekPicture(week)); };
         done.onClick = [this] { shut(); };
         setWantsKeyboardFocus(true);
-        if (still) grow = 1.0f; else startTimerHz(60);
+        if (still) grow = 1.0f; else move.start();
     }
 
     std::function<void()> onClose;
-    void shut() { stopTimer(); if (onClose) onClose(); }
+    void shut() { move.stop(); if (onClose) onClose(); }
     bool keyPressed(const juce::KeyPress& k) override { if (k != juce::KeyPress::escapeKey) return false; shut(); return true; }
 
     void paint(juce::Graphics& g) override
@@ -163,17 +163,11 @@ struct WeekPage : juce::Component, private juce::Timer
     }
 
 private:
-    void timerCallback() override
-    {
-        grow = juce::jmin(1.0f, grow + 1.0f / 42.0f);
-        if (grow >= 1.0f) stopTimer();
-        repaint(card);
-    }
-
     const Week week;
     juce::Label title, sub;
     Pill post { tx("Image à poster"), Pill::Look::grad }, done { tx("Fermer") };
     juce::Rectangle<int> card;
     float grow = 0.0f;
+    Motion move { *this, [this](float seconds) { grow = juce::jmin(1.0f, grow + seconds / 0.7f); repaint(card); return grow < 1.0f; } };
 };
 } // namespace ui

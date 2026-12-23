@@ -88,7 +88,7 @@ inline juce::Image pictureOf(juce::Component& c, juce::Rectangle<int> area)
 inline float easeOut(float t) { t = 1.0f - juce::jlimit(0.0f, 1.0f, t); return 1.0f - t * t * t; }
 
 // A page that opens slides into place: one picture of it moves, the page itself is drawn only once
-struct PageIn : juce::Component, private juce::Timer
+struct PageIn : juce::Component
 {
     PageIn() { setOpaque(true); setInterceptsMouseClicks(false, false); }
 
@@ -100,10 +100,10 @@ struct PageIn : juce::Component, private juce::Timer
         setBounds(area);
         since = juce::Time::getMillisecondCounterHiRes();
         setVisible(true);
-        startTimerHz(60);
+        move.start();
     }
 
-    void stop() { stopTimer(); setVisible(false); picture = {}; }
+    void stop() { move.stop(); setVisible(false); picture = {}; }
 
     void paint(juce::Graphics& g) override
     {
@@ -114,13 +114,14 @@ struct PageIn : juce::Component, private juce::Timer
     }
 
 private:
-    void timerCallback() override
-    {
-        if (juce::Time::getMillisecondCounterHiRes() - since >= kTime) stop();
-        else repaint();
-    }
     static constexpr float kTime = 220.0f;
     juce::Image picture;
     double since = 0.0;
+    Motion move { *this, [this](float)
+    {
+        if (juce::Time::getMillisecondCounterHiRes() - since >= kTime) { stop(); return false; }
+        repaint();
+        return true;
+    } };
 };
 }

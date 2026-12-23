@@ -395,7 +395,7 @@ private:
     Choice rate { tx("Images"), { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
     ScreenMap screens;
     Pill folder { tx("Ouvrir le dossier") };
-    juce::Viewport view;
+    Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<ClipTile>> tiles;
     std::map<juce::String, juce::Image> thumbs;

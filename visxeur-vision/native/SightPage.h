@@ -176,7 +176,7 @@ struct NightScene
 };
 
 // "Test de vision": a minute to find silhouettes in the dark, and Vision auto's force is set for these eyes
-struct SightPage : juce::Component, private juce::Timer
+struct SightPage : juce::Component
 {
     // strongest: what the account allows; keep: gives the force found; premium: the "Passer Premium" button
     SightPage(float strongest, std::function<void(float)> keepIt, std::function<void()> goPremium) : test(strongest), limit(strongest)
@@ -193,12 +193,12 @@ struct SightPage : juce::Component, private juce::Timer
         for (auto* c : { (juce::Component*) &title, (juce::Component*) &line }) addAndMakeVisible(c);
         onKeep = std::move(keepIt);
         setWantsKeyboardFocus(true);
-        startTimerHz(60);
+        move.start();
     }
 
     std::function<void()> onClose;
 
-    void shut() { stopTimer(); if (onClose) onClose(); }
+    void shut() { move.stop(); if (onClose) onClose(); }
 
     bool keyPressed(const juce::KeyPress& k) override
     {
@@ -295,7 +295,7 @@ private:
         repaint();
     }
 
-    void timerCallback() override
+    void step(float seconds)
     {
         const double t = now() - since;
         if (stage == hunt)
@@ -319,7 +319,7 @@ private:
             gaze = { std::sin(a) * 0.8f, std::sin(a * 1.7f) * 0.45f };
             repaint(panel().toNearestInt());
         }
-        else if (rise < 1.0f) { rise = juce::jmin(1.0f, rise + 0.025f); repaint(panel().toNearestInt()); }
+        else if (rise < 1.0f) { rise = juce::jmin(1.0f, rise + seconds * 1.5f); repaint(panel().toNearestInt()); }
     }
 
     void paintHunt(juce::Graphics& g)
@@ -431,5 +431,6 @@ private:
     juce::Point<float> wrong, gaze;
     float rise = 0;
     bool found = false;
+    Motion move { *this, [this](float seconds) { step(seconds); return true; }, true };
 };
 }

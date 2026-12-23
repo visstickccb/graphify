@@ -176,6 +176,21 @@ int main()
         pixel(matrix(v), ramp(v), o[0], o[1], o[2]);
         for (int c = 0; c < 3; ++c) assert(std::abs((int) table(c, in[0], in[1], in[2]) - (int) o[c]) <= 1);
     }
+    // Its sums stay inside their 13 bits with the strongest colours of all
+    for (int kind = 0; kind < 4; ++kind)
+        for (float strong : { -100.0f, 150.0f })
+            for (int turn = -180; turn <= 180; turn += 5)
+            {
+                auto w = defaults();
+                w[saturation] = strong; w[vibrance] = strong; w[hue] = (float) turn;
+                const auto m = times(helpBlind(kind), matrix(w));
+                for (size_t c = 0; c < 9; c += 3)
+                {
+                    float low = 0, high = 0;
+                    for (size_t k = 0; k < 3; ++k) (m[c + k] < 0 ? low : high) += m[c + k] * 255.0f;
+                    assert(low > -Table::kZero && high < Table::kSize - Table::kZero - 1);
+                }
+            }
 
     // Resolutions: shapes named as sold, one entry per size at its highest rate, unusable sizes dropped
     for (auto [w, h, n] : { std::tuple<int, int, const char*> { 1920, 1080, "16:9" }, { 1366, 768, "16:9" }, { 1440, 1080, "4:3" }, { 1280, 1024, "5:4" }, { 1680, 1050, "16:10" },

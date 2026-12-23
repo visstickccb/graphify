@@ -7,24 +7,30 @@
 // The big before / after picture: three Rust screenshots (Facepunch Studios, from the game's Steam page), then the user's own screenshots
 namespace ui
 {
-// Every pixel through the filter, in one pass with tables (about 1 ms for a full HD wide preview)
-inline juce::Image through(const juce::Image& source, const vv::Table& t)
+// Every pixel through the filter, in one pass with tables (about 1 ms for a full HD wide preview).
+// last: a picture of the same size nobody else holds is written over: the graphics card keeps its place for it. left, right: only these columns
+inline juce::Image through(const juce::Image& source, const vv::Table& t, juce::Image last = {}, int left = 0, int right = 1 << 20)
 {
-    auto out = source.createCopy();
-    juce::Image::BitmapData bd(out, juce::Image::BitmapData::readWrite);
-    for (int y = 0; y < bd.height; ++y)
-        for (int x = 0; x < bd.width; ++x)
+    if (last.getReferenceCount() != 2 || last.getBounds() != source.getBounds() || last.getFormat() != source.getFormat()) last = source.createCopy();  // 2: the caller's and this one
+    const juce::Image::BitmapData from(source, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData to(last, juce::Image::BitmapData::readWrite);
+    for (int y = 0; y < to.height; ++y)
+    {
+        const auto* p = from.getPixelPointer(left, y);
+        auto* q = to.getPixelPointer(left, y);
+        for (int x = left; x < juce::jmin(right, to.width); ++x, p += from.pixelStride, q += to.pixelStride)
         {
-            auto* p = (juce::PixelRGB*) bd.getPixelPointer(x, y);
-            const int r = p->getRed(), g = p->getGreen(), b = p->getBlue();
-            p->setARGB(255, t(0, r, g, b), t(1, r, g, b), t(2, r, g, b));
+            const auto& c = *(const juce::PixelRGB*) p;
+            const auto all = t.sum(c.getRed(), c.getGreen(), c.getBlue());
+            ((juce::PixelRGB*) q)->setARGB(255, t.of(all, 0), t.of(all, 1), t.of(all, 2));
         }
-    return out;
+    }
+    return last;
 }
 inline juce::Image filtered(const juce::Image& source, const vv::Values& v) { return through(source, vv::Table(vv::matrix(v), vv::ramp(v))); }
 
 // The same scene later in the day: 0 as it is, 1 in the middle of the night (3.6 stops darker, a little colder and greyer)
-inline juce::Image nightfall(const juce::Image& day, float hour)
+inline juce::Image nightfall(const juce::Image& day, float hour, juce::Image last = {})
 {
     auto v = vv::defaults();
     v[vv::saturation] = -35.0f * hour;
@@ -32,7 +38,7 @@ inline juce::Image nightfall(const juce::Image& day, float hour)
     const float dim = std::exp2(-3.6f * hour), tint[] { 1.0f - 0.2f * hour, 1.0f - 0.06f * hour, 1.0f + 0.12f * hour };
     for (size_t c = 0; c < 3; ++c)
         for (size_t i = 0; i < 256; ++i) r[c][i] = vv::clamp01((float) i / 255.0f * dim * tint[c]);
-    return through(day, vv::Table(vv::matrix(v), r));
+    return through(day, vv::Table(vv::matrix(v), r), std::move(last));
 }
 
 // What Vision auto sees of a picture: the same lines as on the real screen (vv::Eye)
@@ -108,9 +114,11 @@ struct Preview : juce::Component
     // Pictures are only in memory while the window is on the screen
     void forget()
     {
-        if (play.isTimerRunning()) hour = 0.0f;
-        play.stopTimer();
-        fade.stopTimer();
+        if (play.running()) hour = 0.0f;
+        play.stop();
+        fade.stop();
+        dusk.stop();
+        settle.stopTimer();
         source = before = scene = after = ghost = {};
     }
     void visibilityChanged() override { if (scene.isNull()) refit(); }
@@ -134,10 +142,25 @@ struct Preview : juce::Component
     // filterOn: the filter is on the screen already, so the picture is left as it is
     void show(const vv::Values& v, bool filterOn)
     {
+        const bool same = raw == filterOn && after.isValid();
         raw = filterOn;
-        after = raw ? juce::Image() : through(scene, vv::Table(vv::times(vv::helpBlind(blind), vv::matrix(v)), vv::ramp(v)));
-        repaint(hero());
+        if (raw) after = {};
+        lens = std::make_unique<vv::Table>(vv::times(vv::helpBlind(blind), vv::matrix(v)), vv::ramp(v));
+        ready = 1 << 20;
+        develop();
+        repaint(same ? hero().withLeft(line() - 19) : hero());  // left of the line, nothing changed
     }
+
+    // Only what is right of the line is worked out: the rest when the line goes there
+    void develop()
+    {
+        const int from = juce::jmax(0, (int) ((float) scene.getWidth() * split) - 2);
+        if (raw || scene.isNull() || lens == nullptr || from >= ready) return;
+        if (after.getReferenceCount() != 1) ready = 1 << 20;  // through() starts from a new copy
+        after = through(scene, *lens, after, from, ready);
+        ready = from;
+    }
+    int line() const { return hero().getX() + juce::roundToInt((float) hero().getWidth() * split); }
 
     // What is shown now fades into what comes next
     void soften()
@@ -145,24 +168,28 @@ struct Preview : juce::Component
         if (still || !isShowing() || hero().isEmpty()) return;
         ghost = pictureOf(*this, hero());
         fading = juce::Time::getMillisecondCounterHiRes();
-        fade.startTimerHz(60);
+        fade.start();
     }
 
     // The time of day of the picture, with the slider or by itself (Vision auto just switched on)
     void setHour(float h)
     {
         hour = juce::jlimit(0.0f, 1.0f, h);
+        dusk.start();
+    }
+    void darken()
+    {
         if (before.isNull()) return;
-        scene = hour > 0.0f ? nightfall(before, hour) : before;
+        scene = hour > 0.0f ? nightfall(before, hour, scene) : before;
         light = lightOf(scene);
-        repaint(sky());
+        repaint();
         if (onChange) onChange(false);
     }
     void playNight()
     {
         if (!isShowing()) return;
         playing = juce::Time::getMillisecondCounter();
-        play.startTimerHz(30);
+        play.start();
     }
     static constexpr int kSun = 26;  // room of the icons at both ends of the slider
     juce::Rectangle<int> sky() const
@@ -176,10 +203,13 @@ struct Preview : juce::Component
     juce::Rectangle<int> tile(int i) const  // the last one is "+"
     {
         // shortcut: chips past the right edge are cut off; make the row scroll if people keep more than about 6 captures
+        static std::map<juce::String, int> widths;  // asked at every mouse move, and slow to work out
         int x = 0;
         for (int k = 0;; ++k)
         {
-            const int w = juce::jlimit(64, 150, 28 + juce::GlyphArrangement::getStringWidthInt(font(12.5f, true), chip(k)));
+            const auto [known, fresh] = widths.try_emplace(chip(k));
+            if (fresh) known->second = juce::jlimit(64, 150, 28 + juce::GlyphArrangement::getStringWidthInt(font(12.5f, true), chip(k)));
+            const int w = known->second;
             if (k == i) return { x, getHeight() - 34, w, 34 };
             x += w + 6;
         }
@@ -190,10 +220,12 @@ struct Preview : juce::Component
         return -1;
     }
 
-    void resized() override { refit(); }
+    // The window being stretched: the picture it has, larger or smaller, then one made for that size
+    void resized() override { if (scene.isNull()) refit(); else settle.startTimer(80); }
 
     void refit()
     {
+        settle.stopTimer();
         const auto r = hero();
         if (r.isEmpty() || !isShowing()) return;
         if (source.isNull()) source = load(shots[(size_t) selected]);
@@ -201,7 +233,7 @@ struct Preview : juce::Component
         const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
         const double k = juce::jmin(d != nullptr ? d->scale : 1.0, 1600.0 / r.getWidth());
         before = crop(source, juce::roundToInt(r.getWidth() * k), juce::roundToInt(r.getHeight() * k));
-        setHour(hour);
+        darken();
     }
 
     void pick(int i)
@@ -210,6 +242,13 @@ struct Preview : juce::Component
         source = {};
         refit();
         repaint();
+    }
+
+    // A picture that fills r, cut to a shape. As a paint rather than behind a mask: a mask costs the graphics card another layer
+    static void drawIn(juce::Graphics& g, const juce::Path& shape, const juce::Image& img, juce::Rectangle<float> r)
+    {
+        g.setFillType(juce::FillType(img, juce::RectanglePlacement(juce::RectanglePlacement::fillDestination).getTransformToFit(img.getBounds().toFloat(), r)));
+        g.fillPath(shape);
     }
 
     void paint(juce::Graphics& g) override
@@ -221,14 +260,14 @@ struct Preview : juce::Component
             juce::Path shape;
             shape.addRoundedRectangle(r, 16.0f);
             juce::Graphics::ScopedSaveState ss(g);
-            g.reduceClipRegion(shape);
-            g.drawImage(scene, r);
+            g.reduceClipRegion(hero());
+            drawIn(g, shape, scene, r);
             if (!raw && after.isValid())
             {
                 {
                     juce::Graphics::ScopedSaveState right(g);
                     g.reduceClipRegion(r.withLeft(x).toNearestInt());
-                    g.drawImage(after, r);
+                    drawIn(g, shape, after, r);
                 }
                 g.setColour(juce::Colours::white);
                 g.fillRect(x - 1.0f, r.getY(), 2.0f, r.getHeight());
@@ -254,6 +293,7 @@ struct Preview : juce::Component
                 g.drawImage(ghost, r);
             }
         }
+        if (!g.getClipBounds().intersects(getLocalBounds().removeFromBottom(kChips))) return;
         for (int i = 0; i <= (int) shots.size(); ++i)
         {
             const auto t = tile(i).toFloat();
@@ -291,6 +331,7 @@ struct Preview : juce::Component
     void slide(const juce::MouseEvent& e)
     {
         split = juce::jlimit(0.0f, 1.0f, (float) (e.x - hero().getX()) / (float) juce::jmax(1, hero().getWidth()));
+        develop();
         repaint(hero());
     }
 
@@ -301,10 +342,10 @@ struct Preview : juce::Component
         setHover(at(e.getPosition()));
     }
     void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
-    void setHover(int i) { if (i != hover) { hover = i; repaint(); } }
+    void setHover(int i) { if (i != hover) { hover = i; repaint(getLocalBounds().removeFromBottom(kChips)); } }
     void mouseDown(const juce::MouseEvent& e) override
     {
-        play.stopTimer();
+        play.stop();
         endFade();
         sliding = !raw && hero().contains(e.getPosition());
         darkening = sky().contains(e.getPosition());
@@ -335,12 +376,14 @@ struct Preview : juce::Component
         });
     }
 
-    void endFade() { fade.stopTimer(); ghost = {}; repaint(hero()); }
+    void endFade() { fade.stop(); ghost = {}; repaint(hero()); }
 
     static constexpr float kFade = 280.0f;
     juce::Image ghost;
     double fading = 0.0;
-    juce::TimedCallback fade { [this] { if (juce::Time::getMillisecondCounterHiRes() - fading >= kFade) endFade(); else repaint(hero()); } };
+    Motion fade { *this, [this](float) { if (juce::Time::getMillisecondCounterHiRes() - fading >= kFade) { endFade(); return false; } repaint(hero()); return true; } };
+    Motion dusk { *this, [this](float) { darken(); return false; } };  // once per refresh, however many times the mouse moved
+    juce::TimedCallback settle { [this] { refit(); } };
     std::vector<Shot> shots;
     int selected = 1, hover = -1;
     int blind = vv::seesAll;  // colour blindness correction to show, when it is not on the screen already
@@ -348,14 +391,16 @@ struct Preview : juce::Component
     float hour = 0.0f;
     bool raw = false, sliding = false, darkening = false;
     juce::Image source, before, scene, after;  // the picture, as large as here, at that hour, with the filter
+    std::unique_ptr<vv::Table> lens;           // the filter, and from which column "after" went through it
+    int ready = 0;
     vv::Light light;                   // of the scene
     juce::uint32 playing = 0;
-    juce::TimedCallback play { [this]  // day to night and back, 5 s
+    Motion play { *this, [this](float)  // day to night and back, 5 s
     {
         const float t = (float) (juce::Time::getMillisecondCounter() - playing) / 5000.0f;
-        if (t >= 1.0f || !isShowing()) play.stopTimer();
         setHour(t >= 1.0f ? 0.0f : 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * t));
-    } };
+        return t < 1.0f;
+    }, true };
     std::function<void(bool filesChanged)> onChange;
     std::function<void()> onImport;
 };

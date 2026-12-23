@@ -24,7 +24,7 @@ inline vv::Pixels sampleOf(const juce::Image& img)
 }
 
 // "Copier un look": a picture whose colours the player likes, and the settings that give them to their game
-struct LookPage : juce::Component, private juce::Timer
+struct LookPage : juce::Component
 {
     // mine: the pictures the filter is shown on (Rust, the player's own); cap: the account's colour limit
     LookPage(std::vector<Preview::Shot> mine, bool isPremium, float cap) : shots(std::move(mine)), premium(isPremium), colours(cap)
@@ -41,12 +41,11 @@ struct LookPage : juce::Component, private juce::Timer
         setWantsKeyboardFocus(true);
         ask();
     }
-    ~LookPage() override { stopTimer(); }
 
     std::function<void()> onClose, onBrowse;
     std::function<void(const vv::Values&, int base)> onKeep;  // base: the picture it was made for
 
-    void shut() { stopTimer(); if (onClose) onClose(); }
+    void shut() { move.stop(); if (onClose) onClose(); }
 
     bool keyPressed(const juce::KeyPress& k) override
     {
@@ -152,7 +151,7 @@ private:
 
     void ask()
     {
-        stopTimer();
+        move.stop();
         liked = {};
         found = false;
         say(tx("Un TikTok, une vidéo, la capture d'un ami : tes couleurs deviennent les siennes."));
@@ -236,7 +235,7 @@ private:
         if (r.closer) recipe << "\n" << tx("Avec Premium, l'ombre et la teinte se règlent aussi : encore plus proche.");
         draw();
         since = juce::Time::getMillisecondCounterHiRes();
-        startTimerHz(30);
+        move.start();
         chime(vv::Chime::on);
         repaint();
     }
@@ -254,7 +253,6 @@ private:
         auto ease = [](double x) { const float v = juce::jlimit(0.0f, 1.0f, (float) x); return v * v * (3.0f - 2.0f * v); };
         return still ? 1.0f : ease((t - 0.8) / 0.4) * (1.0f - ease((t - 3.7) / 0.3));
     }
-    void timerCallback() override { if (const float k = shown(); !juce::approximatelyEqual(k, last)) { last = k; repaint(right); } }
 
     static void frame(juce::Graphics& g, juce::Rectangle<int> box, const juce::Image& img, const juce::String& label, const juce::Image* on = nullptr, float k = 0.0f)
     {
@@ -289,5 +287,6 @@ private:
     bool found = false, over = false;
     double since = 0;
     float last = -1.0f;
+    Motion move { *this, [this](float) { if (const float k = shown(); !juce::approximatelyEqual(k, last)) { last = k; repaint(right); } return true; }, true };
 };
 } // namespace ui

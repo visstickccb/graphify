@@ -5,7 +5,7 @@
 // The first start: three questions, and the filter is set
 namespace ui
 {
-struct GuidePage : juce::Component, private juce::Timer
+struct GuidePage : juce::Component
 {
     enum Next { stay, test, tour };
     struct Game { const char *name, *line, *icon; juce::uint32 colour; bool colourful; };  // colourful: players there want colours that stand out
@@ -287,7 +287,7 @@ private:
     {
         chime(vv::Chime::page);
         show(to);
-        if (to == 3 && !still) { since = juce::Time::getMillisecondCounterHiRes() + 350.0; startTimerHz(60); }
+        if (to == 3 && !still) { since = juce::Time::getMillisecondCounterHiRes() + 350.0; move.start(); }
         slide.play(*this, getLocalBounds().withTrimmedTop(bars.getBottom()));
         grabKeyboardFocus();
     }
@@ -314,13 +314,7 @@ private:
         repaint();
     }
 
-    void leave(bool kept, Next next) { stopTimer(); if (onLeave) onLeave(kept, next); }
-
-    void timerCallback() override
-    {
-        repaint(hero);
-        if (juce::Time::getMillisecondCounterHiRes() - since > kSweep) stopTimer();
-    }
+    void leave(bool kept, Next next) { move.stop(); if (onLeave) onLeave(kept, next); }
 
     static constexpr float kSweep = 1100.0f;
     const float strength;
@@ -336,6 +330,7 @@ private:
     juce::Rectangle<int> bars, hero, chips;
     Pair look;
     double since = 0;
+    Motion move { *this, [this](float) { repaint(hero); return juce::Time::getMillisecondCounterHiRes() - since <= kSweep; } };
     PageIn slide;
 };
 }

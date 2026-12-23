@@ -136,7 +136,7 @@ private:
     int trying = -1;
     Pill back { tx("Retour") };
     juce::Label title, sub;
-    juce::Viewport view;
+    Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<Tile>> tiles;
 };

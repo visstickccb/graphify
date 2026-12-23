@@ -74,9 +74,25 @@ private:
             else tell();
         }
 
+        // Back from the tray, where it had no window left (MainComponent::windowShown)
+        void setVisible(bool on) override
+        {
+            if (on && !isOnDesktop())
+            {
+                addToDesktop();
+                if (!juce::Desktop::getInstance().getDisplays().getRectangleList(true).intersectsRectangle(getBounds())) centreWithSize(getWidth(), getHeight());  // its screen is gone
+            }
+            DocumentWindow::setVisible(on);
+        }
         void visibilityChanged() override { DocumentWindow::visibilityChanged(); tell(); }
         void minimisationStateChanged(bool) override { tell(); }
-        void tell() { if (auto* m = dynamic_cast<MainComponent*>(getContentComponent())) m->windowShown(isVisible() && !isMinimised()); }
+        void activeWindowStatusChanged() override { DocumentWindow::activeWindowStatusChanged(); vv::lowFootprint(!isActiveWindow()); }
+        void tell()
+        {
+            const bool shown = isVisible() && !isMinimised();
+            vv::lowFootprint(!shown);
+            if (auto* m = dynamic_cast<MainComponent*>(getContentComponent())) m->windowShown(shown);
+        }
 
         bool keyPressed(const juce::KeyPress& k) override { return getContentComponent()->keyPressed(k); }  // nothing clicked yet: Ctrl + V works all the same
 

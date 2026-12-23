@@ -347,7 +347,7 @@ struct ForumPage : juce::Component
 
     juce::Label heading, sub, status;
     Pill shareBtn, soundBtn, reloadBtn, recentBtn, popularBtn;
-    juce::Viewport view;
+    Scroller view;
     juce::Component list;
     std::vector<std::unique_ptr<ForumItem>> items;
     bool premium = false, popular = false, clips = false;  // clips: the shown list

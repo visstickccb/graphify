@@ -5,7 +5,7 @@
 namespace ui
 {
 // Once after an update: what is new, shown moving rather than told
-struct NewsPage : juce::Component, private juce::Timer
+struct NewsPage : juce::Component
 {
     enum Art { vision, test, wheel, reel, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
@@ -32,11 +32,11 @@ struct NewsPage : juce::Component, private juce::Timer
         done.onClick = [this] { shut(); };
         addAndMakeVisible(done);
         setWantsKeyboardFocus(true);
-        startTimerHz(30);
+        move.start();
     }
 
     std::function<void()> onClose;
-    void shut() { stopTimer(); if (onClose) onClose(); }
+    void shut() { move.stop(); if (onClose) onClose(); }
     bool keyPressed(const juce::KeyPress& k) override { if (k != juce::KeyPress::escapeKey) return false; shut(); return true; }
 
     void resized() override
@@ -144,12 +144,12 @@ private:
         hidden = now();
     }
 
-    void timerCallback() override
+    void step(float seconds)
     {
         if (!juce::Process::isForegroundProcess()) return;  // left open behind a game, it costs nothing
-        if (++ticks % 45 == 0) hot = (hot + 1) % kSlices;
+        if ((spent += seconds) > 1.5f) { spent = 0.0f; hot = (hot + 1) % kSlices; }
         const float a = juce::MathConstants<float>::twoPi * (float) hot / (float) kSlices;
-        const bool turning = turn.step(hot, { std::sin(a), -std::cos(a) });
+        const bool turning = turn.step(hot, { std::sin(a), -std::cos(a) }, seconds);
         if (now() - hidden > 2.6) hide();
         const double t = std::fmod(now(), 5.2);
         const float wasLit = lit, wasFound = seen;
@@ -337,6 +337,8 @@ private:
     WheelLook turn;
     double hidden = 0;
     float lit = 0, seen = 0;  // the filter on the pictures, the hidden player found; 0..1
-    int ticks = 0, hot = 0;
+    float spent = 0;  // seconds on this slice of the wheel
+    int hot = 0;
+    Motion move { *this, [this](float seconds) { step(seconds); return true; }, true };
 };
 }

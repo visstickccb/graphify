@@ -38,9 +38,89 @@ inline Grade gradeOf(const juce::String& id)
 // Windows' own "animation effects" switched off: nothing moves here either
 inline bool still = false;
 
-// Hover, press and on / off of a button, sliding to their new value in about 150 ms. No timer the rest of the time.
+// An animation in step with the screen, 60 to 240 times a second: step(seconds since the last one) is called until it returns false.
+// Nothing runs the rest of the time, nor while the window is away. slow: for what moves without end, 80 times a second at most.
+// A step must not close the window it is in
+class Motion : private juce::ComponentPeer::VBlankListener, private juce::ComponentListener
+{
+public:
+    Motion(juce::Component& c, std::function<bool(float)> s, bool slowly = false) : owner(c), step(std::move(s)), slow(slowly) {}
+    ~Motion() override { stop(); }
+
+    void start()
+    {
+        if (std::exchange(on, true)) return;
+        last = 0.0;
+        owner.addComponentListener(this);
+        attach();
+    }
+    void stop()
+    {
+        if (!std::exchange(on, false)) return;
+        owner.removeComponentListener(this);
+        if (juce::ComponentPeer::isValidPeer(peer)) peer->removeVBlankListener(this);
+        peer = nullptr;
+    }
+    bool running() const { return on; }
+
+private:
+    void attach()  // to the window the component is in now
+    {
+        auto* was = std::exchange(peer, owner.getPeer());
+        if (peer != nullptr) peer->addVBlankListener(this);
+        if (was != peer && juce::ComponentPeer::isValidPeer(was)) was->removeVBlankListener(this);
+    }
+    void componentParentHierarchyChanged(juce::Component&) override { attach(); }
+    void onVBlank(double now) override
+    {
+        const double past = last > 0.0 ? now - last : 1.0 / 60.0;
+        if (slow && past < 0.012) return;
+        last = now;
+        if (!step((float) juce::jlimit(0.001, 0.05, past))) stop();
+    }
+    juce::Component& owner;
+    const std::function<bool(float)> step;
+    const bool slow;
+    bool on = false;
+    double last = 0.0;
+    juce::ComponentPeer* peer = nullptr;
+};
+
+// How much of the way to go in that time: the same movement at every refresh rate (two thirds of the way after "slack" seconds)
+inline float towards(float seconds, float slack) { return 1.0f - std::exp(-seconds / slack); }
+
+// A list that glides to where the wheel sends it
+struct Scroller : juce::Viewport
+{
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const auto here = getViewPosition();
+        if (glide.running() && here.y == juce::roundToInt(at)) setViewPosition(here.x, to);  // the next notch adds up
+        Viewport::mouseWheelMove(e, w);
+        to = getViewPositionY();
+        if (still || w.isSmooth || to == here.y) { glide.stop(); return; }
+        if (!glide.running() || here.y != juce::roundToInt(at)) at = (float) here.y;
+        setViewPosition(getViewPositionX(), here.y);
+        glide.start();
+    }
+
+private:
+    bool step(float seconds)
+    {
+        if (getViewPositionY() != juce::roundToInt(at)) return false;  // the bar was dragged, or the list changed
+        at += ((float) to - at) * towards(seconds, 0.06f);
+        if (std::abs((float) to - at) < 0.6f) at = (float) to;
+        setViewPosition(getViewPositionX(), juce::roundToInt(at));
+        return juce::roundToInt(at) != to;
+    }
+    int to = 0;
+    float at = 0.0f;
+    Motion glide { *this, [this](float s) { return step(s); } };
+};
+
+// Hover, press and on / off of a button, sliding to their new value in about 150 ms.
 // The button calls changed() from its buttonStateChanged()
-class Feel : private juce::Timer
+class Feel
 {
 public:
     explicit Feel(juce::Button& b) : button(b) {}
@@ -48,8 +128,8 @@ public:
 
     void changed()
     {
-        if (still || !button.isShowing()) { step(1.0f); stopTimer(); }
-        else if (!isTimerRunning()) startTimerHz(60);
+        if (still || !button.isShowing()) { step(1.0f); move.stop(); }
+        else move.start();
     }
 
     // The button a little smaller while it is pressed
@@ -74,12 +154,8 @@ private:
         go(on, button.getToggleState());
         return there;
     }
-    void timerCallback() override
-    {
-        if (step(0.28f)) stopTimer();
-        button.repaint();
-    }
     juce::Button& button;
+    Motion move { button, [this](float seconds) { const bool there = step(towards(seconds, 0.05f)); button.repaint(); return !there; } };
 };
 
 inline juce::Font font(float size, bool bold = false)

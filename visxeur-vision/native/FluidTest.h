@@ -22,6 +22,7 @@ struct FluidTest : private juce::Timer, private juce::ComponentPeer::VBlankListe
         add("pages", 4.0, [this, every](double t) { if (every(t, 0.5, step)) main.selectTab(step % 8); });
         add("back", 0.5, [this](double) { if (main.tab != 0) main.selectTab(0); });
         add("tray", 5.0, [this](double) { if (main.getTopLevelComponent()->isVisible()) main.getTopLevelComponent()->setVisible(false); });
+        add("open again", 1.5, [this](double) { if (!main.getTopLevelComponent()->isVisible()) main.showWindow(); });
         startTimer(8);
     }
 
@@ -50,7 +51,7 @@ private:
         if (now < 0 || ms() - start > acts[(size_t) now].seconds * 1000.0) { if (!next()) return; }
         acts[(size_t) now].play((ms() - start) / 1000.0);
         // The window's own refreshes; in the tray, those of anything left
-        const bool tray = now == (int) acts.size() - 1;
+        const bool tray = std::strcmp(acts[(size_t) now].name, "tray") == 0;
         for (int i = juce::ComponentPeer::getNumPeers(); --i >= 0;)
             if (auto* p = juce::ComponentPeer::getPeer(i); tray || p == main.getPeer()) p->addVBlankListener(this);
         const int pace = acts[(size_t) now].still ? 250 : 8;  // 8 ms: a mouse
@@ -66,7 +67,7 @@ private:
             auto at = [this](double q) { return gaps.empty() ? 0.0 : gaps[(size_t) (q * (double) (gaps.size() - 1))]; };
             report << juce::String(acts[(size_t) now].name).paddedRight(' ', 14)
                    << juce::String((int) gaps.size()).paddedLeft(' ', 6) << " refreshes" << juce::String(at(0.5), 1).paddedLeft(' ', 8) << " ms usual" << juce::String(at(0.95), 1).paddedLeft(' ', 8) << " ms 95 %"
-                   << juce::String(at(1.0), 1).paddedLeft(' ', 8) << " ms worst" << juce::String(used / seconds, 1).paddedLeft(' ', 9) << " ms of processor a second\n";
+                   << juce::String(at(1.0), 1).paddedLeft(' ', 8) << " ms worst" << (step >= 0 ? " (" + juce::String(slowest) + ")" : juce::String()).paddedRight(' ', 5) << juce::String(used / seconds, 1).paddedLeft(' ', 9) << " ms of processor a second\n";
         }
         if (++now == (int) acts.size())
         {
@@ -77,16 +78,20 @@ private:
         }
         step = -1;
         gaps.clear();
-        last = 0;
+        worst = 0;
         before = cpu();
-        start = ms();
+        start = last = ms();
         return true;
     }
 
     void onVBlank(double) override
     {
         const double t = ms();
-        if (last > 0 && t - last > 0.5) gaps.push_back(t - last);  // two windows on one screen: one refresh
+        if (last > 0 && t - last > 0.5)  // two windows on one screen: one refresh
+        {
+            if (gaps.empty() || t - last > worst) { worst = t - last; slowest = step; }
+            gaps.push_back(t - last);
+        }
         last = t;
     }
 
@@ -94,6 +99,6 @@ private:
     std::vector<Act> acts;
     std::vector<double> gaps;
     juce::String report;
-    int now = -1, step = -1;
-    double start = 0, before = 0, last = 0;
+    int now = -1, step = -1, slowest = 0;  // slowest: the step of the longest wait
+    double start = 0, before = 0, last = 0, worst = 0;
 };

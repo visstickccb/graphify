@@ -6,7 +6,7 @@
 namespace ui
 {
 // The quick wheel as it opens over a game; here a click on a slice fills it
-struct WheelView : juce::Component, private juce::Timer
+struct WheelView : juce::Component
 {
     void show(std::vector<Deed> list) { deeds = std::move(list); repaint(); }
 
@@ -28,13 +28,13 @@ private:
         hot = slice;
         gaze = to;
         setMouseCursor(slice >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-        startTimerHz(60);
+        move.start();
     }
-    void timerCallback() override { if (!look.step(hot, gaze)) stopTimer(); repaint(); }
     std::vector<Deed> deeds;
     WheelLook look;
     juce::Point<float> gaze;
     int hot = -1;
+    Motion move { *this, [this](float seconds) { repaint(); return look.step(hot, gaze, seconds); } };
 };
 
 // The quick wheel on the left, the shortcuts on the right
@@ -181,7 +181,7 @@ struct KeysPage : juce::Component, private juce::Timer
 
 private:
     juce::Label heading, sub, wheelTitle, wheelHelp;
-    juce::Viewport view;
+    Scroller view;
     juce::Component list;
     juce::Rectangle<int> card;
     juce::StringArray ids;

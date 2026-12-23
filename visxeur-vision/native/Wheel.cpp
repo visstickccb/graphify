@@ -226,7 +226,7 @@ void Wheel::timerCallback()
         opacity = juce::jmin(1.0f, opacity + 0.14f);
         look.grow = opacity * (2.0f - opacity);
     }
-    if (!look.step(hot, way / reach) && !growing) return;
+    if (!look.step(hot, way / reach, 0.016f) && !growing) return;
     image.clear(image.getBounds());
     {
         juce::Graphics g(image);

@@ -74,7 +74,8 @@ inline void draw(const Nv12& s, const Pane& p, uint8_t* out, int width, int heig
                 const int r = k >> 1, at = x + (k & 1), Y = between(lines[r], lines[r] + s.pitch, xs[(size_t) at], 1, rows[r].k);
                 if (p.filter == nullptr) { into[r][at] = (uint8_t) Y; continue; }
                 const int l = 298 * (Y - 16) + 128, R = byte((l + 459 * (V - 128)) >> 8), G = byte((l - 55 * (U - 128) - 136 * (V - 128)) >> 8), B = byte((l + 541 * (U - 128)) >> 8);
-                const int f[] { (*p.filter)(0, R, G, B), (*p.filter)(1, R, G, B), (*p.filter)(2, R, G, B) };
+                const auto all = p.filter->sum(R, G, B);
+                const int f[] { p.filter->of(all, 0), p.filter->of(all, 1), p.filter->of(all, 2) };
                 into[r][at] = (uint8_t) (16 + ((47 * f[0] + 157 * f[1] + 16 * f[2] + 128) >> 8));
                 for (int i = 0; i < 3; ++i) sum[i] += f[i];
             }

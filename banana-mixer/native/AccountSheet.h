@@ -79,7 +79,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         gap = account.connected() ? 0.0f : kGap;
         account.refresh();
         timerCallback();
-        startTimerHz(30);
+        startTimerHz(10);
     }
 
     void say(const juce::String& m) { error = m; refresh(); }  // trouble from the account, shown in the window
@@ -150,15 +150,19 @@ private:
         const int s = state();
         const auto now = juce::String(s) + (account.google() ? "g" : "") + account.grade() + account.displayName() + account.discordName() + account.code();
         if (now != shown) { shown = now; refresh(); }
-        // The logo's ring: open, then turning while the browser works, closed once connected
-        const float wanted = s == 3 ? 0.0f : kGap;
-        if (s == 1 || s == 2 || std::abs(wanted - gap) > 0.004f)
-        {
-            gap += (wanted - gap) * 0.14f;
-            turn = s == 1 || s == 2 ? turn + 0.085f : turn;
-            repaint(art());
-        }
-        if (s != 0 && frame % 30 == 0) repaint(body());
+        if (rolls()) ring.start();
+        if (s != 0 && frame % 10 == 0) repaint(body());
+    }
+
+    // The logo's ring: open, then turning while the browser works, closed once connected
+    float opening() const { return state() == 3 ? 0.0f : kGap; }
+    bool rolls() const { return account.busy() || std::abs(opening() - gap) > 0.004f; }
+    bool roll(float seconds)
+    {
+        gap += (opening() - gap) * towards(seconds, 0.22f);
+        if (account.busy()) turn += seconds * 2.55f;
+        repaint(art());
+        return rolls();
     }
 
     void refresh()
@@ -387,6 +391,7 @@ private:
     juce::Rectangle<int> content;
     juce::String shown, error;
     float gap = kGap, turn = 0.0f;
+    Motion ring { *this, [this](float seconds) { return roll(seconds); } };
     int frame = 0;
 };
 }
