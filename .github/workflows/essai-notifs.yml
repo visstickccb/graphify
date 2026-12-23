@@ -22,8 +22,20 @@ jobs:
         run: |
           Get-Service | Where-Object Name -match '^(WpnService|WpnUserService|cbdhsvc|UserDataSvc)' | Format-Table Name, Status
           Get-Service WpnUserService* | Start-Service -ErrorAction Continue
-      - name: Toasts, then read them
+      - name: Privacy setting as found
         shell: powershell
         run: |
+          foreach ($r in 'HKLM:', 'HKCU:') { $k = "$r\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"
+            "$k exists: $(Test-Path $k) value: $((Get-ItemProperty $k -ErrorAction SilentlyContinue).Value)"; Get-ChildItem $k -Recurse -ErrorAction SilentlyContinue | ForEach-Object { "   $($_.PSChildName) = $($_.GetValue('Value'))" } }
+          powershell -File essai-notifs/toast.ps1
+          & essai-notifs/bin/Release/net48/essai.exe
+      - name: Privacy setting on, as on a home PC
+        shell: powershell
+        run: |
+          foreach ($r in 'HKLM:', 'HKCU:') { $k = "$r\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"
+            New-Item $k -Force | Out-Null; Set-ItemProperty $k -Name Value -Value Allow }
+          & essai-notifs/bin/Release/net48/essai.exe
+          "--- after restarting the services"
+          Restart-Service camsvc -Force -ErrorAction Continue; Get-Service WpnUserService* | Restart-Service -Force -ErrorAction Continue; Start-Sleep 3
           powershell -File essai-notifs/toast.ps1
           & essai-notifs/bin/Release/net48/essai.exe
