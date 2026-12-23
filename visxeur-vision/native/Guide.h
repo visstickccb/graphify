@@ -146,7 +146,7 @@ struct GuidePage : juce::Component, private juce::Timer
         const std::pair<juce::String, juce::String> facts[] {
             { played.icon, tx(played.name) },
             { "screen", screen.isEmpty() ? (monitors.size() > 1 ? tx("Tous tes écrans") : tx("Ton écran")) : tx("Écran ") + juce::String(juce::jmax(1, screen.getTrailingIntValue())) },
-            { markOf(raw(s.profile)).icon, tx("Profil ") + tx(s.profile) },
+            { markOf(raw(s.profile)).icon, tx("Profil : ") + tx(s.profile) },
             { "moon", s.vision ? tx("Vision auto") : juce::String() } };
         const auto f = font(13.0f, true);
         auto wide = [&f](const juce::String& t) { return juce::GlyphArrangement::getStringWidth(f, t) + 54.0f; };

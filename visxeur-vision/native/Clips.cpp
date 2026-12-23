@@ -333,7 +333,7 @@ struct Screen
                 return {};
             }
         }
-        return tx("écran introuvable");
+        return vxlang::tx("écran introuvable");
     }
 
     // (Re)starts the copy: a game changing the screen mode ends it

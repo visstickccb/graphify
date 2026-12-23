@@ -835,6 +835,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Chevron jaune", "Yellow chevron" },
             { "Croix fine", "Thin cross" },
             { "Croix ouverte", "Open cross" },
+            { "Profil : ", "Profile: " },
             { "envoyer", "send" },
             { "fois", "times" },
             { "ralenti", "slow motion" },

@@ -1182,7 +1182,7 @@ void MainComponent::openGuide()
             if (g->screen.isNotEmpty()) for (auto& m : vv::monitors()) if (m.device != g->screen) self->monitorsOff.add(m.device);
             self->showScreens();
             self->selectTab(0);
-            self->select(tx(g->start().profile));
+            self->select(ui::raw(g->start().profile));
             self->setVision(g->start().vision);
             self->setActive(true);
             if (next == ui::GuidePage::test) self->openSight();
