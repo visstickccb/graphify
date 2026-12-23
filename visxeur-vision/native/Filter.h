@@ -19,7 +19,7 @@ inline const std::array<Param, count> params {{
     { "brightness", "Luminosité", -100, 100, 0 }, { "contrast", "Contraste", -100, 100, 0 },
     { "exposure", "Exposition", -100, 100, 0 }, { "gamma", "Gamma", 0.5f, 2.0f, 1 },
     { "hue", "Rotation de la teinte", 0, 360, 0 },
-    { "saturation", "Saturation", -100, 100, 0 }, { "vibrance", "Vibrance", -100, 100, 0 },
+    { "saturation", "Saturation", -100, 150, 0 }, { "vibrance", "Vibrance", -100, 150, 0 },
     { "shadows", "Détails des ombres", -100, 100, 0 }, { "darks", "Zones sombres", -100, 100, 0 },
     { "highlights", "Hautes lumières", -100, 100, 0 }, { "dehaze", "Réduction du voile", -100, 100, 0 },
     { "clarity", "Clarté", -100, 100, 0 },
@@ -183,7 +183,7 @@ inline const std::array<Preset, 8> presets {{
 // Free (Basic) account: the Visibilité, Tonalité and Balance des blancs sections are Premium, colour stops at +50
 inline bool premiumParam(int id) { return id >= shadows && id < red; }
 inline bool premiumPreset(const std::string& name) { return name == "Mode nuit" || name == "Rust nuit"; }
-// colourCap: how far saturation and vibrance go: 50 Basic, 62 Booster (Premium has no cap and never calls this)
+// colourCap: how far saturation and vibrance go: 50 Basic, 62 Booster (Premium and above go to the end of the slider, 150, and never call this)
 inline Values basic(Values v, float colourCap = 50.0f)
 {
     for (int i = shadows; i < red; ++i) v[i] = params[i].def;

@@ -61,6 +61,13 @@ int main()
         if (premiumPreset(p.name)) { const auto v = presetValues(p); assert(basic(v) != v); }
     for (int i = 0; i < count; ++i) { auto v = defaults(); v[i] = params[i].hi; assert((basic(v) != v) == (premiumParam(i) || i == saturation || i == vibrance)); }
 
+    // Premium and above: saturation and vibrance go to 150, and greys still stay grey there
+    for (int id : { saturation, vibrance }) assert(params[id].hi == 150);
+    v = defaults();
+    v[saturation] = v[vibrance] = 150;
+    assert(std::abs(saturationFactor(v) - 3.25f) < 1e-5f && basic(v)[saturation] == 50 && basic(v, 62)[vibrance] == 62);
+    { unsigned char a = 90, b = 90, c = 90; pixel(matrix(v), ramp(v), a, b, c); assert(a == 90 && b == 90 && c == 90); }
+
     // Shadows +100 lifts the dark end, darks of a game stay visible
     v = defaults();
     v[shadows] = 100;
@@ -86,7 +93,7 @@ int main()
 
     // The fast table gives the same picture as pixel(), to one level
     v = presetValues(presets[1]);
-    v[saturation] = 100; v[vibrance] = 100; v[hue] = 40;
+    v[saturation] = 150; v[vibrance] = 150; v[hue] = 40;
     const Table table(matrix(v), ramp(v));
     for (int i = 0; i < 4096; ++i)
     {

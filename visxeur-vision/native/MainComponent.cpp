@@ -117,14 +117,16 @@ struct FilterCard : Card, private juce::Timer
         addAndMakeVisible(autoApply);
     }
 
-    void set(bool isOn, const juce::String& by, const vv::Values& v)
+    // beyond, lost: see Display
+    void set(bool isOn, const juce::String& by, const vv::Values& v, float beyond, bool lost)
     {
         const float s = vv::saturationFactor(v);
         juce::String how = std::abs(s - 1.0f) < 0.001f ? tx("Couleurs : saturation et vibrance au neutre")
                          : !isOn ? tx("Couleurs : x") + juce::String(s, 2) + tx(" une fois le filtre activé")
                          : by.isEmpty() ? tx("Couleurs : impossible sur un seul écran avec cette carte graphique")
                          : by == "Windows" ? tx("Couleurs : x") + juce::String(s, 2) + tx(" par Windows, certains jeux en plein écran ne les montrent pas")
-                         : tx("Couleurs : x") + juce::String(s, 2) + tx(" par ta carte ") + by + tx(", jeux en plein écran compris");
+                         : tx("Couleurs : x") + juce::String(lost ? s / beyond : s, 2) + tx(" par ta carte ") + by
+                               + (lost ? tx(", le maximum avec un écran décoché") : beyond > 1.0f ? tx(" (x2) et Windows, moins fort dans certains jeux") : tx(", jeux en plein écran compris"));
         if (on == isOn && line == how) return;
         if (isOn && !on && !still && isShowing()) { ring = 0.0f; startTimerHz(60); }
         on = isOn;
@@ -1017,7 +1019,7 @@ vv::Values MainComponent::effective() const
     return freePreset || (account != nullptr && account->premium()) ? values : vv::basic(values, colourCap());
 }
 
-// Saturation and vibrance limit of this account: 50 Basic, 62 Booster
+// Saturation and vibrance limit of this account: 50 Basic, 62 Booster (above: the slider's own end, 150)
 float MainComponent::colourCap() const { return account != nullptr && account->booster() ? 62.0f : 50.0f; }
 
 // A slider being dragged asks for this far more often than a screen can show it: 40 times a second is enough
@@ -1094,7 +1096,7 @@ void MainComponent::showPreview()
     const float need = vv::need(shots->light);  // of the picture, darkened or not by its slider
     // With the filter on, the picture already goes through it: only what Vision auto would add is drawn
     shots->show(!automatic ? v : vv::seen(active ? vv::defaults() : v, need, reach()), active && (!automatic || need == 0.0f));
-    card->set(active, display.colourBy(), v);
+    card->set(active, display.colourBy(), v, display.beyond(), display.lost());
     const bool inGame = active && game.isNotEmpty();
     const float level = inGame ? adapt.level : need;
     vision->show(automatic ? level : 0.0f, !automatic ? tx("Suit la lumière du jeu, tout seul")
@@ -1809,7 +1811,7 @@ void MainComponent::accountMenu()
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
           { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
-          { tx("Tous les réglages à fond, profils nuit et par jeu, forum"), S::premium } });
+          { tx("Couleurs jusqu'à 150, tous les réglages, profils nuit, forum"), S::premium } });
     sheet->onClose = shut;
     appear(*sheet);
     sheet->grabKeyboardFocus();
@@ -1819,7 +1821,7 @@ void MainComponent::askPremium(const juce::String& why)
 {
     const bool connected = account->connected();
     dialog("Visxeur Premium",
-           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visxeur "
+           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance jusqu'à 150, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visxeur "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio.\n\nBooster : la saturation et la vibrance montent jusqu'à 62 (Basic : 50)."),
            { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)

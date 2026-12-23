@@ -489,11 +489,11 @@ void Display::colours()
     // The driver's saturation first: it shows in every full screen game and costs nothing, while Windows' colour effect may not
     // reach a game and recolours every frame. Windows does what the driver can't: hue, more than twice the colour, or all of it
     // without an NVIDIA/AMD setting. It covers every monitor at once, so never with a screen left out.
-    const bool everyScreen = screens.size() >= (int) monitors().size();
+    everyScreen = screens.size() >= (int) monitors().size();
     const float s = saturationFactor(values);
     const bool coloured = std::abs(s - 1.0f) > 0.001f;
     bool driver = coloured && !screens.isEmpty();
-    float rest = 1.0f;  // what the driver could not reach
+    rest = 1.0f;
     by = {};
     if (driver)
     {
@@ -525,7 +525,7 @@ void Display::colours()
         it = driverBase.erase(it);
         save();
     }
-    if (!driver) by = coloured && everyScreen ? "Windows" : "";
+    if (!driver) { by = coloured && everyScreen ? "Windows" : ""; rest = 1.0f; }
     auto left = values;
     if (driver) { left[saturation] = (rest - 1.0f) * 100.0f; left[vibrance] = 0.0f; }
     const auto m = matrix(everyScreen ? left : defaults());
@@ -658,7 +658,15 @@ bool keyPressed(int vk) { return keyHeld(vk); }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
 juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
-bool Display::apply(const std::map<juce::String, Values>& w) { on = true; by = !w.empty() && saturationFactor(w.begin()->second) != 1.0f ? "NVIDIA" : ""; return true; }
+bool Display::apply(const std::map<juce::String, Values>& w)
+{
+    const float s = w.empty() ? 1.0f : saturationFactor(w.begin()->second);
+    on = true;
+    by = s != 1.0f ? "NVIDIA" : "";
+    rest = juce::jmax(1.0f, s / 2.0f);
+    everyScreen = w.size() >= monitors().size();
+    return true;
+}
 bool Display::tone(const juce::String&, const Values&) { return true; }
 int Display::put(const juce::String&, const Values&) { return 5; }
 juce::String frontScreen() { return "\\\\.\\DISPLAY1"; }
