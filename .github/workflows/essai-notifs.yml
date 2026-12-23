@@ -7,51 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
-  webapp:
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [Edge, Chrome]
+  pieces:
     runs-on: windows-2025
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet build essai-notifs -c Release -v q; cd essai-notifs; npm i web-push --no-audit --no-fund
-      - name: Settings of a home PC
-        shell: powershell
-        run: |
-          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"
-          New-Item $k -Force | Out-Null; Set-ItemProperty $k -Name Value -Value Allow
-          foreach ($b in 'Google\Chrome', 'Microsoft\Edge') { $p = "HKLM:\SOFTWARE\Policies\$b"; New-Item "$p\NotificationsAllowedForUrls" -Force | Out-Null; Set-ItemProperty "$p\NotificationsAllowedForUrls" -Name 1 -Value 'http://localhost:8765'
-            Set-ItemProperty $p -Name HideFirstRunExperience -Value 1 -Type DWord
-            Set-ItemProperty $p -Name WebAppInstallForceList -Value '[{"url":"http://localhost:8765/app.html","default_launch_container":"window","create_desktop_shortcut":true}]' }
-      - name: Web app, window open then closed
-        shell: powershell
-        run: |
-          Start-Process node -ArgumentList 'server.js' -WorkingDirectory essai-notifs -RedirectStandardOutput server.txt -RedirectStandardError server.err -WindowStyle Hidden
-          $exe = if ('${{ matrix.browser }}' -eq 'Edge') { 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' } else { 'C:\Program Files\Google\Chrome\Application\chrome.exe' }
-          $name = [IO.Path]::GetFileNameWithoutExtension($exe)
-          $reader = Start-Process essai-notifs\bin\Release\net48\essai.exe -ArgumentList 62 -RedirectStandardOutput reader.txt -PassThru -WindowStyle Hidden
-          Start-Process $exe -ArgumentList '--no-first-run','--no-default-browser-check','about:blank'; Start-Sleep 14
-          "shortcuts:"; Get-ChildItem "$env:USERPROFILE\Desktop","$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk | ForEach-Object { $s = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); if ($s.Arguments -match 'app-id') { "$($_.FullName) -> $($s.TargetPath) $($s.Arguments)"; $script:lnk = $_.FullName } }
-          Get-StartApps | Where-Object Name -match 'Testapp|Edge|Chrome' | Format-Table | Out-String
-          if ($lnk) { Start-Process $lnk } else { Start-Process $exe -ArgumentList '--app=http://localhost:8765/app.html' }
-          Start-Sleep 12
-          Invoke-WebRequest http://localhost:8765/send?window-open -UseBasicParsing | Out-Null; Start-Sleep 6
-          "$(Get-Date -Format HH:mm:ss) closing the windows"; Get-Process $name | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() } ; Start-Sleep 2; Get-Process $name -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() }; Start-Sleep 3
-          "$name still running: " + @(Get-Process $name -ErrorAction SilentlyContinue).Count + ", MB private: " + [int]((Get-Process $name -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB) + ", with a window: " + @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0).Count
-          Invoke-WebRequest http://localhost:8765/send?window-closed -UseBasicParsing | Out-Null
-          $reader.WaitForExit(); "--- server"; Get-Content server.txt, server.err; "--- reader"; Get-Content reader.txt
+      - run: dotnet build essai-notifs -c Release -v q; cd essai-notifs; .\bin\Release\net48\essai.exe t12.mp3 t2.m4a t1.wav
   store:
     runs-on: windows-2025
     timeout-minutes: 6
     steps:
-      - name: Official Snapchat app of the Microsoft Store
+      - name: Official Store app, found and opened
         shell: powershell
         run: |
-          winget --version
-          winget search snapchat --source msstore --accept-source-agreements --disable-interactivity
-          winget show 9PF9RTKMMQ69 --source msstore --accept-source-agreements --disable-interactivity
-          winget install 9PF9RTKMMQ69 --source msstore --accept-source-agreements --accept-package-agreements --disable-interactivity
-          Get-AppxPackage *snap* | Select-Object Name, PackageFamilyName, Version, InstallLocation | Format-List
-          Get-StartApps | Where-Object Name -match 'snap' | Format-List
+          winget install 9PF9RTKMMQ69 --source msstore --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 1
+          "data folder: " + (Test-Path "$env:LOCALAPPDATA\Packages\SnapInc.Snapchat_k1zn018256b8e")
+          Get-Content "C:\Program Files\WindowsApps\SnapInc.Snapchat_4.0.1.0_neutral__k1zn018256b8e\AppxManifest.xml"
+          Start-Process "shell:AppsFolder\SnapInc.Snapchat_k1zn018256b8e!App"; Start-Sleep 15
+          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table | Out-String
+          Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -notmatch '--type=' | Select-Object -ExpandProperty CommandLine
