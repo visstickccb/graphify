@@ -1,0 +1,23 @@
+name: Essai autorise
+on: { push: { branches: ['claude/install-3-skills-ac5f0i'], paths: ['essai-autorise/**', '.github/workflows/essai-autorise.yml'] } }
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build essai-autorise/essai.csproj -c Release -o sortie --nologo -v q
+          Start-Process python -ArgumentList "-m","http.server","8000","-d","essai-autorise" -WindowStyle Hidden
+          $x = "./sortie/essai.exe"; $u = "http://localhost:8000/"
+          $e = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; $c = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          function ouvrir($nav, $dossier, $appli) { $a = @("--no-first-run","--no-default-browser-check","--user-data-dir=$env:RUNNER_TEMP\$dossier"); if ($appli) { $a += "--app=$u" } else { $a += $u }; Start-Process $nav $a; Start-Sleep 6 }
+          function fermer { Get-Process msedge,chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
+          "== acces"; & $x acces
+          "== edge appli"; ouvrir $e e1 $true; & $x camera; fermer
+          ouvrir $e e2 $true; & $x demande edge-appli; & $x notif edge-appli
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; New-Item $k -Force | Out-Null; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces; & $x notif windows-remis; fermer
+          "== chrome"; ouvrir $c c1 $false; & $x demande chrome-onglet; fermer
+          "== forcer"; ouvrir $e e3 $true; & $x page edge-avant; & $x forcer msedge; Start-Sleep 12; & $x page edge-force-sans-relancer; fermer; ouvrir $e e3 $true; & $x page edge-force-relance; fermer
+          & $x forcer chrome; ouvrir $c c2 $false; & $x page chrome-force; fermer; & $x retirer; reg query HKLM\Software\Policies\Microsoft\Edge /s; ouvrir $e e4 $true; & $x page edge-apres-retrait; fermer; exit 0
