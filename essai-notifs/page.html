@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>Test page</title><script>
+const p = new URLSearchParams(location.search).get("b");
+setTimeout(() => { window.a = new Notification(p + " one", { body: "sent you a message" }); }, 1000);
+setTimeout(() => { window.b = new Notification(p + " two", { body: "first", tag: "same" }); }, 4000);
+setTimeout(() => { window.b = new Notification(p + " two", { body: "second", tag: "same" }); }, 9000);
+setTimeout(() => { window.a.close(); }, 14000);
+</script>
