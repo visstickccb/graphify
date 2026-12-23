@@ -1,0 +1,29 @@
+name: Temporary check - reading Windows notifications
+on:
+  push:
+    paths:
+      - "essai-notifs/**"
+      - ".github/workflows/essai-notifs.yml"
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: dotnet build essai-notifs -c Release -v q
+      - name: Services
+        shell: powershell
+        run: |
+          Get-Service | Where-Object Name -match '^(WpnService|WpnUserService|cbdhsvc|UserDataSvc)' | Format-Table Name, Status
+          Get-Service WpnUserService* | Start-Service -ErrorAction Continue
+      - name: Toasts, then read them
+        shell: powershell
+        run: |
+          powershell -File essai-notifs/toast.ps1
+          & essai-notifs/bin/Release/net48/essai.exe
