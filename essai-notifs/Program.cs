@@ -39,12 +39,12 @@ static class Program
             if (a.Length > 1) s.Moteur.WebResourceResponseReceived += async (_, e) =>
             {
                 if (!e.Request.Uri.Split('?')[0].EndsWith(".js")) return;
-                try { using var r = new StreamReader(await e.Response.GetContentAsync()); var x = r.ReadToEnd(); var w = new[] { "showNotification", "new Notification(", "pushManager", "serviceWorker.register" }.Where(k => x.Contains(k)).ToArray(); if (w.Length > 0) Say($"script {e.Request.Uri.Split('/').Last().Split('?')[0]} ({x.Length >> 10} kB): " + string.Join(", ", w)); } catch (Exception) { }
+                try { using var r = new StreamReader(await e.Response.GetContentAsync()); var x = r.ReadToEnd(); var w = new[] { "showNotification", "new Notification(", "pushManager", "serviceWorker.register" }.Where(k => x.Contains(k)).ToArray(); if (w.Length > 0) { Say($"script {e.Request.Uri.Split('/').Last().Split('?')[0]} ({x.Length >> 10} kB)"); foreach (var k in w) for (int i = x.IndexOf(k), z = 0; i >= 0 && z < 4; i = x.IndexOf(k, i + 1), z++) Say("  @" + k + " ... " + x.Substring(Math.Max(0, i - 700), Math.Min(1500, x.Length - Math.Max(0, i - 700))).Replace("\n", " ").Replace("\r", "")); } } catch (Exception) { }
             };
             s.Montrer(); await Task.Delay(9000); Memory("window shown");
             Say("agent  " + await s.Moteur.ExecuteScriptAsync("navigator.userAgent"));
             if (a.Length > 1) { Say("text   " + await s.Moteur.ExecuteScriptAsync("document.body.innerText.slice(0,700)")); using var f = File.Create("site.png"); await s.Moteur.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, f); }
-            s.Hide(); Say("-- hidden"); await Task.Delay(14000); Memory("window hidden"); await Task.Run(new Action(Toasts));
+            s.Hide(); Say("-- hidden"); await Task.Delay(a.Length > 1 ? 1000 : 6000); Memory("window hidden"); await Task.Run(new Action(Toasts));
             s.Arreter("stopped"); await Task.Delay(1500); Say("left running: " + Process.GetProcessesByName("msedgewebview2").Length);
         }
         catch (Exception e) { Say(e.ToString()); }
