@@ -33,8 +33,10 @@ static class P
             Thread.Sleep(800); Console.WriteLine("refuse : " + Att(UserNotificationListener.Current.RequestAccessAsync()) + " / " + Vues());
             Autoriser.Windows(); Thread.Sleep(800); Console.WriteLine("apres Autoriser.Windows : " + Att(UserNotificationListener.Current.RequestAccessAsync()) + " / " + Vues());
         }
-        if (a[0] == "notif") { int v = 0; Console.WriteLine(a[1] + " avant : " + Vues()); Fenetres.Lire(T); Thread.Sleep(800); Fenetres.Cliquer(T, "Envoyer un essai"); Thread.Sleep(2500); Console.WriteLine("   apres : " + Vues() + " | " + Page() + v); }
+        if (a[0] == "notif") { int v = 0; Console.WriteLine(a[1] + " avant : " + Vues()); Fenetres.Lire(T); Thread.Sleep(800); Fenetres.Cliquer(T, "Envoyer un essai"); Thread.Sleep(4000); Console.WriteLine("   apres : " + Vues() + " | " + Page() + v); }
         if (a[0] == "forcer") { Autoriser.Forcer("http://localhost:8000", a[1]); Autoriser.Forcer("http://localhost:8000", a[1]); Console.WriteLine("force : " + Autoriser.Force("http://localhost:8000")); }
+        if (a[0] == "admin") Console.WriteLine("en admin : " + Autoriser.EnAdmin("forcer msedge") + ", force : " + Autoriser.Force("http://localhost:8000"));
+        if (a[0] == "fermer") { var w = System.Diagnostics.Stopwatch.StartNew(); Autoriser.Fermer(a[1]); Console.WriteLine("ferme en " + w.ElapsedMilliseconds + " ms"); }
         if (a[0] == "retirer") { Autoriser.Retirer("http://localhost:8000"); Console.WriteLine("force apres retrait : " + Autoriser.Force("http://localhost:8000")); }
         if (a[0] == "page") { Fenetres.Lire(T); Thread.Sleep(1000); Console.WriteLine(a[1] + " : " + Page()); }
     }

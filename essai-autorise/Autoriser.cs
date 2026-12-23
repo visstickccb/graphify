@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
-using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.Win32;
 
 // Les autorisations que Windows et le navigateur demandent, faites depuis l'appli. Tout se retire.
@@ -26,9 +26,7 @@ static class Autoriser
         using (var k = Registry.LocalMachine.CreateSubKey(Cle(navigateur)))
             if (!k.GetValueNames().Any(n => site.Equals(k.GetValue(n)))) k.SetValue(Enumerable.Range(1, 1000).First(i => k.GetValue(i.ToString()) == null).ToString(), site);
         using (var k = Registry.LocalMachine.OpenSubKey(Lecture, true)) if ("Deny".Equals(k?.GetValue("Value"))) k.SetValue("Value", "Allow");
-        RefreshPolicyEx(true, 1); // prévient les navigateurs ouverts
     }
-    [DllImport("userenv.dll", SetLastError = true)] static extern bool RefreshPolicyEx(bool machine, uint options);
     public static void Retirer(string site)
     {
         foreach (var b in new[] { "msedge", "chrome" })
@@ -36,6 +34,14 @@ static class Autoriser
             bool vide; using (var k = Registry.LocalMachine.OpenSubKey(Cle(b), true)) { if (k == null) continue; foreach (var n in k.GetValueNames().Where(n => site.Equals(k.GetValue(n)))) k.DeleteValue(n); vide = k.ValueCount == 0 && k.SubKeyCount == 0; }
             if (vide) Registry.LocalMachine.DeleteSubKey(Cle(b), false);
         }
+    }
+
+    // Le navigateur ne lit ce réglage qu'en démarrant : on le ferme comme avec la croix, puis ce qui reste en arrière-plan
+    public static void Fermer(string navigateur)
+    {
+        void Tuer(string options) { using var p = Process.Start(new ProcessStartInfo("taskkill.exe", options + " /IM " + navigateur + ".exe") { UseShellExecute = false, CreateNoWindow = true }); p.WaitForExit(5000); }
+        Tuer(""); for (int i = 0; i < 10 && Process.GetProcessesByName(navigateur).Any(p => p.MainWindowHandle != IntPtr.Zero); i++) Thread.Sleep(500);
+        Tuer("/F"); Thread.Sleep(1000);
     }
 
     // Relance l'appli en administrateur, juste le temps du réglage. Faux si la personne a refusé.

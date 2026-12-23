@@ -15,7 +15,7 @@ jobs:
           function ouvrir($nav, $dossier, $appli) { $a = @("--no-first-run","--no-default-browser-check","--user-data-dir=$env:RUNNER_TEMP\$dossier"); if ($appli) { $a += "--app=$u" } else { $a += $u }; Start-Process $nav $a; Start-Sleep 6 }
           function fermer { Get-Process msedge,chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
           & $x acces | Out-Null
-          "== a chaud"; ouvrir $e e1 $true; & $x page avant; & $x forcer msedge; foreach ($t in 3,5,8,12,20) { Start-Sleep $t; & $x page "encore $t s" }
-          Start-Process $e "--app=$u","--user-data-dir=$env:RUNNER_TEMP\e1"; Start-Sleep 4; & $x page "nouvelle fenetre"
-          fermer; ouvrir $e e1 $true; & $x page relance; & $x notif permis
-          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces | Out-Null; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; & $x notif windows-remis; fermer; exit 0
+          Get-Service WpnService,WpnUserService* | Start-Service -ErrorAction Continue; Get-Service WpnService,WpnUserService* | Format-Table Name,Status
+          "== a chaud"; ouvrir $e e1 $true; & $x page avant; & $x admin; & $x fermer msedge; "edge encore en vie : " + @(Get-Process msedge -ErrorAction SilentlyContinue).Count
+          ouvrir $e e1 $true; & $x page relance; & $x notif permis; & $x notif permis2
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces | Out-Null; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; & $x notif windows-remis; fermer; exit 0
