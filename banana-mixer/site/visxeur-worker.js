@@ -8,10 +8,11 @@ const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209
 const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 2 * 3600000;
 const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
 const VX_ROLE_STAFF = "1578930907983777853";    // Staff : tout ouvert comme Premium, sous son propre nom
+const VX_ROLE_STREAMER = "1585084756213637315"; // Streamer : tout ouvert comme Premium, sous son propre nom
 const VX_SALON_AVIS = "1581349642166341712";    // #avis-appli : par son numéro, le salon peut changer de nom
 // Le grade d'un compte, du plus haut au plus bas (deux ? : les comptes Discord du propriétaire). "ceo" s'affiche « Creator » : les applis déjà installées connaissent ce mot-là
 const VX_RANG = "CASE WHEN c.rang_manuel = 'ceo' OR c.discord_id IN (?, ?) THEN 'ceo' " +
-  ["staff", "premium", "booster"].map(r => "WHEN c.rang_manuel = '" + r + "' OR (c.rang_manuel IS NULL AND c." + r + " = 1) THEN '" + r + "' ").join("") + "ELSE 'basic' END AS rang ";
+  ["staff", "streamer", "premium", "booster"].map(r => "WHEN c.rang_manuel = '" + r + "' OR (c.rang_manuel IS NULL AND c." + r + " = 1) THEN '" + r + "' ").join("") + "ELSE 'basic' END AS rang ";
 const VX_LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let vxTablesPretes = false;
 
@@ -40,6 +41,7 @@ async function vxTables(env) {
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN essai_fin INTEGER").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN booster INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN staff INTEGER DEFAULT 0").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN streamer INTEGER DEFAULT 0").run().catch(() => {});
   vxTablesPretes = true;
 }
 
@@ -66,7 +68,7 @@ async function vxNouvelleSession(env, compteId, type) {
 
 // Premium = le compte Discord lié a le rôle sur le serveur. Revérifié au plus toutes les 2 minutes.
 async function vxPremium(env, c) {
-  if (["ceo", "staff", "premium"].includes(c.rang_manuel)) return true;   // statut fixé depuis le panel
+  if (["ceo", "staff", "streamer", "premium"].includes(c.rang_manuel)) return true;   // statut fixé depuis le panel
   if (c.rang_manuel === "basic" || c.rang_manuel === "booster") return false;
   if ((c.essai_fin || 0) > Date.now()) return true;  // 2 h à la création du compte, 24 h par ami invité
   if (!c.discord_id) return false;
@@ -78,24 +80,25 @@ async function vxPremium(env, c) {
   const r = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
   if (!r.ok && r.code !== 404) return !!c.premium; // Discord indisponible : on garde le dernier état connu
   const roles = r.ok && Array.isArray(r.data && r.data.roles) ? r.data.roles : [];
-  const s = roles.includes(VX_ROLE_STAFF), p = s || roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
-  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, Date.now(), c.id).run();
-  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0;
+  const s = roles.includes(VX_ROLE_STAFF), t = roles.includes(VX_ROLE_STREAMER), p = s || t || roles.includes(VX_ROLE_PREMIUM), b = roles.includes(VX_ROLE_BOOSTER);
+  await env.DB.prepare("UPDATE vx_comptes SET premium = ?, booster = ?, staff = ?, streamer = ?, premium_verifie = ? WHERE id = ?").bind(p ? 1 : 0, b ? 1 : 0, s ? 1 : 0, t ? 1 : 0, Date.now(), c.id).run();
+  c.premium = p ? 1 : 0; c.booster = b ? 1 : 0; c.staff = s ? 1 : 0; c.streamer = t ? 1 : 0;
   return p;
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
 const vxBooster = c => !!c && (c.rang_manuel ? c.rang_manuel === "booster" : !!c.booster && !!c.discord_id);
 const vxStaff = c => c.rang_manuel ? c.rang_manuel === "staff" : !!c.staff && !!c.discord_id;
+const vxStreamer = c => c.rang_manuel ? c.rang_manuel === "streamer" : !!c.streamer && !!c.discord_id;
 
 async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
-  const booster = !premium && vxBooster(c), staff = premium && vxStaff(c);
+  const booster = !premium && vxBooster(c), staff = premium && vxStaff(c), streamer = premium && !staff && vxStreamer(c);
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
     essai_fin: (c.essai_fin || 0) > Date.now() && !c.rang_manuel ? c.essai_fin : null,
-    booster, staff, rang: vxEstCeo(env, c) ? "ceo" : staff ? "staff" : premium ? "premium" : booster ? "booster" : "basic",
+    booster, staff, streamer, rang: vxEstCeo(env, c) ? "ceo" : staff ? "staff" : streamer ? "streamer" : premium ? "premium" : booster ? "booster" : "basic",
     limites: { sons: premium ? null : booster ? VX_SONS_BOOSTER : VX_SONS_GRATUITS, voix: premium ? "toutes" : booster ? "grave et UHQ" : "grave" },
     invitation: env.INVITATION, compte: env.URL_BOT + "/visxeur",
   };
@@ -565,10 +568,10 @@ async function vxPanel(env) {
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, amis.results[0], chiffres.results[0]);
 }
 
-// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "booster", "premium", "staff", "ceo" (Creator), ou "" pour revenir au rôle Discord
+// Le propriétaire fixe le statut d'un compte depuis le panel : "basic", "booster", "premium", "streamer", "staff", "ceo" (Creator), ou "" pour revenir au rôle Discord
 async function vxDefinirRang(env, id, rang) {
   await vxTables(env);
-  if (!["", "basic", "booster", "premium", "staff", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
+  if (!["", "basic", "booster", "premium", "streamer", "staff", "ceo"].includes(rang)) return { erreur: "Statut inconnu." };
   const r = await env.DB.prepare("UPDATE vx_comptes SET rang_manuel = ?, premium_verifie = 0 WHERE id = ?").bind(rang || null, Number(id)).run();
   if (!r.meta || !r.meta.changes) return { erreur: "Compte introuvable." };
   return { ok: true };
@@ -728,7 +731,7 @@ h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:a
 .lien{justify-self:start;padding:6px 0;border:0;background:none;color:var(--d);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lien:hover{color:var(--t)}
 .code{display:grid;grid-template-columns:repeat(4,1fr) 6px repeat(4,1fr);gap:6px;margin-bottom:10px}
 .code span{display:grid;place-items:center;height:62px;border-radius:12px;background:#ffffff14;font-size:26px;font-weight:700}.code i{height:1px}
-.rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:#ffc857;color:#101114}.rang.booster{background:#b44cff}.rang.staff{background:#7fd0ff;color:#101114}.rang.ceo{background:#ff4d5e;color:#101114}
+.rang{justify-self:start;padding:4px 15px;border-radius:15px;background:#5b616d;font-size:14px;font-weight:700}.rang.premium{background:#ffc857;color:#101114}.rang.booster{background:#b44cff}.rang.staff{background:#7fd0ff;color:#101114}.rang.streamer{background:#ff8a3d;color:#101114}.rang.ceo{background:#ff4d5e;color:#101114}
 .amis{display:grid;gap:10px;padding:18px;border-radius:16px;background:#ffffff0d}.amis span{color:var(--d);font-size:14px}.amis strong{color:var(--t);letter-spacing:.12em}.amis .b{min-height:44px;background:#ffffff1a}
 .amis form{display:grid;grid-template-columns:1fr auto;gap:8px}.amis label{grid-column:1/-1;color:var(--d);font-size:14px}.amis input{min-width:0;padding:0 14px;border:0;border-radius:13px;background:#0e0f12;color:var(--t);font:inherit;letter-spacing:.12em;text-transform:uppercase}.amis input:focus-visible{outline:2px solid var(--a)}
 .note{margin:0;color:var(--d);font-size:14px}.note b{color:var(--t)}
@@ -788,7 +791,7 @@ function afficher(d) {
   if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
     '<div class="code" aria-label="Code ' + e(code) + '"><span>' + code.slice(0, 4).split("").map(e).join("</span><span>") + "</span><i></i><span>" + code.slice(4).split("").map(e).join("</span><span>") + "</span></div>" +
     '<button class="b fort" data-a="valider" type="button">Oui, activer l’appli</button><button class="b" data-a="refuser" type="button">Non, ce n’est pas le même</button>' + qui);
-  var rang = d.ceo ? "Creator" : d.staff ? "Staff" : d.essai_fin ? "Premium offert : encore " + duree(d.essai_fin - Date.now()) : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
+  var rang = d.ceo ? "Creator" : d.staff ? "Staff" : d.streamer ? "Streamer" : d.essai_fin ? "Premium offert : encore " + duree(d.essai_fin - Date.now()) : d.premium ? "Premium" : d.booster ? "Booster" : "Basic";
   montrer("ferme", d.nom, d.discord ? "Discord lié : " + d.discord : "Discord pas encore lié : ton grade ne peut pas être reconnu.",
     '<span class="rang ' + (d.rang === "basic" ? "" : d.rang) + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
     (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Lier mon Discord</button>") +
@@ -830,9 +833,11 @@ if (p.get("state") && /^vx/.test(p.get("state"))) {
 
 // ---------- Giveaways : créés depuis le panel, publiés dans #gw, tirés au sort par la tâche de chaque minute ----------
 const VX_ROLE_CLIENT = "1578930908805726341"; // prévenu à chaque nouveau giveaway
+const gwDejaPremium = roles => [VX_ROLE_PREMIUM, VX_ROLE_STREAMER].some(r => roles.includes(r));
 const gwNombre = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
 
 // Invitations de chaque membre = les personnes qu'il a invitées et qui sont encore là (partir et revenir ne compte qu'une fois).
+// Un compte Discord de moins de 7 jours ne compte pas encore : c'est le frein aux faux comptes.
 // shortcut: les 1000 derniers arrivés, ajouter la pagination au-delà de 1000 membres
 async function gwInvitations(env) {
   const r = await discord(env, "POST", "/guilds/" + env.GUILD_ID + "/members-search", { limit: 1000, sort: 1 }), n = {};
@@ -840,11 +845,11 @@ async function gwInvitations(env) {
     const membres = {};
     for (const { member: x, inviter_id: par } of r.data.members) {
       membres[x.user.id] = x.roles || [];
-      if (par && par !== x.user.id && !x.user.bot) n[par] = (n[par] || 0) + 1;
+      if (par && par !== x.user.id && !x.user.bot && Number(BigInt(x.user.id) >> 22n) + 1420070400000 < Date.now() - 7 * 86400000) n[par] = (n[par] || 0) + 1;
     }
     return { n, membres };
   }
-  const liens = await invitationsServeur(env); // recherche indisponible : les compteurs des liens d'invitation
+  const liens = await invitationsServeur(env); // recherche indisponible : les compteurs des liens d'invitation, sans filtre
   if (!liens) return null;
   for (const [u, qui] of Object.values(liens)) if (qui) n[qui] = (n[qui] || 0) + u;
   return { n, membres: null };
@@ -852,7 +857,7 @@ async function gwInvitations(env) {
 
 function gwCorps(g, nb, gagnants = []) {
   const fini = g.statut !== "ouvert", s = Math.floor(g.fin / 1000);
-  const etapes = (g.invitations ? ["Invite **" + gwNombre(g.invitations, "ami") + "** avec ton propre lien d'invitation."] : [])
+  const etapes = (g.invitations ? ["Invite **" + gwNombre(g.invitations, "ami") + "** avec ton propre lien d'invitation (comptes Discord de plus de 7 jours)."] : [])
     .concat("Clique sur **Participer**.", "Le bot tire **" + gwNombre(g.gagnants, "gagnant") + "** au sort à la fin.").map((t, i) => "**" + (i + 1) + ".** " + t);
   return {
     allowed_mentions: { parse: [] },
@@ -877,13 +882,13 @@ async function gwParticiper(env, it, id) {
   const g = await env.DB.prepare("SELECT * FROM gw WHERE id = ?").bind(id).first(), u = it.member.user, roles = it.member.roles || [];
   if (!g || g.statut !== "ouvert" || g.fin <= Date.now()) return repondre(env, it, "⏰ Ce giveaway est terminé.", false);
   if (roles.includes(VX_ROLE_STAFF) || await estFondateur(env, it)) return repondre(env, it, "🛡️ Le staff ne participe pas.", false);
-  if (g.jours && roles.includes(VX_ROLE_PREMIUM)) return repondre(env, it, "👑 Tu as déjà Premium : ce lot est pour les autres.", false);
+  if (g.jours && gwDejaPremium(roles)) return repondre(env, it, "👑 Tu as déjà Premium : ce lot est pour les autres.", false);
   const inv = await gwInvitations(env);
   if (!inv) return repondre(env, it, "⚠️ Je n'arrive pas à lire les invitations. Réessaie dans une minute.", false);
   const n = inv.n[u.id] || 0, manque = g.invitations - n, fin = "<t:" + Math.floor(g.fin / 1000) + ":R>";
   const neuf = await env.DB.prepare("INSERT OR IGNORE INTO gw_participants (gw_id, membre, nom, date) VALUES (?, ?, ?, ?) RETURNING membre").bind(id, u.id, texte(u.global_name || u.username, 60), Date.now()).first();
   await repondre(env, it, manque > 0
-    ? "⏳ **Inscription notée**, mais il te manque **" + gwNombre(manque, "invitation") + "** (" + n + " sur " + g.invitations + ").\nCrée ton propre lien (clic droit sur le serveur, puis **Inviter**) et envoie-le à tes amis. Ils doivent encore être là au tirage, " + fin + "."
+    ? "⏳ **Inscription notée**, mais il te manque **" + gwNombre(manque, "invitation") + "** (" + n + " sur " + g.invitations + ").\nCrée ton propre lien (clic droit sur le serveur, puis **Inviter**) et envoie-le à tes amis. Ils doivent encore être là au tirage, avec un compte Discord de plus de 7 jours. Fin " + fin + "."
     : "✅ **Tu participes !**" + (g.invitations ? " Tu as " + gwNombre(n, "invitation") + "." : "") + " Tirage " + fin + ".");
   if (neuf) await gwAfficher(env, g);
 }
@@ -903,7 +908,7 @@ async function gwTirer(env, g) {
   const inv = await gwInvitations(env);
   if (!inv) return "Discord ne donne pas les invitations, réessaie dans une minute.";
   const inscrits = (await env.DB.prepare("SELECT membre FROM gw_participants WHERE gw_id = ?").bind(g.id).all()).results.map(x => x.membre);
-  const bons = inscrits.filter(id => (inv.n[id] || 0) >= g.invitations && (!inv.membres || (inv.membres[id] && !(g.jours && inv.membres[id].includes(VX_ROLE_PREMIUM)))));
+  const bons = inscrits.filter(id => (inv.n[id] || 0) >= g.invitations && (!inv.membres || (inv.membres[id] && !(g.jours && gwDejaPremium(inv.membres[id])))));
   for (let i = bons.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [bons[i], bons[j]] = [bons[j], bons[i]]; }
   const gagnants = bons.slice(0, g.gagnants);
   // En une fois : la tâche et le bouton du panel ne peuvent pas tirer tous les deux
@@ -985,4 +990,127 @@ async function gwPanel(env, request, p) {
   await env.DB.prepare("UPDATE gw SET message_id = ?, channel_id = ? WHERE id = ?").bind(e.data.id, sid, id).run();
   await noter(env, "Giveaway publié : " + n.titre);
   return json({ ok: true, id });
+}
+
+// ---------- Invitations : classement tenu à jour, Premium à gagner, /moncompte ----------
+const INV_PALIERS = [[3, 1], [10, 7]]; // [amis invités, jours de Premium]
+const invJours = n => n === 7 ? "1 semaine" : gwNombre(n, "jour");
+
+function invCorps(top) {
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      color: 0xFFC857, title: "🏆 Classement des invitations", footer: { text: "Se met à jour tout seul" },
+      description: top.map(([id, n], i) => (["🥇", "🥈", "🥉"][i] || "**" + (i + 1) + ".**") + " <@" + id + "> · **" + gwNombre(n, "ami") + "**").join("\n") || "Personne pour l'instant. La première place est à prendre !",
+      fields: [
+        { name: "À gagner", value: INV_PALIERS.map(([n, j]) => "**" + n + " amis** : " + invJours(j) + " de Premium").join("\n") },
+        { name: "Comment faire", value: "Clic droit sur le serveur, puis **Inviter**, et envoie ton lien. Un ami compte s'il est encore là et si son compte Discord a plus de 7 jours." },
+      ],
+    }],
+    components: [{ type: 1, components: [{ type: 2, style: 1, custom_id: "moncompte", emoji: { name: "📨" }, label: "Mes invitations" }] }],
+  };
+}
+
+// Toutes les 10 minutes : donne les paliers atteints, puis corrige le message du classement s'il a changé
+async function invPasser(env, maintenant) {
+  if (Math.floor(maintenant / 60000) % 10) return;
+  await vxTables(env);
+  const inv = await gwInvitations(env);
+  if (!inv || !inv.membres) return;
+  const chef = id => id === VX_CEO || id === env.PROPRIO, roles = id => inv.membres[id];
+  const classes = Object.entries(inv.n).filter(([id]) => roles(id) && !chef(id) && !roles(id).includes(VX_ROLE_STAFF)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  // Un palier est un giveaway caché (numéro négatif, statut 'retire') que chacun gagne une seule fois : gwDonner donne ses jours tout de suite, ou à la première connexion
+  await env.DB.batch(INV_PALIERS.map(([n, j]) => env.DB.prepare("INSERT OR IGNORE INTO gw (id, titre, jours, statut) VALUES (?, ?, ?, 'retire')").bind(-n, n + " amis invités", j)));
+  let reste = 5; // au plus 5 récompenses par passage : le nombre d'appels d'un passage est limité
+  for (const [id, n] of classes) for (const [amis, j] of INV_PALIERS) {
+    if (n < amis || reste < 1 || gwDejaPremium(roles(id))) continue; // déjà Premium : il le gagnera s'il ne l'est plus
+    if (!(await env.DB.prepare("INSERT OR IGNORE INTO gw_participants (gw_id, membre, nom, date, gagne) VALUES (?, ?, '', ?, 1) RETURNING membre").bind(-amis, id, maintenant).first())) continue;
+    reste--;
+    const actif = await gwDonner(env, id), mp = await discord(env, "POST", "/users/@me/channels", { recipient_id: id });
+    if (mp.ok) await discord(env, "POST", "/channels/" + mp.data.id + "/messages", { content: "🎁 Tu as invité **" + amis + " amis** sur le Discord Visxeur : **" + invJours(j) + " de Premium** pour toi, merci !\n" +
+      (actif ? "C'est déjà actif dans VX Optic et Visxeur Audio." : "Connecte ton Discord sur <" + env.URL_BOT + "/visxeur> pour l'activer. Ça démarre à ce moment-là.") });
+  }
+  const corps = invCorps(classes.slice(0, 10)), vu = JSON.parse((await lire(env, "classement")) || "{}"), texteCorps = JSON.stringify(corps);
+  if (vu.corps === texteCorps) return;
+  const salon = await salonId(env, "invitations");
+  if (!salon) return;
+  let r = vu.message ? await discord(env, "PATCH", "/channels/" + salon + "/messages/" + vu.message, corps) : { code: 404 };
+  if (r.code === 404) r = await discord(env, "POST", "/channels/" + salon + "/messages", corps);
+  if (r.ok) await ecrire(env, "classement", JSON.stringify({ message: r.data.id, corps: texteCorps }));
+}
+
+// /moncompte et le bouton « Mes invitations » : réponse visible seulement par la personne
+async function moncompte(env, it) {
+  await vxTables(env);
+  const u = it.member.user, roles = it.member.roles || [];
+  const [c, inv, attente] = [await env.DB.prepare("SELECT * FROM vx_comptes WHERE discord_id = ?").bind(u.id).first(), await gwInvitations(env),
+    await env.DB.prepare("SELECT COALESCE(SUM(g.jours), 0) AS j FROM gw_participants p JOIN gw g ON g.id = p.gw_id WHERE p.membre = ? AND p.gagne = 1 AND p.donne = 0").bind(u.id).first()];
+  const moi = c && await vxMoi(env, c), par = { staff: VX_ROLE_STAFF, streamer: VX_ROLE_STREAMER, premium: VX_ROLE_PREMIUM, booster: VX_ROLE_BOOSTER };
+  const rang = moi ? moi.rang : vxEstCeo(env, { discord_id: u.id }) ? "ceo" : Object.keys(par).find(r => roles.includes(par[r])) || "basic";
+  const [nom, couleur] = { ceo: ["Creator", 0xFF4D5E], staff: ["Staff", 0x7FD0FF], streamer: ["Streamer", 0xFF8A3D], premium: ["Premium", 0xFFC857], booster: ["Booster", 0xB44CFF], basic: ["Basic", 0x5B616D] }[rang];
+  const n = inv ? inv.n[u.id] || 0 : null, suivant = INV_PALIERS.find(([a]) => a > n), fin = moi && moi.essai_fin && Math.floor(moi.essai_fin / 1000);
+  const champs = [{ name: "Grade", value: nom + (fin && rang === "premium" ? " offert, jusqu'au <t:" + fin + ":f> (<t:" + fin + ":R>)" : "") }];
+  champs.push({ name: "Invitations", value: n === null ? "Discord ne les donne pas pour l'instant. Réessaie dans une minute." : "**" + gwNombre(n, "ami") + "**" + (suivant ? ". Encore " + (suivant[0] - n) + " pour gagner " + invJours(suivant[1]) + " de Premium." : ". Tu as tout débloqué, merci !") });
+  if (attente.j) champs.push({ name: "En attente", value: "**" + invJours(attente.j) + " de Premium** à activer : relie ton compte ci-dessous." });
+  champs.push({ name: "Compte Visxeur", value: c ? "Relié à ton Discord ✅" : "Pas encore relié. Connecte-toi avec Discord pour retrouver ton grade dans les applis." });
+  await discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { allowed_mentions: { parse: [] },
+    embeds: [{ color: couleur, title: texte(u.global_name || u.username, 60), fields: champs }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, url: env.URL_BOT + "/visxeur", label: c ? "Ouvrir mon compte" : "Relier mon compte" }] }] });
+}
+
+// ---------- #content-média : chaque nouveau TikTok, avec son image ----------
+const TIKTOK = "vssstick";
+const tiktokDate = id => Number(BigInt(id) >> 32n) * 1000; // la date de sortie est dans le numéro de la vidéo
+
+// Vérifie la vidéo auprès de TikTok (oEmbed, officiel) puis la publie. Renvoie null si c'est fait, sinon le code d'erreur
+async function tiktokPublier(env, id) {
+  const lien = "https://www.tiktok.com/@" + TIKTOK + "/video/" + id;
+  const o = await fetch("https://www.tiktok.com/oembed?url=" + encodeURIComponent(lien), { signal: AbortSignal.timeout(8000) }).catch(() => ({ status: 503 })), v = o.ok ? await o.json().catch(() => null) : null;
+  if (!v || !new RegExp("/@" + TIKTOK + "/?$", "i").test(v.author_url || "")) return o.ok ? 404 : o.status;
+  const salon = await salonId(env, "content-média");
+  if (!salon) return 500;
+  // L'image est jointe au message : l'adresse que donne TikTok expire
+  const image = /^https:/.test(v.thumbnail_url || "") ? await fetch(v.thumbnail_url, { signal: AbortSignal.timeout(8000) }).then(r => r.ok ? r.blob() : null).catch(() => null) : null;
+  const corps = { allowed_mentions: { parse: [] },
+    embeds: [{ color: 0xFF8A3D, author: { name: "@" + TIKTOK + " sur TikTok", url: "https://www.tiktok.com/@" + TIKTOK }, title: texte(v.title, 250) || "Nouveau TikTok", url: lien, timestamp: new Date(tiktokDate(id)).toISOString(), image: image ? { url: "attachment://tiktok.jpg" } : undefined }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, url: lien, emoji: { name: "🎬" }, label: "Voir sur TikTok" }] }] };
+  const f = new FormData();
+  f.append("payload_json", JSON.stringify(corps));
+  if (image) f.append("files[0]", image, "tiktok.jpg");
+  const r = await fetch(API + "/channels/" + salon + "/messages", { method: "POST", headers: { Authorization: "Bot " + env.BOT_TOKEN, "User-Agent": "DiscordBot (https://visstick, 1.0)" }, body: f });
+  if (r.status === 404) await ecrire(env, "salon_content-média", ""); // salon supprimé : cherché de nouveau
+  if (!r.ok) return 500;
+  const dernier = await lire(env, "tiktok_dernier");
+  if (!dernier || BigInt(id) > BigInt(dernier)) await ecrire(env, "tiktok_dernier", id);
+  return null;
+}
+
+// Toutes les 5 minutes.
+// shortcut: la page d'intégration publique du profil (celle des blogs), que TikTok peut changer ou refuser ; sinon l'API officielle, qui demande une appli validée par TikTok
+async function tiktokPasser(env, maintenant) {
+  if (Math.floor(maintenant / 60000) % 5) return;
+  const p = await fetch("https://www.tiktok.com/embed/@" + TIKTOK, { signal: AbortSignal.timeout(8000) }).catch(() => ({ status: 503 })), page = p.ok ? await p.text() : "";
+  const vus = [...new Set([...page.matchAll(/(?:"id":\s*"|\/video\/)(7\d{18})\b/g)].map(m => m[1]))].filter(id => tiktokDate(id) < maintenant + 3600000).sort();
+  const etat = JSON.stringify({ etat: vus.length ? "ok" : p.ok ? "liste vide" : "erreur " + p.status, derniere: vus.length ? tiktokDate(vus.at(-1)) : 0 });
+  if (etat !== await lire(env, "tiktok_etat")) await ecrire(env, "tiktok_etat", etat);
+  const dernier = await lire(env, "tiktok_dernier");
+  if (!dernier) return ecrire(env, "tiktok_dernier", vus.at(-1) || String(BigInt(Math.floor(maintenant / 1000)) << 32n)); // seulement ce qui sort à partir de maintenant
+  for (const id of vus.filter(x => BigInt(x) > BigInt(dernier)).slice(0, 3)) {
+    const err = await tiktokPublier(env, id);
+    if (err === 400 || err === 404) await ecrire(env, "tiktok_dernier", id); // un numéro qui n'est pas une vidéo du compte (un son, par exemple)
+    else if (err) return; // TikTok ou Discord indisponible : nouvel essai dans 5 minutes
+  }
+}
+
+async function tiktokPanel(env, request) {
+  if (request.method === "GET") return json(Object.assign({ compte: TIKTOK }, JSON.parse((await lire(env, "tiktok_etat")) || "{}")));
+  let lien = texte((await request.json().catch(() => ({}))).lien, 300);
+  // Le lien court du bouton « Partager » : on lit où il mène
+  if (/^https:\/\/(vm|vt)\.tiktok\.com\/\w+\/?$/.test(lien) || /^https:\/\/www\.tiktok\.com\/t\/\w+\/?$/.test(lien)) lien = (await fetch(lien, { redirect: "manual" }).catch(() => null))?.headers.get("Location") || "";
+  const m = lien.match(/^https:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.]+\/(?:video|photo)\/(\d{19})/);
+  if (!m) return json({ erreur: "Colle le lien d'une vidéo TikTok." }, 400);
+  const err = await tiktokPublier(env, m[1]);
+  if (err) return json({ erreur: err === 500 ? "Discord a refusé le message." : err < 500 ? "TikTok ne trouve pas cette vidéo sur @" + TIKTOK + "." : "TikTok ne répond pas, réessaie plus tard." }, 400);
+  await noter(env, "TikTok envoyé dans #content-média");
+  return json({ ok: true });
 }

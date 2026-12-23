@@ -103,6 +103,24 @@
  ],
  [
   "PATCH",
+  "/channels/1585084763759190089",
+  {
+   "name": "📨・invitations",
+   "topic": "Invite tes amis et gagne du Premium. Le classement se met à jour tout seul."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1585084760559063063",
+  {
+   "name": "🎥・content-média",
+   "topic": "Chaque nouveau TikTok de @vssstick arrive ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
   "/channels/1581094400451285182",
   {
    "name": "📥・téléchargement",

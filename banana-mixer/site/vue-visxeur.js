@@ -31,7 +31,7 @@ function vueVisxeur() {
   Array.prototype.forEach.call(document.querySelectorAll("[data-vx-app]"), function (b) {
     b.addEventListener("click", function () { vxApp = b.dataset.vxApp; vueVisxeur(); });
   });
-  var LIB = { basic: "Basic", booster: "Booster", premium: "Premium", staff: "Staff", ceo: "Creator" }, TEINTE = { booster: "#b44cff;color:#fff", premium: "#ffc857", staff: "#7fd0ff", ceo: "#ff4d5e" };
+  var LIB = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", staff: "Staff", ceo: "Creator" }, TEINTE = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", staff: "#7fd0ff", ceo: "#ff4d5e" };
   function charger() {
     api("/api/visxeur").then(function (d) {
       function tuile(lib, val, sous) { return '<div class="chiffre"><div class="lib">' + lib + '</div><div class="val">' + val + '</div><div class="sous">' + sous + "</div></div>"; }
@@ -49,7 +49,7 @@ function vueVisxeur() {
         var badge = teinte ? '<b style="display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;color:#101114;background:' + teinte + '">' + (c.rang === "basic" ? "Premium offert" : LIB[c.rang]) + "</b>" : '<span style="color:var(--doux)">Gratuit</span>';
         var infos = [c.email, c.discord_lie ? "Discord : " + (c.discord || "lié") : "Discord non lié", c.google ? "Google" : null, c.vu ? "vu " + ilYa(c.vu) : "créé " + ilYa(c.cree)];
         var courant = c.manuel || c.rang;
-        var opts = ["basic", "booster", "premium", "staff", "ceo"].map(function (r) { return '<option value="' + r + '"' + (courant === r ? " selected" : "") + ">" + LIB[r] + "</option>"; }).join("");
+        var opts = ["basic", "booster", "premium", "streamer", "staff", "ceo"].map(function (r) { return '<option value="' + r + '"' + (courant === r ? " selected" : "") + ">" + LIB[r] + "</option>"; }).join("");
         return '<li style="align-items:center"><div class="membre"><b>' + e(c.nom || c.email || "Compte") + "</b> " + badge + "<span>" + infos.filter(Boolean).map(e).join(" · ") + "</span></div>" +
           '<select class="vx-rang" data-id="' + c.id + '" style="background:var(--surface);color:inherit;border:1px solid var(--bord-fort);border-radius:999px;padding:7px 12px;font:inherit">' + opts + "</select></li>";
       }).join("") : '<li class="vide-court">Aucun compte pour l\'instant.</li>';

@@ -14,6 +14,8 @@ const stmt = (sql, args = []) => ({
 const D1 = { prepare: (sql) => stmt(sql), batch: async (l) => l.map((s) => s._exec()) };
 
 let roles = [];
+const flocon = (jours) => String((BigInt(Date.now() - jours * 86400000 - 1420070400000) << 22n));
+globalThis.__config = {};
 globalThis.fetch = async (url, opts = {}) => {
   if (String(url).endsWith("/oauth2/@me")) return new Response(JSON.stringify({ application: { id: "BOT" }, user: { id: "4242", username: "vis", global_name: "Vis" } }));
   if (/\/channels\/888\/messages$/.test(url)) { globalThis.__envoi = opts; return new Response(JSON.stringify({ id: "55" }), { status: globalThis.__statut || 200 }); }
@@ -29,15 +31,16 @@ const hex = (b) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
 const empreinteJeton = async (j) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(j))));
 const texte = (v, max) => String(v == null ? "" : v).trim().slice(0, max);
 async function discord(env, methode, chemin, corps) { return globalThis.__discord(chemin, corps, methode); }
-async function ecrire() {}
-async function salonId(env, nom) { return { clips: "888", gw: "777" }[nom] || null; }
+async function ecrire(env, k, v) { globalThis.__config[k] = v; }
+async function lire(env, k) { return globalThis.__config[k] ?? null; }
+async function salonId(env, nom) { return { clips: "888", gw: "777", invitations: "999", "content-média": "888" }[nom] || null; }
 const BLEU = 0x8EA6FF;
 async function noter() {}
 async function invitationsServeur() { return globalThis.__liens || null; }
 async function estFondateur(env, it) { return it.member.user.id === "chef"; }
 async function repondre(env, it, t) { globalThis.__reponse = t; }
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -365,7 +368,6 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   // Referral: 24 h for both, once per Discord, never oneself, Discord account on the server and older than 30 days
   const session = async (id, qui) => db.prepare("INSERT INTO vx_sessions (jeton, compte_id, expire, type) VALUES (?, ?, ?, 'appli')").run(
     Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t(qui)))), x => x.toString(16).padStart(2, "0")).join(""), id, Date.now() + 1e7);
-  const flocon = (jours) => String((BigInt(Date.now() - jours * 86400000 - 1420070400000) << 22n));
   const compte = async (qui, discord, jours = 0) => { const id = db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES (?, ?, ?) RETURNING id").get("p" + qui, discord, Date.now() - jours * 86400000).id; await session(id, qui); return id; };
   const lire = (qui) => call("GET", "/visxeur/api/parrainage", { bearer: t(qui) }), dire = (qui, code) => call("POST", "/visxeur/api/parrainage", { bearer: t(qui), body: { code } });
   const parrain = await compte("2", flocon(900), 100), ami = await compte("3", flocon(400));
@@ -393,9 +395,10 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 // Giveaways: published from the panel, joined with the button, drawn once, Premium given to the linked account or kept until it is
 {
   const avant = globalThis.__discord, envois = [];
+  const rangs = [], vieux = BigInt(flocon(100)), num = nom => String(vieux + BigInt(rangs.includes(nom) ? rangs.indexOf(nom) : rangs.push(nom) - 1)); // invited friends have real, old enough ids
   const m = (id, par, o = {}) => ({ member: { user: { id, bot: o.bot }, roles: o.roles || [] }, inviter_id: par });
-  let membres = [m("riche"), m("relie"), m("pauvre"), m("prem", null, { roles: ["1579610610432217209"] }), ...["riche", "relie", "prem"].flatMap(q => [1, 2, 3, 4, 5].map(i => m(q + i, q))),
-    ...[1, 2, 3, 4].map(i => m("p" + i, "pauvre")), m("robot", "pauvre", { bot: true }), m("pauvre2", "pauvre2")], cherche = true;
+  let membres = [m("riche"), m("relie"), m("pauvre"), m("prem", null, { roles: ["1579610610432217209"] }), ...["riche", "relie", "prem"].flatMap(q => [1, 2, 3, 4, 5].map(i => m(num(q + i), q))),
+    ...[1, 2, 3, 4].map(i => m(num("p" + i), "pauvre")), m(flocon(3), "pauvre"), m("robot", "pauvre", { bot: true }), m("pauvre2", "pauvre2")], cherche = true;
   globalThis.__discord = async (chemin, corps, methode) => {
     if (chemin.endsWith("/members-search")) return cherche ? { ok: true, code: 200, data: { members: membres } } : { ok: false, code: 403 };
     envois.push({ chemin, corps, methode }); return { ok: true, code: 200, data: { id: "42" } };
@@ -434,12 +437,79 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   globalThis.fetch = oauth;
   assert.ok(fin("riche") > 3.05 && fin("riche") < 3.1, "2 h trial + 3 days, once: " + fin("riche"));
   // Invitations lost before the draw: no winner; the links' counters replace the search when it is refused
-  const b = (await api("POST", "", base)).data.id; await clic(b, "riche"); membres = membres.filter(x => x.member.user.id !== "riche1"); envois.length = 0;
+  const b = (await api("POST", "", base)).data.id; await clic(b, "riche"); membres = membres.filter(x => x.member.user.id !== num("riche1")); envois.length = 0;
   assert.equal((await api("POST", "/" + b + "/tirer")).status, 200); assert.match(envois.find(x => x.methode === "POST").corps.content, /pas de gagnant/);
   cherche = false; globalThis.__liens = { a: [3, "x"], b: [2, "x"], c: [9, null] };
   const c = (await api("POST", "", { ...base, jours: 0 })).data.id; assert.match(await clic(c, "x"), /5 invitations/); envois.length = 0;
   assert.equal((await api("POST", "/" + c + "/tirer")).status, 200); assert.match(envois.find(x => x.methode === "POST").corps.content, /Contacte le staff/);
   delete globalThis.__liens; globalThis.__discord = avant;
+}
+// Streamer: everything Premium has, under its own name (Discord role or set from the panel)
+{
+  db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('live', '31337', 1)").run();
+  const { id } = db.prepare("SELECT id FROM vx_comptes WHERE discord_id = '31337'").get(), avant = roles, d0 = globalThis.__discord;
+  globalThis.__discord = async () => ({ ok: true, code: 200, data: { roles } });
+  const jeton = "c".repeat(64), empreinte = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(jeton)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  db.prepare("INSERT INTO vx_sessions VALUES (?, ?, ?, 'app')").run(empreinte, id, Date.now() + 1e9);
+  const moi = async () => { db.prepare("UPDATE vx_comptes SET premium_verifie = 0 WHERE id = ?").run(id); return (await call("GET", "/visxeur/api/moi", { bearer: jeton })).data; };
+  roles = ["1585084756213637315"]; let d = await moi(); assert.deepEqual([d.rang, d.premium, d.streamer, d.staff, d.limites.sons], ["streamer", true, true, false, null]);
+  assert.equal((await mod.vxPanel(env)).comptes.find(c => c.id === id).rang, "streamer");
+  roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer], ["staff", false]);
+  roles = []; assert.equal((await moi()).rang, "basic");
+  assert.ok((await mod.vxDefinirRang(env, id, "streamer")).ok); assert.equal((await moi()).rang, "streamer"); await mod.vxDefinirRang(env, id, "");
+  roles = avant; globalThis.__discord = d0;
+}
+// Invitations: tiers given once, now or at the first sign-in; the leaderboard message is edited only when it changes; /moncompte
+{
+  const avant = globalThis.__discord, envois = []; let k = 0;
+  const m = (id, par, roles = []) => ({ member: { user: { id }, roles }, inviter_id: par }), amis = (par, n) => Array.from({ length: n }, () => m(String(BigInt(flocon(50)) + BigInt(k++)), par));
+  const [lie, seul, prem, staff, chef] = ["11", "12", "13", "14", "805183404056379463"];
+  let membres = [m(lie), m(seul), m(prem, null, ["1579610610432217209"]), m(staff, null, ["1578930907983777853"]), m(chef), ...amis(lie, 10), ...amis(seul, 3), ...amis(prem, 4), ...amis(staff, 20), ...amis(chef, 30), ...amis("parti", 9)];
+  globalThis.__discord = async (chemin, corps, methode) => {
+    if (chemin.endsWith("/members-search")) return { ok: true, code: 200, data: { members: membres } };
+    if (/\/members\/\d+$/.test(chemin)) return { ok: true, code: 200, data: { roles: [] } };
+    envois.push({ chemin, corps, methode }); return { ok: true, code: 200, data: { id: chemin.startsWith("/users") ? "mp" + corps.recipient_id : "60" } };
+  };
+  db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('lie', ?, 1)").run(lie);
+  const dix = Math.ceil(Date.now() / 600000) * 600000, reste = d => (db.prepare("SELECT essai_fin FROM vx_comptes WHERE discord_id = ?").get(d).essai_fin - Date.now()) / 86400000;
+  await mod.invPasser(env, dix + 60000); assert.equal(envois.length, 0, "every ten minutes only");
+  await mod.invPasser(env, dix);
+  assert.ok(reste(lie) > 7.99 && reste(lie) <= 8, "1 day + 1 week: " + reste(lie));
+  const mp = envois.filter(e => e.chemin.startsWith("/channels/mp")); assert.deepEqual(mp.map(e => e.chemin), ["/channels/mp11/messages", "/channels/mp11/messages", "/channels/mp12/messages"]);
+  assert.match(mp[1].corps.content, /1 semaine de Premium.*déjà actif/s); assert.match(mp[2].corps.content, /1 jour de Premium.*Connecte ton Discord/s);
+  const cl = envois.filter(e => e.chemin === "/channels/999/messages"); assert.equal(cl.length, 1);
+  assert.deepEqual(cl[0].corps.embeds[0].description.match(/<@\d+>/g), ["<@11>", "<@13>", "<@12>"], "no staff, no Creator, nobody who left");
+  envois.length = 0; await mod.invPasser(env, dix); assert.equal(envois.length, 0, "nothing new: nothing sent"); assert.ok(reste(lie) <= 8);
+  membres.push(...amis(seul, 2)); await mod.invPasser(env, dix); assert.deepEqual(envois.map(e => e.methode + e.chemin), ["PATCH/channels/999/messages/60"]);
+  const demander = async (id, roles = []) => { envois.length = 0; await mod.moncompte(env, { application_id: "A", token: "T", member: { user: { id, username: "u" + id }, roles } }); const e = envois.at(-1).corps; return { t: e.embeds[0].fields.map(f => f.name + ": " + f.value).join("\n"), c: e.embeds[0].color, b: e.components[0].components[0].label }; };
+  let r = await demander(seul); assert.match(r.t, /Grade: Basic\nInvitations: \*\*5 amis\*\*. Encore 5 pour gagner 1 semaine/); assert.match(r.t, /En attente: \*\*1 jour/); assert.equal(r.b, "Relier mon compte");
+  r = await demander(lie); assert.match(r.t, /Premium offert, jusqu'au <t:\d+:f>/); assert.match(r.t, /tout débloqué/); assert.equal(r.b, "Ouvrir mon compte"); assert.ok(!/En attente/.test(r.t));
+  r = await demander("99", ["1585084756213637315"]); assert.match(r.t, /Grade: Streamer/); assert.equal(r.c, 0xff8a3d); assert.match(r.t, /\*\*0 ami\*\*. Encore 3/);
+  assert.match((await demander(chef)).t, /Grade: Creator/);
+  globalThis.__discord = avant;
+}
+// TikTok: only what comes out from now on, each video once, checked with TikTok; a link by hand from the panel
+{
+  const vieux = globalThis.fetch, faux = t => String(BigInt(Math.floor(t / 1000)) << 32n), envois = []; let page = [], oembed = 200, embed = 200;
+  const cinq = Math.ceil(Date.now() / 300000) * 300000, v = [faux(cinq - 86400000), faux(cinq + 1000), faux(cinq + 2000), faux(cinq + 3000)];
+  assert.ok(v.every(x => /^7\d{18}$/.test(x)));
+  globalThis.fetch = async (u, o = {}) => {
+    u = String(u);
+    if (u === "https://www.tiktok.com/embed/@vssstick") return new Response('{"videoList":[' + page.map(x => '{"id":"' + x + '"}').join() + "]}", { status: embed });
+    if (u.startsWith("https://www.tiktok.com/oembed?")) return oembed !== 200 ? new Response("", { status: oembed }) : Response.json({ author_url: "https://www.tiktok.com/@" + (u.includes(v[2]) ? "autre" : "vssstick"), title: "Ma vidéo", thumbnail_url: "https://img/x.jpg" });
+    if (u === "https://img/x.jpg") return new Response("jpg");
+    if (u === "https://vm.tiktok.com/ZNabc/") return new Response(null, { status: 301, headers: { Location: "https://www.tiktok.com/@vssstick/video/" + v[3] + "?_r=1" } });
+    if (u.endsWith("/channels/888/messages")) { envois.push(JSON.parse(o.body.get("payload_json"))); return Response.json({ id: "1" }); }
+    throw new Error("unexpected fetch " + u);
+  };
+  const passer = () => mod.tiktokPasser(env, cinq), panel = async (methode, corps) => { const r = await mod.tiktokPanel(env, new Request("https://site/api/tiktok", { method: methode, body: corps && JSON.stringify(corps) })); return { status: r.status, data: await r.json() }; };
+  embed = 403; await passer(); assert.equal((await panel("GET")).data.etat, "erreur 403"); embed = 200; delete globalThis.__config.tiktok_dernier;
+  page = [v[0]]; await passer(); assert.equal(envois.length, 0, "older videos stay out"); assert.equal((await panel("GET")).data.etat, "ok");
+  page = [v[2], v[1], v[0]]; oembed = 503; await passer(); assert.equal(envois.length, 0); oembed = 200;
+  await passer(); await passer(); assert.deepEqual(envois.map(e => e.embeds[0].url), ["https://www.tiktok.com/@vssstick/video/" + v[1]], "once, and not the other account's"); assert.equal(envois[0].embeds[0].image.url, "attachment://tiktok.jpg");
+  for (const lien of ["https://evil.com/@vssstick/video/" + v[1], "x", "https://www.tiktok.com/@autre/video/" + v[2]]) assert.equal((await panel("POST", { lien })).status, 400);
+  assert.equal((await panel("POST", { lien: "https://vm.tiktok.com/ZNabc/" })).status, 200); page.push(v[3]); await passer(); assert.equal(envois.length, 2, "sent by hand: not sent again");
+  globalThis.fetch = vieux;
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

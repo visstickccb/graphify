@@ -30,6 +30,15 @@
  ],
  [
   "PATCH",
+  "/guilds/1578928497005568204/roles/1585084756213637315",
+  {
+   "name": "Streamer",
+   "color": 16747069
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
   "/guilds/1578928497005568204/roles/1579610610432217209",
   {
    "color": 16762967
