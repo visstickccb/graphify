@@ -28,7 +28,8 @@ static class Program
     static Task<T> Wait<T>(Windows.Foundation.IAsyncOperation<T> op) { var t = new TaskCompletionSource<T>(); op.Completed = (o, s) => { try { t.TrySetResult(o.GetResults()); } catch (Exception e) { t.TrySetException(e); } }; return t.Task; }
     static Task Wait(Windows.Foundation.IAsyncActionWithProgress<double> op) { var t = new TaskCompletionSource<bool>(); op.Completed = (o, s) => { try { o.GetResults(); t.TrySetResult(true); } catch (Exception e) { t.TrySetException(e); } }; return t.Task; }
     static void Pump(int ms) { var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) { Application.DoEvents(); System.Threading.Thread.Sleep(5); } }
-    static Color Seen(int x, int y) { using var b = new Bitmap(1, 1); using (var g = Graphics.FromImage(b)) g.CopyFromScreen(x, y, 0, 0, new Size(1, 1), CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt); return b.GetPixel(0, 0); }
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int op); [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h); [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr d);
+    static Color Seen(int x, int y) { using var b = new Bitmap(1, 1); using (var g = Graphics.FromImage(b)) { IntPtr d = g.GetHdc(), s = GetDC(IntPtr.Zero); BitBlt(d, 0, 0, 1, 1, s, x, y, 0x40CC0020); ReleaseDC(IntPtr.Zero, s); g.ReleaseHdc(d); } return b.GetPixel(0, 0); }
     static string Head(byte[] o) => $"{o.Length} bytes, {new string(o.Take(44).Select(b => b > 31 && b < 127 ? (char)b : '.').ToArray())}, channels {BitConverter.ToInt16(o, 22)}, rate {BitConverter.ToInt32(o, 24)}, bits {BitConverter.ToInt16(o, 34)}";
 
     [STAThread]

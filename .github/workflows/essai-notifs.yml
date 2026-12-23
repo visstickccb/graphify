@@ -13,16 +13,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: dotnet build essai-notifs -c Release -v q; cd essai-notifs; .\bin\Release\net48\essai.exe t12.mp3 t2.m4a t1.wav
-  store:
-    runs-on: windows-2025
-    timeout-minutes: 6
-    steps:
-      - name: Official Store app, found and opened
-        shell: powershell
-        run: |
-          winget install 9PF9RTKMMQ69 --source msstore --accept-source-agreements --accept-package-agreements --disable-interactivity | Select-Object -Last 1
-          "data folder: " + (Test-Path "$env:LOCALAPPDATA\Packages\SnapInc.Snapchat_k1zn018256b8e")
-          Get-Content "C:\Program Files\WindowsApps\SnapInc.Snapchat_4.0.1.0_neutral__k1zn018256b8e\AppxManifest.xml"
-          Start-Process "shell:AppsFolder\SnapInc.Snapchat_k1zn018256b8e!App"; Start-Sleep 15
-          Get-Process | Where-Object MainWindowTitle | Select-Object Name, MainWindowTitle | Format-Table | Out-String
-          Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object CommandLine -notmatch '--type=' | Select-Object -ExpandProperty CommandLine
