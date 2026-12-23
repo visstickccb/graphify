@@ -162,6 +162,7 @@ private:
         gap += (opening() - gap) * towards(seconds, 0.22f);
         if (account.busy()) turn += seconds * 2.55f;
         repaint(art());
+        if (state() == 1) repaint(body());  // the light in the empty cells
         return rolls();
     }
 
@@ -299,7 +300,7 @@ private:
         {
             const auto cell = juce::Rectangle<float>(row.getX() + (float) i * (w + gapX) + (i >= n / 2 ? middle - gapX : 0.0f), row.getY(), w, row.getHeight());
             // While the site has not answered yet, a light runs through the empty cells
-            const float glow_ = code_.isEmpty() ? 0.05f + 0.1f * juce::jmax(0.0f, 1.0f - std::abs((float) ((frame / 2) % 12) - (float) i) / 2.5f) : 0.08f;
+            const float glow_ = code_.isEmpty() ? 0.05f + 0.1f * juce::jmax(0.0f, 1.0f - std::abs(std::fmod(turn * 4.0f, 12.0f) - (float) i) / 2.5f) : 0.08f;
             g.setColour(juce::Colours::white.withAlpha(glow_));
             g.fillRoundedRectangle(cell, 12.0f);
             g.setColour(text);

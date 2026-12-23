@@ -2657,6 +2657,7 @@ void MainComponent::windowShown(bool on)
         self->shots->forget();
         self->clipsPage->forget();
         self->scenes = {};
+        self->mark = {};  // one picture kept for the graphics card keeps its whole driver in memory
         // Hidden, a window still wakes the app at every refresh of its screen: 240 times a second for nothing. MainWindow makes it again
         if (auto* w = self->getTopLevelComponent(); !w->isVisible()) w->removeFromDesktop();
         for (int i = juce::Desktop::getInstance().getNumComponents(); --i >= 0;) draw(*juce::Desktop::getInstance().getComponent(i), false);
