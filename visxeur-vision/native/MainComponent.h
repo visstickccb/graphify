@@ -38,11 +38,14 @@ juce::Image smallLogo();  // kept in ordinary memory: a picture of the graphics 
 }
 
 // Root component: own title bar, pages in the left bar; the filter page has the profiles on top, the before / after picture, and the sliders.
+struct FluidTest;
+
 class MainComponent : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     MainComponent();
     ~MainComponent() override;
+    void playAlone();  // "--fluid-test"
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -257,6 +260,9 @@ private:
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start
     static constexpr const char* kNews = "1.6";  // the last news page; to change when there is something worth showing
+
+    friend struct FluidTest;
+    std::unique_ptr<FluidTest> fluid;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

@@ -321,7 +321,11 @@ struct Section : Card, private juce::Timer
     void mouseUp(const juce::MouseEvent& e) override
     {
         if (locked && !e.mouseWasDraggedSinceMouseDown()) { if (onLocked) onLocked(); return; }
-        if (e.y >= kHead || e.mouseWasDraggedSinceMouseDown()) return;
+        if (e.y < kHead && !e.mouseWasDraggedSinceMouseDown()) fold();
+    }
+
+    void fold()
+    {
         folded = !folded;
         chime(vv::Chime::tap);
         if (!folded) for (auto& row : rows) row->setVisible(true);
@@ -732,6 +736,8 @@ const vv::Preset* findPreset(const juce::String& name)
 }
 } // namespace
 
+#include "FluidTest.h"
+
 // ---------------------------------------------------------------- MainComponent
 
 juce::Image ui::smallLogo()
@@ -1019,8 +1025,11 @@ MainComponent::MainComponent()
     startTimer(100);
 }
 
+void MainComponent::playAlone() { fluid = std::make_unique<FluidTest>(*this); }
+
 MainComponent::~MainComponent()
 {
+    fluid = nullptr;
     removeMouseListener(sounds.get());
     removeMouseListener(&editor->unpick);
     for (auto& d : resizedScreens) vv::restoreMode(d);

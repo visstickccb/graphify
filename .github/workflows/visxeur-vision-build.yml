@@ -70,6 +70,14 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
           Get-Content eye-test.txt
           if ($p.ExitCode -ne 0) { throw "eye test failed" }
+      # Plays with the window by itself: how regular the pictures are and what they cost
+      - name: Fluid test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--fluid-test" -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }
+          Get-Content fluid-test.txt
       - name: Pictures over a game
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}
         continue-on-error: true
