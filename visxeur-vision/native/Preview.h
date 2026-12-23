@@ -56,8 +56,8 @@ struct Preview : juce::Component
 
     Preview()
     {
-        shots = { { {}, "Nuit", BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize },
-                  { {}, "Plein jour", BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize },
+        shots = { { {}, tx("Nuit"), BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize },
+                  { {}, tx("Plein jour"), BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize },
                   { {}, "Tunnel", BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize } };
     }
 
@@ -287,8 +287,8 @@ struct Preview : juce::Component
         if (!e.mods.isPopupMenu()) { chime(vv::Chime::tap); if (i != selected) soften(); pick(i); return; }
         if (shots[(size_t) i].file == juce::File()) return;
         juce::PopupMenu m;
-        m.addItem(1, "Ouvrir l'image");
-        m.addItem(2, "Retirer de la liste");
+        m.addItem(1, tx("Ouvrir l'image"));
+        m.addItem(2, tx("Retirer de la liste"));
         m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [safe = juce::Component::SafePointer<Preview>(this), file = shots[(size_t) i].file](int r)
         {
             if (safe == nullptr) return;

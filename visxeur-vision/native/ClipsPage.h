@@ -26,8 +26,8 @@ inline juce::Image reelMark(float k)
         g.setFont(font(26.0f, true));
         g.drawText(t, r, juce::Justification::centred, false);
     };
-    pill("SANS", m.y - 108.0f, 130.0f, dark.withAlpha(0.82f), text, 1.0f);
-    pill("AVEC VX OPTIC", m.y + 108.0f, 272.0f, cyan, dark, k);
+    pill(tx("SANS"), m.y - 108.0f, 130.0f, dark.withAlpha(0.82f), text, 1.0f);
+    pill(tx("AVEC VX OPTIC"), m.y + 108.0f, 272.0f, cyan, dark, k);
     return img;
 }
 
@@ -83,7 +83,7 @@ struct ClipTile : juce::Component
                 g.setColour(overButton == i ? cyan : juce::Colours::white);
                 g.fillRoundedRectangle(button(i), 14.0f);
                 g.setColour(dark);
-                g.drawText(i == 0 ? juce::String("Modifier") : tx("Avant / après"), button(i), juce::Justification::centred, false);
+                g.drawText(i == 0 ? juce::String(tx("Modifier")) : tx("Avant / après"), button(i), juce::Justification::centred, false);
             }
         }
         const auto t = r.reduced(10.0f, 5.0f);
@@ -92,7 +92,7 @@ struct ClipTile : juce::Component
         g.drawText(file.getFileNameWithoutExtension(), t, juce::Justification::topLeft, true);
         g.setColour(muted);
         g.setFont(font(11.5f));
-        g.drawText(juce::String((double) file.getSize() / 1048576.0, 1).replaceCharacter('.', ',') + " Mo" + tx("  ·  clic droit : partager, renommer"), t, juce::Justification::bottomLeft, true);
+        g.drawText(comma(juce::String((double) file.getSize() / 1048576.0, 1)) + tx(" Mo") + tx("  ·  clic droit : partager, renommer"), t, juce::Justification::bottomLeft, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { over = false; overButton = -1; repaint(); }
@@ -302,16 +302,16 @@ struct ClipsPage : juce::Component
     void options(const juce::File& f)
     {
         juce::PopupMenu m;
-        m.addItem(1, "Lire");
+        m.addItem(1, tx("Lire"));
         if (!ClipTile(f).made)
         {
-            m.addItem(8, "Modifier");
+            m.addItem(8, tx("Modifier"));
             m.addItem(6, tx("Vidéo TikTok : avant / après le filtre"));
-            m.addItem(7, "Copie avec le filtre");
+            m.addItem(7, tx("Copie avec le filtre"));
         }
-        m.addItem(5, "Partager sur le forum");
-        m.addItem(2, "Voir dans le dossier");
-        m.addItem(3, "Renommer");
+        m.addItem(5, tx("Partager sur le forum"));
+        m.addItem(2, tx("Voir dans le dossier"));
+        m.addItem(3, tx("Renommer"));
         m.addItem(4, tx("Mettre à la corbeille"));
         juce::Component::SafePointer<ClipsPage> self(this);
         m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [self, f](int r)
@@ -380,8 +380,8 @@ struct ClipsPage : juce::Component
 
     vv::ClipSettings s;
     juce::String device;
-    Switch on { "Enregistrement des clips" }, gameOnly { tx("Seulement en plein écran") }, mic { "Micro" };
-    Pill save { "Sauver le clip", Pill::Look::grad };
+    Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
+    Pill save { tx("Sauver le clip"), Pill::Look::grad };
     std::function<void()> onChange, onSave;
     std::function<void(const juce::File&)> onRename, onShare, onEdit;
     std::function<void(const juce::File&, bool vertical)> onReel;
@@ -389,12 +389,12 @@ struct ClipsPage : juce::Component
 private:
     juce::PropertiesFile& props;
     juce::Label heading, sub, state, none, heard;
-    Choice automatic { "Clip auto", { "Non", "Peu", "Normal", "Souvent" }, [this](int i) { s.ear = i; changed(); resized(); } };
+    Choice automatic { tx("Clip auto"), { tx("Non"), tx("Peu"), "Normal", tx("Souvent") }, [this](int i) { s.ear = i; changed(); resized(); } };
     Choice length { tx("Durée"), { "15 s", "30 s", "1 min", "2 min" }, [this](int i) { s.seconds = juce::Array<int> { 15, 30, 60, 120 }[i]; changed(); } };
     Choice quality { tx("Qualité"), { "720p", "1080p" }, [this](int i) { s.height = i ? 1080 : 720; changed(); } };
-    Choice rate { "Images", { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
+    Choice rate { tx("Images"), { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
     ScreenMap screens;
-    Pill folder { "Ouvrir le dossier" };
+    Pill folder { tx("Ouvrir le dossier") };
     juce::Viewport view;
     juce::Component grid;
     std::vector<std::unique_ptr<ClipTile>> tiles;

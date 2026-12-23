@@ -6,16 +6,16 @@
 namespace ui
 {
 // The sounds that come with the app (assets/sons.py makes them): file in BinaryData, name on the pad
-inline const std::vector<std::pair<const char*, juce::String>>& readySounds()
+inline const std::vector<std::pair<const char*, const char*>>& readySounds()
 {
-    static const std::vector<std::pair<const char*, juce::String>> all {
+    static const std::vector<std::pair<const char*, const char*>> all {
         { "corne", "Corne de stade" }, { "applaudir", "Applaudissements" }, { "tada", "Tada" }, { "badum", "Ba dum tss" },
         { "roulement", "Roulement" }, { "suspense", "Suspense" }, { "triste", "Trombone triste" }, { "violon", "Violon triste" },
-        { "juste", tx("Bonne réponse") }, { "faux", tx("Mauvaise réponse") }, { "grillons", "Grillons" }, { "bip", "Bip censure" },
+        { "juste", "Bonne réponse" }, { "faux", "Mauvaise réponse" }, { "grillons", "Grillons" }, { "bip", "Bip censure" },
         { "prout", "Prout" }, { "canard", "Canard" }, { "boing", "Boing" }, { "scratch", "Scratch" },
         { "basse", "Grosse basse" }, { "explosion", "Explosion" }, { "laser", "Laser" }, { "souffle", "Whoosh" },
-        { "alarme", "Alarme" }, { "sirene", tx("Sirène") }, { "telephone", tx("Vieux téléphone") }, { "gong", "Gong" },
-        { "coeur", tx("Battement de cœur") }, { "piece", tx("Pièce") }, { "niveau", tx("Niveau supérieur") }, { "gameover", "Game over" } };
+        { "alarme", "Alarme" }, { "sirene", "Sirène" }, { "telephone", "Vieux téléphone" }, { "gong", "Gong" },
+        { "coeur", "Battement de cœur" }, { "piece", "Pièce" }, { "niveau", "Niveau supérieur" }, { "gameover", "Game over" } };
     return all;
 }
 
@@ -24,7 +24,7 @@ inline juce::File readyFile(size_t i)
 {
     int size = 0;
     const auto* data = BinaryData::getNamedResource((juce::String(readySounds()[i].first) + "_ogg").toRawUTF8(), size);
-    const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(readySounds()[i].second + ".ogg");
+    const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(tx(readySounds()[i].second) + ".ogg");
     f.getParentDirectory().createDirectory();
     f.replaceWithData(data, (size_t) size);
     return f;
@@ -55,7 +55,7 @@ struct Library : juce::Component
             drawIcon(g, playing ? "wave" : "play", chip.reduced(8.0f), playing ? dark : tint, 1.8f, !playing);
             g.setColour(text);
             g.setFont(font(14.0f, true));
-            g.drawText(readySounds()[index].second, r.withTrimmedLeft(58.0f).withTrimmedRight(98.0f), juce::Justification::centredLeft, true);
+            g.drawText(tx(readySounds()[index].second), r.withTrimmedLeft(58.0f).withTrimmedRight(98.0f), juce::Justification::centredLeft, true);
         }
         void resized() override { add.setBounds(getWidth() - 101, getHeight() / 2 - 17, 90, 34); }
         void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
@@ -64,7 +64,7 @@ struct Library : juce::Component
 
         const size_t index;
         bool playing = false, over = false, mine = false;
-        Pill add { "Ajouter", Pill::Look::chan };
+        Pill add { tx("Ajouter"), Pill::Look::chan };
         std::function<void()> onTry, onAdd;
     };
 
@@ -105,7 +105,7 @@ struct Library : juce::Component
         for (auto& t : tiles)
         {
             bool mine = false;
-            for (int k = 0; k < board.size(); ++k) mine = mine || board.clip(k).name == readySounds()[t->index].second;
+            for (int k = 0; k < board.size(); ++k) mine = mine || board.clip(k).name == tx(readySounds()[t->index].second) || board.clip(k).name == raw(readySounds()[t->index].second);
             if (t->mine != mine) t->set(mine);
             const bool p = (int) t->index == trying && board.isPassing();
             if (t->playing != p) { t->playing = p; t->repaint(); }
@@ -134,7 +134,7 @@ struct Library : juce::Component
 private:
     vx::Soundboard& board;
     int trying = -1;
-    Pill back { "Retour" };
+    Pill back { tx("Retour") };
     juce::Label title, sub;
     juce::Viewport view;
     juce::Component grid;

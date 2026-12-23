@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "English.h"
 #include "BinaryData.h"
 #include "Platform.h"
 

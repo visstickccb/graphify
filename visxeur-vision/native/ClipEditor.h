@@ -80,7 +80,7 @@ struct Timeline : juce::Component, juce::SettableTooltipClient
             g.fillRect(z.withWidth(3.0f));
             g.fillRect(z.withLeft(z.getRight() - 3.0f));
             g.setFont(font(11.0f, true));
-            if (z.getWidth() > 54) g.drawText("ralenti", z.reduced(8, 3), juce::Justification::topLeft, false);
+            if (z.getWidth() > 54) g.drawText(tx("ralenti"), z.reduced(8, 3), juce::Justification::topLeft, false);
         }
         for (size_t i = 0; i < wave.size(); ++i)
         {
@@ -182,12 +182,12 @@ struct ClipEditor : juce::Component, private juce::Timer
     ClipEditor(const juce::File& f, Filter inUse) : file(f), filter(std::move(inUse)), player(f)
     {
         styleLabel(heading, 26.0f, text, true);
-        heading.setText("Modifier le clip", juce::dontSendNotification);
+        heading.setText(tx("Modifier le clip"), juce::dontSendNotification);
         styleLabel(times, 13.5f, muted, false, juce::Justification::centredRight);
         styleLabel(help, 12.5f, muted);
         help.setText(tx("Tire les poignées blanches pour couper le début et la fin."), juce::dontSendNotification);
         styleLabel(wordsTitle, 13.5f, text, true);
-        wordsTitle.setText("Texte", juce::dontSendNotification);
+        wordsTitle.setText(tx("Texte"), juce::dontSendNotification);
         for (auto* b : { &back, &playing, &make }) momentary(*b);
         back.onClick = [this] { if (onClose) onClose(); };
         playing.onClick = view.onClick = [this] { toggle(); };
@@ -308,7 +308,7 @@ private:
     void stopped()
     {
         stopTimer();
-        playing.setButtonText("Lire");
+        playing.setButtonText(tx("Lire"));
         told();
         line.repaint();
     }
@@ -321,7 +321,7 @@ private:
     }
     void told()
     {
-        if (!player.isPlaying() && isTimerRunning()) { stopTimer(); playing.setButtonText("Lire"); }
+        if (!player.isPlaying() && isTimerRunning()) { stopTimer(); playing.setButtonText(tx("Lire")); }
         const auto& c = line.cut;
         times.setText(clock(juce::jlimit(0.0, c.length(), c.made(line.head))) + "  /  " + clock(c.length()), juce::dontSendNotification);
     }
@@ -353,13 +353,13 @@ private:
 
     Filter filter;
     vv::ClipPlayer player;
-    Pill back { "Retour" }, playing { "Lire" }, make { tx("Créer la vidéo"), Pill::Look::grad };
+    Pill back { tx("Retour") }, playing { tx("Lire") }, make { tx("Créer la vidéo"), Pill::Look::grad };
     juce::Label heading, times, help, wordsTitle;
     EditView view;
     Timeline line;
     Choice format { "Format", { tx("Écran"), "TikTok", "Zoom" }, [this](int i) { view.shape = i; format.set(i); dress(); } };
-    Choice slow { "Ralenti", { "Non", tx("× 0,5"), tx("× 0,25") }, [this](int i) { slowDown(i); } };
-    Choice place { "Place", { "Haut", "Milieu", "Bas" }, [this](int i) { view.captionAt = i == 0 ? 0.15f : i == 1 ? 0.5f : 0.82f; place.set(i); view.repaint(); } };
+    Choice slow { tx("Ralenti"), { tx("Non"), tx("× 0,5"), tx("× 0,25") }, [this](int i) { slowDown(i); } };
+    Choice place { tx("Place"), { tx("Haut"), tx("Milieu"), tx("Bas") }, [this](int i) { view.captionAt = i == 0 ? 0.15f : i == 1 ? 0.5f : 0.82f; place.set(i); view.repaint(); } };
     juce::TextEditor words;
     Switch coloured { tx("Avec le filtre VX Optic") };
     juce::Rectangle<int> left, right;

@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_gui_basics/juce_gui_basics.h>
+#include "Lang.h"
 #include <cmath>
 
 // Palette and shapes from web/style.css, so the native window looks like the Python dashboard
@@ -18,8 +18,9 @@ inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b
     cardTop { 0xd1121218 }, cardBottom { 0xdb06060a };
 #endif
 
-// MSVC reads string literals as bytes and juce::String treats bytes as Latin-1: accents must go through this
-inline juce::String tx(const char* utf8) { return juce::String::fromUTF8(utf8); }
+using vxlang::tx;
+using vxlang::raw;
+using vxlang::comma;
 
 // The grades and their colour, the same on the site and on the Discord server. "ceo" is the site's word for Creator
 struct Grade { juce::String name; juce::Colour colour; };
@@ -28,6 +29,7 @@ inline Grade gradeOf(const juce::String& id)
     using C = juce::Colour;
     if (id == "ceo") return { "Creator", C(0xffff4d5e) };
     if (id == "staff") return { "Staff", C(0xff7fd0ff) };
+    if (id == "streamer") return { "Streamer", C(0xffff8a3d) };
     if (id == "premium") return { "Premium", C(0xffffc857) };
     if (id == "booster") return { "Booster", violet };
     return { "Basic", C(0xff5b616d) };

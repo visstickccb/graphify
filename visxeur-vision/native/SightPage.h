@@ -184,7 +184,7 @@ struct SightPage : juce::Component, private juce::Timer
         styleLabel(title, 26.0f, text, true, juce::Justification::centred);
         styleLabel(line, 14.5f, text.withAlpha(0.8f), false, juce::Justification::centredTop);
         line.setMinimumHorizontalScale(1.0f);
-        title.setText("Test de vision", juce::dontSendNotification);
+        title.setText(tx("Test de vision"), juce::dontSendNotification);
         line.setText(tx("Des silhouettes se cachent dans la nuit. Clique dessus dès que tu les vois.\nÀ la fin, Vision auto est réglée pour tes yeux et ton écran."), juce::dontSendNotification);
         for (auto* b : { &main, &second }) { momentary(*b); addAndMakeVisible(*b); }
         main.setToggleState(true, juce::dontSendNotification);
@@ -284,11 +284,11 @@ private:
         }
         const auto &a = test.round(false), &b = test.round(true);
         const bool capped = test.ideal() > limit;
-        title.setText(b.found > a.found ? tx("Tu en vois ") + juce::String(b.found - a.found) + (b.found - a.found > 1 ? " de plus" : tx(" de plus")) : a.found >= 5 ? tx("Tu as déjà de bons yeux") : tx("Test terminé"), juce::dontSendNotification);
+        title.setText(b.found > a.found ? tx("Tu en vois ") + juce::String(b.found - a.found) + (b.found - a.found > 1 ? tx(" de plus") : tx(" de plus")) : a.found >= 5 ? tx("Tu as déjà de bons yeux") : tx("Test terminé"), juce::dontSendNotification);
         line.setText(capped ? tx("L'idéal pour tes yeux : force ") + juce::String((int) test.ideal()) + tx(". Ton compte va jusqu'à ") + juce::String((int) limit) + "."
                             : tx("L'idéal pour tes yeux et ton écran : force ") + juce::String((int) test.ideal()) + ".", juce::dontSendNotification);
         main.setButtonText(tx("Garder ce réglage"));
-        second.setButtonText(capped ? "Passer Premium" : "Fermer");
+        second.setButtonText(capped ? tx("Passer Premium") : tx("Fermer"));
         for (auto* c : { (juce::Component*) &title, (juce::Component*) &line, (juce::Component*) &main, (juce::Component*) &second }) c->setVisible(true);
         rise = 0;
         resized();
@@ -381,7 +381,7 @@ private:
                 g.fillRoundedRectangle(label, 14.0f);
                 g.setColour(text);
                 g.setFont(font(12.0f, true));
-                g.drawText(right ? "AVEC VX OPTIC" : "SANS", label, juce::Justification::centred, false);
+                g.drawText(right ? tx("AVEC VX OPTIC") : tx("SANS"), label, juce::Justification::centred, false);
             }
         }
         juce::Path shape;
@@ -414,7 +414,7 @@ private:
             }
             g.setColour(muted);
             g.setFont(font(13.0f));
-            g.drawText(tx("En moyenne ") + juce::String(round.seconds, 1).replaceCharacter('.', ',') + " s", half.withTrimmedTop(12.0f).withHeight(20.0f), juce::Justification::centredLeft, false);
+            g.drawText(tx("En moyenne ") + comma(juce::String(round.seconds, 1)) + " s", half.withTrimmedTop(12.0f).withHeight(20.0f), juce::Justification::centredLeft, false);
         }
     }
 
@@ -422,7 +422,7 @@ private:
     const float limit;
     std::function<void(float)> onKeep;
     juce::Label title, line;
-    Pill main { "Commencer", Pill::Look::grad }, second { "Plus tard" };
+    Pill main { tx("Commencer"), Pill::Look::grad }, second { tx("Plus tard") };
     juce::Random dice;
     NightScene night;
     juce::Image picture;

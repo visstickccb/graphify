@@ -166,7 +166,7 @@ struct FilterCard : Card, private juce::Timer
     bool on = false;
     float ring = 1.0f;
     juce::String line;
-    Switch autoApply { "Lancer avec Windows" };
+    Switch autoApply { tx("Lancer avec Windows") };
 };
 
 // ---------------------------------------------------------------- Sliders
@@ -392,7 +392,7 @@ struct VisionCard : Card, private juce::Timer
         r = r.withTrimmedRight(50.0f).withSizeKeepingCentre(r.getWidth() - 50.0f, 42.0f);
         g.setColour(text);
         g.setFont(font(15.5f, true));
-        g.drawText("Vision auto", r.removeFromTop(22.0f), juce::Justification::centredLeft, true);
+        g.drawText(tx("Vision auto"), r.removeFromTop(22.0f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.5f));
         g.drawText(line, r, juce::Justification::centredLeft, true);
@@ -483,7 +483,7 @@ struct ProfileRow : juce::Button
         drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(size, size).translated(0.0f, -2.0f * feel.over), c.interpolatedWith(dark, on));
         g.setColour(ui::text.withAlpha(0.85f).interpolatedWith(dark, on));
         g.setFont(font(12.0f, true));
-        g.drawFittedText(getButtonText(), r.reduced(6.0f, 0.0f).withTrimmedBottom(5.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
+        g.drawFittedText(tx(getButtonText()), r.reduced(6.0f, 0.0f).withTrimmedBottom(5.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
     }
 
     void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
@@ -613,7 +613,7 @@ void setAutostart(bool on)
 #endif
 }
 
-juce::String customName() { return tx("Personnalisé"); }
+juce::String customName() { return ui::raw("Personnalisé"); }
 
 juce::var toVar(const vv::Values& v)
 {
@@ -635,7 +635,7 @@ vv::Values fromVar(const juce::var& o)
 const vv::Preset* findPreset(const juce::String& name)
 {
     for (auto& p : vv::presets)
-        if (tx(p.name) == name) return &p;
+        if (ui::raw(p.name) == name) return &p;
     return nullptr;
 }
 } // namespace
@@ -697,9 +697,9 @@ MainComponent::MainComponent()
     addAndMakeVisible(power);
     minBtn.setTooltip(tx("Réduire"));
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
-    maxBtn.setTooltip("Agrandir");
+    maxBtn.setTooltip(tx("Agrandir"));
     maxBtn.onClick = [this] { toggleMaximise(); };
-    closeBtn.setTooltip("Fermer");
+    closeBtn.setTooltip(tx("Fermer"));
     closeBtn.setTooltip(tx("Fermer la fenêtre (le filtre reste actif près de l'horloge)"));
     closeBtn.onClick = [this] { hideToTray(); };
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
@@ -809,7 +809,7 @@ MainComponent::MainComponent()
     {
         dialog(tx("Tu peux te faire bannir"),
                tx("Des jeux comme Rust, Valorant ou CS2 traitent les macros comme de la triche. VX Optic les coupe dans ces jeux pour protéger ton compte. Si tu continues, c'est à tes risques."),
-               { "Garder la protection", tx("Activer quand même") }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
+               { tx("Garder la protection"), tx("Activer quand même") }, [go](int r, const juce::StringArray&) { if (r == 2) go(); });
     };
     addChildComponent(*macrosPage);
     // The wheel comes with a key, once, when nothing else uses it
@@ -818,8 +818,8 @@ MainComponent::MainComponent()
     props->setValue("wheelKey", true);
     readKeys();
     const std::tuple<const char*, juce::String, int> bar[] {
-        { "sliders", "Filtre", 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
-        { "bolt", "Macros", 7 }, { "keys", "Raccourcis", 2 }, { "chat", "Forum", 1 }, { "star", "Votre avis\ncompte", -1 } };
+        { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
+        { "bolt", "Macros", 7 }, { "keys", tx("Raccourcis"), 2 }, { "chat", "Forum", 1 }, { "star", tx("Votre avis\ncompte"), -1 } };
     for (auto& [icon, label, index] : bar)
     {
         nav.push_back(std::make_unique<ui::NavButton>(icon, label));
@@ -834,7 +834,7 @@ MainComponent::MainComponent()
     account = std::make_unique<vx::Account>(*props);
     account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
-    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
+    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     cross = CrossPage::create(*account, ui::still);
     addChildComponent(cross->component());
     static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown" };
@@ -849,14 +849,7 @@ MainComponent::MainComponent()
     backup->onRestore = [this]
     {
         props->setValue("resumeOn", active);
-        const juce::Component::SafePointer<juce::DocumentWindow> window(findParentComponentOfClass<juce::DocumentWindow>());
-        juce::MessageManager::callAsync([w = window]
-        {
-            if (w == nullptr) return;
-            w->clearContentComponent();
-            vx::Backup::putBack();
-            w->setContentOwned(new MainComponent(), false);
-        });
+        ui::remake(*this, [] { vx::Backup::putBack(); });
     };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
@@ -879,6 +872,7 @@ MainComponent::MainComponent()
         ui::chime(vv::Chime::on);
     };
     addAndMakeVisible(*soundBtn);
+    addAndMakeVisible(flags);
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -928,7 +922,7 @@ MainComponent::~MainComponent()
 juce::StringArray MainComponent::names() const
 {
     juce::StringArray list { customName() };
-    for (auto& p : vv::presets) list.add(tx(p.name));
+    for (auto& p : vv::presets) list.add(ui::raw(p.name));
     for (auto& [n, v] : user) list.add(n);
     return list;
 }
@@ -967,7 +961,7 @@ void MainComponent::select(const juce::String& name)
     retint();
     profiles->setNames(names(), selected);
     repaint();
-    heading.setText(selected, juce::dontSendNotification);
+    heading.setText(tx(selected), juce::dontSendNotification);
     sub.setText(findPreset(selected) != nullptr ? tx("Profil intégré · un réglage modifié passe dans « Personnalisé »")
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
                                                 : tx("Tes réglages · enregistre-les comme profil avec +"),
@@ -1153,17 +1147,17 @@ void MainComponent::openNews(bool newcomer)
     if (news != nullptr) return;
     props->setValue("news", kNews);
     const auto& wheelKey = keysPage->keys["wheel"];
-    news = std::make_unique<ui::NewsPage>(newcomer ? "Bienvenue dans VX Optic" : "Du nouveau dans VX Optic", newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
+    news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
-            { ui::NewsPage::loud, "Clip auto", tx("Tu cries ou ça tire fort : l'appli garde le clip toute seule, sans toucher au jeu."), "Choisir", [this] { selectTab(6); } },
-            { ui::NewsPage::cut, tx("Éditeur de clip"), tx("Coupe, mets un ralenti, écris un texte : ta vidéo est prête pour TikTok."), "Voir mes clips", [this] { selectTab(6); } },
-            { ui::NewsPage::account, tx("Réglages gardés"), tx("Tes profils, ton réticule et tes macros te suivent d'un PC à l'autre."), "Mon compte", [this] { accountMenu(); } },
-            { ui::NewsPage::invite, "Invite un ami", tx("Il crée son compte avec ton code : 24 h de Premium pour lui et pour toi."), "Inviter", [this] { accountMenu(); } } } }
+            { ui::NewsPage::loud, tx("Clip auto"), tx("Tu cries ou ça tire fort : l'appli garde le clip toute seule, sans toucher au jeu."), tx("Choisir"), [this] { selectTab(6); } },
+            { ui::NewsPage::cut, tx("Éditeur de clip"), tx("Coupe, mets un ralenti, écris un texte : ta vidéo est prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
+            { ui::NewsPage::account, tx("Réglages gardés"), tx("Tes profils, ton réticule et tes macros te suivent d'un PC à l'autre."), tx("Mon compte"), [this] { accountMenu(); } },
+            { ui::NewsPage::invite, tx("Invite un ami"), tx("Il crée son compte avec ton code : 24 h de Premium pour lui et pour toi."), tx("Inviter"), [this] { accountMenu(); } } } }
         : std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
-            { ui::NewsPage::vision, "Vision auto", tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), "Activer", [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
-            { ui::NewsPage::test, "Test de vision", tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), "Faire le test", [this] { selectTab(0); openSight(); } },
-            { ui::NewsPage::wheel, "Roue rapide", (wheelKey.isEmpty() ? tx("Une touche") : "Garde " + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), "Choisir mes parts", [this] { selectTab(2); } },
-            { ui::NewsPage::reel, tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), "Voir mes clips", [this] { selectTab(6); } } } },
+            { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
+            { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
+            { ui::NewsPage::wheel, tx("Roue rapide"), (wheelKey.isEmpty() ? tx("Une touche") : tx("Garde ") + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), tx("Choisir mes parts"), [this] { selectTab(2); } },
+            { ui::NewsPage::reel, tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), tx("Voir mes clips"), [this] { selectTab(6); } } } },
         wheelDeeds(), reach());
     news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
     appear(*news);
@@ -1239,7 +1233,7 @@ void MainComponent::setActive(bool on)
             dialog(tx("Le HDR est activé"),
                    tx("Avec le HDR de Windows, la luminosité, le contraste et les ombres de VX Optic peuvent ne pas s'appliquer. "
                       "Coupe « Utiliser HDR » dans les paramètres d'affichage pour que le filtre marche en jeu."),
-                   { tx("Ouvrir les paramètres"), "Plus tard" },
+                   { tx("Ouvrir les paramètres"), tx("Plus tard") },
                    [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:display").launchInDefaultBrowser(); });
         }
     }
@@ -1257,7 +1251,7 @@ void MainComponent::askUnlock()
            tx("Par défaut, Windows refuse les réglages de luminosité ou de contraste trop forts. VX Optic peut lever "
               "cette limite : Windows te demandera l'accord administrateur, puis il faudra redémarrer le PC. En attendant, "
               "le filtre est posé aussi fort que Windows l'accepte."),
-           { "Lever la limite", "Plus tard" },
+           { tx("Lever la limite"), tx("Plus tard") },
            [this](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -1314,7 +1308,7 @@ void MainComponent::changeMode(const juce::String& device, vv::Mode m, bool forG
     modeChanged();
     dialog(tx("Garder cette résolution ?"),
            ui::sizeText(m.w, m.h) + tx(" à ") + juce::String(m.hz) + tx(" Hz. Sans réponse, l'ancienne revient toute seule dans 15 secondes."),
-           { "Garder", "Annuler" },
+           { tx("Garder"), tx("Annuler") },
            [this, device, before, forGood](int r, const juce::StringArray&)
            {
                if (r == 1)
@@ -1376,7 +1370,7 @@ void MainComponent::updateRecorder()
     if (recorder.heard() && autoAt == 0 && now >= autoFree) autoAt = now + 5000;
     if (autoAt != 0 && now >= autoAt) saveClip(true);
     p.save.setEnabled(recorder.isRunning());
-    p.save.setButtonText(key().isEmpty() ? juce::String("Sauver le clip") : "Sauver le clip  (" + key() + ")");
+    p.save.setButtonText(key().isEmpty() ? juce::String(tx("Sauver le clip")) : tx("Sauver le clip  (") + key() + ")");
     if (recorderFailed.isNotEmpty()) p.say(recorderFailed, true);
     else p.say((wait ? tx("Prêt : ça démarre quand un jeu passe en plein écran.") : tx("Enregistre les ") + juce::String(p.s.seconds) + tx(" dernières secondes."))
                + "\n" + juce::String(vv::clipMemory(p.s.seconds, p.s.height, p.s.fps)) + tx(" Mo de mémoire au plus")
@@ -1402,35 +1396,35 @@ void MainComponent::saveClip(bool alone)
 
 void MainComponent::renameClip(const juce::File& f)
 {
-    dialog("Renommer le clip", {}, { "Renommer", "Annuler" }, [this, f](int r, const juce::StringArray& v)
+    dialog(tx("Renommer le clip"), {}, { tx("Renommer"), tx("Annuler") }, [this, f](int r, const juce::StringArray& v)
     {
         const auto name = juce::File::createLegalFileName(v[0].trim());
         if (r != 1 || name.isEmpty()) return;
         const auto to = f.getSiblingFile(name + ".mp4");
-        if (to != f && (to.exists() || !f.moveFileTo(to))) dialog("Renommer le clip", tx("Ce nom est déjà pris, ou le clip est ouvert dans une autre appli."), { "OK" });
+        if (to != f && (to.exists() || !f.moveFileTo(to))) dialog(tx("Renommer le clip"), tx("Ce nom est déjà pris, ou le clip est ouvert dans une autre appli."), { "OK" });
         clipsPage->refresh();
-    }, { { "Nom", f.getFileNameWithoutExtension() } });
+    }, { { tx("Nom"), f.getFileNameWithoutExtension() } });
 }
 
 void MainComponent::shareClip(const juce::File& f)
 {
-    if (sending) { dialog("Partager un clip", tx("Un clip est déjà en cours d'envoi, attends la fin."), { "OK" }); return; }
+    if (sending) { dialog(tx("Partager un clip"), tx("Un clip est déjà en cours d'envoi, attends la fin."), { "OK" }); return; }
     if (!account->connected())
     {
-        dialog("Partager un clip", tx("Connecte-toi pour partager tes clips. C'est gratuit."), { "Se connecter", "Annuler" },
+        dialog(tx("Partager un clip"), tx("Connecte-toi pour partager tes clips. C'est gratuit."), { tx("Se connecter"), tx("Annuler") },
                [this](int r, const juce::StringArray&) { if (r == 1) accountMenu(); });
         return;
     }
-    dialog("Partager ce clip ?",
+    dialog(tx("Partager ce clip ?"),
            tx("Il part sur le forum et dans le salon « clips » du Discord, visible par tout le monde, avec ton pseudo. La qualité baisse pour passer sur Discord, surtout au-delà de 30 secondes."),
-           { "Partager", "Annuler" },
+           { tx("Partager"), tx("Annuler") },
            [this, f](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
-               if (v[0].trim().isEmpty()) dialog("Partager ce clip", tx("Donne un titre à ton clip."), { "OK" }, [this, f](int, const juce::StringArray&) { shareClip(f); });
+               if (v[0].trim().isEmpty()) dialog(tx("Partager ce clip"), tx("Donne un titre à ton clip."), { "OK" }, [this, f](int, const juce::StringArray&) { shareClip(f); });
                else sendClip(f, v[0].trim());
            },
-           { { "Titre", f.getFileNameWithoutExtension().startsWith("Clip 20") ? juce::String() : f.getFileNameWithoutExtension() } });
+           { { tx("Titre"), f.getFileNameWithoutExtension().startsWith("Clip 20") ? juce::String() : f.getFileNameWithoutExtension() } });
 }
 
 // The clip through the filter in use now, or through Vision auto if there is nothing to see of it
@@ -1454,7 +1448,7 @@ void MainComponent::makeReel(const juce::File& f, bool vertical)
         tell("clip", vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie avec le filtre est prête"));
         dialog(vertical ? tx("Ta vidéo TikTok est prête") : tx("Ta copie est prête"),
                vertical ? tx("En haut le jeu sans filtre, en bas avec. Elle est à côté de tes clips, au format vertical : il n'y a plus qu'à la poster.") : tx("Elle est à côté de tes clips, avec le filtre dans l'image."),
-               { "Regarder", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
+               { tx("Regarder"), tx("Fermer") }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
     });
 }
 
@@ -1473,7 +1467,7 @@ void MainComponent::editClip(const juce::File& f)
         {
             const bool ok = made != juce::File();
             tell("clip", ok ? tx("Ta vidéo est prête") : tx("La vidéo n'a pas pu être faite"));
-            if (ok) dialog(tx("Ta vidéo est prête"), tx("Elle est à côté de tes clips. Le clip d'origine n'a pas bougé."), { "Regarder", "Fermer" }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
+            if (ok) dialog(tx("Ta vidéo est prête"), tx("Elle est à côté de tes clips. Le clip d'origine n'a pas bougé."), { tx("Regarder"), tx("Fermer") }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); });
             else dialog("Clips", tx("Cette vidéo n'a pas pu être faite. Vérifie que le clip se lit bien et qu'il reste de la place sur ton disque."), { "OK" });
         });
     };
@@ -1490,7 +1484,7 @@ void MainComponent::sendClip(const juce::File& f, const juce::String& title)
         if (self == nullptr) return;
         self->sending = false;
         self->clipsPage->hint({});
-        self->dialog("Partager un clip", message, { "OK" });
+        self->dialog(tx("Partager un clip"), message, { "OK" });
     };
     juce::Thread::launch([self, f, title, finish]
     {
@@ -1546,7 +1540,7 @@ void MainComponent::reviewPanel()
 {
     if (!account->connected())
     {
-        dialog("Votre avis compte", tx("Connecte-toi avec ton compte Visxeur pour noter VX Optic : un avis par personne et par jour."), { "Se connecter", "Plus tard" },
+        dialog(tx("Votre avis compte"), tx("Connecte-toi avec ton compte Visxeur pour noter VX Optic : un avis par personne et par jour."), { tx("Se connecter"), tx("Plus tard") },
                [this](int r, const juce::StringArray&) { if (r == 1) accountMenu(); });
         return;
     }
@@ -1573,14 +1567,14 @@ void MainComponent::addMenu()
         if (r == 2) { importProfile(); return; }
         if (r == 3) { openGuide(); return; }
         if (r != 1) return;
-        dialog("Nouveau profil", {}, { tx("Créer"), "Annuler" }, [this](int b, const juce::StringArray& v)
+        dialog(tx("Nouveau profil"), {}, { tx("Créer"), tx("Annuler") }, [this](int b, const juce::StringArray& v)
         {
             if (b != 1 || v.isEmpty() || v[0].isEmpty()) return;
             auto name = v[0].substring(0, 40);
             for (int k = 2; names().contains(name); ++k) name = v[0].substring(0, 40) + " " + juce::String(k);
             user.push_back({ name, values });
             select(name);
-        }, { { "Nom", "" } });
+        }, { { tx("Nom"), "" } });
     });
 }
 
@@ -1588,7 +1582,7 @@ void MainComponent::profileMenu(const juce::String& name)
 {
     juce::PopupMenu m;
     m.addItem(1, tx("Exporter…"));
-    m.addItem(2, "Supprimer", findUser(name) != nullptr);
+    m.addItem(2, tx("Supprimer"), findUser(name) != nullptr);
     m.addSeparator();
     juce::String linked;
     for (auto& [exe, p] : games)
@@ -1601,7 +1595,7 @@ void MainComponent::profileMenu(const juce::String& name)
         if (r == 3) linkGame(name);
         if (r == 4) { games.erase(linked); save(); }
         if (r != 2) return;
-        dialog("Supprimer le profil ?", tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { "Supprimer", "Annuler" },
+        dialog(tx("Supprimer le profil ?"), tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { tx("Supprimer"), tx("Annuler") },
                [this, name](int b, const juce::StringArray&)
                {
                    if (b != 1) return;
@@ -1613,7 +1607,7 @@ void MainComponent::profileMenu(const juce::String& name)
 
 void MainComponent::exportProfile(const juce::String& name)
 {
-    chooser = std::make_unique<juce::FileChooser>("Exporter le profil",
+    chooser = std::make_unique<juce::FileChooser>(tx("Exporter le profil"),
         juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(juce::File::createLegalFileName(name) + ".vxvision"),
         "*.vxvision");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -1626,13 +1620,13 @@ void MainComponent::exportProfile(const juce::String& name)
         o->setProperty("nom", name);
         o->setProperty("reglages", toVar(valuesOf(name)));
         if (!file.replaceWithText(juce::JSON::toString(juce::var(o))))
-            dialog("Export impossible", tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
+            dialog(tx("Export impossible"), tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
     });
 }
 
 void MainComponent::importProfile()
 {
-    chooser = std::make_unique<juce::FileChooser>("Importer un profil", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
+    chooser = std::make_unique<juce::FileChooser>(tx("Importer un profil"), juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
                                                   "*.vxvision;*.json");
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc)
     {
@@ -1641,7 +1635,7 @@ void MainComponent::importProfile()
         const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
         if (!json.hasProperty("reglages"))
         {
-            dialog("Profil illisible", tx("Ce fichier n'est pas un profil VX Optic."), { "OK" });
+            dialog(tx("Profil illisible"), tx("Ce fichier n'est pas un profil VX Optic."), { "OK" });
             return;
         }
         auto base = json["nom"].toString().trim().substring(0, 40);
@@ -1655,7 +1649,7 @@ void MainComponent::importProfile()
 
 void MainComponent::importShots()
 {
-    chooser = std::make_unique<juce::FileChooser>("Importer des captures", juce::File::getSpecialLocation(juce::File::userPicturesDirectory),
+    chooser = std::make_unique<juce::FileChooser>(tx("Importer des captures"), juce::File::getSpecialLocation(juce::File::userPicturesDirectory),
                                                   "*.png;*.jpg;*.jpeg");
     chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                              | juce::FileBrowserComponent::canSelectMultipleItems,
@@ -1668,7 +1662,7 @@ void MainComponent::importShots()
             if (juce::ImageFileFormat::loadFrom(f).isValid()) shots->add(f);
             else ++bad;
         }
-        if (bad > 0) dialog("Image illisible", juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
+        if (bad > 0) dialog(tx("Image illisible"), juce::String(bad) + tx(" fichier(s) n'ont pas pu être ouverts (PNG ou JPG seulement)."), { "OK" });
         shots->pick((int) shots->shots.size() - 1);
         shots->onChange(true);
     });
@@ -1795,7 +1789,7 @@ void MainComponent::applyAccount()
     forumPage->setPremium(premium);
     if (cross != nullptr) cross->accountChanged();
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
-                             : !account->connected() ? juce::String("Se connecter")
+                             : !account->connected() ? juce::String(tx("Se connecter"))
                              : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
@@ -1827,7 +1821,7 @@ void MainComponent::askPremium(const juce::String& why)
     dialog("Visxeur Premium",
            why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance au-delà de 50, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visxeur "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio.\n\nBooster : la saturation et la vibrance montent jusqu'à 62 (Basic : 50)."),
-           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -1853,8 +1847,8 @@ void MainComponent::forumShare()
 {
     if (!account->premium()) { askPremium(tx("Partager un profil sur le forum est réservé au Premium.")); return; }
     dialog(tx("Partager mon profil"),
-           tx("Les réglages actuels (profil « ") + selected + tx(" ») partent sur le forum, visibles par tout le monde."),
-           { "Publier", "Annuler" },
+           tx("Les réglages actuels (profil « ") + tx(selected) + tx(" ») partent sur le forum, visibles par tout le monde."),
+           { tx("Publier"), tx("Annuler") },
            [this](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
@@ -1871,7 +1865,7 @@ void MainComponent::forumShare()
                    self->forumRefresh();
                });
            },
-           { { "Titre", selected == customName() ? juce::String() : selected } });
+           { { tx("Titre"), selected == customName() ? juce::String() : tx(selected) } });
 }
 
 // Installing adds the profile to the list on the left: nothing the user made is replaced
@@ -1899,7 +1893,7 @@ void MainComponent::forumInstall(int id, const juce::String& title)
 
 void MainComponent::forumDelete(int id, const juce::String& title)
 {
-    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { tx("Supprimer"), tx("Annuler") },
            [this, id](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -1942,6 +1936,7 @@ void MainComponent::resized()
     accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
     updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
     if (soundBtn != nullptr) soundBtn->setBounds(updateBtn.getX() - 4 - 44, 9, 44, 40);
+    flags.setBounds(updateBtn.getX() - 4 - 44 - 6 - 68, 9, 68, 40);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
@@ -1981,7 +1976,7 @@ void MainComponent::toggleMaximise()
     }
     maximised = !maximised;
     maxBtn.maximised = maximised;
-    maxBtn.setTooltip(maximised ? "Restaurer" : "Agrandir");
+    maxBtn.setTooltip(maximised ? tx("Restaurer") : tx("Agrandir"));
     maxBtn.repaint();
 }
 
@@ -2065,7 +2060,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/optic-v")) return;
     dialog(tx("Mise à jour ") + version,
            tx("VX Optic ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes profils, tes réglages et ton compte sont gardés."),
-           { tx("Mettre à jour"), "Plus tard" },
+           { tx("Mettre à jour"), tx("Plus tard") },
            [this, url](int r, const juce::StringArray&)
            {
                if (r != 1 || updateBusy) return;
@@ -2126,6 +2121,14 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
            });
 }
 
+// The flags at the top: every text is set when the window is made
+void MainComponent::speak(bool english)
+{
+    vxlang::save(english);
+    props->setValue("resumeOn", active);
+    ui::remake(*this, [english] { vxlang::english() = english; });
+}
+
 // ---------------------------------------------------------------- Tray icon (the filter stays on with the window closed)
 
 void MainComponent::hideToTray()
@@ -2176,16 +2179,16 @@ void MainComponent::trayMenu()
 {
     juce::PopupMenu m, list;
     const auto all = names();
-    for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, all[i], true, all[i] == selected);
+    for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, tx(all[i]), true, all[i] == selected);
     m.addItem(1, tx("Ouvrir VX Optic"));
     m.addSeparator();
     m.addItem(2, active ? tx("Arrêter le filtre") : tx("Activer le filtre"));
-    m.addItem(6, "Vision auto", true, vision->on.getToggleState());
-    m.addSubMenu("Profil", list);
+    m.addItem(6, tx("Vision auto"), true, vision->on.getToggleState());
+    m.addSubMenu(tx("Profil"), list);
     m.addItem(4, cross->isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
-    if (recorder.isRunning()) m.addItem(5, "Sauver le clip");
+    if (recorder.isRunning()) m.addItem(5, tx("Sauver le clip"));
     m.addSeparator();
-    m.addItem(3, "Quitter");
+    m.addItem(3, tx("Quitter"));
     juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
     m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, all](int r)
     {
@@ -2211,7 +2214,7 @@ void MainComponent::linkGame(const juce::String& profile)
         if (!exe.endsWith(".exe")) return;
         games[exe] = profile;
         save();
-        dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Optic passe sur « ") + profile
+        dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Optic passe sur « ") + tx(profile)
                                   + tx(" » et allume le filtre. À la fermeture du jeu, tout revient comme avant."), { "OK" });
     });
 }
@@ -2231,7 +2234,7 @@ void MainComponent::watchGames()
     {
         select(games[found]);
         setActive(true);
-        tell("p:" + selected, selected);
+        tell("p:" + selected, tx(selected));
     }
     else
     {
@@ -2248,16 +2251,16 @@ std::vector<ui::Deed> MainComponent::deeds() const
     const bool sees = vision->on.getToggleState(), aims = cross != nullptr && cross->isOn();
     std::vector<ui::Deed> all {
         { "wheel", tx("Touche de la roue"), {}, "grid", juce::Colour(0xff8ea6ff) },
-        { "toggle", "Filtre", active ? tx("Arrêter") : "Activer", "power", juce::Colour(0xfff3f5f8), active },
-        { "vision", "Vision auto", sees ? tx("Arrêter") : "Activer", "eye", juce::Colour(0xff8ea6ff), sees },
-        { "compare", "Comparer (maintenir)", {}, "half", juce::Colour(0xffc3c8d2) },
-        { "last", tx("Profil précédent"), names().contains(previous) ? previous : customName(), "back", juce::Colour(0xff7fd0ff) },
-        { "clip", "Sauver le clip", tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
-        { "cross", tx("Réticule"), aims ? "Cacher" : "Afficher", "cross", juce::Colour(0xff5ee6a8), aims } };
+        { "toggle", tx("Filtre"), active ? tx("Arrêter") : tx("Activer"), "power", juce::Colour(0xfff3f5f8), active },
+        { "vision", tx("Vision auto"), sees ? tx("Arrêter") : tx("Activer"), "eye", juce::Colour(0xff8ea6ff), sees },
+        { "compare", tx("Comparer (maintenir)"), {}, "half", juce::Colour(0xffc3c8d2) },
+        { "last", tx("Profil précédent"), tx(names().contains(previous) ? previous : customName()), "back", juce::Colour(0xff7fd0ff) },
+        { "clip", tx("Sauver le clip"), tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
+        { "cross", tx("Réticule"), aims ? tx("Cacher") : tx("Afficher"), "cross", juce::Colour(0xff5ee6a8), aims } };
     for (auto& n : names())
     {
         const bool locked = vv::premiumPreset(n.toStdString()) && !account->premium(), on = active && selected == n;
-        all.push_back({ "p:" + n, n, locked ? tx("Réservé au Premium") : on ? tx("Déjà en place") : "Mettre ce profil", {}, ui::markOf(n).colour, on, locked });
+        all.push_back({ "p:" + n, tx(n), locked ? tx("Réservé au Premium") : on ? tx("Déjà en place") : tx("Mettre ce profil"), {}, ui::markOf(n).colour, on, locked });
     }
     return all;
 }
@@ -2299,7 +2302,7 @@ void MainComponent::sliceMenu(int slice)
         m.addItem(i + 1, d.name, slices[slice] != d.id, false, icon);
     }
     m.addSeparator();
-    m.addItem(1000, "Laisser vide");
+    m.addItem(1000, tx("Laisser vide"));
     m.showMenuAsync(juce::PopupMenu::Options().withMousePosition().withStandardItemHeight(32).withMinimumWidth(210), [this, all, slice](int r)
     {
         if (r == 0) return;
@@ -2354,7 +2357,7 @@ void MainComponent::act(const juce::String& id)
     if (id == "toggle")
     {
         setActive(!active);
-        tell(id, active ? tx("Filtre activé  ·  ") + selected : tx("Filtre arrêté"));
+        tell(id, active ? tx("Filtre activé  ·  ") + tx(selected) : tx("Filtre arrêté"));
     }
     else if (id == "vision")
     {
@@ -2379,7 +2382,7 @@ void MainComponent::act(const juce::String& id)
         const auto d = deedOf(id);
         if (!d.locked || juce::Process::isForegroundProcess()) profiles->onSelect(name);  // same Premium gate as a click
         if (selected == name) setActive(true);
-        tell(id, d.locked ? name + tx(" : réservé au Premium") : name);
+        tell(id, d.locked ? tx(name) + tx(" : réservé au Premium") : tx(name));
     }
     if (keysPage->isVisible()) keysPage->wheel.show(wheelDeeds());
 }

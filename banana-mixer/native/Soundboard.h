@@ -1,6 +1,7 @@
 #pragma once
 // Soundboard (clips mixed into the Discord output and the headphones) and the headphone output itself.
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "Lang.h"
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -37,13 +38,13 @@ public:
     {
         std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f));
         if (r == nullptr) {
-            error = juce::String::fromUTF8("Format non lu : ") + f.getFileName()
-                  + juce::String::fromUTF8(" (pour MP4/M4A, installe ffmpeg ou convertis en MP3)");
+            error = vxlang::tx("Format non lu : ") + f.getFileName()
+                  + vxlang::tx(" (pour MP4/M4A, installe ffmpeg ou convertis en MP3)");
             return nullptr;
         }
         const auto len = (int) juce::jmin<juce::int64>(r->lengthInSamples, (juce::int64) (r->sampleRate * kMaxSeconds));
         if (len <= 0) {
-            error = "Fichier vide : " + f.getFileName();
+            error = vxlang::tx("Fichier vide : ") + f.getFileName();
             return nullptr;
         }
         auto c = std::make_shared<Clip>();
@@ -75,12 +76,12 @@ public:
             const juce::StringArray cmd { "ffmpeg", "-y", "-loglevel", "error", "-i", src.getFullPathName(), "-vn", "-ac", "2", "-ar", "48000", dest.getFullPathName() };
             if (!p.start(cmd) || !p.waitForProcessToFinish(120000) || p.getExitCode() != 0 || !dest.existsAsFile()) {
                 dest.deleteFile();
-                error = juce::String::fromUTF8("Impossible de lire ") + src.getFileName()
-                      + juce::String::fromUTF8(" : installe ffmpeg (winget install ffmpeg) ou convertis-le en MP3.");
+                error = vxlang::tx("Impossible de lire ") + src.getFileName()
+                      + vxlang::tx(" : installe ffmpeg (winget install ffmpeg) ou convertis-le en MP3.");
                 return false;
             }
         } else if (!src.copyFileTo(dest)) {
-            error = "Copie impossible : " + src.getFileName();
+            error = vxlang::tx("Copie impossible : ") + src.getFileName();
             return false;
         }
         auto c = decode(dest, error);
@@ -165,7 +166,7 @@ public:
     void startTest(double fs)
     {
         auto c = std::make_shared<Clip>();
-        c->name = "Test micro";
+        c->name = vxlang::tx("Test micro");
         c->rate = fs;
         c->channels = 2;
         c->frames = (int) (fs * 5.0);

@@ -16,12 +16,12 @@ using ui::tx;
 
 juce::String keyName(int vk)
 {
-    static const std::map<int, juce::String> named {
-        { 0x04, "Molette" }, { 0x05, "Souris 4" }, { 0x06, "Souris 5" }, { 0x08, tx("Retour") }, { 0x09, "Tab" }, { 0x0d, tx("Entrée") },
+    static const std::map<int, const char*> named {
+        { 0x04, "Molette" }, { 0x05, "Souris 4" }, { 0x06, "Souris 5" }, { 0x08, "Retour" }, { 0x09, "Tab" }, { 0x0d, "Entrée" },
         { 0x10, "Maj" }, { 0x11, "Ctrl" }, { 0x12, "Alt" }, { 0x13, "Pause" }, { 0x14, "Verr. Maj" }, { 0x20, "Espace" }, { 0x21, "Page haut" },
-        { 0x22, "Page bas" }, { 0x23, "Fin" }, { 0x24, tx("Début") }, { 0x25, tx("←") }, { 0x26, tx("↑") }, { 0x27, tx("→") }, { 0x28, tx("↓") },
+        { 0x22, "Page bas" }, { 0x23, "Fin" }, { 0x24, "Début" }, { 0x25, "←" }, { 0x26, "↑" }, { 0x27, "→" }, { 0x28, "↓" },
         { 0x2d, "Inser" }, { 0x2e, "Suppr" }, { 0x5b, "Windows" }, { 0x6a, "Num *" }, { 0x6b, "Num +" }, { 0x6d, "Num -" }, { 0x6e, "Num ." }, { 0x6f, "Num /" } };
-    if (const auto it = named.find(vk); it != named.end()) return it->second;
+    if (const auto it = named.find(vk); it != named.end()) return tx(it->second);
     if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return juce::String::charToString((juce::juce_wchar) vk);
     if (vk >= 0x60 && vk <= 0x69) return "Num " + juce::String(vk - 0x60);
     if (vk >= 0x70 && vk <= 0x87) return "F" + juce::String(vk - 0x6f);
@@ -30,7 +30,7 @@ juce::String keyName(int vk)
     wchar_t name[40] {};
     if (GetKeyNameTextW((LONG) (MapVirtualKeyW((UINT) vk, MAPVK_VK_TO_VSC) << 16), name, 40) > 0) return juce::String(name);
    #endif
-    return "Touche " + juce::String(vk);
+    return tx("Touche ") + juce::String(vk);
 }
 
 // Games whose rules treat macros as cheating, or punish them: a macro is refused there until the player says otherwise

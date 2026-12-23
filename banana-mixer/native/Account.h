@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "Lang.h"
 
 namespace vx {
 
@@ -28,9 +29,10 @@ public:
         ceoFlag = props.getBoolValue("vxCeo", false);  // last known state, so Premium still works offline
         boosterFlag = props.getBoolValue("vxBooster", false);
         staffFlag = props.getBoolValue("vxStaff", false);
+        streamerFlag = props.getBoolValue("vxStreamer", false);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
-       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic, booster, premium, staff or ceo
+       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic, booster, premium, streamer, staff or ceo
         if (const auto fake = juce::SystemStats::getEnvironmentVariable("VX_FAKE_ACCOUNT", {}); fake.isNotEmpty())
         {
             loggingIn = fake == "wait";
@@ -39,8 +41,9 @@ public:
             token = loggingIn ? "" : "fake";
             name = "Visstick";
             discord = fake == "basic" ? "" : "visstick";
-            prem = fake == "premium" || fake == "staff";
+            prem = fake == "premium" || fake == "staff" || fake == "streamer";
             staffFlag = fake == "staff";
+            streamerFlag = fake == "streamer";
             ceoFlag = fake == "ceo";
             boosterFlag = fake == "booster";
             answered = true;
@@ -63,8 +66,8 @@ public:
     // The 2 h trial ends on time even offline (prem is only the site's last answer)
     bool premium() const { return connected() && (ceoFlag || (prem && (trialEnd == 0 || juce::Time::currentTimeMillis() < trialEnd))); }
     bool ceo() const { return connected() && ceoFlag; }
-    // As the site says it: "ceo" (Creator), "staff", "premium", "booster" or "basic", for ui::gradeOf
-    juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : "premium") : booster() ? "booster" : "basic"; }
+    // As the site says it: "ceo" (Creator), "staff", "streamer", "premium", "booster" or "basic", for ui::gradeOf
+    juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : streamerFlag ? "streamer" : "premium") : booster() ? "booster" : "basic"; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
     bool busy() const { return loggingIn; }
     bool known() const { return answered; }            // the site has answered since the app started
@@ -74,7 +77,7 @@ public:
     int codeSeconds() const { return (int) juce::jmax((juce::int64) 0, (deviceEnd - juce::Time::currentTimeMillis()) / 1000); }
     void reopen() const { if (deviceLink.isNotEmpty()) juce::URL(deviceLink).launchInDefaultBrowser(); }
     void cancelLogin() { cancelled = true; wake.signal(); }
-    juce::String displayName() const { return name.isNotEmpty() ? name : juce::String("Mon compte"); }
+    juce::String displayName() const { return name.isNotEmpty() ? name : juce::String(vxlang::tx("Mon compte")); }
     juce::String discordName() const { return discord; }
     juce::String inviteUrl() const { return invite; }
     juce::String accountUrl() const { return base() + "/visxeur"; }
@@ -95,7 +98,7 @@ public:
             const auto r = http("/visxeur/api/appareil", true, {}, st);
             const auto code = r["code"].toString(), link = r["lien"].toString() + (via.isNotEmpty() ? "&via=" + via : juce::String());
             if (code.isEmpty() || !link.startsWith(base()))
-                return post([](Account& a) { a.loginOver(); a.say(juce::String::fromUTF8("Site Visxeur injoignable, vérifie ta connexion.")); });
+                return post([](Account& a) { a.loginOver(); a.say(vxlang::tx("Site Visxeur injoignable, vérifie ta connexion.")); });
             post([link, code](Account& a)
             {
                 a.deviceCode = code;
@@ -114,7 +117,7 @@ public:
                     return post([t](Account& a) { a.setToken(t); a.loginOver(); a.refresh(); });
                 if (st == 404) break;
             }
-            post([](Account& a) { a.loginOver(); a.say(juce::String::fromUTF8("Connexion expirée : relance-la.")); });
+            post([](Account& a) { a.loginOver(); a.say(vxlang::tx("Connexion expirée : relance-la.")); });
         });
     }
 
@@ -124,7 +127,7 @@ public:
         pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
         setToken({});
         name = discord = {};
-        prem = ceoFlag = boosterFlag = staffFlag = false;
+        prem = ceoFlag = boosterFlag = staffFlag = streamerFlag = false;
         trialEnd = 0;
         save();
         changed();
@@ -154,6 +157,7 @@ public:
                 a.ceoFlag = (bool) r["ceo"];
                 a.boosterFlag = (bool) r["booster"];
                 a.staffFlag = (bool) r["staff"];
+                a.streamerFlag = (bool) r["streamer"];
                 a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
                 // Ask again right when the trial ends, so Premium goes away then and not up to 10 min later
                 const auto left = a.trialEnd - juce::Time::currentTimeMillis();
@@ -270,6 +274,7 @@ private:
         props.setValue("vxCeo", ceoFlag);
         props.setValue("vxBooster", boosterFlag);
         props.setValue("vxStaff", staffFlag);
+        props.setValue("vxStreamer", streamerFlag);
         props.setValue("vxTrialEnd", trialEnd);
         props.setValue("vxInvite", invite);
         props.saveIfNeeded();
@@ -280,7 +285,7 @@ private:
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
     juce::String token, name, discord, invite, deviceCode, deviceLink;
-    bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, loggingIn = false, answered = false, googleOn = false;
+    bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, streamerFlag = false, loggingIn = false, answered = false, googleOn = false;
     juce::int64 deviceEnd = 0;
     juce::int64 trialEnd = 0;  // end of the 2 h Premium trial (ms), 0 when none
     std::atomic<bool> quit { false }, cancelled { false };

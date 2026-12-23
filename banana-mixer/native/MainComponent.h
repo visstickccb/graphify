@@ -7,6 +7,7 @@
 #include "AccountSheet.h"
 #include "Backup.h"
 #include "Theme.h"
+#include "Flags.h"
 #include "Glass.h"
 #include "Forum.h"
 
@@ -50,6 +51,7 @@ private:
     void openMonitor();
     void loadSettings();
     void saveSettings();
+    void speak(bool english);
     static std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams(vx::Mixer&, std::atomic<float>& boardDb);
     static std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams(vx::Mixer&);
     void createPages();
@@ -91,7 +93,8 @@ private:
 
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
-    ui::Pill accountBtn { "Se connecter", ui::Pill::Look::grad };
+    ui::Flags flags { [this](bool english) { speak(english); } };
+    ui::Pill accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad };
     ui::Pill updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer release
     bool updateBusy = false;

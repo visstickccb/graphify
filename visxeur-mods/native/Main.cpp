@@ -1,6 +1,9 @@
 #include "MainComponent.h"
 #include "BinaryData.h"
 
+// VX Core is only in French for now: no English table here, so nothing shows half translated
+const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts() { static const std::unordered_map<std::string_view, const char*> none; return none; }
+
 class ModsApplication : public juce::JUCEApplication
 {
 public:

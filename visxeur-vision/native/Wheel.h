@@ -60,7 +60,7 @@ inline void drawEye(juce::Graphics& g, juce::Rectangle<float> box, float open, j
 struct Deed
 {
     juce::String id, name, hint;  // hint: what choosing it would do
-    juce::String icon;            // empty: the profile's own mark
+    juce::String icon;            // empty: the mark of the profile, id "p:" and its name
     juce::Colour colour;
     bool on = false, locked = false;
 };
@@ -71,7 +71,7 @@ inline void drawDeed(juce::Graphics& g, const Deed& d, juce::Rectangle<float> bo
         { "power", juce::Drawable::parseSVGPath("M12 3.5V11.5M7.2 6A8 8 0 1 0 16.8 6") },
         { "back", juce::Drawable::parseSVGPath("M8.5 5.5L4 10L8.5 14.5M4 10H14.5A5 5 0 0 1 14.5 20H10") } };
     if (d.icon == "eye") { drawEye(g, box.reduced(box.getWidth() * 0.06f), 0.2f, c, c); return; }
-    if (d.icon.isEmpty()) { drawMark(g, d.name, box, c); return; }
+    if (d.icon.isEmpty()) { drawMark(g, d.id.substring(2), box, c); return; }
     const auto it = own.find(d.icon);
     if (it == own.end()) { drawIcon(g, d.icon, box, c); return; }
     const float k = box.getWidth() / 24.0f;
@@ -164,7 +164,7 @@ inline void drawWheel(juce::Graphics& g, juce::Rectangle<float> box, const std::
     if (!picked) return;
     g.setColour(text);
     g.setFont(font(juce::jmax(10.0f, R * 0.066f), true));
-    g.drawFittedText(d.id.isEmpty() ? "Choisir" : editing ? "Changer" : d.hint, juce::Rectangle<float>(c * 1.6f, c * 0.5f).withCentre(m.translated(0.0f, c * 0.55f)).toNearestInt(), juce::Justification::centred, 2, 0.9f);
+    g.drawFittedText(d.id.isEmpty() ? tx("Choisir") : editing ? tx("Changer") : d.hint, juce::Rectangle<float>(c * 1.6f, c * 0.5f).withCentre(m.translated(0.0f, c * 0.55f)).toNearestInt(), juce::Justification::centred, 2, 0.9f);
 }
 
 // The wheel over the game: open while its key is held, a push of the mouse picks, letting go does it

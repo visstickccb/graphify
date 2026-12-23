@@ -212,7 +212,7 @@ private:
             }
             g.setColour(juce::Colours::white);
             g.drawRoundedRectangle(kept, 10.0f, 2.5f);
-            badge(g, pic.getCentre(), "Ralenti", juce::Colour(0xffffc857), slow);
+            badge(g, pic.getCentre(), tx("Ralenti"), juce::Colour(0xffffc857), slow);
         }
         else if (i == account)  // the settings go from one PC to the other
         {
@@ -323,7 +323,7 @@ private:
     const float strength;
     juce::Label title, sub;
     std::array<Pill, kArts> tries { Pill(""), Pill(""), Pill(""), Pill("") };
-    Pill done { "C'est parti", Pill::Look::grad };
+    Pill done { tx("C'est parti"), Pill::Look::grad };
     std::array<juce::Rectangle<int>, kArts> cards, arts;
     juce::Image game;
     std::pair<juce::Image, juce::Image> eyes, video;  // the same picture at night, without and with the filter

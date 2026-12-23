@@ -64,9 +64,9 @@ inline ProfileMark markOf(const juce::String& name)
 {
     using C = juce::Colour;
     static const std::map<juce::String, ProfileMark> own {
-        { tx("Personnalisé"), { "sliders", C(0xff8ea6ff) } }, { tx("Cinéma argentique"), { "film", C(0xfff0c27a) } },
+        { raw("Personnalisé"), { "sliders", C(0xff8ea6ff) } }, { raw("Cinéma argentique"), { "film", C(0xfff0c27a) } },
         { "Jeu", { "pad", C(0xff3fe0a5) } }, { "Chaud", { "sun", C(0xffffa14d) } }, { "Froid", { "snow", C(0xff6fd0ff) } },
-        { "Vif", { "spark", C(0xffff7aa8) } }, { tx("Désaturé"), { "half", C(0xffc3c8d2) } },
+        { "Vif", { "spark", C(0xffff7aa8) } }, { raw("Désaturé"), { "half", C(0xffc3c8d2) } },
         { "Mode nuit", { "moon", C(0xffb3a1ff) } }, { "Rust nuit", { "flame", C(0xffff7f5c) } } };
     if (const auto it = own.find(name); it != own.end()) return it->second;
     static const juce::uint32 others[] { 0xff8ea6ff, 0xff3fe0a5, 0xffffa14d, 0xff6fd0ff, 0xffff7aa8, 0xffb3a1ff, 0xfff0c27a };

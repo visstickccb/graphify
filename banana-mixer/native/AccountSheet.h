@@ -8,7 +8,7 @@ namespace ui
 // "Continue with Discord / Google", in those brands' own colours
 struct ProviderButton : juce::Button
 {
-    explicit ProviderButton(bool isDiscord) : juce::Button(isDiscord ? "Continuer avec Discord" : "Continuer avec Google"), discord(isDiscord) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    explicit ProviderButton(bool isDiscord) : juce::Button(isDiscord ? tx("Continuer avec Discord") : tx("Continuer avec Google")), discord(isDiscord) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
         const auto r = getLocalBounds().toFloat();
@@ -56,7 +56,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         second.onClick = [this] { if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
         out.onClick = [this] { account.logout(); };
         close.onClick = [this] { if (onClose) onClose(); };
-        close.setTooltip("Fermer");
+        close.setTooltip(tx("Fermer"));
         for (auto* b : { &main, &second, &out, &use }) momentary(*b);
         main.setToggleState(true, juce::dontSendNotification);
         friends.onClick = [this] { invite(!inviting); };
@@ -165,10 +165,10 @@ private:
         const int s = state();
         if (s != 3) inviting = false;
         friends.setVisible(s == 3);
-        friends.setButtonText(inviting ? "Mon compte" : "Inviter un ami");
+        friends.setButtonText(inviting ? tx("Mon compte") : tx("Inviter un ami"));
         theirs.setVisible(inviting && (bool) code["saisir"]);
         use.setVisible(theirs.isVisible());
-        title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? "Connecte-toi" : "Valide dans ton navigateur", juce::dontSendNotification);
+        title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? tx("Connecte-toi") : tx("Valide dans ton navigateur"), juce::dontSendNotification);
         sub.setText(inviting ? tx("Envoie-lui ton lien. Dès qu'il crée son compte, vous gagnez tous les deux 24 h de Premium.")
                     : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
                     : s == 0 ? tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio.")
@@ -176,9 +176,9 @@ private:
         discordBtn.setVisible(s == 0);
         googleBtn.setVisible(s == 0 && account.google());
         main.setVisible(inviting ? code.isObject() : s == 2 || (s == 3 && !account.premium()));
-        main.setButtonText(inviting ? "Copier le lien" : s == 2 ? "Rouvrir la page" : "Passer Premium");
+        main.setButtonText(inviting ? tx("Copier le lien") : s == 2 ? tx("Rouvrir la page") : tx("Passer Premium"));
         second.setVisible(s != 0 && !inviting);
-        second.setButtonText(s == 3 ? (account.known() && account.discordName().isEmpty() ? "Lier mon Discord" : tx("Gérer mon compte")) : "Annuler");
+        second.setButtonText(s == 3 ? (account.known() && account.discordName().isEmpty() ? tx("Lier mon Discord") : tx("Gérer mon compte")) : tx("Annuler"));
         out.setVisible(s == 3 && !inviting);
         resized();
         repaint();
@@ -201,7 +201,7 @@ private:
         else g.fillEllipse(c.x - 27.0f, c.y - 27.0f, 54.0f, 54.0f);
         g.setColour(dark);
         g.setFont(font(17.0f, true));
-        g.drawText("Un seul compte Visxeur", r.removeFromBottom(friends.isVisible() ? 106.0f : 74.0f).removeFromTop(24.0f), juce::Justification::centred, false);
+        g.drawText(tx("Un seul compte Visxeur"), r.removeFromBottom(friends.isVisible() ? 106.0f : 74.0f).removeFromTop(24.0f), juce::Justification::centred, false);
     }
 
     // Invite a friend: my code, my link, and the box for a friend's code on a new account
@@ -234,7 +234,7 @@ private:
             if (self == nullptr) return;
             const auto e = r["erreur"].toString();
             if (st == 200) { self->invite(true); self->account.refresh(); }
-            self->answer(st == 200 ? tx("24 h de Premium offertes, à toi et à ton ami !") : e.isNotEmpty() ? e : tx("Site Visxeur injoignable, vérifie ta connexion."), st != 200);
+            self->answer(st == 200 ? tx("24 h de Premium offertes, à toi et à ton ami !") : e.isNotEmpty() ? tx(e) : tx("Site Visxeur injoignable, vérifie ta connexion."), st != 200);
         });
     }
 
@@ -283,7 +283,7 @@ private:
         g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * juce::jmin(1.0f, (float) s / 600.0f)), 2.0f);
         g.setColour(muted);
         g.setFont(font(13.0f));
-        g.drawText("Valable encore " + juce::String(s / 60) + " min " + juce::String(s % 60).paddedLeft('0', 2), r.removeFromTop(34.0f), juce::Justification::centredLeft, false);
+        g.drawText(tx("Valable encore ") + juce::String(s / 60) + " min " + juce::String(s % 60).paddedLeft('0', 2), r.removeFromTop(34.0f), juce::Justification::centredLeft, false);
     }
 
     // A code, one letter per cell, in two halves
@@ -321,7 +321,7 @@ private:
         auto r = content.toFloat();
         r.removeFromTop(8.0f);
         const auto left = account.trialLeft() / 60000;
-        const auto label = account.grade() == "ceo" || account.grade() == "staff" ? grade.name + ", tout est ouvert" : left > 0 && rank == premium ? "Premium offert : encore " + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
+        const auto label = account.grade() == "ceo" || account.grade() == "staff" || account.grade() == "streamer" ? grade.name + tx(", tout est ouvert") : left > 0 && rank == premium ? tx("Premium offert : encore ") + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
                          : grade.name;
         auto pillBox = r.removeFromTop(30.0f);
         pillBox = pillBox.withWidth(juce::GlyphArrangement::getStringWidth(font(13.5f, true), label) + 30.0f);
@@ -358,7 +358,7 @@ private:
     Pill main { "", Pill::Look::grad }, second { "" }, out { tx("Se déconnecter") };
     struct Cross : juce::Button
     {
-        Cross() : juce::Button("Fermer") {}
+        Cross() : juce::Button(tx("Fermer")) {}
         void paintButton(juce::Graphics& g, bool over, bool) override
         {
             g.setColour(juce::Colours::white.withAlpha(over ? 0.12f : 0.0f));
@@ -380,7 +380,7 @@ private:
         }
     } friends;
     juce::TextEditor theirs;
-    Pill use { "Valider", Pill::Look::plain };
+    Pill use { tx("Valider"), Pill::Look::plain };
     bool inviting = false, bad = false;
     juce::var code;       // what the site says of my code
     juce::String note_;   // the last answer, in the invite page

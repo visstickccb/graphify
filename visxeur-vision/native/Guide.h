@@ -146,8 +146,8 @@ struct GuidePage : juce::Component, private juce::Timer
         const std::pair<juce::String, juce::String> facts[] {
             { played.icon, tx(played.name) },
             { "screen", screen.isEmpty() ? (monitors.size() > 1 ? tx("Tous tes écrans") : tx("Ton écran")) : tx("Écran ") + juce::String(juce::jmax(1, screen.getTrailingIntValue())) },
-            { markOf(tx(s.profile)).icon, "Profil " + tx(s.profile) },
-            { "moon", s.vision ? "Vision auto" : juce::String() } };
+            { markOf(raw(s.profile)).icon, tx("Profil ") + tx(s.profile) },
+            { "moon", s.vision ? tx("Vision auto") : juce::String() } };
         const auto f = font(13.0f, true);
         auto wide = [&f](const juce::String& t) { return juce::GlyphArrangement::getStringWidth(f, t) + 54.0f; };
         float total = -8.0f;
@@ -331,8 +331,8 @@ private:
     std::vector<std::unique_ptr<GameTile>> tiles;
     std::array<std::unique_ptr<WhenTile>, 3> whens;
     ScreenMap map;
-    Pill all { tx("Tous mes écrans") }, back { "Retour" }, skip { "Passer" }, done { "C'est parti", Pill::Look::grad },
-        sight { "Faire le test de vision" }, more { tx("Découvrir l'appli") };
+    Pill all { tx("Tous mes écrans") }, back { tx("Retour") }, skip { tx("Passer") }, done { tx("C'est parti"), Pill::Look::grad },
+        sight { tx("Faire le test de vision") }, more { tx("Découvrir l'appli") };
     juce::Rectangle<int> bars, hero, chips;
     Pair look;
     double since = 0;

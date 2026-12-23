@@ -335,7 +335,6 @@ struct Screen
         }
         return tx("écran introuvable");
     }
-    static juce::String tx(const char* s) { return juce::String::fromUTF8(s); }
 
     // (Re)starts the copy: a game changing the screen mode ends it
     bool duplicate()
@@ -577,11 +576,11 @@ struct Recorder::Impl
         SetThreadInformation(GetCurrentThread(), (THREAD_INFORMATION_CLASS) 3 /* ThreadPowerThrottling */, &full, sizeof(full));
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         const Session session;
-        if (!session.ok) { fail(juce::String::fromUTF8("Il manque le « Media Feature Pack » de Windows (éditions N).")); return; }
+        if (!session.ok) { fail(vxlang::tx("Il manque le « Media Feature Pack » de Windows (éditions N).")); return; }
         Screen screen;
-        if (const auto e = screen.find(device); e.isNotEmpty()) { fail(juce::String::fromUTF8("Écran inaccessible : ") + e); return; }
+        if (const auto e = screen.find(device); e.isNotEmpty()) { fail(vxlang::tx("Écran inaccessible : ") + e); return; }
         for (int i = 0; i < 20 && !screen.duplicate() && !quit; ++i) Sleep(250);  // a game still opening can hold the screen for a few seconds
-        if (screen.copy == nullptr) { if (!quit) fail(juce::String::fromUTF8("Windows ne laisse pas copier cet écran.")); return; }
+        if (screen.copy == nullptr) { if (!quit) fail(vxlang::tx("Windows ne laisse pas copier cet écran.")); return; }
 
         const int fps = settings.fps;
         const float shape = (float) screen.w / (float) juce::jmax(1, screen.h);
@@ -590,7 +589,7 @@ struct Recorder::Impl
         Encoder enc;
         if (!screen.makePool(fps) || !enc.open(screen.manager.Get(), screen.vendor, false, screen.outW, screen.outH, fps, clipBitrate(screen.outH, fps)))
         {
-            fail(juce::String::fromUTF8("Ta carte graphique n'a pas de puce vidéo utilisable. Sans elle, les clips feraient perdre trop de FPS."));
+            fail(vxlang::tx("Ta carte graphique n'a pas de puce vidéo utilisable. Sans elle, les clips feraient perdre trop de FPS."));
             return;
         }
         {
@@ -656,7 +655,7 @@ struct Recorder::Impl
                     waiting = false;
                     sent = t;
                 }
-                if (bad > 30) { fail(juce::String::fromUTF8("L'encodeur vidéo s'est arrêté.")); break; }
+                if (bad > 30) { fail(vxlang::tx("L'encodeur vidéo s'est arrêté.")); break; }
             }
             else enc.pump();
             game.read([&](Sound s)
@@ -1542,7 +1541,7 @@ static juce::String editTest(const juce::File& dir, const juce::File& night)
     auto look = defaults();
     look[shadows] = 60; look[darks] = 85;
     how.filter = std::make_shared<const Table>(matrix(look), ramp(look));
-    how.caption = ui::captionImage("Le raid qui part en vrille", editSize(how.shape, 1280, 720));
+    how.caption = ui::captionImage(vxlang::tx("Le raid qui part en vrille"), editSize(how.shape, 1280, 720));
     if (!editClip(night, upright, how)) return "upright";
     auto pump = [](int ms, const std::function<bool()>& until)
     {

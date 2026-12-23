@@ -10,7 +10,7 @@ struct KeyCap : juce::Button
 {
     explicit KeyCap(const juce::String& t) : juce::Button(t) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
     int width() const { return picking ? 92 : juce::jmax(50, juce::GlyphArrangement::getStringWidthInt(font(15.0f, true), getButtonText()) + 30); }
-    void setKey(int vk) { ghost = vk == 0; setButtonText(ghost ? "Choisir" : vv::keyName(vk)); }
+    void setKey(int vk) { ghost = vk == 0; setButtonText(ghost ? tx("Choisir") : vv::keyName(vk)); }
 
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
@@ -81,14 +81,14 @@ struct MacroCard : juce::Component
 {
     explicit MacroCard(const vv::Macro& start) : m(start)
     {
-        on.setTooltip("Activer cette macro");
+        on.setTooltip(tx("Activer cette macro"));
         on.setToggleState(m.on, juce::dontSendNotification);
         on.onClick = [this] { m.on = on.getToggleState(); show(); onChange(); };
         trigger.onClick = [this] { onPick(trigger, true, [this](int vk) { m.trigger = vk; }); };
         momentary(add);
         add.setTooltip(tx("Ajouter une touche à la suite"));
         add.onClick = [this] { onPick(add, false, [this](int vk) { m.keys.push_back(vk); }); };
-        remove.setTooltip("Supprimer cette macro");
+        remove.setTooltip(tx("Supprimer cette macro"));
         remove.onClick = [this] { onDelete(); };
         for (juce::Component* c : std::initializer_list<juce::Component*> { &on, &trigger, &add, &remove, &repeat, &count, &delay }) addAndMakeVisible(c);
         show();
@@ -103,7 +103,7 @@ struct MacroCard : juce::Component
             for (size_t i = 0; i < m.keys.size(); ++i)
             {
                 keys.push_back(std::make_unique<KeyCap>(juce::String()));
-                keys.back()->setTooltip("Clique pour retirer cette touche");
+                keys.back()->setTooltip(tx("Clique pour retirer cette touche"));
                 keys.back()->onClick = [w = juce::Component::SafePointer<MacroCard>(this), i] { juce::MessageManager::callAsync([w, i] { if (w != nullptr) w->drop(i); }); };
                 addAndMakeVisible(*keys.back());
             }
@@ -111,7 +111,7 @@ struct MacroCard : juce::Component
         for (size_t i = 0; i < keys.size(); ++i) keys[i]->setKey(m.keys[i]);
         add.setVisible(m.keys.size() < (size_t) vv::Macro::maxKeys);
         add.ghost = true;
-        add.setButtonText(m.keys.empty() ? "Choisir" : "+");
+        add.setButtonText(m.keys.empty() ? tx("Choisir") : "+");
         repeat.set(m.mode);
         count.set(m.count);
         delay.set(m.delay);
@@ -143,8 +143,8 @@ struct MacroCard : juce::Component
         g.setFont(font(13.5f));
         g.setColour(muted.withMultipliedAlpha(a));
         g.drawText(tx("Quand j'appuie sur"), when, juce::Justification::centredRight, false);
-        g.drawText("envoyer", then, juce::Justification::centredRight, false);
-        g.drawText("toutes les", every, juce::Justification::centredRight, false);
+        g.drawText(tx("envoyer"), then, juce::Justification::centredRight, false);
+        g.drawText(tx("toutes les"), every, juce::Justification::centredRight, false);
         drawIcon(g, "right", arrow.toFloat(), (progress >= 0 ? cyan : muted).withMultipliedAlpha(a));
 
         auto r = line.toFloat();
@@ -172,8 +172,8 @@ struct MacroCard : juce::Component
         g.setColour(muted.withMultipliedAlpha(a));
         g.setFont(font(12.5f));
         const float s = (float) m.length() / 1000.0f;
-        g.drawText(m.keys.empty() ? juce::String() : total > 0 ? juce::String(total) + (total > 1 ? " appuis en " : " appui en ") + juce::String(s, s < 10.0f ? 1 : 0).replaceCharacter('.', ',') + " s"
-                   : juce::String(1000.0f / (float) m.delay, 1).replaceCharacter('.', ',') + " appuis par seconde", info, juce::Justification::centredRight, false);
+        g.drawText(m.keys.empty() ? juce::String() : total > 0 ? juce::String(total) + (total > 1 ? tx(" appuis en ") : tx(" appui en ")) + comma(juce::String(s, s < 10.0f ? 1 : 0)) + " s"
+                   : comma(juce::String(1000.0f / (float) m.delay, 1)) + tx(" appuis par seconde"), info, juce::Justification::centredRight, false);
     }
 
     void resized() override
@@ -211,7 +211,7 @@ struct MacroCard : juce::Component
 private:
     struct Bin : juce::Button
     {
-        Bin() : juce::Button("Supprimer") {}
+        Bin() : juce::Button(tx("Supprimer")) {}
         void paintButton(juce::Graphics& g, bool over, bool) override { drawIcon(g, "bin", getLocalBounds().toFloat().reduced(7.0f), over ? hot : muted); }
     };
     void momentary(KeyCap& k) { k.setClickingTogglesState(false); }
@@ -219,8 +219,8 @@ private:
     KeyCap trigger { {} }, add { "+" };
     Bin remove;
     std::vector<std::unique_ptr<KeyCap>> keys;
-    Choice repeat { tx("Répéter"), { "Un nombre de fois", "Tant que je tiens", tx("Marche / arrêt") }, [this](int i) { m.mode = i; show(); onChange(); } };
-    Stepper count { 1, vv::Macro::maxCount, 1, "fois", [this](int v) { m.count = v; repaint(); onChange(); } };
+    Choice repeat { tx("Répéter"), { tx("Un nombre de fois"), tx("Tant que je tiens"), tx("Marche / arrêt") }, [this](int i) { m.mode = i; show(); onChange(); } };
+    Stepper count { 1, vv::Macro::maxCount, 1, tx("fois"), [this](int v) { m.count = v; repaint(); onChange(); } };
     Stepper delay { vv::Macro::minDelay, vv::Macro::maxDelay, 10, "ms", [this](int v) { m.delay = v; repaint(); onChange(); } };
     juce::Rectangle<int> when, then, every, arrow, line;
     int progress = -1;
@@ -438,7 +438,7 @@ private:
 
     juce::PropertiesFile& props;
     juce::Label heading, sub;
-    Pill create { "Nouvelle macro", Pill::Look::grad };
+    Pill create { tx("Nouvelle macro"), Pill::Look::grad };
     Switch onlyFull { tx("Seulement en plein écran") }, everywhere { tx("Aussi dans les jeux compétitifs") };
     juce::Viewport view;
     juce::Component list;

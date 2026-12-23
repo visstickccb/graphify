@@ -115,7 +115,7 @@ struct Card : juce::Component
 struct StripView : Card
 {
     StripView(vx::Strip& s, int index)
-        : strip(s), fader(-60.0, 12.0, s.gainDb.load()), muteBtn("Muet", Pill::Look::hot)
+        : strip(s), fader(-60.0, 12.0, s.gainDb.load()), muteBtn(tx("Muet"), Pill::Look::hot)
     {
         styleLabel(name, 14.0f, text, true, juce::Justification::centred);
         name.setText(tx("Entrée ") + juce::String(index + 1), juce::dontSendNotification);
@@ -130,7 +130,7 @@ struct StripView : Card
         };
         muteBtn.setToggleState(s.mute.load(), juce::dontSendNotification);
         muteBtn.onClick = [this] { strip.mute.store(muteBtn.getToggleState()); };
-        muteBtn.setTooltip("Raccourci : M (canal 1)");
+        muteBtn.setTooltip(tx("Raccourci : M (canal 1)"));
 
         // Mic only: a key held anywhere (even in a game) mutes it, released it speaks again
         ui::momentary(keyBtn);
@@ -279,7 +279,7 @@ struct IntelliPad : Card
 struct MasterView : Card
 {
     explicit MasterView(vx::Mixer& m)
-        : mixer(m), fader(-60.0, 6.0, m.masterDb.load()), limiter("Limiteur", Pill::Look::grad), resetAll(tx("Tout remettre à 0"), Pill::Look::hot)
+        : mixer(m), fader(-60.0, 6.0, m.masterDb.load()), limiter(tx("Limiteur"), Pill::Look::grad), resetAll(tx("Tout remettre à 0"), Pill::Look::hot)
     {
         momentary(resetAll);
         resetAll.setTooltip(tx("Remettre tous les réglages par défaut (confirmation demandée)"));
@@ -292,7 +292,7 @@ struct MasterView : Card
         styleLabel(clipLabel, 11.0f, muted, true, juce::Justification::centred);
         clipLabel.setText("CLIP", juce::dontSendNotification);
         styleLabel(ceilLabel, 12.0f, muted, false, juce::Justification::centred);
-        ceilLabel.setText("Plafond " + db1(m.ceiling.load()), juce::dontSendNotification);
+        ceilLabel.setText(tx("Plafond ") + db1(m.ceiling.load()), juce::dontSendNotification);
 
         fader.slider.onValueChange = [this]
         {
@@ -307,7 +307,7 @@ struct MasterView : Card
         {
             const float c = (float) ceil.getValue();
             mixer.ceiling.store(c);
-            ceilLabel.setText("Plafond " + db1(c), juce::dontSendNotification);
+            ceilLabel.setText(tx("Plafond ") + db1(c), juce::dontSendNotification);
         };
 
         for (auto* c : std::initializer_list<juce::Component*> { &name, &fader, &db, &clipLabel, &limiter, &ceilLabel, &ceil })
@@ -502,7 +502,7 @@ struct MixPage : juce::Component
 // headphones, not into CABLE Input (VB-CABLE makes itself the default when installed).
 struct OutPage : juce::Component
 {
-    OutPage() : fixBtn(tx("Tout régler maintenant")), autoBtn("Automatique", Pill::Look::grad),
+    OutPage() : fixBtn(tx("Tout régler maintenant")), autoBtn(tx("Automatique"), Pill::Look::grad),
                 soundBtn(tx("Paramètres son de Windows"))
     {
         addAndMakeVisible(toolbar);
@@ -869,7 +869,7 @@ struct ChannelPicker
 
 struct FxPage : juce::Component
 {
-    explicit FxPage(vx::Mixer& m) : mixer(m), gate("Porte"), comp("Compresseur"), denoise("Antibruit")
+    explicit FxPage(vx::Mixer& m) : mixer(m), gate(tx("Porte")), comp(tx("Compresseur")), denoise(tx("Antibruit"))
     {
         denoise.addKnob(std::make_unique<Knob>(tx("Intensité"), 0.0, 1.0, 0.05, 1.0,
                                                [](double v) { return juce::String((int) std::round(v * 100.0)) + " %"; }));
@@ -879,9 +879,9 @@ struct FxPage : juce::Component
         const auto fdb = [](double v) { return db1(v); };
         const auto fms = [](double v) { return juce::String((int) std::round(v)) + " ms"; };
         const auto fratio = [](double v) { return juce::String(v, 1) + ":1"; };
-        gate.addKnob(std::make_unique<Knob>("Seuil", -80.0, -10.0, 1.0, -45.0, fdb));
+        gate.addKnob(std::make_unique<Knob>(tx("Seuil"), -80.0, -10.0, 1.0, -45.0, fdb));
         gate.addKnob(std::make_unique<Knob>(tx("Relâche"), 20.0, 500.0, 5.0, 120.0, fms));
-        comp.addKnob(std::make_unique<Knob>("Seuil", -40.0, 0.0, 0.5, -20.0, fdb));
+        comp.addKnob(std::make_unique<Knob>(tx("Seuil"), -40.0, 0.0, 0.5, -20.0, fdb));
         comp.addKnob(std::make_unique<Knob>("Ratio", 1.0, 20.0, 0.5, 3.0, fratio));
         comp.addKnob(std::make_unique<Knob>("Make-up", 0.0, 24.0, 0.5, 0.0, fdb));
 
@@ -952,7 +952,7 @@ struct Pad : juce::Component
         name = c.name;
         meta = juce::String(c.seconds(), 1) + " s";
         momentary(del);
-        del.setTooltip("Supprimer ce son");
+        del.setTooltip(tx("Supprimer ce son"));
         del.onClick = [this] { if (onDelete) onDelete(); };
         addAndMakeVisible(del);
         momentary(key);
@@ -1008,7 +1008,7 @@ struct Pad : juce::Component
 struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 {
     BoardPage(vx::Soundboard& b, juce::PropertiesFile& p, std::function<double()> rateFn)
-        : board(b), props(p), rate(std::move(rateFn)), importBtn("Importer"), testBtn("Test micro 5 s"), stopBtn(tx("Tout arrêter"))
+        : board(b), props(p), rate(std::move(rateFn)), importBtn(tx("Importer")), testBtn(tx("Test micro 5 s")), stopBtn(tx("Tout arrêter"))
     {
         for (auto* p : { &importBtn, &readyBtn, &testBtn, &stopBtn, &voiceBtn, &sayBtn }) momentary(*p);
         readyBtn.setToggleState(true, juce::dontSendNotification);
@@ -1029,10 +1029,10 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         testBtn.onClick = [this] { if (board.testStatus() == 0) board.startTest(rate()); };
         testBtn.setTooltip(tx("Enregistre 5 s puis te les fait réécouter dans le casque"));
         stopBtn.onClick = [this] { board.stopAll(); };
-        stopBtn.setTooltip("Raccourci : Espace");
+        stopBtn.setTooltip(tx("Raccourci : Espace"));
 
         styleLabel(volLabel, 13.0f, muted);
-        volLabel.setText("Volume", juce::dontSendNotification);
+        volLabel.setText(tx("Volume"), juce::dontSendNotification);
         styleSlider(vol, juce::Slider::LinearHorizontal, -60.0, 6.0, 0.5, board.gainDb.load(), 0.0, magenta);
         styleLabel(volVal, 13.0f, text);
         volVal.setText(db1(board.gainDb.load()), juce::dontSendNotification);
@@ -1076,7 +1076,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         auto it = std::find_if(voices.begin(), voices.end(), [&](auto& v) { return v.id == id; });
         if (it == voices.end()) it = voices.begin();
         speaker = it == voices.end() ? std::string() : it->id;
-        voiceBtn.setButtonText(it == voices.end() ? juce::String("Aucune voix") : shortName(*it));
+        voiceBtn.setButtonText(it == voices.end() ? juce::String(tx("Aucune voix")) : shortName(*it));
     }
     void chooseVoice()
     {
@@ -1336,7 +1336,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     std::vector<int> keys;
     std::vector<bool> held;
     int capturing = -1;
-    Pill importBtn, readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { "Parler", Pill::Look::grad };
+    Pill importBtn, readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;
     std::string speaker;
@@ -1382,14 +1382,14 @@ struct VoicePage : juce::Component
     static constexpr int kFreeSemis = -5;  // "Grave", the only voice in the free version
 
     explicit VoicePage(vx::Mixer& m)
-        : mixer(m), knob("Hauteur", -12.0, 12.0, 1.0, 0.0, [](double v)
+        : mixer(m), knob(tx("Hauteur"), -12.0, 12.0, 1.0, 0.0, [](double v)
           {
               const int s = (int) std::round(v);
               return s == 0 ? tx("Hauteur normale") : (s > 0 ? "+" : "") + juce::String(s) + tx(" demi-tons");
           }, 132)
     {
         addAndMakeVisible(panel);
-        head.init(panel, "Modificateur de voix");
+        head.init(panel, tx("Modificateur de voix"));
         head.bind(m.voiceOn);
         head.onToggle = [this](bool) { sync(); };
         panel.addAndMakeVisible(knob);
@@ -1398,7 +1398,7 @@ struct VoicePage : juce::Component
                                      { "Aigu", 5, false, "up", 0xff3fe0a5 }, { "Chipmunk", 9, false, "spark", 0xfff0c27a }, { "UHQ", 0, true, "star", 0xffb3a1ff } };
         for (auto& pr : list)
         {
-            auto p = std::make_unique<VoiceTile>(pr.label, pr.icon, juce::Colour(pr.colour));
+            auto p = std::make_unique<VoiceTile>(tx(pr.label), pr.icon, juce::Colour(pr.colour));
             const Preset preset = pr;
             p->onClick = [this, preset] { choose(preset); };
             if (preset.uhq) p->setTooltip(tx("Voix saturée façon micro UHQ, tous les bruits autour coupés"));
@@ -1564,12 +1564,13 @@ MainComponent::MainComponent()
     listen.setTooltip(tx("Entendre ta voix traitée dans le casque · raccourci F"));
     listen.onClick = [this] { mixer.monitorOn.store(listen.getToggleState()); };
     addAndMakeVisible(listen);
+    addAndMakeVisible(flags);
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
     account->sendCrash("audio");
     account->onChange = [this] { applyAccount(); };
-    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog("Compte Visxeur", m, { "OK" }); };
+    account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     // The mixer's values and the mute key; not what belongs to this PC (devices, sounds, keys of the sounds)
     juce::StringArray kept { "muteKey" };
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) kept.add(k);
@@ -1583,14 +1584,7 @@ MainComponent::MainComponent()
     };
     backup->onRestore = [this]
     {
-        const juce::Component::SafePointer<juce::DocumentWindow> window(findParentComponentOfClass<juce::DocumentWindow>());
-        juce::MessageManager::callAsync([w = window]
-        {
-            if (w == nullptr) return;
-            w->clearContentComponent();
-            vx::Backup::putBack();
-            w->setContentOwned(new MainComponent(), false);
-        });
+        ui::remake(*this, [] { vx::Backup::putBack(); });
     };
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
@@ -1619,11 +1613,11 @@ MainComponent::MainComponent()
             if (!e.mods.isPopupMenu()) { show(); return; }
             juce::PopupMenu m, v;
             voices(v);
-            m.addItem(1, "Ouvrir Visxeur Audio");
+            m.addItem(1, tx("Ouvrir Visxeur Audio"));
             m.addSeparator();
-            m.addSubMenu("Voix", v);
+            m.addSubMenu(tx("Voix"), v);
             m.addSeparator();
-            m.addItem(2, "Quitter");
+            m.addItem(2, tx("Quitter"));
             juce::Process::makeForegroundProcess();
             m.showMenuAsync(juce::PopupMenu::Options(), [this](int r)
             {
@@ -1648,7 +1642,7 @@ MainComponent::MainComponent()
         {
             auto& [pill, pr] = voicePage->presets[(size_t) i];
             const bool ok = voicePage->allowed(pr);
-            m.addItem(100 + i, juce::String::fromUTF8(pr.label) + (ok ? "" : "  (Premium)"), ok, pill->getToggleState());
+            m.addItem(100 + i, tx(pr.label) + (ok ? "" : "  (Premium)"), ok, pill->getToggleState());
         }
     };
     t->pickVoice = [this](int i)
@@ -1671,8 +1665,8 @@ MainComponent::MainComponent()
         }
     };
     minBtn.setTooltip(tx("Réduire"));
-    maxBtn.setTooltip("Agrandir");
-    closeBtn.setTooltip("Fermer");
+    maxBtn.setTooltip(tx("Agrandir"));
+    closeBtn.setTooltip(tx("Fermer"));
     addAndMakeVisible(minBtn);
     addAndMakeVisible(maxBtn);
     addAndMakeVisible(closeBtn);
@@ -1681,7 +1675,7 @@ MainComponent::MainComponent()
                                                             { "grid", "Soundboard", 3 }, { "head", "Sortie", 2 }, { "chat", "Forum", 5 } };
     for (auto& [icon, label, index] : bar)
     {
-        nav.push_back(std::make_unique<ui::NavButton>(icon, label));
+        nav.push_back(std::make_unique<ui::NavButton>(icon, tx(label)));
         nav.back()->tab = index;
         nav.back()->setWantsKeyboardFocus(false);  // Space stops the sounds, it must not press the last tab again
         nav.back()->onClick = [this, i = index] { selectTab(i); };
@@ -1762,7 +1756,7 @@ void MainComponent::createPages()
         dialog(tx("Réinitialiser les paramètres ?"),
                tx("Volumes, effets, antibruit, égaliseur, voix et Intellipan reviennent à leurs valeurs par défaut. "
                   "Tes périphériques, tes sons et ton compte sont gardés."),
-               { tx("Réinitialiser"), "Annuler" },
+               { tx("Réinitialiser"), tx("Annuler") },
                [this](int r, const juce::StringArray&) { if (r == 1) resetSettings(); });
     };
     const auto locked = [this](const juce::String& why) { askPremium(why); };
@@ -1823,11 +1817,11 @@ void MainComponent::applyAccount()
     forumPage->setPremium(premium);
     voicePage->setPremium(premium, booster);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
-                             : !account->connected() ? juce::String("Se connecter")
+                             : !account->connected() ? juce::String(tx("Se connecter"))
                              : account->displayName() + (account->grade() == "basic" ? juce::String() : tx(" · ") + ui::gradeOf(account->grade()).name));
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
-    accountBtn.setTooltip(account->connected() ? "Mon compte Visxeur" : tx("Créer un compte ou se connecter (Google ou Discord)"));
+    accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur") : tx("Créer un compte ou se connecter (Google ou Discord)"));
 }
 
 // The account window, under the title bar so the app can still be moved while the browser is open
@@ -1851,7 +1845,7 @@ void MainComponent::askPremium(const juce::String& why)
     dialog("Visxeur Premium",
            why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ, le compresseur et le forum des configs. Il s'obtient sur le Discord "
                     "Visxeur (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster (rôle Discord Booster) : 5 sons, la voix UHQ et le compresseur."),
-           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -2037,7 +2031,7 @@ void MainComponent::forumShare()
     dialog(tx("Partager ma config"),
            tx("Tout ce que tu as réglé part avec : gain et volumes, égaliseur, antibruit, porte, compresseur, voix, "
               "Intellipan, limiteur et volume de la soundboard. Visible par tout le monde dans l'onglet Forum."),
-           { "Publier", "Annuler" },
+           { tx("Publier"), tx("Annuler") },
            [this](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
@@ -2056,7 +2050,7 @@ void MainComponent::forumShare()
                    self->forumRefresh();
                });
            },
-           { { "Titre", "" }, { "Ton micro", setup.inputDeviceName }, { "Ton casque", monitorDevice } });
+           { { tx("Titre"), "" }, { tx("Ton micro"), setup.inputDeviceName }, { tx("Ton casque"), monitorDevice } });
 }
 
 // Sends every sound of the soundboard (as base64 files, 10 max, 8 MB in all). The server keeps them in pieces.
@@ -2068,7 +2062,7 @@ void MainComponent::forumShareSound()
     dialog(tx("Partager ma soundboard"),
            tx("Les ") + juce::String(board.size()) + tx(" sons de ta soundboard sont envoyés au forum (8 Mo au total). "
               "Tout le monde pourra les installer dans sa soundboard."),
-           { "Publier", "Annuler" },
+           { tx("Publier"), tx("Annuler") },
            [this](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
@@ -2100,7 +2094,7 @@ void MainComponent::forumShareSound()
                    self->forumRefresh();
                });
            },
-           { { "Titre", "" } });
+           { { tx("Titre"), "" } });
 }
 
 // Adds the shared sounds to the soundboard; the file names are cleaned and only audio extensions are accepted
@@ -2109,7 +2103,7 @@ void MainComponent::forumInstallSound(int id, const juce::String& title)
     if (!account->premium()) { askPremium(tx("Installer les soundboards des autres est réservé au Premium.")); return; }
     dialog(tx("Installer « ") + title + tx(" » ?"),
            tx("Ses sons sont ajoutés à ta soundboard. Tes sons actuels, tes réglages et tes périphériques ne changent pas."),
-           { "Installer", "Annuler" },
+           { tx("Installer"), tx("Annuler") },
            [this, id, title](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -2147,7 +2141,7 @@ void MainComponent::forumInstall(int id, const juce::String& title)
     dialog(tx("Installer « ") + title + tx(" » ?"),
            tx("Tous tes réglages (gain, volumes, effets, antibruit, égaliseur, voix, Intellipan) sont remplacés par les siens. "
               "Tes périphériques et tes sons ne changent pas."),
-           { "Installer", "Annuler" },
+           { tx("Installer"), tx("Annuler") },
            [this, id, title](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -2165,7 +2159,7 @@ void MainComponent::forumInstall(int id, const juce::String& title)
 
 void MainComponent::forumDelete(int id, const juce::String& title)
 {
-    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Elle disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Elle disparaît du forum pour tout le monde."), { tx("Supprimer"), tx("Annuler") },
            [this, id](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -2370,6 +2364,7 @@ void MainComponent::resized()
     accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
     updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
     listen.setBounds(updateBtn.getX() - 6 - 136, 9, 136, 40);
+    flags.setBounds(listen.getX() - 12 - 68, 9, 68, 40);
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     forumPage->setBounds(body);
     heading.setBounds(body.removeFromTop(36));
@@ -2414,7 +2409,7 @@ void MainComponent::toggleMaximise()
     }
     maximised = !maximised;
     maxBtn.maximised = maximised;
-    maxBtn.setTooltip(maximised ? "Restaurer" : "Agrandir");
+    maxBtn.setTooltip(maximised ? tx("Restaurer") : tx("Agrandir"));
     maxBtn.repaint();
 }
 
@@ -2548,7 +2543,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/")) return;
     dialog(tx("Mise à jour ") + version,
            tx("Visxeur Audio ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes réglages, tes sons et ton compte sont gardés."),
-           { tx("Mettre à jour"), "Plus tard" },
+           { tx("Mettre à jour"), tx("Plus tard") },
            [this, url](int r, const juce::StringArray&)
            {
                if (r != 1 || updateBusy) return;
@@ -2600,6 +2595,13 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                    });
                });
            });
+}
+
+// The flags at the top: every text is set when the window is made
+void MainComponent::speak(bool english)
+{
+    vxlang::save(english);
+    ui::remake(*this, [english] { vxlang::english() = english; });
 }
 
 // Sortie tab: is each chosen device actually there and running?

@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "Display.h"
 #include "Theme.h"
+#include "Flags.h"
 #include "Glass.h"
 #include "Forum.h"
 #include "Account.h"
@@ -108,6 +109,7 @@ private:
     vv::Values valuesOf(const juce::String& name) const;
     std::pair<juce::String, vv::Values>* findUser(const juce::String& name);
     void save();
+    void speak(bool english);
     void toggleMaximise();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                 std::function<void(int, const juce::StringArray&)> done = {},
@@ -146,9 +148,10 @@ private:
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
-    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
+    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     std::unique_ptr<juce::Button> soundBtn;
+    ui::Flags flags { [this](bool english) { speak(english); } };
     std::unique_ptr<ui::Sounds> sounds;
     std::unique_ptr<ui::PageIn> pageIn;
     int tab = 0;

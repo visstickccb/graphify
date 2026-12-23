@@ -12,6 +12,9 @@ on:
       - "banana-mixer/native/Account.h"
       - "banana-mixer/native/AccountSheet.h"
       - "banana-mixer/native/Icons.h"
+      - "banana-mixer/native/Lang.h"
+      - "banana-mixer/native/English.h"
+      - "banana-mixer/native/Flags.h"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:
@@ -28,6 +31,8 @@ jobs:
           arch: x64
       - name: Install Ninja
         run: choco install ninja --no-progress -y
+      - name: Every text has its English
+        run: python visxeur-vision/native/tests/lang.py
       - name: Filter test
         shell: cmd
         run: cl /nologo /std:c++17 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\filter_test.cpp /Fe:filter_test.exe && filter_test.exe

@@ -97,8 +97,8 @@ private:
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
-    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { "Se connecter", ui::Pill::Look::grad },
-        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan }, tabKeys { "Raccourcis", ui::Pill::Look::chan },
+    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad },
+        tabSettings { ui::tx("Réglages"), ui::Pill::Look::chan }, tabForum { "Forum", ui::Pill::Look::chan }, tabKeys { ui::tx("Raccourcis"), ui::Pill::Look::chan },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     int tab = 0;
     std::unique_ptr<ui::ForumPage> forumPage;

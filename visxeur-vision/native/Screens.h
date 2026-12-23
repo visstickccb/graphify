@@ -202,7 +202,7 @@ struct RatioButton : juce::Button
         g.drawRoundedRectangle(r.removeFromTop(50.0f).withTrimmedTop(8.0f).withSizeKeepingCentre(h * ratio, h), 3.0f, 2.0f);
         g.setColour(ui::text);
         g.setFont(font(15.0f, true));
-        g.drawText(getButtonText(), r.removeFromTop(20.0f), juce::Justification::centred, false);
+        g.drawText(tx(getButtonText()), r.removeFromTop(20.0f), juce::Justification::centred, false);
         g.setColour(muted);
         g.setFont(font(11.5f));
         g.drawText(detail, r.removeFromTop(18.0f), juce::Justification::centred, false);
@@ -377,7 +377,7 @@ struct ResolutionPage : juce::Component
 private:
     juce::Rectangle<int> left, right;
     juce::Label heading, sub, now, normal, help, scaleTitle;
-    Pill stretched { tx("Étiré"), Pill::Look::chan }, ratioKept { "Proportions", Pill::Look::chan }, centred { tx("Centré"), Pill::Look::chan };
+    Pill stretched { tx("Étiré"), Pill::Look::chan }, ratioKept { tx("Proportions"), Pill::Look::chan }, centred { tx("Centré"), Pill::Look::chan };
     ScreenMap map;
     Pill back { tx("Revenir à la normale"), Pill::Look::grad };
     juce::Viewport view;
@@ -392,7 +392,7 @@ struct ReviewPanel : juce::Component
     ReviewPanel()
     {
         styleLabel(title, 18.0f, text, true);
-        title.setText("Votre avis compte", juce::dontSendNotification);
+        title.setText(tx("Votre avis compte"), juce::dontSendNotification);
         styleLabel(note, 12.0f, muted, false, juce::Justification::topLeft);
         note.setMinimumHorizontalScale(1.0f);
         note.setText(tx("Ta note, ton message et ton pseudo Discord s'affichent dans #avis-appli."), juce::dontSendNotification);
@@ -425,7 +425,7 @@ struct ReviewPanel : juce::Component
         {
             say(error, hot);
             send.setEnabled(true);
-            send.setButtonText("Envoyer");
+            send.setButtonText(tx("Envoyer"));
             return;
         }
         sent = true;
@@ -474,7 +474,7 @@ struct ReviewPanel : juce::Component
     bool sent = false;
     juce::Label title, note;
     juce::TextEditor words;
-    Pill send { "Envoyer", Pill::Look::grad };
+    Pill send { tx("Envoyer"), Pill::Look::grad };
     std::function<void(int, const juce::String&)> onSend;
 };
 } // namespace ui

@@ -7,7 +7,7 @@ namespace ui
 // Message for a failed site call
 inline juce::String apiError(int status, const juce::var& r)
 {
-    if (r["erreur"].toString().isNotEmpty()) return r["erreur"].toString();
+    if (r["erreur"].toString().isNotEmpty()) return tx(r["erreur"].toString());
     return status == 0 ? tx("Pas de connexion au site Visxeur.") : tx("Erreur du site (") + juce::String(status) + ")";
 }
 
@@ -33,7 +33,7 @@ inline void drawCrown(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour 
 inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& rank)
 {
     const auto grade = gradeOf(rank);
-    if (rank == "ceo" || rank == "staff")
+    if (rank == "ceo" || rank == "staff" || rank == "streamer")
     {
         const auto t = grade.name + "  " + name;
         g.setColour(grade.colour);
@@ -60,7 +60,7 @@ inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::
 // Round icon button that draws a trash can; used by the Creator to remove a config
 struct TrashButton : juce::Button
 {
-    TrashButton() : juce::Button("Supprimer") { setClickingTogglesState(false); }
+    TrashButton() : juce::Button(tx("Supprimer")) { setClickingTogglesState(false); }
     void paintButton(juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds().toFloat().reduced(3.0f);
@@ -112,7 +112,7 @@ struct LikeButton : juce::Button
 
 struct ForumItem : juce::Component
 {
-    explicit ForumItem(const juce::var& c) : installBtn("Installer", Pill::Look::grad)
+    explicit ForumItem(const juce::var& c) : installBtn(tx("Installer"), Pill::Look::grad)
     {
         id = (int) c["id"];
         title = c["titre"].toString();
@@ -135,7 +135,7 @@ struct ForumItem : juce::Component
         momentary(installBtn);
         installBtn.setToggleState(true, juce::dontSendNotification);  // filled gradient look
         installBtn.onClick = [this] { if (onInstall) onInstall(id, title, sound); };
-        if (clip) installBtn.setButtonText("Regarder");
+        if (clip) installBtn.setButtonText(tx("Regarder"));
         delBtn.setTooltip(clip ? tx("Supprimer ce clip") : tx("Supprimer cette config"));
         delBtn.onClick = [this] { if (onDelete) onDelete(id, title); };
         addAndMakeVisible(installBtn);
@@ -197,8 +197,8 @@ struct ForumItem : juce::Component
 struct ForumPage : juce::Component
 {
     explicit ForumPage(bool withSounds = true, bool withClips = false)
-        : shareBtn("Config", Pill::Look::grad), soundBtn("Soundboard", Pill::Look::grad), reloadBtn("Actualiser"),
-          recentBtn(tx("Récents"), Pill::Look::chan), popularBtn("Populaires", Pill::Look::chan), sounds(withSounds)
+        : shareBtn(tx("Config"), Pill::Look::grad), soundBtn("Soundboard", Pill::Look::grad), reloadBtn(tx("Actualiser")),
+          recentBtn(tx("Récents"), Pill::Look::chan), popularBtn(tx("Populaires"), Pill::Look::chan), sounds(withSounds)
     {
         for (auto* b : { &recentBtn, &popularBtn, &profilesBtn, &clipsBtn })
         {
@@ -276,7 +276,7 @@ struct ForumPage : juce::Component
         clipsBtn.setToggleState(c, juce::dontSendNotification);
         sub.setText(c ? tx("Les clips de la communauté. Tout le monde peut partager les siens et liker.")
                       : tx("Les profils d'écran partagés par la communauté. Publier et installer : Premium."), juce::dontSendNotification);
-        shareBtn.setButtonText(c ? "Partager" : "Config");
+        shareBtn.setButtonText(c ? tx("Partager") : tx("Config"));
         shareBtn.setTooltip(c ? tx("Partager un de tes clips") : tx("Partager ton profil"));
         setItems({});
         setStatus(tx("Chargement…"));
@@ -347,7 +347,7 @@ struct ForumPage : juce::Component
     juce::Component list;
     std::vector<std::unique_ptr<ForumItem>> items;
     bool premium = false, popular = false, clips = false;  // clips: the shown list
-    Pill profilesBtn { "Profils", Pill::Look::chan }, clipsBtn { "Clips", Pill::Look::chan };
+    Pill profilesBtn { tx("Profils"), Pill::Look::chan }, clipsBtn { "Clips", Pill::Look::chan };
     const bool sounds;
     std::function<void(const juce::String&, std::function<void(juce::Image)>)> image;  // the account's picture call
     std::function<void(const juce::String&, const juce::var&, std::function<void(int, juce::var)>)> call;  // the account's site call

@@ -45,12 +45,12 @@ struct KeysPage : juce::Component, private juce::Timer
     KeysPage()
     {
         styleLabel(heading, 22.0f, text, true);
-        heading.setText("Raccourcis", juce::dontSendNotification);
+        heading.setText(tx("Raccourcis"), juce::dontSendNotification);
         styleLabel(sub, 13.0f, muted);
         sub.setText(tx("Clique sur une action, puis appuie sur ta touche (avec Ctrl, Alt ou Maj si tu veux) ou sur un bouton de ta souris. Échap retire le raccourci."),
                     juce::dontSendNotification);
         styleLabel(wheelTitle, 17.0f, text, true);
-        wheelTitle.setText("Roue rapide", juce::dontSendNotification);
+        wheelTitle.setText(tx("Roue rapide"), juce::dontSendNotification);
         styleLabel(wheelHelp, 12.5f, muted, false, juce::Justification::topLeft);
         wheelHelp.setText(tx("En jeu : garde la touche enfoncée, pousse la souris vers une part, relâche. Clique sur une part pour la changer.\nRien ne s'affiche en jeu ? Mets-le en « fenêtré sans bordure »."), juce::dontSendNotification);
         wheelHelp.setMinimumHorizontalScale(1.0f);
@@ -176,7 +176,7 @@ struct KeysPage : juce::Component, private juce::Timer
     std::function<void()> onChange;
     std::function<void(int slice)> onSlice;
     WheelView wheel;
-    Switch bubbles { "Bulles en jeu" };
+    Switch bubbles { tx("Bulles en jeu") };
     int capturing = -1;
 
 private:

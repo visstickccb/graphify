@@ -81,7 +81,7 @@ struct Switch : juce::Button
         const float w = 18.0f + 5.0f * feel.down;
         g.fillRoundedRectangle(track.getX() + 3.0f + (38.0f - w) * feel.on, track.getY() + 3.0f, w, 18.0f, 9.0f);
         g.setFont(font(13.0f, true));
-        g.drawText(getButtonText(), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
+        g.drawText(tx(getButtonText()), r.withTrimmedRight(8.0f), juce::Justification::centredLeft, true);
     }
     Feel feel { *this };
 };
@@ -105,7 +105,7 @@ struct Status : juce::Component
         g.setColour(c);
         g.fillPath(dot);
         g.setFont(font(12.5f, true));
-        g.drawText(on ? "ACTIF" : "INACTIF", r.withTrimmedLeft(30.0f), juce::Justification::centredLeft, false);
+        g.drawText(on ? tx("ACTIF") : tx("INACTIF"), r.withTrimmedLeft(30.0f), juce::Justification::centredLeft, false);
     }
 };
 
@@ -136,7 +136,7 @@ struct Row : juce::Component
                 const int s = juce::jlimit(0, (int) vv::shapes.size() - 1, (int) std::lround(x));
                 return tx(vv::shapes[(size_t) s]) + (vv::shapeTier(s) == 1 ? tx(" ✦") : vv::shapeTier(s) == 2 ? tx(" ★") : juce::String());
             };
-        if (p.lo == 0 && p.hi == 1) slider.textFromValueFunction = [](double x) { return x > 0.5 ? juce::String("Oui") : juce::String("Non"); };
+        if (p.lo == 0 && p.hi == 1) slider.textFromValueFunction = [](double x) { return x > 0.5 ? juce::String(tx("Oui")) : juce::String(tx("Non")); };
         if (id == vv::opacity || id == vv::saturation || id == vv::brightness || id == vv::outlineOpacity) slider.setTextValueSuffix(" %");
         if (id == vv::size || id == vv::thickness || id == vv::gap || id == vv::dot || id == vv::outline || id == vv::offsetX || id == vv::offsetY || id == vv::spread)
             slider.setTextValueSuffix(" px");
@@ -474,7 +474,8 @@ struct ScreensPanel : juce::Component
 // Profile row: click selects it, right-click opens its menu
 struct ProfileRow : Pill
 {
-    explicit ProfileRow(const juce::String& name) : Pill(name, Look::chan) { momentary(*this); }
+    explicit ProfileRow(const juce::String& name) : Pill(tx(name), Look::chan), id(name) { momentary(*this); }
+    const juce::String id;
     std::function<void(bool menu)> onPick;
     void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
 };
@@ -501,7 +502,7 @@ struct ProfilesPanel : Card
     {
         if (names == shown)
         {
-            for (auto& row : rows) row->setToggleState(row->getButtonText() == selected, juce::dontSendNotification);
+            for (auto& row : rows) row->setToggleState(row->id == selected, juce::dontSendNotification);
             return;
         }
         shown = names;
@@ -539,7 +540,7 @@ struct ProfilesPanel : Card
     juce::Component content;
     std::vector<std::unique_ptr<ProfileRow>> rows;
     juce::StringArray shown;
-    Switch autoApply { "Application automatique" };
+    Switch autoApply { tx("Application automatique") };
     std::function<void(const juce::String&)> onSelect, onMenu;
 };
 
@@ -635,7 +636,7 @@ struct KeysPage : juce::Component
     KeysPage()
     {
         styleLabel(heading, 22.0f, text, true);
-        heading.setText("Raccourcis", juce::dontSendNotification);
+        heading.setText(tx("Raccourcis"), juce::dontSendNotification);
         styleLabel(sub, 13.0f, muted);
         sub.setText(tx("Clique sur une action puis appuie sur ta touche (avec Ctrl, Alt ou Maj si tu veux). Échap retire le raccourci. Ça marche aussi en jeu."),
                     juce::dontSendNotification);
@@ -754,7 +755,7 @@ void setAutostart(bool on)
 #endif
 }
 
-juce::String customName() { return tx("Personnalisé"); }
+juce::String customName() { return ui::raw("Personnalisé"); }
 
 juce::var toVar(const vv::Values& v)
 {
@@ -776,7 +777,7 @@ vv::Values fromVar(const juce::var& o)
 const vv::Preset* findPreset(const juce::String& name)
 {
     for (auto& p : vv::presets)
-        if (tx(p.name) == name) return &p;
+        if (ui::raw(p.name) == name) return &p;
     return nullptr;
 }
 } // namespace
@@ -835,9 +836,9 @@ MainComponent::MainComponent(vx::Account* shared) : account(shared), embedded(sh
     addAndMakeVisible(power);
     minBtn.setTooltip(tx("Réduire"));
     minBtn.onClick = [this] { if (auto* w = getPeer()) w->setMinimised(true); };
-    maxBtn.setTooltip("Agrandir");
+    maxBtn.setTooltip(tx("Agrandir"));
     maxBtn.onClick = [this] { toggleMaximise(); };
-    closeBtn.setTooltip("Fermer");
+    closeBtn.setTooltip(tx("Fermer"));
     closeBtn.setTooltip(tx("Fermer la fenêtre (le réticule reste affiché, l'appli continue près de l'horloge)"));
     closeBtn.onClick = [this] { hideToTray(); };
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
@@ -898,7 +899,7 @@ MainComponent::MainComponent(vx::Account* shared) : account(shared), embedded(sh
         account = ownAccount.get();
         account->sendCrash("cross");
         account->onChange = [this] { applyAccount(); };
-        account->onMessage = [this](const juce::String& m) { dialog("Compte Visxeur", m, { "OK" }); };
+        account->onMessage = [this](const juce::String& m) { dialog(tx("Compte Visxeur"), m, { "OK" }); };
     }
     ui::momentary(accountBtn);
     accountBtn.onClick = [this] { accountMenu(); };
@@ -975,7 +976,7 @@ MainComponent::~MainComponent()
 juce::StringArray MainComponent::names() const
 {
     juce::StringArray list { customName() };
-    for (auto& p : vv::presets) list.add(tx(p.name));
+    for (auto& p : vv::presets) list.add(ui::raw(p.name));
     for (auto& [n, v] : user) list.add(n);
     return list;
 }
@@ -1001,7 +1002,7 @@ void MainComponent::select(const juce::String& name)
     values = valuesOf(name);
     editor->show(values);
     profiles->setNames(names(), selected);
-    heading.setText(selected, juce::dontSendNotification);
+    heading.setText(tx(selected), juce::dontSendNotification);
     sub.setText(findPreset(selected) != nullptr ? tx("Profil intégré · un réglage modifié passe dans « Personnalisé »")
                 : findUser(selected) != nullptr ? tx("Ton profil · les réglages sont enregistrés dedans")
                                                 : tx("Tes réglages · enregistre-les comme profil avec +"),
@@ -1182,7 +1183,7 @@ void MainComponent::addMenu()
         if (r == 3)
         {
             const auto clip = juce::SystemClipboard::getTextFromClipboard().trim();
-            dialog(tx("Coller un code"), tx("Colle le code reçu (il commence par VXC1-)."), { tx("Ajouter"), "Annuler" }, [this](int b, const juce::StringArray& v)
+            dialog(tx("Coller un code"), tx("Colle le code reçu (il commence par VXC1-)."), { tx("Ajouter"), tx("Annuler") }, [this](int b, const juce::StringArray& v)
             {
                 vv::Values got {};
                 if (b != 1 || v.isEmpty()) return;
@@ -1195,14 +1196,14 @@ void MainComponent::addMenu()
             return;
         }
         if (r != 1) return;
-        dialog(tx("Nouveau réticule"), {}, { tx("Créer"), "Annuler" }, [this](int b, const juce::StringArray& v)
+        dialog(tx("Nouveau réticule"), {}, { tx("Créer"), tx("Annuler") }, [this](int b, const juce::StringArray& v)
         {
             if (b != 1 || v.isEmpty() || v[0].isEmpty()) return;
             auto name = v[0].substring(0, 40);
             for (int k = 2; names().contains(name); ++k) name = v[0].substring(0, 40) + " " + juce::String(k);
             user.push_back({ name, values });
             select(name);
-        }, { { "Nom", "" } });
+        }, { { tx("Nom"), "" } });
     });
 }
 
@@ -1211,7 +1212,7 @@ void MainComponent::profileMenu(const juce::String& name)
     juce::PopupMenu m;
     m.addItem(1, tx("Exporter…"));
     m.addItem(5, tx("Copier le code"));
-    m.addItem(2, "Supprimer", findUser(name) != nullptr);
+    m.addItem(2, tx("Supprimer"), findUser(name) != nullptr);
     m.addSeparator();
     juce::String linked;
     for (auto& [exe, p] : games)
@@ -1229,7 +1230,7 @@ void MainComponent::profileMenu(const juce::String& name)
         if (r == 3) linkGame(name);
         if (r == 4) { games.erase(linked); save(); }
         if (r != 2) return;
-        dialog(tx("Supprimer le réticule ?"), tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { "Supprimer", "Annuler" },
+        dialog(tx("Supprimer le réticule ?"), tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { tx("Supprimer"), tx("Annuler") },
                [this, name](int b, const juce::StringArray&)
                {
                    if (b != 1) return;
@@ -1254,7 +1255,7 @@ void MainComponent::exportProfile(const juce::String& name)
         o->setProperty("nom", name);
         o->setProperty("reglages", toVar(valuesOf(name)));
         if (!file.replaceWithText(juce::JSON::toString(juce::var(o))))
-            dialog("Export impossible", tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
+            dialog(tx("Export impossible"), tx("Le fichier n'a pas pu être écrit à cet endroit."), { "OK" });
     });
 }
 
@@ -1269,7 +1270,7 @@ void MainComponent::importProfile()
         const auto json = file.getSize() < 100000 ? juce::JSON::parse(file.loadFileAsString()) : juce::var();
         if (!json.hasProperty("reglages"))
         {
-            dialog("Profil illisible", tx("Ce fichier n'est pas un réticule VX Cross."), { "OK" });
+            dialog(tx("Profil illisible"), tx("Ce fichier n'est pas un réticule VX Cross."), { "OK" });
             return;
         }
         auto base = json["nom"].toString().trim().substring(0, 40);
@@ -1349,7 +1350,7 @@ void MainComponent::applyAccount()
     const bool premium = account->premium();
     forumPage->setPremium(premium);
     accountBtn.setButtonText(account->busy() ? tx("Connexion…")
-                             : !account->connected() ? juce::String("Se connecter")
+                             : !account->connected() ? juce::String(tx("Se connecter"))
                              : account->displayName() + tx(" · ") + ui::gradeOf(account->grade()).name);
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
@@ -1394,7 +1395,7 @@ void MainComponent::askPremium(const juce::String& why)
     dialog("Visxeur Premium",
            why + tx("\n\nPremium : le forum (publier et installer des réticules) et le réticule automatique par jeu. Il s'obtient sur le Discord Visstick "
                     "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio et VX Optic."),
-           { connected ? tx("Passer Premium") : tx("Se connecter"), "Plus tard" },
+           { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -1419,8 +1420,8 @@ void MainComponent::forumShare()
 {
     if (!account->premium()) { askPremium(tx("Partager un réticule sur le forum est réservé au Premium.")); return; }
     dialog(tx("Partager mon réticule"),
-           tx("Le réticule actuel (« ") + selected + tx(" ») partent sur le forum, visibles par tout le monde."),
-           { "Publier", "Annuler" },
+           tx("Le réticule actuel (« ") + tx(selected) + tx(" ») partent sur le forum, visibles par tout le monde."),
+           { tx("Publier"), tx("Annuler") },
            [this](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
@@ -1437,7 +1438,7 @@ void MainComponent::forumShare()
                    self->forumRefresh();
                });
            },
-           { { "Titre", selected == customName() ? juce::String() : selected } });
+           { { tx("Titre"), selected == customName() ? juce::String() : tx(selected) } });
 }
 
 // Installing adds the profile to the list on the left: nothing the user made is replaced
@@ -1465,7 +1466,7 @@ void MainComponent::forumInstall(int id, const juce::String& title)
 
 void MainComponent::forumDelete(int id, const juce::String& title)
 {
-    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { "Supprimer", "Annuler" },
+    dialog(tx("Supprimer « ") + title + tx(" » ?"), tx("Il disparaît du forum pour tout le monde."), { tx("Supprimer"), tx("Annuler") },
            [this, id](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -1577,7 +1578,7 @@ void MainComponent::toggleMaximise()
     }
     maximised = !maximised;
     maxBtn.maximised = maximised;
-    maxBtn.setTooltip(maximised ? "Restaurer" : "Agrandir");
+    maxBtn.setTooltip(maximised ? tx("Restaurer") : tx("Agrandir"));
     maxBtn.repaint();
 }
 
@@ -1661,7 +1662,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/cross-v")) return;
     dialog(tx("Mise à jour ") + version,
            tx("VX Cross ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes profils, tes réglages et ton compte sont gardés."),
-           { tx("Mettre à jour"), "Plus tard" },
+           { tx("Mettre à jour"), tx("Plus tard") },
            [this, url](int r, const juce::StringArray&)
            {
                if (r != 1 || updateBusy) return;
@@ -1747,13 +1748,13 @@ void MainComponent::trayMenu()
 {
     juce::PopupMenu m, list;
     const auto all = names();
-    for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, all[i], true, all[i] == selected);
+    for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, tx(all[i]), true, all[i] == selected);
     m.addItem(1, tx("Ouvrir VX Cross"));
     m.addSeparator();
     m.addItem(2, display.isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
     m.addSubMenu(tx("Réticule"), list);
     m.addSeparator();
-    m.addItem(3, "Quitter");
+    m.addItem(3, tx("Quitter"));
     juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
     m.showMenuAsync(juce::PopupMenu::Options(), [this, all](int r)
     {
@@ -1776,7 +1777,7 @@ void MainComponent::linkGame(const juce::String& profile)
         if (!exe.endsWith(".exe")) return;
         games[exe] = profile;
         save();
-        dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Cross passe sur « ") + profile
+        dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Cross passe sur « ") + tx(profile)
                                   + tx(" » et affiche le réticule. À la fermeture du jeu, tout revient comme avant."), { "OK" });
     });
 }
@@ -1809,7 +1810,7 @@ void MainComponent::watchGames()
 void MainComponent::refreshKeyActions()
 {
     juce::StringArray ids { "toggle" }, labels { tx("Afficher / cacher le réticule") };
-    for (auto& n : names()) { ids.add("p:" + n); labels.add(tx("Réticule « ") + n + tx(" »")); }
+    for (auto& n : names()) { ids.add("p:" + n); labels.add(tx("Réticule « ") + tx(n) + tx(" »")); }
     keysPage->setActions(ids, labels);
 }
 

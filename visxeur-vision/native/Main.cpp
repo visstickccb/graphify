@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "English.h"
 #include "Macros.h"
 
 class VisionApplication : public juce::JUCEApplication

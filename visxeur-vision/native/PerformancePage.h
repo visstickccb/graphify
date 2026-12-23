@@ -135,9 +135,9 @@ struct PerformancePage : juce::Component, private juce::Timer
     {
         auto t = tiles.toFloat();
         const float w = (t.getWidth() - 32.0f) / 3.0f;
-        const std::tuple<const char*, juce::String, float> facts[] {
-            { "Processeur", juce::String(cpu) + " %", cpu / 100.0f }, { "Mémoire", juce::String(ram) + " %", ram / 100.0f },
-            { "Écran", hz.isEmpty() ? juce::String("?") : hz.joinIntoString(" / ") + " Hz", -1.0f } };
+        const std::tuple<juce::String, juce::String, float> facts[] {
+            { tx("Processeur"), juce::String(cpu) + " %", cpu / 100.0f }, { tx("Mémoire"), juce::String(ram) + " %", ram / 100.0f },
+            { tx("Écran"), hz.isEmpty() ? juce::String("?") : hz.joinIntoString(" / ") + " Hz", -1.0f } };
         for (auto& [label, value, part] : facts)
         {
             auto r = t.removeFromLeft(w);
@@ -205,7 +205,7 @@ private:
     juce::Label heading, sub, winTitle, name, note, screenNote;
     std::array<std::unique_ptr<Switch>, 4> win, rows;
     const juce::Array<int> limits { 0, 60, 120, 144, 240 };
-    Choice limit { "FPS max", { "Non", "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };
+    Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };
     Switch amd { tx("Mise à l'échelle par la carte") };
     Pill faster { "", Pill::Look::grad };
     juce::String slow;  // screen running below what it can do, and the mode it should have
