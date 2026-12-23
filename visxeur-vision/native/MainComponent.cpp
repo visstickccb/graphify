@@ -1194,8 +1194,9 @@ ui::LookPage* MainComponent::openLook()
     if (look != nullptr) return look.get();
     selectTab(0);
     look = std::make_unique<ui::LookPage>(shots->shots, account->premium(), colourCap());
-    look->onKeep = [this](const vv::Values& v)
+    look->onKeep = [this](const vv::Values& v, int base)
     {
+        shots->pick(base);
         adopt(tx("Mon look"), toVar(v));
         if (!active) setActive(true);
     };

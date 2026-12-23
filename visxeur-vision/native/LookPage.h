@@ -35,7 +35,7 @@ struct LookPage : juce::Component, private juce::Timer
         for (auto* l : { &title, &sub }) addAndMakeVisible(l);
         for (auto* b : { &main, &second, &third }) { momentary(*b); addAndMakeVisible(*b); }
         main.setToggleState(true, juce::dontSendNotification);
-        main.onClick = [this] { if (found) { onKeep(result.values); shut(); } else paste(true); };
+        main.onClick = [this] { if (found) { onKeep(result.values, base); shut(); } else paste(true); };
         second.onClick = [this] { if (found) ask(); else if (onBrowse) onBrowse(); };
         third.onClick = [this] { shut(); };
         setWantsKeyboardFocus(true);
@@ -44,7 +44,7 @@ struct LookPage : juce::Component, private juce::Timer
     ~LookPage() override { stopTimer(); }
 
     std::function<void()> onClose, onBrowse;
-    std::function<void(const vv::Values&)> onKeep;
+    std::function<void(const vv::Values&, int base)> onKeep;  // base: the picture it was made for
 
     void shut() { stopTimer(); if (onClose) onClose(); }
 

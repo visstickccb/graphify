@@ -51,6 +51,7 @@ struct GlassDialog : juce::Component
             auto ed = std::make_unique<juce::TextEditor>();
             ed->setFont(font(15.0f));
             ed->setText(value, false);
+            ed->setSelectAllWhenFocused(true);
             ed->setIndents(14, 9);
             ed->setColour(juce::TextEditor::backgroundColourId, juce::Colours::white.withAlpha(0.06f));
             ed->setColour(juce::TextEditor::outlineColourId, juce::Colours::white.withAlpha(0.16f));

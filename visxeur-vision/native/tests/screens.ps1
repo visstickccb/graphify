@@ -102,7 +102,7 @@ Key 0x1B $true; Key 0x1B $false
 Start-Sleep 1
 [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))
 "clipboard has a picture: $([System.Windows.Forms.Clipboard]::ContainsImage())" | Add-Content screens-test.txt
-Key 0x11 $true; Key 0x56 $true; Key 0x56 $false; Key 0x11 $false
+Key 0x11 $true; Key 0x56 $true; Start-Sleep -Milliseconds 200; Key 0x56 $false; Key 0x11 $false  # held as a finger does: the app looks at Ctrl when it handles the V
 Start-Sleep 3
 Shot "8-look"
 Start-Sleep 3  # the settings are written a few seconds after the last change
