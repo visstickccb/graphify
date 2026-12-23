@@ -28,12 +28,12 @@ jobs:
           $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener"
           New-Item $k -Force | Out-Null; Set-ItemProperty $k -Name Value -Value Allow
           foreach ($b in 'Google\Chrome', 'Microsoft\Edge') { $p = "HKLM:\SOFTWARE\Policies\$b\NotificationsAllowedForUrls"; New-Item $p -Force | Out-Null; Set-ItemProperty $p -Name 1 -Value 'http://localhost:8765' }
-      - name: Real browser notifications
+      - name: Site kept open inside a program
         shell: powershell
         run: |
-          Start-Process python -ArgumentList '-m','http.server','8765','--directory','essai-notifs' -WindowStyle Hidden
-          Start-Sleep 2
-          Start-Process 'C:\Program Files\Google\Chrome\Application\chrome.exe' -ArgumentList '--no-first-run','--no-default-browser-check',"--user-data-dir=$env:TEMP\c",'http://localhost:8765/page.html?b=Chrome'
-          Start-Process 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ArgumentList '--no-first-run','--no-default-browser-check',"--user-data-dir=$env:TEMP\e",'http://localhost:8765/page.html?b=Edge'
-          $env:TURNS = 32
-          & essai-notifs/bin/Release/net48/essai.exe
+          Start-Process python -ArgumentList '-m','http.server','8765','--directory','essai-notifs' -WindowStyle Hidden; Start-Sleep 2
+          & essai-notifs/bin/Release/net48/essai.exe http://localhost:8765/web.html
+          & essai-notifs/bin/Release/net48/essai.exe https://web.snapchat.com real
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "site-${{ matrix.os }}", path: site.png, retention-days: 1 }

@@ -1,46 +1,53 @@
-// Temporary check: can a plain Windows program (no Store package) read the notifications of the other programs?
+// Temporary check: a site kept open inside a program, and the notifications it sends while hidden
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
 
 static class Program
 {
-    static Task<T> Wait<T>(Windows.Foundation.IAsyncOperation<T> op)
-    {
-        var t = new TaskCompletionSource<T>();
-        op.Completed = (o, s) => { try { t.TrySetResult(o.GetResults()); } catch (Exception e) { t.TrySetException(e); } };
-        return t.Task;
-    }
+    static readonly Stopwatch T = Stopwatch.StartNew();
+    static void Say(string s) => Console.WriteLine($"{T.Elapsed.TotalSeconds,5:0.0}  {s}");
+    static string Dir => Path.Combine(Path.GetTempPath(), "site-open");
 
     [STAThread]
-    static void Main()
+    static void Main(string[] a) { SiteOuvert.Preparer(Dir); Start(a); }
+    static void Start(string[] a) { var c = new ApplicationContext(); SynchronizationContextInit(); _ = Run(a, c); Application.Run(c); }
+    static void SynchronizationContextInit() => System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+
+    static void Memory(string when) => Say($"memory {when}: " + string.Join(" + ", Process.GetProcessesByName("msedgewebview2").Select(p => p.PrivateMemorySize64 >> 20)) + " MB private, cpu total " + Process.GetProcessesByName("msedgewebview2").Sum(p => p.TotalProcessorTime.TotalSeconds).ToString("0.00") + " s");
+    static void Toasts()
+    {
+        var op = UserNotificationListener.Current.GetNotificationsAsync(NotificationKinds.Toast); var t = new TaskCompletionSource<int>();
+        op.Completed = (o, s) => { try { foreach (var n in o.GetResults()) { string app = ""; try { app = n.AppInfo.DisplayInfo.DisplayName + " / " + n.AppInfo.AppUserModelId; } catch (Exception e) { app = e.Message; } Say("   toast from [" + app + "] " + string.Join(" | ", n.Notification.Visual.Bindings.SelectMany(b => b.GetTextElements()).Select(x => x.Text))); } } catch (Exception e) { Say("toasts " + e.Message); } t.TrySetResult(0); };
+        t.Task.Wait(3000);
+    }
+
+    static async Task Run(string[] a, ApplicationContext c)
     {
         try
         {
-            Console.WriteLine(Environment.OSVersion);
-            var l = UserNotificationListener.Current;
-            Console.WriteLine("status before: " + l.GetAccessStatus());
-            Console.WriteLine("request      : " + Wait(l.RequestAccessAsync()).Result);
-            string last = ""; int turns = int.Parse(Environment.GetEnvironmentVariable("TURNS") ?? "4"); var cpu = Process.GetCurrentProcess().TotalProcessorTime;
-            for (int i = 0; i < turns; i++)
+            using var s = new SiteOuvert(a[0], Dir, "Test");
+            s.Recue += (t, b) => Say($"EVENT  {t} | {b}");
+            string last = ""; s.Change += () => { var n = s.Page + " \"" + s.Moteur?.DocumentTitle + "\" " + s.Erreur; if (n != last) Say("page   " + n); last = n; };
+            await s.Lancer(); Say("open " + s.Ouvert + " " + s.Erreur); if (!s.Ouvert) return;
+            s.Moteur.WebMessageReceived += (_, e) => Say("said   " + e.TryGetWebMessageAsString());
+            if (a.Length > 1) s.Moteur.WebResourceResponseReceived += async (_, e) =>
             {
-                var w = Stopwatch.StartNew(); var list = Wait(l.GetNotificationsAsync(NotificationKinds.Toast)).Result;
-                string text = "";
-                foreach (var n in list)
-                {
-                    string app; try { app = n.AppInfo.DisplayInfo.DisplayName + " / " + n.AppInfo.AppUserModelId; } catch (Exception e) { app = "no name: " + e.Message; }
-                    text += $"   id {n.Id} at {n.CreationTime:HH:mm:ss} from [{app}] : " + string.Join(" | ", n.Notification.Visual.Bindings.SelectMany(b => b.GetTextElements()).Select(t => t.Text)) + "\n";
-                }
-                if (text != last) Console.WriteLine($"-- toast(s) {list.Count} at turn {i} in {w.ElapsedMilliseconds} ms\n{text}"); last = text;
-                Thread.Sleep(1000);
-            }
-            Console.WriteLine($"cpu request per turn: {(Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / turns:0.0} ms, memory {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB");
-            try { l.NotificationChanged += (s, e) => Console.WriteLine("event " + e.ChangeKind); Console.WriteLine("event: accepted"); } catch (Exception e) { Console.WriteLine("event: refused, " + e.Message); }
+                if (!e.Request.Uri.Split('?')[0].EndsWith(".js")) return;
+                try { using var r = new StreamReader(await e.Response.GetContentAsync()); var x = r.ReadToEnd(); var w = new[] { "showNotification", "new Notification(", "pushManager", "serviceWorker.register" }.Where(k => x.Contains(k)).ToArray(); if (w.Length > 0) Say($"script {e.Request.Uri.Split('/').Last().Split('?')[0]} ({x.Length >> 10} kB): " + string.Join(", ", w)); } catch (Exception) { }
+            };
+            s.Montrer(); await Task.Delay(9000); Memory("window shown");
+            Say("agent  " + await s.Moteur.ExecuteScriptAsync("navigator.userAgent"));
+            if (a.Length > 1) { Say("text   " + await s.Moteur.ExecuteScriptAsync("document.body.innerText.slice(0,700)")); using var f = File.Create("site.png"); await s.Moteur.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, f); }
+            s.Hide(); Say("-- hidden"); await Task.Delay(14000); Memory("window hidden"); await Task.Run(new Action(Toasts));
+            s.Arreter("stopped"); await Task.Delay(1500); Say("left running: " + Process.GetProcessesByName("msedgewebview2").Length);
         }
-        catch (Exception e) { Console.WriteLine(e); }
+        catch (Exception e) { Say(e.ToString()); }
+        finally { c.ExitThread(); }
     }
 }
