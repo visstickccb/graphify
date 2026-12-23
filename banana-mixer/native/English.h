@@ -475,7 +475,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { " une fois le filtre activé", " once the filter is on" },
             { "Couleurs : impossible sur un seul écran avec cette carte graphique", "Colours: not possible on a single screen with this graphics card" },
             { " par Windows, certains jeux en plein écran ne les montrent pas", " through Windows, some full-screen games don't show them" },
-            { " par ta carte ", " through your card " },
+            { " par ta carte ", " through " },
             { ", jeux en plein écran compris", ", full-screen games included" },
             { "Filtre actif, remis tout seul pendant tes jeux", "Filter on, put back on its own while you play" },
             { "Filtre arrêté", "Filter off" },
