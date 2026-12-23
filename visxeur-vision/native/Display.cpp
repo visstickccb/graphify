@@ -528,7 +528,7 @@ void Display::colours()
     if (!driver) { by = coloured && everyScreen ? "Windows" : ""; rest = 1.0f; }
     auto left = values;
     if (driver) { left[saturation] = (rest - 1.0f) * 100.0f; left[vibrance] = 0.0f; }
-    const auto m = matrix(everyScreen ? left : defaults());
+    const auto m = everyScreen ? times(helpBlind(blind), matrix(left)) : matrix(defaults());
     if (isIdentity(m))
     {
         // Neutral colours: drop the effect entirely, so Windows stops running a colour pass over every frame

@@ -120,12 +120,13 @@ struct ForumItem : juce::Component
         rank = c["rang"].toString();
         sound = c["type"].toString() == "soundboard";
         clip = c["type"].toString() == "clip";
+        open = (bool) c["officiel"];
         const auto when = juce::Time((juce::int64) (double) c["cree"]);
         const auto tail = tx("   ·   ") + juce::String((int) c["installs"]) + tx(" installation(s)   ·   ") + when.formatted("%d/%m/%Y");
         const int secs = (int) c["duree"];
         info = clip ? juce::String(secs / 60) + ":" + juce::String(secs % 60).paddedLeft('0', 2) + tx("   ·   ") + juce::String((int) c["installs"]) + tx(" vue(s)   ·   ") + when.formatted("%d/%m/%Y")
              : sound ? tx("Soundboard   ·   ") + juce::String((int) c["sons"]) + tx(" son(s)") + tail
-             : c["type"].toString() == "vision" ? tx("Profil d'écran") + tail
+             : c["type"].toString() == "vision" ? (open ? tx("Profil officiel, gratuit") : tx("Profil d'écran")) + tail
                      : tx("Micro : ") + (c["micro"].toString().isNotEmpty() ? c["micro"].toString() : juce::String("?"))
                        + tx("   ·   Casque : ") + (c["casque"].toString().isNotEmpty() ? c["casque"].toString() : juce::String("?")) + tail;
         likeBtn.liked = (bool) c["aime"];
@@ -181,7 +182,7 @@ struct ForumItem : juce::Component
     }
 
     int id = 0;
-    bool sound = false, clip = false;
+    bool sound = false, clip = false, open = false;  // open: anyone can install it
     juce::Image picture;  // clips only
     juce::String title, author, rank, info;
     Pill installBtn;
@@ -216,6 +217,7 @@ struct ForumPage : juce::Component
         heading.setText("Forum", juce::dontSendNotification);
         styleLabel(sub, 13.0f, muted);
         sub.setText(sounds ? tx("Les réglages et les soundboards partagés par la communauté. Publier et installer : Premium.")
+                           : withClips ? tx("Les profils officiels sont gratuits. Publier et installer ceux de la communauté : Premium.")
                            : tx("Les profils d'écran partagés par la communauté. Publier et installer : Premium."), juce::dontSendNotification);
         styleLabel(status, 14.0f, muted, false, juce::Justification::centred);
         for (auto* b : { &shareBtn, &soundBtn, &reloadBtn }) momentary(*b);
@@ -275,7 +277,7 @@ struct ForumPage : juce::Component
         profilesBtn.setToggleState(!c, juce::dontSendNotification);
         clipsBtn.setToggleState(c, juce::dontSendNotification);
         sub.setText(c ? tx("Les clips de la communauté. Tout le monde peut partager les siens et liker.")
-                      : tx("Les profils d'écran partagés par la communauté. Publier et installer : Premium."), juce::dontSendNotification);
+                      : tx("Les profils officiels sont gratuits. Publier et installer ceux de la communauté : Premium."), juce::dontSendNotification);
         shareBtn.setButtonText(c ? tx("Partager") : tx("Config"));
         shareBtn.setTooltip(c ? tx("Partager un de tes clips") : tx("Partager ton profil"));
         setItems({});
@@ -302,7 +304,7 @@ struct ForumPage : juce::Component
     {
         shareBtn.setAlpha(p || clips ? 1.0f : 0.55f);
         soundBtn.setAlpha(p ? 1.0f : 0.55f);
-        for (auto& it : items) it->installBtn.setAlpha(p || it->clip ? 1.0f : 0.55f);
+        for (auto& it : items) it->installBtn.setAlpha(p || it->clip || it->open ? 1.0f : 0.55f);
         premium = p;
     }
 

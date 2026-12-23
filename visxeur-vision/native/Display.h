@@ -72,7 +72,7 @@ bool keyHeld(int vk);
 // Puts the filter on the screen and takes it off (Windows only; does nothing elsewhere).
 // The tone curve goes in each chosen monitor's gamma ramp, on top of the ramp the monitor had before (its colour
 // calibration), which is put back at the end. Those ramps are also kept in a file, so a crash is undone at the next launch.
-// Saturation goes through the graphics driver; hue, and saturation without a driver setting, in the desktop's colour matrix
+// Saturation goes through the graphics driver; hue, colour blindness, and saturation without a driver setting, in the desktop's colour matrix
 // (Magnification API, dropped by Windows when the app exits), which may skip a full screen game and can't leave a screen out.
 class Display
 {
@@ -100,6 +100,9 @@ public:
     // Colour asked for beyond what the driver can give (1 = none): Windows adds it, or it is lost when a screen is left out
     float beyond() const { return rest; }
     bool lost() const { return rest > 1.0f && !everyScreen; }
+
+    // Colour blindness correction (vv::Blind), from the next apply() on: in Windows' colour effect, so only with every screen filtered
+    int blind = seesAll;
 
     using Words = std::array<uint16_t, 768>;  // the WORD[3][256] of Get/SetDeviceGammaRamp
 

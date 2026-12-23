@@ -33,6 +33,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_clips (config_id INTEGER PRIMARY KEY, salon TEXT, message TEXT, duree INTEGER, image BLOB, url TEXT, url_fin INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_sauvegardes (compte_id INTEGER, app TEXT, pc TEXT, donnees TEXT, maj INTEGER, PRIMARY KEY (compte_id, app))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_codes (code TEXT PRIMARY KEY, compte_id INTEGER UNIQUE)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_profils (code TEXT PRIMARY KEY, compte_id INTEGER, nom TEXT, reglages TEXT, cree INTEGER)"),
     // Par compte Discord et non par compte Visxeur : supprimer son compte ne permet pas d'être invité deux fois
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_parrainages (filleul TEXT PRIMARY KEY, parrain_id INTEGER, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS gw (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, texte TEXT, jours INTEGER, gagnants INTEGER, invitations INTEGER, fin INTEGER, statut TEXT DEFAULT 'ouvert', message_id TEXT, channel_id TEXT, cree INTEGER)"),
@@ -40,6 +41,7 @@ async function vxTables(env) {
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN officiel INTEGER DEFAULT 0").run().catch(() => {});  // les profils Visxeur (profils-officiels.json), sans compte
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN essai_fin INTEGER").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN booster INTEGER DEFAULT 0").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN staff INTEGER DEFAULT 0").run().catch(() => {});
@@ -264,6 +266,11 @@ async function visxeur(env, request, url) {
   if (p === "/visxeur/api/avis" && m === "POST") return vxAvis(env, request);
   if (p.startsWith("/visxeur/api/reglages/")) return vxSauvegarde(env, request, m, p.slice(22));
   if (p === "/visxeur/api/parrainage") return vxParrainage(env, request, m);
+  if (p === "/visxeur/api/profil" && m === "POST") return vxProfilCreer(env, request);
+  if ((r = p.match(/^\/visxeur\/api\/profil\/(VX-[A-Z2-9]{4})$/)) && m === "GET") {  // sans compte : un code vu dans une vidéo marche tout de suite
+    const k = await env.DB.prepare("SELECT nom, reglages FROM vx_profils WHERE code = ?").bind(r[1]).first();
+    return k ? json({ nom: k.nom, reglages: JSON.parse(k.reglages) }) : json({ erreur: "Ce code n'existe pas, vérifie les lettres." }, 404);
+  }
   if (p.startsWith("/visxeur/api/forum")) return vxForum(env, request, m, p);
   return json({ erreur: "Introuvable." }, 404);
 }
@@ -463,29 +470,55 @@ async function vxClipPage(env, request, id) {
     { status: url ? 200 : 404, headers: Object.assign({}, VX_ENTETES, { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src https://cdn.discordapp.com https://media.discordapp.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }) });
 }
 
+// Un réglage de VX Optic en un code court (VX-7K2M), à mettre dans une vidéo. Le même réglage redonne le même code.
+const VX_PROFILS_JOUR = 20;
+async function vxProfilCreer(env, request) {
+  const c = await vxCompteDe(env, request);
+  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
+  const d = await request.json().catch(() => ({}));
+  const nom = texte(d.nom, 40), r = vxReglages(d.reglages), reglages = JSON.stringify(r);
+  if (!nom) return json({ erreur: "Donne un nom à ton profil." }, 400);
+  if (!r) return json({ erreur: "Config illisible." }, 400);
+  const deja = await env.DB.prepare("SELECT code FROM vx_profils WHERE compte_id = ? AND nom = ? AND reglages = ?").bind(c.id, nom, reglages).first();
+  if (deja) return json({ code: deja.code });
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_profils WHERE compte_id = ? AND cree > ?").bind(c.id, Date.now() - VX_JOUR_MS).first();
+  if (n.n >= VX_PROFILS_JOUR) return json({ erreur: "Tu as créé " + VX_PROFILS_JOUR + " codes aujourd'hui, réessaie demain." }, 429);
+  // shortcut: 1 million de codes ; passer à 5 caractères quand 5 tirages ne suffisent plus à en trouver un libre
+  for (let i = 0; i < 5; i++) {
+    const code = "VX-" + Array.from(crypto.getRandomValues(new Uint8Array(4)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
+    const mis = await env.DB.prepare("INSERT OR IGNORE INTO vx_profils (code, compte_id, nom, reglages, cree) VALUES (?, ?, ?, ?, ?) RETURNING code").bind(code, c.id, nom, reglages, Date.now()).first();
+    if (mis) return json({ code });
+  }
+  return json({ erreur: "Pas de code libre, réessaie." }, 503);
+}
+
 async function vxForum(env, request, m, p) {
   const c = await vxCompteDe(env, request);
   if (p === "/visxeur/api/forum" && m === "GET") {
     const q = new URL(request.url).searchParams, app = q.get("app");
     const types = app === "vision" ? ["vision", "vision"] : app === "cross" ? ["cross", "cross"] : app === "core" ? ["core", "core"] : app === "clip" ? ["clip", "clip"] : ["config", "soundboard"];  // one forum per app
     const ordre = q.get("tri") === "populaires" ? "likes DESC, f.installs DESC, f.id DESC" : "f.id DESC";  // never user text in the SQL
-    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, k.duree, c.nom, c.discord_nom, " +
+    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, f.officiel, k.duree, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
       "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +
       VX_RANG +
-      "FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id LEFT JOIN vx_clips k ON k.config_id = f.id " +
-      "WHERE COALESCE(f.type, 'config') IN (?, ?) AND (COALESCE(f.type, 'config') <> 'clip' OR k.message IS NOT NULL) ORDER BY " + ordre + " LIMIT 100")
+      "FROM vx_configs f LEFT JOIN vx_comptes c ON c.id = f.compte_id LEFT JOIN vx_clips k ON k.config_id = f.id " +
+      "WHERE (c.id IS NOT NULL OR f.officiel = 1) AND COALESCE(f.type, 'config') IN (?, ?) AND (COALESCE(f.type, 'config') <> 'clip' OR k.message IS NOT NULL) ORDER BY " + ordre + " LIMIT 100")
       .bind(c ? c.id : 0, VX_CEO, env.PROPRIO || VX_CEO, types[0], types[1]).all();
     const ceo = vxEstCeo(env, c);
     return json({
       premium: c ? await vxPremium(env, c) : false,
       configs: r.results.map(x => ({ id: x.id, type: x.type || "config", sons: x.nb_sons || 0, titre: x.titre, micro: x.micro, casque: x.casque, cree: x.cree, installs: x.installs,
-        duree: x.duree || 0, likes: x.likes, aime: !!x.aime, auteur: x.nom || x.discord_nom || "Membre", rang: x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
+        duree: x.duree || 0, likes: x.likes, aime: !!x.aime, officiel: !!x.officiel, auteur: x.officiel ? "Visxeur" : x.nom || x.discord_nom || "Membre", rang: x.officiel ? "ceo" : x.rang, supprimable: !!c && (ceo || x.compte_id === c.id) })),
     });
   }
-  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
   let r;
+  const lire = p.match(/^\/visxeur\/api\/forum\/(\d+)$/);
+  // Les profils officiels s'installent sans compte ni Premium
+  const officiel = lire && m === "GET" && await env.DB.prepare("UPDATE vx_configs SET installs = installs + 1 WHERE id = ? AND officiel = 1 RETURNING id, titre, type, reglages").bind(Number(lire[1])).first();
+  if (officiel) return json({ id: officiel.id, titre: officiel.titre, type: officiel.type, reglages: JSON.parse(officiel.reglages) });
+  if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
   if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)\/supprimer$/)) && m === "POST") {
     const f = await env.DB.prepare("SELECT f.compte_id, k.salon, k.message FROM vx_configs f LEFT JOIN vx_clips k ON k.config_id = f.id WHERE f.id = ?").bind(Number(r[1])).first();
     if (!f) return json({ erreur: "Config introuvable." }, 404);

@@ -213,6 +213,36 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal((await call("POST", "/visxeur/api/forum/99999/aimer", { bearer: freeTok })).status, 404);
   db.prepare("DELETE FROM vx_configs WHERE titre = 'Vieux'").run();
   console.log("likes ok");
+  // Official profiles: listed under the name Visxeur, installed without an account or Premium, and made of free settings only
+  const officiels = JSON.parse(readFileSync(new URL("./profils-officiels.json", import.meta.url), "utf8"));
+  const libres = { brightness: 100, contrast: 100, exposure: 100, gamma: 2, hue: 360, saturation: 50, vibrance: 50, red: 100, green: 100, blue: 100 };
+  for (const o of officiels) {
+    assert.ok(o.titre.length <= 60 && Object.entries(o.reglages).every(([k, v]) => k in libres && Math.abs(v) <= libres[k]), o.titre);
+    db.prepare("INSERT INTO vx_configs (compte_id, titre, reglages, cree, type, officiel) VALUES (0, ?, ?, 0, 'vision', 1)").run(o.titre, JSON.stringify(o.reglages));
+  }
+  db.prepare("INSERT INTO vx_configs (compte_id, titre, reglages, cree, type) VALUES (0, 'Sans compte', '{}', 0, 'vision')").run();
+  const vus = (await call("GET", "/visxeur/api/forum?app=vision")).data.configs;
+  assert.deepEqual([vus.length, vus[0].officiel, vus[0].auteur, vus[0].rang, vus[0].supprimable], [officiels.length + 1, true, "Visxeur", "ceo", false]);
+  assert.equal(vus.at(-1).officiel, false);
+  const pris = await call("GET", "/visxeur/api/forum/" + vus[0].id);
+  assert.deepEqual([pris.status, pris.data.type, pris.data.reglages], [200, "vision", officiels.at(-1).reglages]);
+  assert.equal((await call("GET", "/visxeur/api/forum?app=vision")).data.configs[0].installs, 1);
+  assert.equal((await call("POST", "/visxeur/api/forum/" + vus[0].id + "/supprimer", { bearer: freeTok })).status, 403);
+  db.prepare("DELETE FROM vx_configs WHERE compte_id = 0").run();
+  // Profile codes: made with an account (free too), read by anyone, the same settings give the same code
+  const profil = { nom: "Ma nuit", reglages: { gamma: 1.4, saturation: 120 } };
+  assert.equal((await call("POST", "/visxeur/api/profil", { body: profil })).status, 401);
+  const code = (await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: profil })).data.code;
+  assert.match(code, /^VX-[A-Z2-9]{4}$/);
+  assert.equal((await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: profil })).data.code, code);
+  assert.deepEqual((await call("GET", "/visxeur/api/profil/" + code)).data, profil);
+  assert.equal((await call("GET", "/visxeur/api/profil/VX-1111")).status, 404);
+  assert.equal((await call("GET", "/visxeur/api/profil/VX-ZZZZ")).status, code === "VX-ZZZZ" ? 200 : 404);
+  assert.equal((await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: { nom: "x", reglages: { a: "<b>" } } })).status, 400);
+  assert.equal((await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: { nom: " ", reglages: {} } })).status, 400);
+  for (let i = 1; i < 20; i++) assert.equal((await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: { nom: "n" + i, reglages: {} } })).status, 200);
+  assert.equal((await call("POST", "/visxeur/api/profil", { bearer: freeTok, body: { nom: "trop", reglages: {} } })).status, 429);
+  console.log("official profiles and codes ok");
   // Crash report: no account needed, capped size, shown in the panel per app
   assert.equal((await call("POST", "/visxeur/api/crash", { body: { app: "optic", version: "0.6.0", texte: "x".repeat(9000) } })).status, 200);
   const cr = (await mod.vxPanel(env)).crashs;

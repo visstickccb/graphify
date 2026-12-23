@@ -164,7 +164,7 @@ struct GlassDialog : juce::Component
         }
         r.removeFromTop(22);
         auto row = r.removeFromTop(44);
-        const int bw = 150, total = bw * (int) btns.size() + 10 * ((int) btns.size() - 1);
+        const int n = (int) btns.size(), bw = juce::jmin(150, (r.getWidth() - 10 * (n - 1)) / n), total = bw * n + 10 * (n - 1);
         row = row.withSizeKeepingCentre(total, 44);
         for (auto& b : btns) { b->setBounds(row.removeFromLeft(bw)); row.removeFromLeft(10); }
     }

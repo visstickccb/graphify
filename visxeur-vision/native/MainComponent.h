@@ -20,6 +20,7 @@ struct ProfilesPanel;
 struct Preview;
 struct FilterCard;
 struct VisionCard;
+struct BlindCard;
 struct SightPage;
 struct NewsPage;
 struct GuidePage;
@@ -92,7 +93,16 @@ private:
     void profileMenu(const juce::String& name);
     void exportProfile(const juce::String& name);
     void importProfile();
-    void importShots();
+    juce::String adopt(const juce::String& name, const juce::var& settings);
+    void shareMenu();
+    void makeCode();
+    void useCode();
+    void makePoster();
+    void savePoster();
+    void exportObs();
+    void setBlind(int kind);
+    int blind() const;
+    void importShots(std::function<void()> then = {});
     void selectTab(int index);
     void applyAccount();
     void accountMenu();
@@ -149,7 +159,7 @@ private:
     juce::Label brand, heading, sub;
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
         closeBtn { ui::CaptionButton::Kind::close };
-    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad },
+    ui::Pill power { "", ui::Pill::Look::grad }, screensBtn { "" }, shareBtn { ui::tx("Partager") }, accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad },
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     std::unique_ptr<juce::Button> soundBtn;
     ui::Flags flags { [this](bool english) { speak(english); } };
@@ -211,7 +221,7 @@ private:
     std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start
-    static constexpr const char* kNews = "1.2";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.5";  // the last news page; to change when there is something worth showing
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };

@@ -63,12 +63,46 @@ struct Preview : juce::Component
 
     void add(const juce::File& f) { shots.push_back({ f, f.getFileNameWithoutExtension() }); }
 
-    static juce::Image load(const Shot& s)
+    static juce::Image load(const Shot& s, int widest = 1280)
     {
         const auto img = s.data != nullptr ? juce::ImageFileFormat::loadFrom(s.data, (size_t) s.size) : juce::ImageFileFormat::loadFrom(s.file);
         if (!img.isValid()) return {};
-        const int w = juce::jmin(1280, img.getWidth());
+        const int w = juce::jmin(widest, img.getWidth());
         return img.rescaled(w, juce::jmax(1, img.getHeight() * w / img.getWidth()), juce::Graphics::mediumResamplingQuality).convertedToFormat(juce::Image::RGB);
+    }
+
+    bool ownPicture() const { return shots[(size_t) selected].file != juce::File(); }
+
+    // The before / after picture to post: the whole screenshot at its size, cut in two where the line is, with the names and the logo
+    juce::Image poster(const vv::Values& v) const
+    {
+        auto img = load(shots[(size_t) selected], 3840);
+        if (!img.isValid()) return {};
+        if (hour > 0.0f) img = nightfall(img, hour);  // as it is shown
+        const auto lit = filtered(img, v);
+        const float k = (float) juce::jmin(img.getWidth(), img.getHeight() * 16 / 9) / 1280.0f, w = (float) img.getWidth() / k, h = (float) img.getHeight() / k;
+        const float x = w * juce::jlimit(0.2f, 0.8f, split);
+        juce::Graphics g(img);
+        g.drawImage(lit, juce::roundToInt(x * k), 0, img.getWidth(), img.getHeight(), juce::roundToInt(x * k), 0, img.getWidth(), img.getHeight());
+        g.addTransform(juce::AffineTransform::scale(k));
+        g.setColour(juce::Colours::white);
+        g.fillRect(x - 1.5f, 0.0f, 3.0f, h);
+        tag(g, tx("AVANT"), 28.0f, 28.0f, 84.0f);
+        tag(g, tx("APRÈS"), w - 112.0f, 28.0f, 84.0f);
+        const auto mark = juce::Rectangle<float>(176.0f, 52.0f).withCentre({ x, h - 56.0f });
+        g.setColour(dark);
+        g.fillRoundedRectangle(mark, 26.0f);
+        drawEye(g, mark.withWidth(52.0f).reduced(11.0f), 0.7f, cyan);
+        g.setColour(text);
+        g.setFont(font(18.0f, true));
+        g.drawText("VX OPTIC", mark.withTrimmedLeft(52.0f), juce::Justification::centredLeft, false);
+        if (!ownPicture())
+        {
+            g.setColour(juce::Colours::white.withAlpha(0.8f));
+            g.setFont(font(13.0f));
+            g.drawText(tx("Rust © Facepunch Studios"), juce::Rectangle<float>(w, h).reduced(28.0f, 20.0f), juce::Justification::bottomRight, false);
+        }
+        return img;
     }
 
     // Pictures are only in memory while the window is on the screen
@@ -101,7 +135,7 @@ struct Preview : juce::Component
     void show(const vv::Values& v, bool filterOn)
     {
         raw = filterOn;
-        after = raw ? juce::Image() : filtered(scene, v);
+        after = raw ? juce::Image() : through(scene, vv::Table(vv::times(vv::helpBlind(blind), vv::matrix(v)), vv::ramp(v)));
         repaint(hero());
     }
 
@@ -309,6 +343,7 @@ struct Preview : juce::Component
     juce::TimedCallback fade { [this] { if (juce::Time::getMillisecondCounterHiRes() - fading >= kFade) endFade(); else repaint(hero()); } };
     std::vector<Shot> shots;
     int selected = 1, hover = -1;
+    int blind = vv::seesAll;  // colour blindness correction to show, when it is not on the screen already
     float split = 0.5f;
     float hour = 0.0f;
     bool raw = false, sliding = false, darkening = false;

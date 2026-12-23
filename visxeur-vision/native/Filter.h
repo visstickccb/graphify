@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <regex>
 #include <string>
 
 // Screen filter maths, without JUCE (tested in tests/filter_test.cpp).
@@ -134,6 +136,68 @@ inline bool isIdentity(const Matrix& m)
     for (int i = 0; i < 9; ++i)
         if (std::abs(m[i] - (i % 4 == 0 ? 1.0f : 0.0f)) > 1e-4f) return false;
     return true;
+}
+
+inline Matrix times(const Matrix& a, const Matrix& b)
+{
+    Matrix m {};
+    for (int i = 0; i < 9; ++i)
+        for (int k = 0; k < 3; ++k) m[(size_t) i] += a[(size_t) (i / 3 * 3 + k)] * b[(size_t) (k * 3 + i % 3)];
+    return m;
+}
+
+// Colour blindness: what an eye without its red, green or blue cones sees (Machado, Oliveira and Fernandes, 2009, full strength)
+enum Blind { seesAll, noRed, noGreen, noBlue };
+inline Matrix blindEye(int kind)
+{
+    switch (kind)
+    {
+        case noRed: return { 0.152286f, 1.052583f, -0.204868f, 0.114503f, 0.786281f, 0.099216f, -0.003882f, -0.048116f, 1.051998f };
+        case noGreen: return { 0.367322f, 0.860646f, -0.227968f, 0.280085f, 0.672501f, 0.047413f, -0.011820f, 0.042940f, 0.968881f };
+        case noBlue: return { 1.255528f, -0.076749f, -0.178779f, -0.078411f, 0.930809f, 0.147602f, 0.004733f, 0.691367f, 0.303900f };
+        default: return { 1, 0, 0, 0, 1, 0, 0, 0, 1 };
+    }
+}
+// What that eye loses is moved onto the colours it still tells apart (Fidaner's correction). Greys stay grey
+// shortcut: the simulation is meant for linear light and Windows' colour effect works on the screen's own values; a true one needs a GPU pass
+inline Matrix helpBlind(int kind)
+{
+    auto lost = blindEye(kind);
+    for (int i = 0; i < 9; ++i) lost[(size_t) i] = (i % 4 == 0 ? 1.0f : 0.0f) - lost[(size_t) i];
+    auto m = times(kind == noBlue ? Matrix { 1, 0, 0.7f, 0, 1, 0.7f, 0, 0, 0 } : Matrix { 0, 0, 0, 0.7f, 1, 0, 0.7f, 0, 1 }, lost);
+    for (int i = 0; i < 9; i += 4) m[(size_t) i] += 1.0f;
+    return m;
+}
+
+// The profile code in what someone pasted ("vx 7k2m", "7K2M", a video's whole description), as the site knows it; "" without one
+inline std::string profileCode(const std::string& text)
+{
+    static const std::regex inText("\\bVX[- ]?([A-Z2-9]{4})\\b", std::regex::icase), alone("\\s*([A-Z2-9]{4})\\s*", std::regex::icase);
+    std::smatch m;
+    if (!std::regex_search(text, m, inText) && !std::regex_match(text, m, alone)) return {};
+    auto code = "VX-" + m[1].str();
+    for (auto& c : code) if (c >= 'a' && c <= 'z') c = (char) (c - 32);
+    return code;
+}
+
+// The filter as a colour table for OBS ("Appliquer une LUT"): the .cube format, red goes fastest
+inline std::string cube(const Matrix& m, const Ramp& r, int n = 64)
+{
+    std::string out = "TITLE \"VX Optic\"\nLUT_3D_SIZE " + std::to_string(n) + "\n";
+    out.reserve((size_t) (n * n * n * 27 + 64));
+    for (int i = 0; i < n * n * n; ++i)
+    {
+        const float in[3] = { (float) (i % n) / (float) (n - 1), (float) (i / n % n) / (float) (n - 1), (float) (i / n / n) / (float) (n - 1) };
+        for (size_t c = 0; c < 3; ++c)
+        {
+            const float x = clamp01(m[c * 3] * in[0] + m[c * 3 + 1] * in[1] + m[c * 3 + 2] * in[2]) * 255.0f;
+            const auto k = (size_t) std::min(254.0f, x);
+            char text[16];
+            std::snprintf(text, sizeof text, "%.6f%c", r[c][k] + (r[c][k + 1] - r[c][k]) * (x - (float) k), c < 2 ? ' ' : '\n');
+            out += text;
+        }
+    }
+    return out;
 }
 
 // One pixel through the whole filter, in the screen's order: matrix, then ramp (for the image previews)

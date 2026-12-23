@@ -10,6 +10,7 @@
 #include "Chime.h"
 #include "Cut.h"
 #include <random>
+#include <sstream>
 #include <tuple>
 #include <cassert>
 #include <cstdio>
@@ -33,6 +34,72 @@ int main()
     v[saturation] = -100;
     const auto m = matrix(v);
     for (int j = 0; j < 3; ++j) assert(std::abs(m[j] - m[3 + j]) < 1e-5f && std::abs(m[j] - m[6 + j]) < 1e-5f);
+
+    // Colour blindness: greys stay grey, and two colours that eye mixes up end up further apart for it
+    assert(isIdentity(helpBlind(seesAll)));
+    {
+        auto see = [](const Matrix& m, std::array<float, 3> c)
+        {
+            std::array<float, 3> o {};
+            for (size_t i = 0; i < 3; ++i) o[i] = clamp01(m[i * 3] * c[0] + m[i * 3 + 1] * c[1] + m[i * 3 + 2] * c[2]);
+            return o;
+        };
+        auto apart = [](auto a, auto b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+        const std::array<float, 3> grey { 0.5f, 0.5f, 0.5f }, pairs[][2] { {}, { { 0.7f, 0.2f, 0.2f }, { 0.35f, 0.3f, 0.2f } }, { { 0.75f, 0.3f, 0.2f }, { 0.4f, 0.5f, 0.2f } }, { { 0.3f, 0.5f, 0.8f }, { 0.3f, 0.62f, 0.5f } } };
+        for (int k : { noRed, noGreen, noBlue })
+        {
+            assert(apart(see(helpBlind(k), grey), grey) < 1e-3f);
+            const auto eye = blindEye(k);
+            const float before = apart(see(eye, pairs[k][0]), see(eye, pairs[k][1])), after = apart(see(eye, see(helpBlind(k), pairs[k][0])), see(eye, see(helpBlind(k), pairs[k][1])));
+            std::printf("colour blind %d: %.3f apart, then %.3f\n", k, before, after);
+            assert(after > 1.3f * before);
+        }
+    }
+
+    for (auto* t : { "VX-7K2M", " vx 7k2m ", "7k2m", "vx7K2M", "Mon réglage : VX-7K2M, à coller dans VX Optic !" }) assert(profileCode(t) == "VX-7K2M");
+    for (auto* t : { "", "VX Optic", "VX-7K2", "VX-7K2MM", "bonjour", "VX-1O0I" }) assert(profileCode(t).empty());
+
+    // The table for OBS, read back as OBS does (between its points): the same colours as on the screen
+    for (const int n : { 33, 64 })
+    {
+        auto v = presetValues(presets.back());
+        v[saturation] = 150;
+        std::istringstream file(cube(matrix(v), ramp(v), n));
+        std::string word;
+        std::getline(file, word);
+        int size = 0;
+        file >> word >> size;
+        assert(word == "LUT_3D_SIZE" && size == n);
+        std::vector<float> t;
+        for (float f; file >> f;) t.push_back(f);
+        assert(t.size() == (size_t) (n * n * n * 3));
+        float worst = 0, sum = 0;
+        int seenColours = 0;
+        for (int R = 0; R < 256; R += 5)
+            for (int G = 0; G < 256; G += 5)
+                for (int B = 0; B < 256; B += 5, ++seenColours)
+                {
+                    unsigned char o[] { (unsigned char) R, (unsigned char) G, (unsigned char) B };
+                    pixel(matrix(v), ramp(v), o[0], o[1], o[2]);
+                    float got[3] {};
+                    const float p[] { R * (n - 1) / 255.0f, G * (n - 1) / 255.0f, B * (n - 1) / 255.0f };
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        float w = 1;
+                        int at = 0;
+                        for (int a = 0, step = 1; a < 3; ++a, step *= n)
+                        {
+                            const int i = std::min(n - 2, (int) p[a]);
+                            w *= k >> a & 1 ? p[a] - i : 1 - p[a] + i;
+                            at += (i + (k >> a & 1)) * step;
+                        }
+                        for (int c = 0; c < 3; ++c) got[c] += w * t[(size_t) (at * 3 + c)];
+                    }
+                    for (int c = 0; c < 3; ++c) { const float e = std::abs(got[c] * 255.0f - o[c]); worst = std::max(worst, e); sum += e; }
+                }
+        std::printf("obs %d: %.2f off on average, %.1f at worst (of 255)\n", n, sum / (float) (seenColours * 3), worst);
+        assert(sum / (float) (seenColours * 3) < 2.0f);
+    }
 
     // Every slider at both ends, then all at their low or high end: ramps stay in 0..1 and never decrease
     auto check = [](const Values& values)
