@@ -77,6 +77,8 @@ private:
         void minimisationStateChanged(bool) override { tell(); }
         void tell() { if (auto* m = dynamic_cast<MainComponent*>(getContentComponent())) m->windowShown(isVisible() && !isMinimised()); }
 
+        bool keyPressed(const juce::KeyPress& k) override { return getContentComponent()->keyPressed(k); }  // nothing clicked yet: Ctrl + V works all the same
+
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
 

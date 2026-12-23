@@ -100,6 +100,7 @@ Shot "7-profil-du-jeu"
 Key 0x1B $true; Key 0x1B $false
 Start-Sleep 1
 [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))
+"clipboard has a picture: $([System.Windows.Forms.Clipboard]::ContainsImage())" | Add-Content screens-test.txt
 Key 0x11 $true; Key 0x56 $true; Key 0x56 $false; Key 0x11 $false
 Start-Sleep 3
 Shot "8-look"

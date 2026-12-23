@@ -1207,7 +1207,18 @@ ui::LookPage* MainComponent::openLook()
             if (look != nullptr && fc.getResult() != juce::File()) look->use(fc.getResult());
         });
     };
-    look->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->look = nullptr; }); };
+    look->onClose = [self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        juce::MessageManager::callAsync([self]
+        {
+            if (self == nullptr) return;
+            self->look = nullptr;
+            self->comparing = false;
+            if (self->active) self->glide();
+        });
+    };
+    comparing = true;  // its pictures show the look themselves
+    if (active) glide();
     appear(*look);
     look->grabKeyboardFocus();
     return look.get();
@@ -1839,6 +1850,7 @@ void MainComponent::profileMenu(const juce::String& name)
                    remember();
                    past.back() = { name, valuesOf(name), custom, strengthOf(name) };  // Ctrl + Z brings it back
                    user.erase(std::remove_if(user.begin(), user.end(), [&](auto& u) { return u.first == name; }), user.end());
+                   strengths.erase(name);  // a new profile of that name starts at full strength
                    select(selected == name ? customName() : selected);
                });
     });
