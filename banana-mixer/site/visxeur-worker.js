@@ -38,6 +38,8 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_parrainages (filleul TEXT PRIMARY KEY, parrain_id INTEGER, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS gw (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, texte TEXT, jours INTEGER, gagnants INTEGER, invitations INTEGER, fin INTEGER, statut TEXT DEFAULT 'ouvert', message_id TEXT, channel_id TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS gw_participants (gw_id INTEGER, membre TEXT, nom TEXT, date INTEGER, gagne INTEGER DEFAULT 0, donne INTEGER DEFAULT 0, PRIMARY KEY (gw_id, membre))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, membre TEXT, sujet TEXT, salon TEXT, cree INTEGER, statut TEXT DEFAULT 'ouvert')"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS patch_notes (id TEXT PRIMARY KEY, note TEXT, cree INTEGER, statut TEXT DEFAULT 'brouillon')"),
   ]);
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
@@ -1154,4 +1156,169 @@ async function tiktokPanel(env, request) {
   if (err) return json({ erreur: err === 500 ? "Discord a refusé le message." : err < 500 ? "TikTok ne trouve pas cette vidéo sur @" + TIKTOK + "." : "TikTok ne répond pas, réessaie plus tard." }, 400);
   await noter(env, "TikTok envoyé dans #content-média");
   return json({ ok: true });
+}
+
+// ---------- Boutons du bot : tickets, rôles à choisir, patch-notes ----------
+const VX_ROLE_CREATOR = "1578930906968887299", VX_SALON_SUPPORT = "1578930924823777320";
+const editer = (env, it, content, components = []) => discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { content, components, allowed_mentions: { parse: [] } });
+
+// Renvoie la réponse à donner tout de suite à Discord, ou null si le bouton n'est pas d'ici
+function botClic(env, it, ctx) {
+  const id = String((it.type === 3 && it.data && it.data.custom_id) || ""), m = it.member;
+  const faire = (p, type) => {
+    ctx.waitUntil(p.catch(err => repondre(env, it, "⚠️ Erreur : " + String(err && err.message || err).slice(0, 300), false)));
+    return Response.json(type === 6 ? { type } : { type: 5, data: { flags: 64 } }); // 6 : le message cliqué est modifié ; 5 : réponse privée
+  };
+  if (id.startsWith("pn:") && (it.user || m.user).id === env.PROPRIO) return faire(pnPublier(env, it, id.slice(3)), 6);
+  if (!m) return null; // le reste ne se clique que sur le serveur
+  if (id === "ticket") return Response.json({ type: 4, data: { flags: 64, content: "Ton ticket parle de quoi ?", components: [{ type: 1, components: [{ type: 3, custom_id: "ticket_sujet", placeholder: "Choisis le sujet",
+    options: Object.entries(TICKET_SUJETS).map(([value, [emoji, label, description]]) => ({ value, label, description, emoji: { name: emoji } })) }] }] } });
+  if (id === "ticket_sujet") return faire(ticketOuvrir(env, it, it.data.values[0]), 6);
+  if (/^ticket_fermer:\d+$/.test(id)) return faire(ticketFermer(env, it, Number(id.slice(14))));
+  if (id.startsWith("role:")) return faire(roleChoisir(env, it, id.slice(5)));
+  return null;
+}
+
+// Un ticket est un fil privé de #support : seuls la personne et le staff le voient. Fermé, il est verrouillé et reste lisible, images comprises.
+const TICKET_SUJETS = {
+  optic: ["🖥️", "VX Optic", "Filtre, clips, réticule, performance"], audio: ["🎙️", "Visxeur Audio", "Micro, voix, soundboard"],
+  premium: ["👑", "Premium", "Obtenir un grade, ou grade non reconnu"], bot: ["🤖", "Bot sur mesure", "Un bot pour ton serveur, une démo, un devis"],
+};
+const TICKETS_PAR_JOUR = 5;
+
+async function ticketOuvrir(env, it, sujet) {
+  if (!Object.hasOwn(TICKET_SUJETS, sujet)) return editer(env, it, "Ce sujet n'existe pas.");
+  await vxTables(env);
+  const u = it.member.user, [emoji, nom] = TICKET_SUJETS[sujet], maintenant = Date.now();
+  const deja = await env.DB.prepare("SELECT * FROM tickets WHERE membre = ? AND statut = 'ouvert'").bind(u.id).first();
+  if (deja) {
+    if (deja.salon ? (await discord(env, "GET", "/channels/" + deja.salon)).code !== 404 : maintenant - deja.cree < 60000) return editer(env, it, "Tu as déjà un ticket ouvert" + (deja.salon ? " : <#" + deja.salon + ">" : ", il arrive."));
+    await env.DB.prepare("UPDATE tickets SET statut = 'ferme' WHERE id = ?").bind(deja.id).run(); // fil supprimé à la main, ou jamais créé
+  }
+  // Une seule requête : la place est prise avant de créer le fil, deux clics en même temps n'ouvrent qu'un ticket
+  const t = await env.DB.prepare("INSERT INTO tickets (membre, sujet, cree) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE membre = ? AND statut = 'ouvert') AND (SELECT COUNT(*) FROM tickets WHERE membre = ? AND cree > ?) < ? RETURNING id")
+    .bind(u.id, sujet, maintenant, u.id, u.id, maintenant - 86400000, TICKETS_PAR_JOUR).first();
+  if (!t) return editer(env, it, "Un seul ticket à la fois, et " + TICKETS_PAR_JOUR + " par jour. Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
+  const f = await discord(env, "POST", "/channels/" + VX_SALON_SUPPORT + "/threads", { name: emoji + " " + nom + " · " + texte(u.global_name || u.username, 60), type: 12, invitable: false, auto_archive_duration: 10080 }, "Ticket " + t.id);
+  // Citer quelqu'un dans un fil privé l'y fait entrer : la personne et le staff sont prévenus par ce premier message
+  const m = f.ok ? await discord(env, "POST", "/channels/" + f.data.id + "/messages", { content: "<@" + u.id + "> <@&" + VX_ROLE_STAFF + "> <@&" + VX_ROLE_CREATOR + ">", allowed_mentions: { users: [u.id], roles: [VX_ROLE_STAFF, VX_ROLE_CREATOR] },
+    embeds: [{ color: BLEU, title: emoji + " " + nom, description: "Explique ce qu'il te faut, avec une capture d'écran si tu peux. Le Staff te répond ici.\n\nSeuls toi et le Staff voyez ce fil. La conversation est gardée après la fermeture.", footer: { text: "Ticket " + t.id } }],
+    components: [{ type: 1, components: [{ type: 2, style: 2, custom_id: "ticket_fermer:" + t.id, emoji: { name: "🔒" }, label: "Fermer le ticket" }] }] }) : f;
+  if (!m.ok) {
+    if (f.ok) await discord(env, "DELETE", "/channels/" + f.data.id, undefined, "Ticket impossible à ouvrir");
+    await env.DB.prepare("DELETE FROM tickets WHERE id = ?").bind(t.id).run();
+    return editer(env, it, "⚠️ Discord refuse d'ouvrir le ticket (" + m.code + "). Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
+  }
+  await env.DB.prepare("UPDATE tickets SET salon = ? WHERE id = ?").bind(f.data.id, t.id).run();
+  await editer(env, it, "✅ Ton ticket est ouvert : <#" + f.data.id + ">");
+}
+
+async function ticketFermer(env, it, id) {
+  await vxTables(env);
+  const t = await env.DB.prepare("SELECT * FROM tickets WHERE id = ?").bind(id).first(), u = it.member.user;
+  if (!t || t.statut !== "ouvert") return repondre(env, it, "Ce ticket est déjà fermé.", false);
+  if (u.id !== t.membre && !(it.member.roles || []).includes(VX_ROLE_STAFF) && !(await estFondateur(env, it))) return repondre(env, it, "Seuls la personne du ticket et le Staff peuvent le fermer.", false);
+  if (!(await env.DB.prepare("UPDATE tickets SET statut = 'ferme' WHERE id = ? AND statut = 'ouvert' RETURNING id").bind(id).first())) return repondre(env, it, "Ce ticket est déjà fermé.", false);
+  await discord(env, "POST", "/channels/" + t.salon + "/messages", { content: "🔒 Ticket fermé par <@" + u.id + ">.", allowed_mentions: { parse: [] } });
+  await repondre(env, it, "🔒 Ticket fermé. La conversation reste lisible ici.", true); // avant de ranger le fil : on ne répond plus dans un fil rangé
+  const r = await discord(env, "PATCH", "/channels/" + t.salon, { archived: true, locked: true }, "Ticket " + id + " fermé");
+  if (!r.ok) {
+    await env.DB.prepare("UPDATE tickets SET statut = 'ouvert' WHERE id = ?").bind(id).run();
+    return repondre(env, it, "⚠️ Discord refuse de fermer le fil (" + r.code + "). Réessaie.", false);
+  }
+  await log(env, "🎫 **Ticket " + id + " · " + TICKET_SUJETS[t.sujet][1] + "** de <@" + t.membre + ">, fermé par <@" + u.id + ">.\nToute la conversation : <#" + t.salon + ">", BLEU);
+}
+
+// Rôles à choisir : sans aucun droit, ils servent à ne prévenir que les personnes concernées (liste « Mentionner » du panel)
+const ROLES_CHOIX = {
+  fr: ["Français", "1585330128102236220"], en: ["English", "1585330129742336065"],
+  rust: ["Rust", "1585330130559967344"], valorant: ["Valorant", "1585330131759530084"], cs2: ["CS2", "1585330133110235146"], fortnite: ["Fortnite", "1585330134322249829"], apex: ["Apex Legends", "1585330137770102986"],
+  warzone: ["Warzone", "1585330138831397068"], tarkov: ["Tarkov", "1585330140064522402"], minecraft: ["Minecraft", "1585330143017181276"], gta: ["GTA V", "1585330145777029150"], lol: ["League of Legends", "1585330146855100567"],
+};
+async function roleChoisir(env, it, cle) {
+  if (!Object.hasOwn(ROLES_CHOIX, cle)) return repondre(env, it, "Ce rôle n'existe plus.", false);
+  const [nom, id] = ROLES_CHOIX[cle], a = new Set(it.member.roles || []), chemin = "/guilds/" + env.GUILD_ID + "/members/" + it.member.user.id + "/roles/", retire = a.has(id);
+  const r = await discord(env, retire ? "DELETE" : "PUT", chemin + id, undefined, "Choisi par le membre");
+  if (!r.ok) return repondre(env, it, "⚠️ Discord refuse (" + r.code + "). Réessaie dans une minute.", false);
+  retire ? a.delete(id) : a.add(id);
+  const autre = { fr: ROLES_CHOIX.en[1], en: ROLES_CHOIX.fr[1] }[cle]; // une seule langue à la fois
+  if (autre && !retire && a.has(autre) && (await discord(env, "DELETE", chemin + autre, undefined, "Une seule langue")).ok) a.delete(autre);
+  const liste = Object.values(ROLES_CHOIX).filter(([, x]) => a.has(x)).map(([n]) => n).join(", ");
+  await repondre(env, it, a.has(ROLES_CHOIX.en[1])
+    ? (retire ? "➖ **" + nom + "** removed." : "✅ **" + nom + "** added.") + (liste ? "\nYour roles: " + liste + ". Click again to remove one." : "")
+    : (retire ? "➖ **" + nom + "** retiré." : "✅ **" + nom + "** ajouté.") + (liste ? "\nTes rôles : " + liste + ". Reclique pour en retirer un." : ""), true);
+}
+
+// Merci à chaque boost, avec ce que Booster débloque. Appelée avec la liste des membres déjà lue pour le rôle d'arrivée : aucun appel de plus.
+// shortcut: Discord ne donne que la date du premier boost de chacun, un deuxième boost de la même personne ne se voit pas
+async function boosts(env, membres) {
+  const dates = {};
+  for (const m of membres) if (m.premium_since) dates[m.user.id] = m.premium_since;
+  const vus = JSON.stringify(dates);
+  if (MEMOIRE.boosts === vus) return;
+  const avant = JSON.parse((await lire(env, "boosts")) || "null");
+  await ecrire(env, "boosts", JSON.stringify(Object.assign({}, avant, dates))); // avant d'écrire à la personne : jamais deux fois merci
+  MEMOIRE.boosts = vus;
+  const salon = avant && await salonId(env, "discussion"); // premier passage : ceux qui boostent déjà sont seulement notés
+  if (salon) for (const id in dates) if (avant[id] !== dates[id]) await discord(env, "POST", "/channels/" + salon + "/messages", { content: "<@" + id + ">", allowed_mentions: { users: [id] },
+    embeds: [{ color: 0xB44CFF, title: "💜 Merci pour le boost !", description: "Tu passes **Booster**. Dans les applis, ça t'ouvre :\n\n**VX Optic**\n- Saturation et vibrance jusqu'à 62\n- Formes Carré et Losange pour le réticule\n\n**Visxeur Audio**\n- 5 sons dans la soundboard\n- Voix UHQ\n- Compresseur" }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, url: env.URL_BOT + "/visxeur", label: "Activer mon grade" }] }] });
+}
+
+// Patch-notes : le texte est dans le dépôt. Dès que la version est téléchargeable, le bot l'envoie en privé au Creator, qui le publie d'un clic.
+const PN_DOSSIER = "https://raw.githubusercontent.com/" + VX_DEPOT + "/claude/install-3-skills-ac5f0i/visxeur-discord/", PN_SALON = "1581029739085176944";
+
+async function pnEnvoyer(env, salon, n, ping) {
+  const images = ["patch-notes.jpg"].concat(n.logo || []), f = new FormData(), dit = content => ({ type: 10, content }), trait = { type: 14, divider: true, spacing: 2 };
+  const [debut, ...suite] = n.textes, premier = n.logo ? { type: 9, components: [dit(debut)], accessory: { type: 11, media: { url: "attachment://" + n.logo } } } : dit(debut);
+  f.append("payload_json", JSON.stringify({
+    flags: 32768, allowed_mentions: { roles: ping ? [VX_ROLE_CLIENT] : [] }, attachments: images.map((filename, id) => ({ id, filename })),
+    components: (ping ? [dit("<@&" + VX_ROLE_CLIENT + ">")] : []).concat({ type: 17, accent_color: BLEU, components: [
+      { type: 12, items: [{ media: { url: "attachment://patch-notes.jpg" } }] }, premier, ...suite.flatMap(t => [trait, dit(t)]),
+      trait, dit("**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>"),
+    ] }),
+  }));
+  for (const [i, nom] of images.entries()) {
+    const r = await fetch(PN_DOSSIER + "images/" + nom, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(nom + " : " + r.status);
+    f.append("files[" + i + "]", await r.blob(), nom);
+  }
+  const r = await fetch(API + "/channels/" + salon + "/messages", { method: "POST", headers: { Authorization: "Bot " + env.BOT_TOKEN, "User-Agent": "DiscordBot (https://visstick, 1.0)" }, body: f });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error("Discord a refusé (" + r.status + ") " + JSON.stringify(data).slice(0, 200));
+  return data;
+}
+
+// Toutes les 10 minutes
+async function pnPasser(env, maintenant) {
+  if (Math.floor(maintenant / 60000) % 10 !== 5) return;
+  await vxTables(env);
+  const r = await fetch(PN_DOSSIER + "patch-notes.json", { signal: AbortSignal.timeout(8000) }), mp = await lire(env, "mp_proprio");
+  if (!r.ok || !mp) throw new Error(mp ? "patch-notes.json : " + r.status : "pas de salon privé avec le Creator");
+  for (const n of await r.json()) {
+    if (await env.DB.prepare("SELECT 1 AS x FROM patch_notes WHERE id = ?").bind(n.id).first()) continue;
+    // GitHub redirige (302) vers le fichier s'il existe : la version est vraiment en ligne
+    if ((await fetch("https://github.com/" + VX_DEPOT + "/releases/download/" + n.fichier, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(8000) })).status !== 302) continue;
+    await pnEnvoyer(env, mp, n, false);
+    const b = await discord(env, "POST", "/channels/" + mp + "/messages", { content: "☝️ Voilà ce qui partira dans <#" + PN_SALON + ">, avec le ping Client. Rien n'est publié tant que tu n'as pas cliqué.",
+      components: [{ type: 1, components: [{ type: 2, style: 3, custom_id: "pn:" + n.id, label: "Publier" }] }] });
+    if (!b.ok) throw new Error("bouton refusé (" + b.code + ")");
+    await env.DB.prepare("INSERT INTO patch_notes (id, note, cree) VALUES (?, ?, ?)").bind(n.id, JSON.stringify(n), maintenant).run();
+    return; // un seul par passage
+  }
+}
+
+// Le clic du Creator : publie exactement le texte relu, une seule fois
+async function pnPublier(env, it, id) {
+  await vxTables(env);
+  const p = await env.DB.prepare("UPDATE patch_notes SET statut = 'publie' WHERE id = ? AND statut = 'brouillon' RETURNING note").bind(id).first();
+  if (!p) return editer(env, it, "✅ Déjà publié dans <#" + PN_SALON + ">.");
+  let m;
+  try { m = await pnEnvoyer(env, PN_SALON, JSON.parse(p.note), true); }
+  catch (err) {
+    await env.DB.prepare("UPDATE patch_notes SET statut = 'brouillon' WHERE id = ?").bind(id).run();
+    return editer(env, it, "⚠️ Pas publié : " + texte(err.message, 300) + "\nTu peux réessayer.", it.message.components);
+  }
+  await aimer(env, "/channels/" + PN_SALON + "/messages", m);
+  await editer(env, it, "✅ Publié dans <#" + PN_SALON + ">, avec le ping Client.");
 }
