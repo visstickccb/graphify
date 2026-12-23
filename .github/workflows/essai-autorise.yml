@@ -15,9 +15,7 @@ jobs:
           function ouvrir($nav, $dossier, $appli) { $a = @("--no-first-run","--no-default-browser-check","--user-data-dir=$env:RUNNER_TEMP\$dossier"); if ($appli) { $a += "--app=$u" } else { $a += $u }; Start-Process $nav $a; Start-Sleep 6 }
           function fermer { Get-Process msedge,chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
           & $x acces | Out-Null
-          "== edge appli"; ouvrir $e e1 $true; & $x camera; fermer
-          ouvrir $e e2 $true; & $x demande edge-appli; & $x notif edge-appli
-          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces; & $x notif windows-remis; fermer
-          "== chrome"; ouvrir $c c1 $false; & $x demande chrome-onglet; fermer
-          "== forcer"; ouvrir $e e3 $true; & $x page edge-avant; & $x forcer msedge; Start-Sleep 12; & $x page edge-force-sans-relancer; fermer; ouvrir $e e3 $true; & $x page edge-force-relance; fermer
-          & $x forcer chrome; ouvrir $c c2 $false; & $x page chrome-force; fermer; & $x retirer; reg query HKLM\Software\Policies\Microsoft\Edge /s; ouvrir $e e4 $true; & $x page edge-apres-retrait; fermer; exit 0
+          "== a chaud"; ouvrir $e e1 $true; & $x page avant; & $x forcer msedge; foreach ($t in 3,5,8,12,20) { Start-Sleep $t; & $x page "encore $t s" }
+          Start-Process $e "--app=$u","--user-data-dir=$env:RUNNER_TEMP\e1"; Start-Sleep 4; & $x page "nouvelle fenetre"
+          fermer; ouvrir $e e1 $true; & $x page relance; & $x notif permis
+          $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications"; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; Set-ItemProperty $k ToastEnabled 0 -Type DWord; Start-Sleep 1; & $x notif windows-coupe; & $x acces | Out-Null; "ToastEnabled " + (Get-ItemProperty $k).ToastEnabled; & $x notif windows-remis; fermer; exit 0

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 // Les autorisations que Windows et le navigateur demandent, faites depuis l'appli. Tout se retire.
@@ -25,7 +26,9 @@ static class Autoriser
         using (var k = Registry.LocalMachine.CreateSubKey(Cle(navigateur)))
             if (!k.GetValueNames().Any(n => site.Equals(k.GetValue(n)))) k.SetValue(Enumerable.Range(1, 1000).First(i => k.GetValue(i.ToString()) == null).ToString(), site);
         using (var k = Registry.LocalMachine.OpenSubKey(Lecture, true)) if ("Deny".Equals(k?.GetValue("Value"))) k.SetValue("Value", "Allow");
+        RefreshPolicyEx(true, 1); // prévient les navigateurs ouverts
     }
+    [DllImport("userenv.dll", SetLastError = true)] static extern bool RefreshPolicyEx(bool machine, uint options);
     public static void Retirer(string site)
     {
         foreach (var b in new[] { "msedge", "chrome" })
