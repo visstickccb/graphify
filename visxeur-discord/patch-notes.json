@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.7.1",
+  "fichier": "optic-v1.7.1/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.7.1\n**🚀 Tout optimiser en un clic**\n- Nouveau bouton **Tout optimiser** dans l'onglet Performance : Mode Jeu, enregistrement Xbox coupé, alimentation hautes performances et souris sans accélération, d'un seul clic\n- Il prend aussi le **Hz max** de ton écran s'il tourne en dessous\n- **Réversible** : le même bouton devient **Tout remettre comme avant** et rend tes réglages d'origine"
+  ]
+ },
+ {
   "id": "audio-2.2.2",
   "fichier": "v2.2.2/VisxeurAudio.exe",
   "logo": "logo-audio.png",

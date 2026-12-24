@@ -583,6 +583,8 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Synchro verticale coupée", "Vertical sync off" },
             { "Pas d'attente de l'écran : moins de latence, un peu de déchirure possible", "No waiting for the screen: less latency, some tearing possible" },
             { "Mode Jeu", "Game Mode" },
+            { "Tout optimiser", "Optimise everything" },
+            { "Tout remettre comme avant", "Put everything back" },
             { "Windows donne la priorité au jeu en cours", "Windows gives priority to the game you're playing" },
             { "Enregistrement Xbox coupé", "Xbox recording off" },
             { "La Game Bar ne filme plus en fond (les clips de VX Optic continuent)", "The Game Bar stops filming in the background (VX Optic clips keep working)" },

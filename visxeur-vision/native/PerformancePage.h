@@ -22,6 +22,26 @@ struct PerformancePage : juce::Component, private juce::Timer
         momentary(faster);
         faster.setToggleState(true, juce::dontSendNotification);  // filled look
         faster.onClick = [this] { if (onFaster) onFaster(slow, best); };
+        momentary(optimizeAll);
+        optimizeAll.setToggleState(true, juce::dontSendNotification);  // filled look: the headline action
+        optimizeAll.onClick = [this]
+        {
+            bool allOn = true;
+            for (size_t i = 0; i < win.size(); ++i) allOn = allOn && vv::windowsOption((int) i);
+            const bool target = !allOn;  // tout déjà activé → tout remettre comme avant ; sinon → tout activer
+            bool ok = true;
+            for (size_t i = 0; i < win.size(); ++i)
+            {
+                if (vv::windowsOption((int) i) == target) continue;
+                const auto key = "winBefore" + juce::String((int) i);
+                auto before = props.getValue(key);
+                if (vv::setWindowsOption((int) i, target, before)) { if (target) props.setValue(key, before); }
+                else ok = false;
+            }
+            if (target && slow.isNotEmpty() && onFaster) onFaster(slow, best);  // prend aussi le gain gratuit de rafraîchissement
+            refresh(ok ? juce::String() : tx("Windows a refusé ce réglage sur ce PC."));
+        };
+        addAndMakeVisible(optimizeAll);
         momentary(week);
         for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &winTitle, &name, &note, &week }) addAndMakeVisible(c);
         for (auto* c : std::initializer_list<juce::Component*> { &screenNote, &faster, &limit }) addChildComponent(c);
@@ -87,7 +107,9 @@ struct PerformancePage : juce::Component, private juce::Timer
 
     void refresh(const juce::String& error = {})
     {
-        for (size_t i = 0; i < win.size(); ++i) win[i]->setToggleState(vv::windowsOption((int) i), juce::dontSendNotification);
+        bool allOn = true;
+        for (size_t i = 0; i < win.size(); ++i) { win[i]->setToggleState(vv::windowsOption((int) i), juce::dontSendNotification); allOn = allOn && vv::windowsOption((int) i); }
+        optimizeAll.setButtonText(allOn ? tx("Tout remettre comme avant") : tx("Tout optimiser"));
         const auto cards = vv::graphicsCards();
         name.setText(cards.isEmpty() ? tx("Carte graphique inconnue") : cards.joinIntoString(tx("  ·  ")), juce::dontSendNotification);
         bool any = false;
@@ -188,6 +210,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         a = a.reduced(20, 14);
         b = b.reduced(20, 14);
         winTitle.setBounds(a.removeFromTop(28));
+        optimizeAll.setBounds(a.removeFromTop(h).withSizeKeepingCentre(a.getWidth(), 38));
         for (auto& s : win) s->setBounds(line(a));
         name.setBounds(b.removeFromTop(28));
         for (auto& s : rows) if (s->isVisible()) s->setBounds(line(b));
@@ -211,6 +234,7 @@ private:
     Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };
     Switch amd { tx("Mise à l'échelle par la carte") };
     Pill faster { "", Pill::Look::grad };
+    Pill optimizeAll { tx("Tout optimiser"), Pill::Look::grad };  // one-click: every Windows game option at once
     juce::String slow;  // screen running below what it can do, and the mode it should have
     vv::Mode best;
     juce::StringArray hz;
