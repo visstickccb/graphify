@@ -1,0 +1,105 @@
+#include "FpsMeter.h"
+#include "Display.h"
+#if JUCE_WINDOWS
+#include "ScreenCopy.h"
+#include <thread>
+
+namespace vv
+{
+std::vector<double> pictureWaits(const juce::String& device, double seconds, const std::atomic<bool>& stop)
+{
+    ScreenCopy s;
+    if (s.find(device).isNotEmpty()) return {};
+    s.hurry();
+    LARGE_INTEGER perSecond;
+    QueryPerformanceFrequency(&perSecond);
+    std::vector<double> waits;
+    LONGLONG last = 0;
+    const auto end = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
+    while (!stop && juce::Time::getMillisecondCounterHiRes() < end)
+    {
+        if (s.copy == nullptr)  // at the start (Vision auto's own copy is being given back), or the game changed the screen mode
+        {
+            last = 0;
+            if (!s.duplicate()) { Sleep(100); continue; }
+        }
+        DXGI_OUTDUPL_FRAME_INFO info {};
+        ComPtr<IDXGIResource> r;
+        const auto hr = s.copy->AcquireNextFrame(100, &info, &r);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT) continue;
+        if (FAILED(hr)) { s.copy.Reset(); continue; }
+        if (const auto t = info.LastPresentTime.QuadPart; t != 0)  // 0: the pointer alone moved
+        {
+            const auto n = juce::jmax(1u, (unsigned) info.AccumulatedFrames);  // several since the last look: their wait is shared out
+            if (last != 0 && t > last) waits.insert(waits.end(), n, (double) (t - last) * 1000.0 / (double) perSecond.QuadPart / n);
+            last = t;
+        }
+        s.copy->ReleaseFrame();
+    }
+    return waits;
+}
+
+juce::String fpsSelfTest()
+{
+    WNDCLASSW c {};
+    c.lpfnWndProc = DefWindowProcW;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.lpszClassName = L"VXFpsTest";
+    RegisterClassW(&c);
+    HWND h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE, c.lpszClassName, L"", WS_POPUP | WS_VISIBLE, 40, 40, 400, 300, nullptr, nullptr, c.hInstance, nullptr);
+    MONITORINFOEXW mi {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi);
+    std::vector<double> waits;
+    std::atomic<bool> stop { false };
+    std::thread meter([&] { waits = pictureWaits(juce::String(mi.szDevice), 8.0, stop); });
+    timeBeginPeriod(1);
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    double next = start;
+    for (int i = 0; next < start + 9000.0; ++i)
+    {
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        HDC dc = GetDC(h);
+        const RECT all { 0, 0, 400, 300 };
+        HBRUSH brush = CreateSolidBrush(RGB(i * 37 % 256, i * 91 % 256, 120));
+        FillRect(dc, &all, brush);
+        DeleteObject(brush);
+        ReleaseDC(h, dc);
+        GdiFlush();
+        next += i == 100 ? 400.0 : 1000.0 / 30.0;
+        while (juce::Time::getMillisecondCounterHiRes() < next) Sleep(1);
+    }
+    timeEndPeriod(1);
+    meter.join();
+    DestroyWindow(h);
+    const auto f = fpsOf(waits, currentMode(juce::String(mi.szDevice)).hz);
+    juce::String report;
+    report << (int) waits.size() << " pictures: " << f.mean << " a second, slowest 1 % " << f.low << ", longest wait " << f.freeze << " ms, screen " << f.hz << " Hz\n";
+    if (f.mean < 26 || f.mean > 32 || f.freeze < 380 || f.freeze > 480 || f.low > 12) report << "FAILED: 30 a second (29 with its freeze of 400 ms) were drawn\n";
+    return report;
+}
+}
+#else
+namespace vv
+{
+// For testing only: a game that runs badly, then better at each call
+std::vector<double> pictureWaits(const juce::String&, double, const std::atomic<bool>& stop)
+{
+    static std::atomic<int> call { 0 };
+    const int n = call++;
+    juce::Random r(n + 5);
+    std::vector<double> out;
+    double t = 0;
+    while (t < 20000.0)
+    {
+        const double usual = (n == 0 ? 15.6 : 11.4) + 2.0 * std::sin(t / 2300.0) + (n == 0 ? 1.8 : 0.6) * std::sin(t / 700.0);
+        out.push_back(usual * (0.85 + 0.3 * r.nextDouble()) + (r.nextInt(n == 0 ? 70 : 240) == 0 ? 22.0 + 40.0 * r.nextDouble() : 0.0));
+        t += out.back();
+    }
+    for (int i = 0; i < 20 && !stop; ++i) juce::Thread::sleep(100);
+    return out;
+}
+juce::String fpsSelfTest() { return "Windows only"; }
+}
+#endif

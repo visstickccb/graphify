@@ -176,6 +176,47 @@ inline void glow(juce::Graphics& g, const juce::Path& p, juce::Colour c, int rad
     juce::DropShadow(c, radius, {}).drawForPath(g, p);
 }
 
+// The soft shadow of a shape in `area`, kShade times smaller (a blur has no detail), to keep. JUCE's DropShadow blurs again at each picture, in 2 x radius passes
+// of the graphics card: up to a second each time on a PC without a real one. Here the processor does it, once
+constexpr int kShade = 4;
+inline juce::Image shadeOf(const juce::Path& shape, juce::Rectangle<int> area, juce::Colour c, int radius)
+{
+    const int w = (area.getWidth() + kShade - 1) / kShade, h = (area.getHeight() + kShade - 1) / kShade;
+    const juce::SoftwareImageType plain;
+    juce::Image flat(juce::Image::SingleChannel, w, h, true, plain), soft(juce::Image::SingleChannel, w, h, true, plain), out(juce::Image::ARGB, w, h, true, plain);
+    {
+        juce::Graphics g(flat);
+        g.setColour(juce::Colours::white);
+        g.fillPath(shape, juce::AffineTransform::translation((float) -area.getX(), (float) -area.getY()).scaled(1.0f / (float) kShade));
+    }
+    juce::ImageEffects::applySingleChannelBoxBlurEffect(juce::jmax(1, juce::roundToInt((float) radius / (float) (kShade * kShade))), flat, soft);  // passes: their width grows as a square root
+    juce::Graphics g(out);
+    g.setColour(c);
+    g.drawImageAt(soft, 0, 0, true);
+    return out;
+}
+inline void drawShade(juce::Graphics& g, const juce::Image& shade, juce::Point<int> at)
+{
+    g.setOpacity(1.0f);
+    g.drawImage(shade, juce::Rectangle<int>(at.x, at.y, shade.getWidth() * kShade, shade.getHeight() * kShade).toFloat());
+}
+
+// Under a rounded box, wherever it is
+inline void boxShadow(juce::Graphics& g, juce::Rectangle<float> box, float corner, float alpha, int radius, int down)
+{
+    const auto area = box.getSmallestIntegerContainer().translated(0, down).expanded(radius);
+    const auto key = ("shade " + juce::String(area.getWidth()) + " " + juce::String(area.getHeight()) + " " + juce::String(corner) + " " + juce::String(alpha) + " " + juce::String(radius)).hashCode64();
+    auto shade = juce::ImageCache::getFromHashCode(key);
+    if (shade.isNull())
+    {
+        juce::Path p;
+        p.addRoundedRectangle(box.translated(0.0f, (float) down), corner);
+        shade = shadeOf(p, area, juce::Colours::black.withAlpha(alpha), radius);
+        juce::ImageCache::addImageToCache(shade, key);
+    }
+    drawShade(g, shade, area.getPosition());
+}
+
 inline juce::ColourGradient gradientH(juce::Rectangle<float> r)
 {
     return juce::ColourGradient(magenta, r.getX(), r.getCentreY(), cyan, r.getRight(), r.getCentreY(), false);

@@ -7,7 +7,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, look, strength_, forum, week };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -270,6 +270,26 @@ private:
                 g.fillRoundedRectangle(a.getX() + 24.0f + (float) k * (w + gap), base - h, w, h, juce::jmin(7.0f, h * 0.5f));
             }
         }
+        else if (i == fps)  // two runs of a game: before, then after
+        {
+            static constexpr float was[] { 0.40f, 0.34f, 0.44f, 0.22f, 0.40f, 0.46f, 0.36f, 0.18f, 0.42f, 0.38f, 0.45f, 0.35f }, now[] { 0.70f, 0.66f, 0.74f, 0.60f, 0.72f, 0.80f, 0.71f, 0.63f, 0.78f, 0.73f, 0.80f, 0.76f };
+            const auto plot = a.reduced(26.0f, 0.0f).withTrimmedTop(74.0f).withTrimmedBottom(34.0f);
+            for (auto& [tall, colour, from] : { std::tuple { was, muted, 0.2 }, std::tuple { now, cyan, 1.3 } })
+            {
+                juce::Path p;
+                for (int k = 0; k < 12; ++k)
+                {
+                    const juce::Point<float> at { plot.getX() + plot.getWidth() * (float) k / 11.0f, plot.getBottom() - plot.getHeight() * tall[k] };
+                    if (k == 0) p.startNewSubPath(at); else p.lineTo(at);
+                }
+                const juce::Graphics::ScopedSaveState clip(g);
+                g.reduceClipRegion(plot.withWidth(plot.getWidth() * ease((t - from) / 1.0)).expanded(3.0f).toNearestInt());
+                g.setColour(colour.withAlpha(out));
+                g.strokePath(p.createPathWithRoundedCorners(10.0f), juce::PathStrokeType(3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            badge(g, { a.getX() + 66.0f, a.getY() + 38.0f }, tx("Avant"), muted, ease((t - 0.2) / 0.5) * out);
+            badge(g, { a.getRight() - 66.0f, a.getY() + 38.0f }, tx("Après"), cyan, ease((t - 1.3) / 0.5) * out);
+        }
         else if (i == vision)
         {
             g.drawImageAt(eyes.first, (int) a.getX(), (int) a.getY());
@@ -310,7 +330,7 @@ private:
             const auto p = phone(a);
             juce::Path screen;
             screen.addRoundedRectangle(p, 16.0f);
-            juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 20, { 0, 6 }).drawForPath(g, screen);
+            boxShadow(g, p, 16.0f, 0.5f, 20, 6);
             juce::Graphics::ScopedSaveState s(g);
             g.reduceClipRegion(screen);
             g.drawImageAt(air.first, juce::roundToInt(p.getX()), juce::roundToInt(p.getY()));
@@ -355,7 +375,7 @@ private:
             const auto p = phone(a);
             juce::Path screen;
             screen.addRoundedRectangle(p, 14.0f);
-            juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 20, { 0, 6 }).drawForPath(g, screen);
+            boxShadow(g, p, 14.0f, 0.5f, 20, 6);
             juce::Graphics::ScopedSaveState s(g);
             g.reduceClipRegion(screen);
             const int x = juce::roundToInt(p.getX()), top = juce::roundToInt(p.getY()), half = video.first.getHeight();

@@ -386,7 +386,7 @@ private:
         }
         juce::Path shape;
         shape.addRoundedRectangle(p, 22.0f);
-        juce::DropShadow(juce::Colours::black.withAlpha(0.55f), 34, { 0, 10 }).drawForPath(g, shape);
+        boxShadow(g, p, 22.0f, 0.55f, 34, 10);
         g.setColour(juce::Colour(0xf516181d));
         g.fillPath(shape);
         if (stage == hello) { drawEye(g, juce::Rectangle<float>(86.0f, 86.0f).withCentre({ p.getCentreX(), p.getY() + 88.0f }), 0.35f, cyan, juce::Colours::white, gaze); return; }

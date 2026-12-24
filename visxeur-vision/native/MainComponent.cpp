@@ -85,9 +85,15 @@ struct VisionLook : Theme
         g.fillEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
     }
 
-    void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&) override
+    void drawCallOutBoxBackground(juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path, juce::Image& kept) override  // kept: emptied by the box when it moves
     {
-        juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 18, { 0, 6 }).drawForPath(g, path);
+        if (kept.isNull())
+        {
+            auto low = path;
+            low.applyTransform(juce::AffineTransform::translation(0.0f, 6.0f));
+            kept = shadeOf(low, box.getLocalBounds(), juce::Colours::black.withAlpha(0.5f), 18);
+        }
+        drawShade(g, kept, {});
         g.setColour(juce::Colour(0xff1d2026));
         g.fillPath(path);
     }
@@ -909,6 +915,8 @@ MainComponent::MainComponent()
     };
     performancePage = std::make_unique<ui::PerformancePage>(*props);
     performancePage->week.onClick = [this] { openWeek(); };
+    performancePage->fps.onTest = [this] { askFps(); };
+    performancePage->fps.onPost = [this](const juce::Image& img) { savePicture(img, "Test FPS"); };
     performancePage->onFaster = [this](const juce::String& d, vv::Mode m) { changeMode(d, m, true); };
     addChildComponent(*performancePage);
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
@@ -1033,6 +1041,7 @@ void MainComponent::playAlone() { fluid = std::make_unique<FluidTest>(*this); }
 
 MainComponent::~MainComponent()
 {
+    if (fpsQuit != nullptr) *fpsQuit = true;
     fluid = nullptr;
     removeMouseListener(sounds.get());
     removeMouseListener(&editor->unpick);
@@ -1430,8 +1439,8 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
-            { ui::NewsPage::live, "VX Live", tx("Tes viewers voient enfin ton filtre : TikTok LIVE Studio, OBS et Discord filment VX Live à la place du jeu."), tx("Préparer mon live"), [this] { selectTab(8); } },
-            { ui::NewsPage::potato, tx("Mode potato"), tx("Rust, FiveM, Fortnite et Roblox au plus léger en un clic, et ton FOV. Tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(true); } } }
+            { ui::NewsPage::fps, "Test FPS", tx("Lance le test, change tes réglages, relance-le : tes vrais FPS avant et après, avec la courbe et une image à poster."), tx("Tester mes FPS"), [this] { selectTab(4); performancePage->show(2); } },
+            { ui::NewsPage::potato, tx("Mode potato"), tx("Rust, FiveM, Fortnite et Roblox au plus léger en un clic, et ton FOV. Tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(1); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1477,6 +1486,7 @@ void MainComponent::openGuide()
 // Vision auto: while a game fills the screen, its light is looked at three times a second. A film in a browser is left alone
 void MainComponent::watchLight()
 {
+    if (fpsQuit != nullptr) return eye.watch({});  // the test needs the screen's only copy: the filter stays as it is meanwhile
     const bool on = active && vision->on.getToggleState() && game.isNotEmpty() && !game.startsWith("Chrome_WidgetWin") && !game.startsWith("MozillaWindowClass")
                     && devices().contains(gameScreen);
     eye.watch(on ? gameScreen : juce::String());
@@ -1619,12 +1629,12 @@ void MainComponent::updateRecorder()
 {
     auto& p = *clipsPage;
     const auto key = [this] { return keysPage->keys.count("clip") ? keysPage->keys.at("clip").toUpperCase() : juce::String(); };
-    if (!p.on.getToggleState() || barred)
+    if (!p.on.getToggleState() || barred || fpsQuit != nullptr)
     {
         if (recorder.isRunning() || recording.seconds > 0) recorder.stop();
         recording.seconds = 0;
         p.save.setEnabled(false);
-        p.say(tx("Arrêté : rien n'est capturé."), false);
+        p.say(fpsQuit != nullptr ? tx("En pause pendant le test FPS.") : tx("Arrêté : rien n'est capturé."), false);
         return;
     }
     if (!props->getBoolValue("clipKeyGiven", false))  // F8 to start with, unless it is taken
@@ -2854,6 +2864,8 @@ void MainComponent::seeGame()
         playing = front.isEmpty() ? juce::String() : ui::raw(vv::gameOf(playingExe.toStdString(), cls.toStdString()).c_str());
         vv::calmBackground(playing.isNotEmpty() && props->getBoolValue("calm"));
     }
+    if (fpsQuit != nullptr && playing != fpsGame) stopFps(tx("Test arrêté : le jeu n'était plus en plein écran."));
+    else if (fpsWanted && playing.isNotEmpty()) startFps();
     const auto t = juce::Time::getMillisecondCounterHiRes();
     const double since = std::exchange(looked, t);
     if (playing.isEmpty()) return;
@@ -2907,6 +2919,54 @@ void MainComponent::openWeek()
     week->grabKeyboardFocus();
 }
 
+// ---------------------------------------------------------------- Test FPS (Performance tab)
+
+// From the page or a shortcut: it starts once a game fills the screen. Asked again: given up
+void MainComponent::askFps()
+{
+    if (fpsWanted || fpsQuit != nullptr) return stopFps(tx("Test FPS annulé"));
+    if (live.isOpen()) return stopFps(tx("Arrête VX Live d'abord : il utilise déjà l'image de ton écran."));
+    fpsWanted = true;
+    performancePage->fps.say(ui::FpsView::waiting);
+    seeGame();
+    if (fpsWanted) tell("fps", tx("Test FPS : mets ton jeu en plein écran"));
+}
+
+void MainComponent::startFps()
+{
+    fpsWanted = false;
+    fpsQuit = std::make_shared<std::atomic<bool>>(false);
+    fpsGame = playing;
+    updateRecorder();
+    watchLight();
+    performancePage->fps.say(ui::FpsView::counting);
+    tell("fps", tx("Test FPS : joue normalement, 20 secondes"));
+    juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this), quit = fpsQuit, screen = vv::frontScreen()]
+    {
+        for (int i = 0; i < 30 && !*quit; ++i) juce::Thread::sleep(100);  // the line over the game goes away first
+        const auto r = vv::fpsOf(vv::pictureWaits(screen, 20.0, *quit), vv::currentMode(screen).hz);
+        juce::MessageManager::callAsync([self, quit, r]
+        {
+            if (self == nullptr || self->fpsQuit != quit) return;
+            if (r.mean == 0) return self->stopFps(tx("Test raté : rien n'a bougé à l'écran, ou Windows ne le laisse pas voir."));
+            const auto line = self->performancePage->fps.add(self->fpsGame, r);
+            self->stopFps();
+            self->tell("fps", line);
+        });
+    });
+}
+
+// Over, or given up (why: what is said about it)
+void MainComponent::stopFps(const juce::String& why)
+{
+    fpsWanted = false;
+    if (fpsQuit != nullptr) *fpsQuit = true;
+    fpsQuit = nullptr;
+    updateRecorder();
+    performancePage->fps.say(ui::FpsView::idle, why);
+    if (why.isNotEmpty()) tell("fps", why);
+}
+
 // Every 3 s: a linked game started or stopped? (one process snapshot, nothing when no game is linked)
 void MainComponent::watchGames()
 {
@@ -2947,6 +3007,7 @@ std::vector<ui::Deed> MainComponent::deeds() const
         { "less", tx("Plus doux"), tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %", "down", juce::Colour(0xffb3a1ff) },
         { "last", tx("Profil précédent"), tx(names().contains(previous) ? previous : customName()), "back", juce::Colour(0xff7fd0ff) },
         { "clip", tx("Sauver le clip"), tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
+        { "fps", "Test FPS", fpsQuit != nullptr ? tx("Arrêter") : tx("20 secondes"), "gauge", juce::Colour(0xff5fd0c5), fpsQuit != nullptr },
         { "cross", tx("Réticule"), aims ? tx("Cacher") : tx("Afficher"), "cross", juce::Colour(0xff5ee6a8), aims } };
     for (auto& n : names())
     {
@@ -3073,6 +3134,7 @@ void MainComponent::act(const juce::String& id)
         if (recorder.isRunning()) saveClip();
         else tell(id, tx("Clips arrêtés : active-les dans VX Optic"));
     }
+    else if (id == "fps") askFps();
     else if (const auto name = id.substring(2); names().contains(name))
     {
         const auto d = deedOf(id);

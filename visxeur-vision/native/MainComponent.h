@@ -87,6 +87,9 @@ private:
     void trayMenu();
     void linkGame(const juce::String& profile);
     void watchGames();
+    void askFps();
+    void startFps();
+    void stopFps(const juce::String& why = {});
     void seeGame();
     void offerProfile();
     void openWeek();
@@ -235,6 +238,9 @@ private:
     std::unique_ptr<vx::Backup> backup;  // after the two above: it reads both
     vv::Recorder recorder;
     vv::Eye eye { recorder };
+    bool fpsWanted = false;                       // the FPS test starts as soon as a game fills the screen
+    std::shared_ptr<std::atomic<bool>> fpsQuit;   // the test under way (null: none), and how to end it
+    juce::String fpsGame;
     juce::uint32 autoAt = 0, autoFree = 0;  // clip that saves itself: when (0: nothing heard), and not again before
     vv::ClipSettings recording { 0 };  // what the recorder was started with; 0 s: not started
     juce::String recorderFailed;       // it stopped by itself: not started again until a setting changes
@@ -284,7 +290,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.8";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.9";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

@@ -262,12 +262,14 @@ struct ClipsPage : juce::Component
     {
         screen();
         screens.show(sortedMonitors());
-        auto files = dir().findChildFiles(juce::File::findFiles, false, "*.mp4");
-        std::sort(files.begin(), files.end(), [](auto& a, auto& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
-        files.resize(juce::jmin(files.size(), 60));  // shortcut: the 60 newest; the folder button shows the rest
+        std::vector<std::pair<juce::Time, juce::File>> files;  // the dates come with the folder's list: asked again file by file, a full folder froze the page
+        for (auto& e : juce::RangedDirectoryIterator(dir(), false, "*.mp4")) files.emplace_back(e.getModificationTime(), e.getFile());
+        std::sort(files.begin(), files.end(), [](auto& a, auto& b) { return a.first > b.first; });
+        files.resize(juce::jmin<size_t>(files.size(), 60));  // shortcut: the 60 newest; the folder button shows the rest
         tiles.clear();
-        for (auto& f : files)
+        for (auto& [date, f_] : files)
         {
+            const auto f = f_;
             auto t = std::make_unique<ClipTile>(f);
             t->onPick = [this, f](bool menu) { if (menu) options(f); else f.startAsProcess(); };
             t->onReel = [this, f] { if (onReel) onReel(f, true); };

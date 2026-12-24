@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "FpsMeter.h"
 #include "English.h"
 #include "Macros.h"
 #include "Live.h"
@@ -40,6 +41,14 @@ public:
         {
             const auto report = vv::Eye::selfTest();
             juce::File::getCurrentWorkingDirectory().getChildFile("eye-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
+            quit();
+            return;
+        }
+        if (commandLine.contains("--fps-test"))  // again: 30 pictures a second and one freeze, are they counted right?
+        {
+            const auto report = vv::fpsSelfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("fps-test.txt").replaceWithText(report);
             setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
             quit();
             return;

@@ -80,6 +80,15 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
           Get-Content eye-test.txt
           if ($p.ExitCode -ne 0) { throw "eye test failed" }
+      # A window that changes 30 times a second and freezes once: "Test FPS" must count just that
+      - name: FPS test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--fps-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FPS test: no answer" }
+          Get-Content fps-test.txt
+          if ($p.ExitCode -ne 0) { throw "FPS test failed" }
       # The "Performance" tab on a real Windows: each setting on then off, each game's file lighter then as it was, a browser held back then let go
       - name: PC test
         shell: pwsh
@@ -132,19 +141,25 @@ jobs:
       - name: A signed-in player
         shell: pwsh
         run: Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
-      # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core
+      # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core.
+      # Then without an account: the sign-in page covers everything, and its shadow, drawn again at each picture, once froze it for a second
       - name: Fluid test
         shell: pwsh
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
           New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
-          foreach ($cores in 0, 1) {
-            '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.8"/></PROPERTIES>' | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+          foreach ($run in "all-cores", "one-core", "signed-out") {
+            $token = if ($run -eq "signed-out") { "" } else { '<VALUE name="vxToken" val="build"/>' }
+            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.9`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
             $p = Start-Process $exe.FullName "--fluid-test" -PassThru
-            if ($cores -eq 1) { $p.ProcessorAffinity = 1 }
+            if ($run -eq "one-core") { $p.ProcessorAffinity = 1 }
             if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }
-            if ($cores -eq 1) { "one core:"; Copy-Item fluid-test.txt one-core-test.txt } else { "all cores:"; Copy-Item fluid-test.txt all-cores-test.txt }
+            "${run}:"
+            Copy-Item fluid-test.txt "$run-test.txt"
             Get-Content fluid-test.txt
+            foreach ($line in Get-Content fluid-test.txt) {
+              if ($line -notmatch '^settle' -and $line -match '([0-9.]+) ms of processor' -and [double] $Matches[1] -gt 900) { throw "$run is drawn at a price no PC should pay: $line" }
+            }
           }
       - name: Pictures over a game
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}

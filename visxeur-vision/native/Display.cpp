@@ -743,7 +743,12 @@ void pcLoad(int& cpu, int& ram) { cpu = 23; ram = 61; }
 bool setScaling(const juce::String&, int) { return true; }
 juce::StringArray graphicsCards() { return { "NVIDIA GeForce RTX 4070" }; }
 static std::map<uint32_t, uint32_t> fakePanel;
-Panel nvidiaRead(uint32_t id, uint32_t& v) { if (fakePanel.count(id) == 0) return Panel::notSet; v = fakePanel[id]; return Panel::set; }
+std::vector<DriverValue> nvidiaRead(const std::vector<uint32_t>& ids)
+{
+    std::vector<DriverValue> out;
+    for (auto id : ids) out.push_back(fakePanel.count(id) == 0 ? DriverValue { Panel::notSet, 0 } : DriverValue { Panel::set, fakePanel[id] });
+    return out;
+}
 bool nvidiaWrite(uint32_t id, const uint32_t* v) { if (v != nullptr) fakePanel[id] = *v; else fakePanel.erase(id); return true; }
 Panel amdScaling(bool&, bool) { return Panel::missing; }
 void lowFootprint(bool) {}

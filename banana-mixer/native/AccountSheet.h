@@ -85,7 +85,7 @@ struct AccountSheet : juce::Component, private juce::Timer
     void say(const juce::String& m) { error = m; refresh(); }  // trouble from the account, shown in the window
     std::function<void()> onClose;
     // The app needs a Discord account: no way around this window, and nothing but Discord in it
-    void insist(const juce::String& why) { must = why; refresh(); }
+    void insist(const juce::String& why) { must = why; setOpaque(true); refresh(); }  // opaque: the app behind it is not drawn for nothing
 
     bool keyPressed(const juce::KeyPress& k) override
     {
@@ -101,7 +101,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         const auto p = panel().toFloat();
         juce::Path shape;
         shape.addRoundedRectangle(p, 22.0f);
-        juce::DropShadow(juce::Colours::black.withAlpha(0.6f), 46, { 0, 18 }).drawForPath(g, shape);
+        boxShadow(g, p, 22.0f, 0.6f, 46, 18);
         g.setColour(juce::Colour(0xff17191e));
         g.fillPath(shape);
         {

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_graphics/juce_graphics.h>
 #include <map>
+#include <vector>
 #include "Filter.h"
 #include "Modes.h"
 
@@ -50,7 +51,9 @@ inline const std::array<PanelOption, 4> nvidiaOptions {{
     { "Synchro verticale coupée", "Pas d'attente de l'écran : moins de latence, un peu de déchirure possible", 0x00A879CF, 0x08416747 },
 }};
 enum class Panel { missing, notSet, set };  // notSet: the driver's own default
-Panel nvidiaRead(uint32_t id, uint32_t& value);
+struct DriverValue { Panel panel = Panel::missing; uint32_t value = 0; };
+// These four ask the driver, which takes its time (it loads the settings of every game): never from the window's own thread
+std::vector<DriverValue> nvidiaRead(const std::vector<uint32_t>& ids);
 bool nvidiaWrite(uint32_t id, const uint32_t* value);  // for every game (global settings); nullptr: back to the driver's default
 constexpr uint32_t nvidiaMaxFps = 0x10835002;          // frame rate limit, 0 = none
 Panel amdScaling(bool& on, bool write);                // "GPU scaling": the card scales instead of the screen

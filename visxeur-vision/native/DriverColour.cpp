@@ -12,6 +12,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 namespace vv
 {
@@ -84,21 +85,20 @@ struct Nvidia
         return ok;
     }
 
-    Panel get3d(uint32_t id, uint32_t& value)
+    std::vector<DriverValue> get3d(const std::vector<uint32_t>& ids)  // all from one session: opening one is the slow part
     {
-        auto out = Panel::missing;
+        std::vector<DriverValue> out(ids.size());
         with3d([&](void* session, void* profile)
         {
             auto s = std::make_unique<Setting>();
-            *s = {};
-            s->version = (uint32_t) sizeof(Setting) | (1u << 16);
-            const int e = read3d(session, profile, id, s.get());
-            if (e == 0 && s->id == id && s->type == 0)
+            for (size_t i = 0; i < ids.size(); ++i)
             {
-                value = s->current;
-                out = s->isPredefined != 0 ? Panel::notSet : Panel::set;
+                *s = {};
+                s->version = (uint32_t) sizeof(Setting) | (1u << 16);
+                const int e = read3d(session, profile, ids[i], s.get());
+                if (e == 0 && s->id == ids[i] && s->type == 0) out[i] = { s->isPredefined != 0 ? Panel::notSet : Panel::set, s->current };
+                else if (e == -160) out[i].panel = Panel::notSet;  // NVAPI_SETTING_NOT_FOUND
             }
-            else if (e == -160) out = Panel::notSet;  // NVAPI_SETTING_NOT_FOUND
             return true;
         });
         return out;
@@ -116,9 +116,8 @@ struct Nvidia
             s->current = *value;
             return write3d(session, profile, s.get()) == 0 && store(session) == 0;
         });
-        uint32_t now = 0;  // from a new session, so really from the driver
-        const auto p = saved ? get3d(id, now) : Panel::missing;
-        return value == nullptr ? p == Panel::notSet : p != Panel::missing && now == *value;
+        const auto now = saved ? get3d({ id })[0] : DriverValue();  // from a new session, so really from the driver
+        return value == nullptr ? now.panel == Panel::notSet : now.panel != Panel::missing && now.value == *value;
     }
 
     bool saturation(const char* device, float& s, bool write)
@@ -260,6 +259,7 @@ struct Amd
     }
 };
 
+std::mutex oneAtATime;  // the filter asks from the window's thread, the Performance page from its own
 Nvidia& nvidia() { static Nvidia n; return n; }
 Amd& amd() { static Amd a; return a; }
 }
@@ -272,8 +272,8 @@ const char* driverSaturation(const juce::String& device, float& s, bool write, j
     return amd().saturation(device.toRawUTF8(), s, write) ? "AMD" : nullptr;
 }
 
-Panel nvidiaRead(uint32_t id, uint32_t& value) { return nvidia().get3d(id, value); }
-bool nvidiaWrite(uint32_t id, const uint32_t* value) { return nvidia().set3d(id, value); }
-Panel amdScaling(bool& on, bool write) { return amd().gpuScaling(on, write); }
+std::vector<DriverValue> nvidiaRead(const std::vector<uint32_t>& ids) { std::lock_guard l(oneAtATime); return nvidia().get3d(ids); }
+bool nvidiaWrite(uint32_t id, const uint32_t* value) { std::lock_guard l(oneAtATime); return nvidia().set3d(id, value); }
+Panel amdScaling(bool& on, bool write) { std::lock_guard l(oneAtATime); return amd().gpuScaling(on, write); }
 }
 #endif

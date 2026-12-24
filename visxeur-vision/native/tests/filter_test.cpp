@@ -13,6 +13,7 @@
 #include "Games.h"
 #include "LiveOrder.h"
 #include "GameTune.h"
+#include "Fps.h"
 #include <memory>
 #include <random>
 #include <sstream>
@@ -28,6 +29,23 @@ int main()
     for (int c = 0; c < 3; ++c)
         for (int i = 0; i < 256; ++i) assert(std::abs(r0[c][i] - i / 255.0f) < 1e-4f);
     assert(isIdentity(matrix(defaults())));
+
+    // FPS: 20 s at 100 a second with one freeze of half a second
+    {
+        std::vector<double> waits(1950, 10.0);
+        waits[700] = 510.0;
+        const auto f = fpsOf(waits, 144);
+        assert(f.mean == 98 && f.freeze == 510 && f.hz == 144);  // 1950 pictures in 20 s
+        assert(f.low == 28);  // the 19 slowest: one of 510 ms and 18 of 10, so 19 in 0.69 s
+        assert((int) f.curve.size() == kFpsPoints && f.curve[0] == 100 && f.curve[14] < 15 && f.curve.back() == 100);  // the freeze is seen, where it was
+        assert(fpsOf({}, 60).mean == 0 && fpsOf(std::vector<double>(30, 100.0), 60).mean == 0);  // a still picture is not a measure
+        auto is = [](int mean, int low, int hz) { Fps r; r.mean = mean; r.low = low; r.hz = hz; return r; };
+        assert(gainOf(is(80, 40, 144), is(100, 41, 144)).percent == 25 && gainOf(is(100, 40, 144), is(80, 40, 144)).percent == -20);
+        assert(gainOf(is(100, 40, 144), is(102, 60, 144)).percent == 0);  // too close to say
+        const auto full = gainOf(is(60, 30, 60), is(60, 45, 60));  // the screen shows no more than 60
+        assert(full.onLow && full.percent == 50 && !gainOf(is(50, 30, 60), is(60, 45, 60)).onLow);
+        assert(gainOf({}, is(60, 45, 60)).percent == 0);
+    }
 
     // Hue 360 is a full turn
     auto v = defaults();

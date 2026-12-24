@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.9.0",
+  "fichier": "optic-v1.9.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.9\n**📈 Test FPS : la preuve, pas une promesse**\n- Onglet **Performance**, puis **Test FPS** : lance le test, retourne en jeu et joue 20 secondes\n- Change tes réglages (**Tout optimiser**, **mode potato**), refais le test : tes vrais FPS **avant et après**, avec la courbe, les moments les plus lents et le plus long gel\n- Une **image à poster** avec ton gain, et une touche si tu veux (onglet **Raccourcis**)\n- Rien n'est mis dans le jeu : l'appli compte les images que ton écran affiche\n\n**⚡ Plus fluide**\n- La page de connexion ne fige plus sur les petits PC\n- Les onglets **Performance** et **Clips** s'ouvrent sans attendre"
+  ]
+ },
+ {
+  "id": "audio-2.2.3",
+  "fichier": "v2.2.3/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.3\n- La page de connexion ne fige plus sur les petits PC"
+  ]
+ },
+ {
   "id": "optic-1.8.0",
   "fichier": "optic-v1.8.0/VXOptic.exe",
   "logo": "logo-optic.png",
