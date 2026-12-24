@@ -20,12 +20,12 @@ cl /nologo /O2 /EHsc /std:c++17 essai-son\mesure.cpp /Fe:mesure.exe | Out-String
 .\mesure.exe rename Casque; Restart-Service audiosrv -Force; Start-Sleep 1
 $names = .\mesure.exe names; $names; $id = [regex]::Match($names[0], '\}\.(\{[^}]+\})').Groups[1].Value; "output $id"
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | Out-String).Trim())"
-function Reg {
-  "  [effects]"; reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$id\FxProperties" 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
-  "  [notes]"; reg query "HKLM\SOFTWARE\EqualizerAPO\Child APOs\$id" 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
-  "  [engine]"; reg query 'HKLM\SOFTWARE\EqualizerAPO' 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
+function Registry {
+  "  [effects]"; reg.exe query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$id\FxProperties" 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
+  "  [notes]"; reg.exe query "HKLM\SOFTWARE\EqualizerAPO\Child APOs\$id" 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
+  "  [engine]"; reg.exe query 'HKLM\SOFTWARE\EqualizerAPO' 2>&1 | Where-Object { "$_".Trim() } | ForEach-Object { "  $("$_".Trim())" }
 }
-T 'before'; .\mesure.exe gain; $before = Reg; $before
+T 'before'; .\mesure.exe gain; $before = Registry; $before
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 function Photo($name) {
@@ -79,7 +79,7 @@ Press 'Réessayer'; Follow 'Prêt sur|n.a pas marché|Redémarre' 60; T 'done'; 
 "sound: $(.\mesure.exe sessions $v.Id)"; .\mesure.exe gain; "sound: $(.\mesure.exe sessions $v.Id)"
 "page: $((Names | Select-Object -Unique) -join ' | ')"
 $w | Wait-Process -Timeout 50; "--- what started and what showed"; Get-Content watch.txt | Where-Object { $_ -notmatch 'mesure|conhost|WmiPrv|cl\.exe|svchost|backgroundTask' }
-T 'registry'; Reg; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem $env:TEMP -Filter 'VisxeurEq*' | ForEach-Object Name)"
+T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem $env:TEMP -Filter 'VisxeurEq*' | ForEach-Object Name)"
 
 T 'the sound service restarted by someone else'; Restart-Service audiosrv -Force
 foreach ($i in 1..6) { Start-Sleep 2; "$($i * 2) s: $(.\mesure.exe sessions $v.Id)" }
