@@ -1,4 +1,19 @@
 # Temporary: the real app with the real Equalizer APO, called at the end of tests\windows.ps1
+$ErrorActionPreference = 'Continue'
+Start-Service Audiosrv
+New-Item -ItemType Directory -Force cable | Out-Null
+Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip -OutFile cable\pack.zip
+Expand-Archive cable\pack.zip cable -Force
+Get-ChildItem cable -Filter *.cat | ForEach-Object {
+  $c = (Get-AuthenticodeSignature $_.FullName).SignerCertificate
+  if ($c) { $s = New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add($c); $s.Close() }
+}
+Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
+Start-Sleep 5
+Add-Type 'using System;using System.Runtime.InteropServices;public class E{[DllImport("user32.dll")]static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);public static void End(IntPtr h){IntPtr r;SendMessageTimeoutW(h,0x11,IntPtr.Zero,IntPtr.Zero,0,5000,out r);}}'
+Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);keybd_event(k,0,2,UIntPtr.Zero);}}'
+Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
+$dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null
 "=== with the real engine"
 foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged') {
   New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow
@@ -49,19 +64,20 @@ Get-ChildItem 'HKLM:\SOFTWARE\EqualizerAPO\Child APOs' -ErrorAction SilentlyCont
 
 "--- the sound service again"; Restart-Service audiosrv -Force; Start-Sleep 2
 .\mesure.exe rename Casque; Restart-Service audiosrv -Force; Start-Sleep 2
-"--- a user without administrator rights writes there"
-runas.exe /trustlevel:0x20000 "cmd /c echo a > \`"$cfg\essai.txt\`"" | Out-Null; Start-Sleep 2; "file made: $(Test-Path "$cfg\essai.txt")"; Remove-Item "$cfg\essai.txt" -ErrorAction SilentlyContinue
 "--- config.txt left by the installer"; Get-Content "$cfg\config.txt"
 $eq = '{&quot;n&quot;:&quot;&quot;,&quot;p&quot;:12.8,&quot;s&quot;:false,&quot;g&quot;:[25.4,17.4,13.7,4.5,-0.6,-2.1,-3.6,-3.6,-0.6,4.9,12.2,17.8,26.7],&quot;h&quot;:[10,21,42,83,166,333,577,1000,2000,4000,8000,16000,20000],&quot;q&quot;:[1,1,1,1,1,1,1,1,1,1,1,1,1]}'
 Set-Content "$dir\VisxeurAudio.settings" ('<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="6"/><VALUE name="masterDb" val="-60"/><VALUE name="gain" val="-60"/><VALUE name="gameKey" val="65652"/><VALUE name="gameEq" val="' + $eq + '"/></PROPERTIES>')
 function Texts($id) { foreach ($w in (Windows $id)) { "window: $($w.Current.Name)"; (($w.FindAll('Descendants', $all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -and $_ -notmatch '^[-+0-9,. ]+$' } | Select-Object -Unique) -join ' | ') } }
 function Files { "visxeur.txt: $(@(Select-String "$cfg\visxeur.txt" -Pattern '^Filter' -ErrorAction SilentlyContinue).Count) filters; config.txt: $((Get-Content "$cfg\config.txt") -join ' / ')" }
-$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 9
-"--- open, off"; .\mesure.exe gain; Files; Texts $v.Id
-[K]::Tap(0x74); Start-Sleep 1; "--- key: on"; .\mesure.exe gain; Files; Texts $v.Id; Photo 'page'
-[K]::Tap(0x74); Start-Sleep 1; "--- key: off"; .\mesure.exe gain; Files
-[K]::Tap(0x74); Start-Sleep 1; "--- on again"; .\mesure.exe gain
-"Preamp: 6 dB`r`nInclude: visxeur.txt`r`nInclude: peace.txt" | Set-Content "$cfg\config.txt"; "Device: all`r`nPreamp: 0 dB`r`nFilter 1: ON PK Fc 1000 Hz Gain 12 dB Q 1" | Set-Content "$cfg\peace.txt"; Start-Sleep 3; "--- Peace too"; .\mesure.exe gain; Texts $v.Id
-[E]::End($v.MainWindowHandle); "closed with Windows: $($v.WaitForExit(20000))"; "Preamp: 0 dB`r`nInclude: visxeur.txt" | Set-Content "$cfg\config.txt"; Start-Sleep 1; "--- closed"; .\mesure.exe gain; Files
-$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 9; "--- opened again: as it was left"; .\mesure.exe gain; Files
-if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
+Set-Content droits.cmd "whoami /groups > `"$PWD\droits.txt`"`r`necho a > `"$cfg\essai.txt`""
+runas.exe /trustlevel:0x20000 "$PWD\droits.cmd"; Start-Sleep 3
+"--- started like someone who is not an administrator"; Get-Content droits.txt | Select-String 'S-1-5-32-544|Mandatory'; "a file made there: $(Test-Path "$cfg\essai.txt")"; Remove-Item "$cfg\essai.txt" -ErrorAction SilentlyContinue
+(Get-Content "$dir\VisxeurAudio.settings") -replace '<VALUE name="gameKey"', '<VALUE name="gameOn" val="1"/><VALUE name="gameKey"' | Set-Content "$dir\VisxeurAudio.settings"
+runas.exe /trustlevel:0x20000 "$PWD\out\VisxeurAudio.exe"; Start-Sleep 10; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue; "the app runs: $($null -ne $v)"
+.\mesure.exe gain; Files; if ($v) { Texts $v.Id }
+if ($v) { [E]::End($v.MainWindowHandle); "closed: $($v.WaitForExit(20000))"; Files; $v | Where-Object { -not $_.HasExited } | Stop-Process -Force }
+"--- does the sound arrive later?"
+Set-Content "$cfg\config.txt" 'Include: visxeur.txt'; Set-Content "$cfg\visxeur.txt" '# off'; Set-Content on.txt "Stage: post-mix`r`nIf: sizeof(regexSearch(`"CABLE`", connectionName)) == 0`r`nPreamp: 0 dB`r`nFilter: ON PK Fc 21 Hz Gain 4 dB Q 1`r`nFilter: ON PK Fc 42 Hz Gain 9 dB Q 1`r`nFilter: ON PK Fc 83 Hz Gain 11 dB Q 1`r`nFilter: ON PK Fc 166 Hz Gain 8 dB Q 1`r`nEndIf:"; Start-Sleep 1
+.\mesure.exe delay 0.05 on.txt "$cfg\visxeur.txt"
+Set-Content "$cfg\visxeur.txt" '# off'; Start-Sleep 1; Set-Content on.txt "Stage: post-mix`r`nPreamp: 12.8 dB`r`nFilter: ON PK Fc 10 Hz Gain 25.4 dB Q 1`r`nFilter: ON PK Fc 8000 Hz Gain 12.2 dB Q 1`r`nFilter: ON PK Fc 20000 Hz Gain 26.7 dB Q 1"; .\mesure.exe delay 0.05 on.txt "$cfg\visxeur.txt"
+exit 0

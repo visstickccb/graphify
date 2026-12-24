@@ -35,7 +35,8 @@ int main(int argc, char** argv)
     const double hz[] { 30, 60, 100, 300, 1000, 3000, 8000, 14000 };
     const double amp = argc > 2 ? atof(argv[2]) : 0.001;
     // "reload <amp> <from> <to>": copies a file on another after 1.5 s and says when the sound changed
-    const bool reload = argc > 4 && std::string(argv[1]) == "reload";
+    const bool delay = argc > 4 && std::string(argv[1]) == "delay";  // the same, with a click every 100 ms: does it arrive later once the file has changed?
+    const bool reload = delay || (argc > 4 && std::string(argv[1]) == "reload");
     WAVEFORMATEX f { WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0 };
     IAudioClient *play, *rec; IAudioRenderClient* w; IAudioCaptureClient* r;
     check(out->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &play), "play"); check(in->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &rec), "record");
@@ -44,7 +45,7 @@ int main(int argc, char** argv)
     UINT32 size; play->GetBufferSize(&size);
     std::vector<float> got; long long at = 0; const long long total = 48000 * 4;
     auto fill = [&] { UINT32 pad; play->GetCurrentPadding(&pad); UINT32 k = size - pad; BYTE* b; if (k == 0 || FAILED(w->GetBuffer(k, &b))) return; auto* x = (float*) b;
-        for (UINT32 i = 0; i < k; ++i, ++at) { double v = 0; if (reload) v = amp * sin(2 * kPi * 100 * at / 48000.0); else for (double h : hz) v += amp * sin(2 * kPi * h * at / 48000.0); x[2 * i] = x[2 * i + 1] = (float) v; } w->ReleaseBuffer(k, 0); };
+        for (UINT32 i = 0; i < k; ++i, ++at) { double v = 0; if (delay) v = at % 4800 == 0 ? amp : 0; else if (reload) v = amp * sin(2 * kPi * 100 * at / 48000.0); else for (double h : hz) v += amp * sin(2 * kPi * h * at / 48000.0); x[2 * i] = x[2 * i + 1] = (float) v; } w->ReleaseBuffer(k, 0); };
     fill(); check(rec->Start(), "record start"); check(play->Start(), "play start");
     LARGE_INTEGER q0, q, qf; QueryPerformanceFrequency(&qf); QueryPerformanceCounter(&q0); double copied = -1; long long copiedAt = 0;
     while ((long long) got.size() / 2 < total)
@@ -57,6 +58,23 @@ int main(int argc, char** argv)
         if (t > 12) { printf("only %zu frames came\n", got.size() / 2); return 3; }
     }
     float peak = 0; for (float v : got) peak = (std::max)(peak, fabsf(v));
+    if (delay)
+    {
+        // the place of the first loud sample in each 100 ms, before and after the copy
+        const long long whole = (long long) got.size() / 2 / 4800;
+        long long first = -1;
+        for (long long i = 24000; i < copiedAt && first < 0; ++i) if (fabsf(got[(size_t) (2 * i)]) > amp / 4) first = i % 4800;
+        printf("clicks arrive at");
+        for (long long k = 5; k < whole; k += 4)
+        {
+            float top = 0; long long where = -1;
+            for (long long i = 0; i < 4800; ++i) top = (std::max)(top, fabsf(got[(size_t) (2 * (k * 4800 + i))]));
+            for (long long i = 0; i < 4800 && where < 0; ++i) if (fabsf(got[(size_t) (2 * (k * 4800 + i))]) > top / 4) where = i;
+            printf(" %lld%s(%.3f)", where - first, k * 4800 > copiedAt ? "*" : "", top);
+        }
+        printf("  samples of 1/48000 s, * after the copy\n");
+        return 0;
+    }
     if (reload)
     {
         // the level of each 10 ms

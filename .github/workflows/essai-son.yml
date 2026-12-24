@@ -1,0 +1,17 @@
+name: Essai son (temporaire)
+on:
+  push:
+    paths: ["essai-son/**"]
+permissions: { contents: read, actions: read }
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - uses: actions/download-artifact@v4
+        with: { name: VisxeurAudio-native-exe, path: out, run-id: 51596942656, github-token: "${{ github.token }}" }
+      - shell: pwsh
+        run: essai-son\bout.ps1
