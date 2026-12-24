@@ -89,8 +89,10 @@ jobs:
           (Get-Item $exe.FullName).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion, LegalCopyright
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if (-not $mp) { "no Windows Defender on this machine: not checked"; exit 0 }
-          & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation | Tee-Object -FilePath defender-test.txt
-          if ($LASTEXITCODE -eq 2) { throw "Windows Defender finds something in the exe" }
+          $out = & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
+          $code = $LASTEXITCODE
+          if ($out -match 'CmdTool: Failed with hr') { "Windows Defender engine did not start on this runner: not checked"; exit 0 }
+          if ($code -eq 2) { throw "Windows Defender finds something in the exe" }
           exit 0
       # The app needs a Discord account. Here: one from an earlier start, and the site out of reach, as on a PC without internet
       - name: A signed-in player
