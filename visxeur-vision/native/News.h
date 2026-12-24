@@ -363,7 +363,7 @@ private:
             l.shape = turnOf % vv::PointerLook::kShapes;
             l.size = 20;
             l.colour = juce::Colour(inks[(size_t) turnOf % std::size(inks)]);
-            const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.8f;
+            const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.55f;
             l.draw(g, juce::Rectangle<float>(side, side).withCentre(a.getCentre() + juce::Point<float>((float) std::cos(t * 0.9) * a.getWidth() * 0.2f, (float) std::sin(t * 1.3) * a.getHeight() * 0.14f)));
         }
         else if (i == update)  // over the game, the line that says so

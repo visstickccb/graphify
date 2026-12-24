@@ -96,9 +96,9 @@ juce::String fpsSelfTest()
         for (auto i = juce::jmax<std::ptrdiff_t>(0, worst - 3); i < juce::jmin<std::ptrdiff_t>((std::ptrdiff_t) all->size(), worst + 4); ++i) report << " " << juce::roundToInt((*all)[(size_t) i]);
         report << "\n";
     }
-    int small = 0;
-    for (auto& s : seen) small += s.pictures > 0 && s.area < 400 * 300 / 4;
-    report << "changes seen: " << (int) seen.size() << ", of which " << small << " far smaller than the window\n";
+    int little = 0;  // "small" is a macro of Windows
+    for (auto& s : seen) little += s.pictures > 0 && s.area < 400 * 300 / 4;
+    report << "changes seen: " << (int) seen.size() << ", of which " << little << " far smaller than the window\n";
     if (std::abs(f.mean - real.mean) > 2 || std::abs(f.freeze - real.freeze) > 3000 / hz || std::abs(f.low - real.low) > 2) report << "FAILED, on a screen of " << hz << " Hz\n";
     return report;
 }

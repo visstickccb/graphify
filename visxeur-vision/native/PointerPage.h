@@ -141,6 +141,7 @@ struct PointerPage : juce::Component, private juce::Timer
             addAndMakeVisible(*s);
         }
         hue.slider.setTextValueSuffix(tx("°"));
+        hue.slider.setDoubleClickReturnValue(false, 0);
         size.slider.onValueChange = [this] { look.size = (int) size.slider.getValue(); changed(); };
         line.slider.onValueChange = [this] { look.line = (int) line.slider.getValue(); changed(); };
         edge.slider.onValueChange = [this] { look.edge = (int) edge.slider.getValue(); changed(); };

@@ -42,10 +42,12 @@ struct Slide : juce::Component
         slider.setSliderStyle(juce::Slider::LinearHorizontal);
         slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 26);
         slider.setScrollWheelEnabled(false);
-        addAndMakeVisible(name);
+        slider.setSliderSnapsToMousePosition(false);
+        name.setInterceptsMouseClicks(false, false);
         addAndMakeVisible(slider);
+        addAndMakeVisible(name);
     }
-    void resized() override { auto r = getLocalBounds(); name.setBounds(r.removeFromLeft(104)); slider.setBounds(r); }
+    void resized() override { slider.setBounds(getLocalBounds()); name.setBounds(getLocalBounds().withHeight(26).withTrimmedRight(62)); }
     juce::Label name;
     juce::Slider slider;
 };

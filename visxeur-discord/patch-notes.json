@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.10.0",
+  "fichier": "optic-v1.10.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.10\n**🖱️ Ton curseur, partout dans Windows**\n- Nouvel onglet **Curseur** : anneau et point, anneau, point, croix, flèche ou losange\n- Ta couleur, ta taille, l'épaisseur et un contour pour le voir sur tous les fonds\n- Passe ta souris sur l'image pour l'essayer, puis **Mettre ce curseur**\n- Il reste après un redémarrage, même appli fermée, et ne prend **aucun FPS**\n- **Remettre celui d'avant** te rend ton ancien curseur en un clic\n\n**📈 Test FPS plus juste**\n- Une horloge ou une notification qui bouge pendant un gel ne le coupe plus en deux : tu vois sa vraie durée"
+  ]
+ },
+ {
   "id": "optic-1.9.0",
   "fichier": "optic-v1.9.0/VXOptic.exe",
   "logo": "logo-optic.png",
