@@ -41,13 +41,14 @@ $pw = -join (1..10 | ForEach-Object { [char](Get-Random -Minimum 97 -Maximum 123
 $cred = New-Object PSCredential 'joueur', (ConvertTo-SecureString $pw -AsPlainText -Force)
 New-Item -ItemType Directory -Force C:\Visxeur | Out-Null; icacls C:\Visxeur /grant 'joueur:(OI)(CI)F' | Out-Null; Copy-Item out\VisxeurAudio.exe C:\Visxeur; $exe = 'C:\Visxeur\VisxeurAudio.exe'
 Start-Process cmd.exe '/c exit' -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur -Wait; $home2 = (Get-CimInstance Win32_UserProfile | Where-Object LocalPath -like '*joueur*').LocalPath; "its folder: $home2"
-reg.exe load HKU\J "$home2\NTUSER.DAT" | Out-Null; foreach ($k in 'microphone', 'microphone\NonPackaged') { reg.exe add "HKU\J\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" /v Value /d Allow /f | Out-Null }; reg.exe unload HKU\J | Out-Null
+foreach ($k in 'microphone', 'microphone\NonPackaged') { Start-Process reg.exe "add HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k /v Value /d Allow /f" -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur -WindowStyle Hidden -Wait }
 $env:APPDATA = "$home2\AppData\Roaming"
-$dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null; Set-Content "$env:APPDATA\Visxeur\langue.txt" 'fr' -ErrorAction SilentlyContinue
+$dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null; New-Item -ItemType Directory -Force "$env:APPDATA\Visxeur" | Out-Null; Set-Content "$env:APPDATA\Visxeur\langue.txt" 'fr' 
 Set-Content "$dir\VisxeurAudio.settings" ('<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="6"/><VALUE name="masterDb" val="-60"/><VALUE name="gain" val="-60"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="note.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="gameEq" val="' + $eq + '"/></PROPERTIES>')
 "this script: $(.\mesure.exe rights $PID)"
 Start-Process $exe -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur; Start-Sleep 9; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
 T "the app runs: $($null -ne $v), $(if ($v) { .\mesure.exe rights $v.Id })"; if (-not $v) { exit 0 }
+"users: $((Get-ChildItem C:\Users).Name -join ', ')"; if (-not ((Names) -match 'FFFF')) { "another page: $((Names | Select-Object -Unique -First 12) -join ' | ')"; exit 0 }
 "sound: $(.\mesure.exe sessions $v.Id)"
 
 Copy-Item mesure.exe C:\Visxeur\note.exe; Start-Process C:\Visxeur\note.exe 'note', '440', '150', 'C:\Visxeur\note.txt' -Credential $cred -WorkingDirectory C:\Visxeur -WindowStyle Hidden; Start-Sleep 5
