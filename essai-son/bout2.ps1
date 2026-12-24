@@ -36,30 +36,36 @@ function Follow($until, $seconds) {
   "  still not '$until' after $seconds s"
 }
 $eq = '{&quot;n&quot;:&quot;&quot;,&quot;p&quot;:12.8,&quot;s&quot;:false,&quot;g&quot;:[25.4,17.4,13.7,4.5,-0.6,-2.1,-3.6,-3.6,-0.6,4.9,12.2,17.8,26.7],&quot;h&quot;:[10,21,42,83,166,333,577,1000,2000,4000,8000,16000,20000],&quot;q&quot;:[1,1,1,1,1,1,1,1,1,1,1,1,1]}'
+# Like a player's: an administrator's account whose programs have everyday rights, until Windows is asked
+$pw = -join (1..20 | ForEach-Object { [char](Get-Random -Minimum 97 -Maximum 123) }) + 'A7!'; net user joueur $pw /add | Out-Null; net localgroup Administrators joueur /add | Out-Null
+$cred = New-Object PSCredential 'joueur', (ConvertTo-SecureString $pw -AsPlainText -Force)
+New-Item -ItemType Directory -Force C:\Visxeur | Out-Null; icacls C:\Visxeur /grant 'joueur:(OI)(CI)F' | Out-Null; Copy-Item out\VisxeurAudio.exe C:\Visxeur; $exe = 'C:\Visxeur\VisxeurAudio.exe'
+Start-Process cmd.exe '/c exit' -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur -Wait; $home2 = (Get-CimInstance Win32_UserProfile | Where-Object LocalPath -like '*joueur*').LocalPath; "its folder: $home2"
+reg.exe load HKU\J "$home2\NTUSER.DAT" | Out-Null; foreach ($k in 'microphone', 'microphone\NonPackaged') { reg.exe add "HKU\J\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" /v Value /d Allow /f | Out-Null }; reg.exe unload HKU\J | Out-Null
+$env:APPDATA = "$home2\AppData\Roaming"
 $dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null; Set-Content "$env:APPDATA\Visxeur\langue.txt" 'fr' -ErrorAction SilentlyContinue
 Set-Content "$dir\VisxeurAudio.settings" ('<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="6"/><VALUE name="masterDb" val="-60"/><VALUE name="gain" val="-60"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="note.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="gameEq" val="' + $eq + '"/></PROPERTIES>')
-# Like a player's: the everyday half of an administrator's account, the other half only when Windows is asked
 "this script: $(.\mesure.exe rights $PID)"
-Register-ScheduledTask essai -Action (New-ScheduledTaskAction -Execute "$PWD\out\VisxeurAudio.exe" -WorkingDirectory $PWD) -Principal (New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) | Out-Null
-Start-ScheduledTask essai; Start-Sleep 7; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
-T "the app runs: $($null -ne $v), $(if ($v) { .\mesure.exe rights $v.Id })"; if (-not $v) { Get-ScheduledTaskInfo essai | Out-String; exit 0 }
+Start-Process $exe -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur; Start-Sleep 9; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
+T "the app runs: $($null -ne $v), $(if ($v) { .\mesure.exe rights $v.Id })"; if (-not $v) { exit 0 }
 "sound: $(.\mesure.exe sessions $v.Id)"
 
-Copy-Item mesure.exe note.exe; $n = Start-Process .\note.exe 'note', '440', '150' -PassThru -NoNewWindow; Start-Sleep 5
+Copy-Item mesure.exe C:\Visxeur\note.exe; Start-Process C:\Visxeur\note.exe 'note', '440', '150', 'C:\Visxeur\note.txt' -Credential $cred -WorkingDirectory C:\Visxeur -WindowStyle Hidden; Start-Sleep 5
+function Catch($what) { $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "$what $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; "  $((Names | Where-Object { $_ -match 'ttrap|ntend' } | Select-Object -Unique) -join ' | ')"; "  $(.\mesure.exe hear)" }
 function Clips { (Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ' }
-$v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught before: $(Clips)"
-T 'no network'; netsh advfirewall set allprofiles state on | Out-Null; New-NetFirewallRule -DisplayName essai -Direction Outbound -Program "$PWD\out\VisxeurAudio.exe" -Action Block | Out-Null
+Catch 'caught before:'
+T 'no network'; netsh advfirewall set allprofiles state on | Out-Null; New-NetFirewallRule -DisplayName essai -Direction Outbound -Program $exe -Action Block | Out-Null
 Press 'Désactivé'; Start-Sleep -Milliseconds 700; Press 'Installer'; Follow "L'installation n'a pas" 40; Photo 'reseau'
 Remove-NetFirewallRule -DisplayName essai; T 'network back'
 $w = Start-Process .\mesure.exe 'watch', '45' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt; Start-Sleep -Milliseconds 600
 Press 'Réessayer'; Follow 'Prêt sur|n.a pas marché|Redémarre' 60; T 'done'; Photo 'fini'
 "sound: $(.\mesure.exe sessions $v.Id)"; .\mesure.exe gain; "sound: $(.\mesure.exe sessions $v.Id)"
-Start-Sleep 5; $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught: $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+Start-Sleep 5; Catch 'caught once installed:'
 "page: $((Names | Select-Object -Unique) -join ' | ')"
 $w | Wait-Process -Timeout 50; "--- what started and what showed"; Get-Content watch.txt | Where-Object { $_ -notmatch 'mesure|conhost|WmiPrv|cl\.exe|svchost|backgroundTask' }
-T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem $env:TEMP -Filter 'VisxeurEq*' | ForEach-Object Name)"
+T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem "$home2\AppData\Local\Temp" -Filter 'VisxeurEq*' | ForEach-Object Name)"
 
 T 'the sound service restarted by someone else'; Restart-Service audiosrv -Force; $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds
 foreach ($i in 1..7) { Start-Sleep 2; $v.Refresh(); $c = $v.TotalProcessorTime.TotalSeconds; "$($i * 2) s: $(.\mesure.exe sessions $v.Id) $([int](($c - $cpu) * 50)) % of one core"; $cpu = $c }
-Start-Sleep 4; $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught after it: $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; $n | Stop-Process -ErrorAction SilentlyContinue; Start-Sleep 1; .\mesure.exe gain
+Start-Sleep 4; Catch 'caught after it:'; Get-Process note -ErrorAction SilentlyContinue | Stop-Process; '--- the note'; Get-Content C:\Visxeur\note.txt; Start-Sleep 1; .\mesure.exe gain
 exit 0

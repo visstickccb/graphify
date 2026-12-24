@@ -21,6 +21,11 @@ static const double kPi = 3.14159265358979;
 static const DWORD kConvert = 0x80000000 | 0x08000000;
 static void check(HRESULT r, const char* what) { if (FAILED(r)) { printf("%s: 0x%08lx\n", what, (unsigned long) r); exit(2); } }
 static std::wstring nameOf(IMMDevice* d) { IPropertyStore* p; d->OpenPropertyStore(STGM_READ, &p); PROPVARIANT v; PropVariantInit(&v); p->GetValue(PKEY_Device_FriendlyName, &v); std::wstring s = v.pwszVal ? v.pwszVal : L""; p->Release(); return s; }
+static void strongest(const float* x, size_t n)
+{
+    double best = 0, hz = 0; for (double h = 50; h < 23000; h += 10) { double a = 0, b = 0; for (size_t i = 0; i < 4800; ++i) { const float v = x[n / 2 + i]; a += v * sin(2 * kPi * h * i / 48000); b += v * cos(2 * kPi * h * i / 48000); } if (a * a + b * b > best) { best = a * a + b * b; hz = h; } }
+    const double level = 2 * sqrt(best) / 4800; if (level < 0.0005) printf("silence"); else printf("%g Hz (%.3f)", hz, level);
+}
 // What a program may do: 1 a user or everything in one token, 2 the administrator half, 3 the everyday half
 static std::string rights(DWORD pid)
 {
@@ -87,12 +92,12 @@ int main(int argc, char** argv)
 {
     if (argc > 2 && std::string(argv[1]) == "rights") { printf("%s\n", rights((DWORD) atoi(argv[2])).c_str()); return 0; }
     if (argc > 2 && std::string(argv[1]) == "strip") return strip(argv[2]);
-    if (argc > 2 && std::string(argv[1]) == "pitch")  // how loud 440, 880 and 1760 Hz are in the last 2 s of a 16-bit stereo wav
+    if (argc > 2 && std::string(argv[1]) == "pitch")  // a clip of the app (16 bits, mono): what it holds in each of its last seconds
     {
-        FILE* f = fopen(argv[2], "rb"); if (!f) { printf("no file\n"); return 1; } fseek(f, 0, SEEK_END); const long all = ftell(f), want = 48000 * 2 * 4; const long from = all > want + 44 ? all - want : 44;
-        std::vector<short> x((size_t) ((all - from) / 2)); fseek(f, from, SEEK_SET); fread(x.data(), 2, x.size(), f); fclose(f); const size_t n = x.size() / 2;
-        double best = 0, hz = 0; for (double h = 50; h < 23000; h += 5) { double a = 0, b = 0; for (size_t i = 0; i < n && i < 9600; ++i) { a += x[2 * i] * sin(2 * kPi * h * i / 48000); b += x[2 * i] * cos(2 * kPi * h * i / 48000); } if (a * a + b * b > best) { best = a * a + b * b; hz = h; } }
-        printf("the strongest note at its end: %g Hz, %.3f", hz, n == 0 ? 0 : 2 * sqrt(best) / (n < 9600 ? n : 9600) / 32768); printf("\n"); return 0;
+        FILE* f = fopen(argv[2], "rb"); if (!f) { printf("no file\n"); return 1; } std::vector<char> all(4000000); all.resize(fread(all.data(), 1, all.size(), f)); fclose(f);
+        size_t from = 12; while (from + 8 < all.size() && memcmp(&all[from], "data", 4) != 0) from += 8 + *(unsigned*) &all[from + 4]; from += 8;
+        std::vector<float> x; for (size_t k = from; k + 1 < all.size(); k += 2) x.push_back(*(short*) &all[k] / 32768.0f);
+        printf("%.1f s, its last seconds:", x.size() / 48000.0); for (size_t k = 6; k > 0; --k) if (x.size() >= k * 48000) { printf(" "); strongest(&x[x.size() - k * 48000], 48000); } printf("\n"); return 0;
     }
     if (argc > 2 && std::string(argv[1]) == "watch") { watch(atof(argv[2])); return 0; }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -109,18 +114,26 @@ int main(int argc, char** argv)
     }
     if (argc > 3 && std::string(argv[1]) == "note")  // one note for some seconds; like a real program, it starts again when Windows' sound comes back
     {
-        double f1 = atof(argv[2]) / 2; const ULONGLONG stop = GetTickCount64() + (ULONGLONG) (atof(argv[3]) * 1000); long long n2 = 0;
+        if (argc > 4) { freopen(argv[4], "w", stdout); setvbuf(stdout, nullptr, _IONBF, 0); } double f1 = atof(argv[2]); const ULONGLONG stop = GetTickCount64() + (ULONGLONG) (atof(argv[3]) * 1000); long long n2 = 0;
         WAVEFORMATEX w { WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0 };
         for (; GetTickCount64() < stop; Sleep(300))
         {
             IMMDevice* d; IAudioClient* k; IAudioRenderClient* r2; UINT32 size2, pad;
             if (FAILED(e->GetDefaultAudioEndpoint(eRender, eConsole, &d)) || FAILED(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &k)) || FAILED(k->Initialize(AUDCLNT_SHAREMODE_SHARED, kConvert, 1000000, 0, &w, nullptr))
                 || FAILED(k->GetService(__uuidof(IAudioRenderClient), (void**) &r2)) || FAILED(k->GetBufferSize(&size2)) || FAILED(k->Start())) continue;
-            f1 *= 2;
+            printf("%.1f s: %g Hz\n", now(), f1);
             for (BYTE* b; GetTickCount64() < stop && SUCCEEDED(k->GetCurrentPadding(&pad)) && SUCCEEDED(r2->GetBuffer(size2 - pad, &b)); Sleep(20))
             { for (UINT32 i = 0; i < size2 - pad; ++i, ++n2) ((float*) b)[2 * i] = ((float*) b)[2 * i + 1] = (float) (0.1 * sin(2 * kPi * f1 * n2 / 48000.0)); r2->ReleaseBuffer(size2 - pad, 0); }
+            f1 = f1 * 9 / 8; printf("%.1f s: stopped\n", now());
         }
         return 0;
+    }
+    if (argc > 1 && std::string(argv[1]) == "hear")
+    {
+        WAVEFORMATEX w { WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0 }; IAudioClient* k; IAudioCaptureClient* q2; std::vector<float> x;
+        check(in->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &k), "hear"); check(k->Initialize(AUDCLNT_SHAREMODE_SHARED, kConvert, 5000000, 0, &w, nullptr), "hear init"); k->GetService(__uuidof(IAudioCaptureClient), (void**) &q2); k->Start();
+        for (int i = 0; i < 300 && x.size() < 48000; ++i) { Sleep(5); UINT32 c3; while (SUCCEEDED(q2->GetNextPacketSize(&c3)) && c3 > 0) { BYTE* b; DWORD fl; q2->GetBuffer(&b, &c3, &fl, nullptr, nullptr); for (UINT32 z = 0; z < c3; ++z) x.push_back((fl & AUDCLNT_BUFFERFLAGS_SILENT) ? 0.0f : ((float*) b)[2 * z]); q2->ReleaseBuffer(c3); } }
+        printf("heard: "); if (x.size() < 30000) printf("nothing came"); else strongest(x.data(), 30000); printf("\n"); return 0;
     }
     if (argc > 2 && std::string(argv[1]) == "sessions")  // what this program plays and records right now
     {
