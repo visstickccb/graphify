@@ -7,6 +7,7 @@
 #include "Account.h"
 #include "AccountSheet.h"
 #include "Backup.h"
+#include "Bubble.h"
 #include "Theme.h"
 #include "Flags.h"
 #include "Glass.h"
@@ -78,6 +79,8 @@ private:
     void forumInstallSound(int id, const juce::String& title);
     void forumDelete(int id, const juce::String& title);
     void checkUpdate(bool manual);
+    void showUpdate();
+    void tellUpdate();
     void downloadUpdate(const juce::String& url, const juce::String& version);
 
     // Declared first so the pages that reference them are destroyed after them
@@ -105,6 +108,8 @@ private:
     ui::Pill updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer release
     bool updateBusy = false;
+    juce::uint32 updateTold = 0;            // when the screen last said so, 0: not yet
+    ui::Bubble bubble;
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::Image logo;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed

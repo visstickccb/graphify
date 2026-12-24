@@ -1084,6 +1084,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Quand une nouvelle version sort, VX Optic te le dit même en pleine partie, sans rien couper.", "When a new version is out, VX Optic tells you even mid-game, without cutting anything." },
             { "Mise à jour disponible", "Update available" },
             { " disponible : ouvre VX Optic pour l'installer", " is out: open VX Optic to install it" },
+            { " disponible : ouvre Visxeur Audio pour l'installer", " is out: open Visxeur Audio to install it" },
             { "Se connecter avec Discord", "Sign in with Discord" },
             { "Tes viewers voient enfin ton filtre : TikTok LIVE Studio, OBS et Discord filment VX Live à la place du jeu.", "Your viewers finally see your filter: TikTok LIVE Studio, OBS and Discord film VX Live instead of the game." },
             { "VX Optic s'utilise avec ton compte Discord : ton grade, tes réglages et le forum te suivent sur tous tes PC.", "VX Optic works with your Discord account: your rank, your settings and the forum follow you on every PC." },

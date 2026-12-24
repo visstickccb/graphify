@@ -15,6 +15,7 @@ on:
       - "banana-mixer/native/Lang.h"
       - "banana-mixer/native/English.h"
       - "banana-mixer/native/Flags.h"
+      - "banana-mixer/native/Bubble.*"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:

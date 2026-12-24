@@ -2659,7 +2659,7 @@ void MainComponent::tellUpdate()
     const auto now = juce::Time::getMillisecondCounter();
     if (updateUrl.isEmpty() || (updateTold != 0 && now - updateTold < 20 * 60 * 1000)) return;  // leaving a game for a moment is not its end
     updateTold = now;
-    bubble.say({ "update", {}, {}, "down", ui::cyan }, tx("Mise à jour ") + updateVersion + tx(" disponible : ouvre VX Optic pour l'installer"), 8000);
+    bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "down", box, ui::dark); }, tx("Mise à jour ") + updateVersion + tx(" disponible : ouvre VX Optic pour l'installer"), 8000);
 }
 
 void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
@@ -3083,5 +3083,9 @@ void MainComponent::act(const juce::String& id)
 // In a game or another program: our own window already shows what changed
 void MainComponent::tell(const juce::String& id, const juce::String& line)
 {
-    if (keysPage->bubbles.getToggleState() && !juce::Process::isForegroundProcess()) bubble.say(deedOf(id), line);
+    if (keysPage->bubbles.getToggleState() && !juce::Process::isForegroundProcess())
+    {
+        const auto d = deedOf(id);
+        bubble.say(d.colour, [&d](auto& g, auto box) { ui::drawDeed(g, d, box, ui::dark); }, line);
+    }
 }

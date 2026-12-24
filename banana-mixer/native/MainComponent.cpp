@@ -1517,7 +1517,7 @@ MainComponent::MainComponent()
     updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
     addAndMakeVisible(updateBtn);
     checkUpdate(false);
-    updateTimer.startTimer(3 * 60 * 60 * 1000);  // the apps stay open for days in the tray
+    updateTimer.startTimer(60 * 60 * 1000);  // the apps stay open for days in the tray
 
     minBtn.onClick = [this] { if (auto* w = getTopLevelComponent()->getPeer()) w->setMinimised(true); };
     maxBtn.onClick = [this] { toggleMaximise(); };
@@ -2356,7 +2356,8 @@ void MainComponent::resized()
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
-    updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
+    const int news = updateUrl.isNotEmpty() && !updateBusy ? 164 : 44;
+    updateBtn.setBounds(accountBtn.getX() - 6 - news, 9, news, 40);
     listen.setBounds(updateBtn.getX() - 6 - 136, 9, 136, 40);
     flags.setBounds(listen.getX() - 12 - 68, 9, 68, 40);
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
@@ -2469,9 +2470,10 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 // 30 frames per second, only for what is on screen
 void MainComponent::timerCallback()
 {
+    if (++ticks % 30 == 0) tellUpdate();
     if (barred)
     {
-        if (!toldBarred && ++ticks > 90 && !isShowing())  // started with Windows, straight near the clock
+        if (!toldBarred && ticks > 90 && !isShowing())  // started with Windows, straight near the clock
         {
             toldBarred = true;
             tray->showInfoBubble("Visxeur Audio", tx("Connecte ton Discord pour continuer : clique sur l'icône de Visxeur Audio."));
@@ -2484,7 +2486,6 @@ void MainComponent::timerCallback()
     voicePage->pollKeys(typing);
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
     mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey));
-    ++ticks;
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
@@ -2509,7 +2510,7 @@ void MainComponent::checkUpdate(bool manual)
 {
     if (updateBusy) return;
     updateBusy = true;
-    updateBtn.setButtonText(tx("…"));
+    if (manual) showUpdate();
     juce::Component::SafePointer<MainComponent> self(this);
     jobs.addJob([self, manual]
     {
@@ -2529,7 +2530,7 @@ void MainComponent::checkUpdate(bool manual)
             if (self == nullptr) return;
             auto& m = *self;
             m.updateBusy = false;
-            m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+            if (tag.isEmpty() && !manual) return m.showUpdate();  // no connection: what was known still holds
             const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
             const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);
             m.updateUrl = newer ? url : juce::String();
@@ -2537,8 +2538,8 @@ void MainComponent::checkUpdate(bool manual)
             m.updateBtn.setToggleState(newer, juce::dontSendNotification);
             m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer")
                                          : tx("Rechercher une mise à jour"));
+            m.showUpdate();
             if (newer && manual) m.downloadUpdate(url, m.updateVersion);
-            else if (newer) ui::tellUpdate(m, m.tray.get(), *m.props, "Visxeur Audio", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
             else if (manual)
                 m.dialog(tx("Mise à jour"), tag.isEmpty() ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
                                                            : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });
@@ -2546,10 +2547,35 @@ void MainComponent::checkUpdate(bool manual)
     });
 }
 
+void MainComponent::showUpdate()
+{
+    updateBtn.setButtonText(updateBusy ? tx("…") : updateUrl.isNotEmpty() ? tx("Mise à jour ") + updateVersion : juce::String::fromUTF8("↻"));
+    resized();
+}
+
+// Every second: in the window as soon as it is the one in use (once per version), else on the screen, over the game too,
+// when it is found and then every 3 hours until it is installed
+void MainComponent::tellUpdate()
+{
+    if (updateUrl.isEmpty() || updateBusy) return;
+    if (isShowing() && juce::Process::isForegroundProcess())
+    {
+        if (props->getValue("updateAsked") != updateVersion && juce::Component::getCurrentlyModalComponent() == nullptr)  // never over a question or a menu already open
+            downloadUpdate(updateUrl, updateVersion);
+        return;
+    }
+    const auto now = juce::Time::getMillisecondCounter();
+    if (updateTold != 0 && now - updateTold < 3 * 60 * 60 * 1000) return;
+    updateTold = now;
+    bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "down", box, ui::dark); }, tx("Mise à jour ") + updateVersion + tx(" disponible : ouvre Visxeur Audio pour l'installer"), 8000);
+}
+
 void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
 {
     // Trust boundary: only this repository's release files
     if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/")) return;
+    props->setValue("updateAsked", version);
+    updateTold = juce::Time::getMillisecondCounter();  // "later" is not a second later on the screen
     dialog(tx("Mise à jour ") + version,
            tx("Visxeur Audio ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes réglages, tes sons et ton compte sont gardés."),
            { tx("Mettre à jour"), tx("Plus tard") },
@@ -2557,7 +2583,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
            {
                if (r != 1 || updateBusy) return;
                updateBusy = true;
-               updateBtn.setButtonText(tx("…"));
+               showUpdate();
                updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
                juce::Component::SafePointer<MainComponent> self(this);
                jobs.addJob([self, url]
@@ -2586,7 +2612,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                        if (self == nullptr) return;
                        auto& m = *self;
                        m.updateBusy = false;
-                       m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+                       m.showUpdate();
                        const auto old = me.getSiblingFile("VisxeurAudio.old.exe");
                        old.deleteFile();
                        if (ok && me.moveFileTo(old))

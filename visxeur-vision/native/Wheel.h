@@ -1,26 +1,13 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
+#include "Bubble.h"
 #include "Display.h"
 #include "Icons.h"
 #include "Macro.h"
 
 namespace vv
 {
-// A picture laid over the game, that lets the mouse and the keyboard through. Nothing is drawn in the game itself
-class Overlay
-{
-public:
-    Overlay();
-    ~Overlay();
-    void show(const juce::Image& image, juce::Point<int> corner, float opacity);  // in the screen's own pixels
-    void hide();  // the window goes too: one left over a game would cost it images
-
-private:
-    struct Window;
-    std::unique_ptr<Window> window;
-};
-
 // How far the mouse itself is pushed while this exists (a game may hold the pointer still)
 class MousePush
 {
@@ -33,8 +20,6 @@ private:
     struct Sink;
     std::unique_ptr<Sink> sink;
 };
-
-juce::Rectangle<int> frontArea();  // the screen of the window in front, in its own pixels
 }
 
 namespace ui
@@ -187,19 +172,5 @@ private:
     double since = 0;
     int key = 0, hot = -1;
     float opacity = 0.0f;
-};
-
-// A line at the top of the screen for a second and a half: what a key just changed, without leaving the game
-class Bubble : private juce::Timer
-{
-public:
-    void say(const Deed& about, const juce::String& line, double forMs = 1500);
-
-private:
-    void timerCallback() override;
-    vv::Overlay overlay;
-    juce::Image image;
-    juce::Point<int> corner;
-    double since = 0, stay = 1500;
 };
 }
