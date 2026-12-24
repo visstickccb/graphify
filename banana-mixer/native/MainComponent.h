@@ -23,6 +23,7 @@ struct ForumPage;
 struct BoardPage;
 struct VoicePage;
 struct EqPage;
+class GameSound;
 }
 
 // Root component: own title bar (drag, minimise, maximise, close), left bar, pages, audio routing.
@@ -92,6 +93,7 @@ private:
     vx::Memory memory;  // the last 30 seconds of Discord
     vx::Bed bed;        // the music sent into the microphone
     std::unique_ptr<juce::PropertiesFile> props;
+    std::unique_ptr<ui::GameSound> game;  // the equalizer of what the PC plays
     std::unique_ptr<vx::Account> account;
     std::unique_ptr<vx::Backup> backup;
 

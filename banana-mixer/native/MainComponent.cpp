@@ -1470,6 +1470,7 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
+    game = std::make_unique<ui::GameSound>(*props);
     currentTab = juce::jlimit(0, 6, props->getIntValue("tab", 0));
     pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
@@ -1492,7 +1493,7 @@ MainComponent::MainComponent()
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     // The mixer's values and the mute key; not what belongs to this PC (devices, sounds, keys of the sounds)
-    juce::StringArray kept { "muteKey", "boostKey", "boostSets" };
+    juce::StringArray kept { "muteKey", "boostKey", "boostSets", "gameKey", "gameEq" };
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) kept.add(k);
     for (auto& [k, a] : boolParams(mixer)) if (sharedBool(k)) kept.add(k);
     backup = std::make_unique<vx::Backup>(*account, "audio", std::vector<vx::Backup::Source> { { props.get(), [kept](const juce::String& k) { return kept.contains(k); } } });
@@ -1649,12 +1650,18 @@ void MainComponent::createPages()
     voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *props, [this] { return rate; });
     voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || eqPage->isBound(code); };
     voicePage->onKeep = [this](std::shared_ptr<vx::Clip> c, const juce::String& name) { boardPage->add(*c, name); selectTab(3); };
-    eqPage = std::make_unique<ui::EqPage>(mixer, board, *props);
+    eqPage = std::make_unique<ui::EqPage>(mixer, *game, board, *props);
     eqPage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || voicePage->isBound(code); };
     eqPage->onSave = [this]
     {
         dialog(tx("Enregistrer ce réglage"), tx("Il reste sur ton compte, à un clic en haut de la page. Le même nom remplace l'ancien."), { tx("Enregistrer"), tx("Annuler") },
                [this](int r, const juce::StringArray& v) { if (r == 1) eqPage->save(v[0]); }, { { tx("Nom"), "" } });
+    };
+    eqPage->onMissing = [this]
+    {
+        dialog(tx("Il manque Equalizer APO"), tx("C'est le moteur gratuit qu'utilise Peace : il change le son dans Windows, sans aucun retard.\n\n1. Télécharge-le et installe-le.\n"
+                  "2. À la fin, coche ton casque dans la liste.\n3. Reviens ici. Si rien ne change, redémarre le PC."),
+               { tx("Ouvrir la page"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1) eqPage->fix(); });
     };
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
@@ -1709,6 +1716,7 @@ void MainComponent::resetSettings()
     for (size_t i = 0; i < now.size(); ++i) now[i].second->store(def[i].second->load());
     const auto nowB = boolParams(mixer), defB = boolParams(*fresh);
     for (size_t i = 0; i < nowB.size(); ++i) nowB[i].second->store(defB[i].second->load());
+    game->reset();
     saveSettings();
     createPages();
 }
@@ -2237,6 +2245,7 @@ void MainComponent::saveSettings()
 {
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) props->setValue(k, (double) a->load());
     for (auto& [k, a] : boolParams(mixer)) props->setValue(k, a->load());
+    game->save();
     if (auto xml = deviceManager.createStateXml()) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
     props->setValue("tab", currentTab);
@@ -2392,7 +2401,7 @@ void MainComponent::selectTab(int index)
     static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, timbre, porte et compresseur." },
                                      { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
                                      { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" },
-                                     { "Égaliseur", "Basses, aigus et volume de ta voix, jusqu'au gros son saturé." } };
+                                     { "Égaliseur", "Le son du jeu et ta voix, chacun son réglage, jusqu'au gros son saturé." } };
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
     heading.setText(tx(titles[index][0]), juce::dontSendNotification);
     sub.setText(tx(titles[index][1]), juce::dontSendNotification);
@@ -2489,6 +2498,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     if (++ticks % 30 == 0) tellUpdate();
+    game->tick(!barred);
     if (barred)
     {
         if (!toldBarred && ticks > 90 && !isShowing())  // started with Windows, straight near the clock

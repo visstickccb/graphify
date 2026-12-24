@@ -13,6 +13,12 @@ bool setDefaultDevice(const std::string& nameUtf8, bool input);  // makes it the
 bool keyDown(int keyCode);  // key held anywhere in Windows, even while a game has the focus (soundboard binds)
 bool animationsOff();        // Windows' setting "animation effects"
 
+// Equalizer APO, the engine that changes what the PC plays (Apo.h): where it reads its settings ("" when it is not installed), and whether the
+// default output goes through it. Its own window is where the devices are ticked
+struct ApoPlace { std::string config; bool here = false; };
+ApoPlace apoPlace();
+void openApoWindow();
+
 // The voices installed with Windows, French ones first, and one of them reading a sentence (48 kHz mono; takes a moment, not on the UI thread)
 struct Speaker { std::string id, name; };
 std::vector<Speaker> speakers();

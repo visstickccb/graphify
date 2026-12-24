@@ -19,6 +19,7 @@
 #include <audioclient.h>
 #include <audiopolicy.h>
 #include <mmdeviceapi.h>
+#include <shellapi.h>
 #include <tlhelp32.h>
 #include <sapi.h>
 
@@ -83,7 +84,56 @@ IMMDeviceEnumerator* enumerator()
     CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**) &e);
     return e;
 }
+
+std::wstring apoValue(const wchar_t* name)
+{
+    wchar_t s[600] {};
+    DWORD size = sizeof s;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\EqualizerAPO", name, RRF_RT_REG_SZ, nullptr, s, &size) == ERROR_SUCCESS ? s : L"";
+}
 } // namespace
+
+vx::ApoPlace vx::apoPlace()
+{
+    ApoPlace place;
+    place.config = utf8(apoValue(L"ConfigPath").c_str());
+    if (place.config.empty()) return place;
+    Com com;
+    Ptr<IMMDeviceEnumerator> en { enumerator() };
+    Ptr<IMMDevice> dev;
+    LPWSTR id = nullptr;
+    if (!en.p || FAILED(en->GetDefaultAudioEndpoint(eRender, eMultimedia, &dev.p)) || FAILED(dev->GetId(&id))) return place;
+    const std::wstring whole(id);
+    CoTaskMemFree(id);
+    HKEY key = nullptr;
+    const auto path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render\\" + whole.substr(whole.rfind(L'{')) + L"\\FxProperties";
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return place;
+    wchar_t name[300], data[1000];
+    for (DWORD i = 0;; ++i)
+    {
+        DWORD chars = 300, bytes = sizeof data - 2 * sizeof(wchar_t);
+        std::fill(std::begin(data), std::end(data), L'\0');
+        const auto r = RegEnumValueW(key, i, name, &chars, nullptr, nullptr, (BYTE*) data, &bytes);
+        if (r == ERROR_MORE_DATA) continue;
+        if (r != ERROR_SUCCESS) break;
+        _wcsupr_s(data);
+        // the two halves of the engine, before and after the mix
+        place.here = place.here || wcsstr(data, L"EACD2258-FCAC-4FF4-B36D-419E924A6D79") != nullptr || wcsstr(data, L"EC1CC9CE-FAED-4822-828A-82A81A6F018F") != nullptr;
+    }
+    RegCloseKey(key);
+    return place;
+}
+
+void vx::openApoWindow()
+{
+    const auto dir = apoValue(L"InstallPath");
+    for (auto* exe : { L"\\DeviceSelector.exe", L"\\Configurator.exe" })  // its name since 1.4, and before
+        if (GetFileAttributesW((dir + exe).c_str()) != INVALID_FILE_ATTRIBUTES)
+        {
+            ShellExecuteW(nullptr, nullptr, (dir + exe).c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);  // from its own folder, or it does not start
+            return;
+        }
+}
 
 std::string vx::defaultDeviceName(bool input)
 {
@@ -366,7 +416,10 @@ bool vx::speak(const std::string& text, const std::string&, std::vector<int16_t>
     for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = (int16_t) ((i / 200) % 2 != 0 ? 5000 : -5000);
     return true;
 }
-std::string vx::defaultDeviceName(bool) { return {}; }
+// VISXEUR_APO: a folder that stands for the engine's
+vx::ApoPlace vx::apoPlace() { const char* dir = std::getenv("VISXEUR_APO"); return { dir != nullptr ? dir : "", dir != nullptr && std::getenv("VISXEUR_APO_AWAY") == nullptr }; }
+void vx::openApoWindow() {}
+std::string vx::defaultDeviceName(bool input) { return input ? "" : "Casque de test"; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 bool vx::animationsOff() { return false; }
 bool vx::keyDown(int) { return false; }

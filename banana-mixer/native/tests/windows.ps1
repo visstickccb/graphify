@@ -24,29 +24,36 @@ $p = Start-Process out\VisxeurAudio.exe '--sound-test' -PassThru
 if (-not $p.WaitForExit(40000)) { $p.Kill(); 'sound test: no answer' } else { "sound test: exit $($p.ExitCode)" }
 Get-Content sound-test.txt
 
-# The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer. The site can't be reached, or it would refuse this made-up account
+# The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer, F5 the one of the game. The site can't be reached, or it would refuse this made-up account
 Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
 $dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+# This folder stands for Equalizer APO's: the app writes there, and only there, what the game's equalizer does
+New-Item -ItemType Directory -Force apo | Out-Null; Set-Content apo\config.txt 'Include: peace.txt'
+New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | Out-Null; Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO ConfigPath "$PWD\apo"
+function Game($n) { $f = @(Select-String apo\visxeur.txt -Pattern '^Filter').Count; $c = (Get-Content apo\config.txt) -join ' / '; "$f filters, $c, " + $(if ($f -eq $n -and $c -eq 'Include: visxeur.txt / Include: peace.txt') { 'ok' } else { 'WRONG' }) }
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+Add-Type 'using System;using System.Runtime.InteropServices;public class E{[DllImport("user32.dll")]static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);public static void End(IntPtr h){IntPtr r;SendMessageTimeoutW(h,0x11,IntPtr.Zero,IntPtr.Zero,0,5000,out r);}}'
 Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);keybd_event(k,0,2,UIntPtr.Zero);}}'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
 Start-Sleep 9
 [K]::Tap(0x77); Start-Sleep 3
 "caught: " + ((Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')
-[K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1
+[K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1; [K]::Tap(0x74); Start-Sleep 1; "game on: $(Game 10)"
 $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $v.Refresh()
 'cpu {0:N2} % of one core, memory {1:N0} MB private, {2:N0} MB in use' -f (($v.TotalProcessorTime.TotalSeconds - $cpu) * 10), ($v.PrivateMemorySize64 / 1MB), ($v.WorkingSet64 / 1MB)
 Start-Sleep 12
 Select-String "$dir\VisxeurAudio.settings" -Pattern 'voiceKind|voiceOn|"voice"|"boost"|cut/' | ForEach-Object { $_.Line.Trim() }
 if ($v.HasExited) { "the app has stopped: $($v.ExitCode)" }
+[K]::Tap(0x74); Start-Sleep 1; "game off: $(Game 0)"; [K]::Tap(0x74); Start-Sleep 1; "game on again: $(Game 10)"
+[E]::End($v.MainWindowHandle); "Windows shuts down: closed $($v.WaitForExit(20000)), $(Game 0)"
 if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 
-# The same keys without an account: the app is locked, F8 catches nothing, F7 and F6 leave the voice alone
-Remove-Item "$dir\clips" -Recurse -Force -ErrorAction SilentlyContinue
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+# The same keys without an account: the app is locked, F8 catches nothing, F7 and F6 leave the voice alone, and what a crash left on in the game goes
+Remove-Item "$dir\clips" -Recurse -Force -ErrorAction SilentlyContinue; Set-Content apo\visxeur.txt 'Filter: ON PK Fc 60 Hz Gain 20 dB Q 1'
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="gameOn" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
 Start-Sleep 9
-[K]::Tap(0x77); Start-Sleep 3; [K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1
+[K]::Tap(0x77); Start-Sleep 3; [K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1; [K]::Tap(0x74); Start-Sleep 1; "game while locked: $(Game 0)"
 $n = @(Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue).Count
 $v.CloseMainWindow() | Out-Null; Start-Sleep 3
 $on = [bool](Select-String "$dir\VisxeurAudio.settings" -Pattern 'name="(voice|boost)" val="1"' -Quiet)
@@ -77,4 +84,5 @@ $style = [W]::GetWindowLongW($h, -20); $seen = [W]::IsWindowVisible($h)
 Start-Sleep 9; $gone = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) -eq [IntPtr]::Zero
 "update notice: visible $seen, at $($r.l),$($r.t) to $($r.r),$($r.b), above all $([bool]($style -band 8)), lets the mouse through $([bool]($style -band 32)), pink $pink, gone after $gone, " + $(if ($seen -and $pink -gt 50 -and $gone) { 'ok' } else { 'WRONG' })
 $v, $a, $b, $web | Where-Object { -not $_.HasExited } | Stop-Process -Force
+if (Test-Path essai-son\bout.ps1) { . .\essai-son\bout.ps1 }
 exit 0

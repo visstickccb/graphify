@@ -1,5 +1,6 @@
 // Self-check for Dsp.h, no JUCE needed. RNNoise v0.1.1 (VLAs patched as in CMakeLists.txt) built into R:
 //   gcc -c -O2 -IR/include R/src/*.c && g++ -std=c++17 -O2 -I.. -IR/include dsp_test.cpp *.o -lm && ./a.out
+#include "../Apo.h"
 #include "../Dsp.h"
 #include "../Magic.h"
 #include <cassert>
@@ -327,6 +328,25 @@ int main()
             }
             assert(said == 1.0 && left < 1e-3);
         }
+    }
+    {   // The game's side: what is written for Equalizer APO, and only our own lines of config.txt move
+        using namespace vx::apo;
+        vx::Boost b;
+        b.db[3] = 4.5f;
+        b.pre = 12.8f;
+        const std::string off = text(b, false), on = text(b, true);
+        assert(off.find("Filter") == std::string::npos && off.find("Preamp") == std::string::npos);
+        assert(on == off + "Stage: post-mix\r\nIf: sizeof(regexSearch(\"CABLE\", connectionName)) == 0\r\nPreamp: 12.8 dB\r\nFilter: ON PK Fc 83 Hz Gain 4.5 dB Q 1\r\nEndIf:\r\n");
+        const std::string line = "Include: visxeur.txt\r\n", peace = "Device: all\nInclude: peace.txt\nPreamp: -1 dB", bom = "\xEF\xBB\xBF";
+        assert(joined("") == line && joined(peace) == line + peace && joined(line + peace) == line + peace && joined(" include :  VISXEUR.txt") == " include :  VISXEUR.txt");
+        assert(joined("# " + line) == line + "# " + line && joined(bom + peace) == bom + "\r\n" + line + peace);
+        assert(joined("Preamp: -6 dB\r\nInclude: example.txt\r\nGraphicEQ: 25 0; 40 0; 63 0; 100 0; 160 0; 250 0; 400 0; 630 0; 1000 0; 1600 0; 2500 0; 4000 0; 6300 0; 10000 0; 16000 0\r\n") == line);
+        assert(joined("Preamp: -6 dB\r\n") == line + "Preamp: -6 dB\r\n");  // someone's own line stays
+        const std::string cut = withPeace(line + peace, false);
+        assert(cut == line + "Device: all\n#VX Include: peace.txt\nPreamp: -1 dB" && withPeace(cut, true) == line + peace && withPeace(cut, false) == cut);
+        assert(peaceIsCut(cut) && !peaceIsCut(line + peace) && withPeace(line, true) == line);
+        assert(peaceIsOn(peace, "Filter 1: ON PK Fc 10 Hz Gain 12 dB Q 1") && !peaceIsOn(peace, "Filter 1: OFF PK Fc 10 Hz") && !peaceIsOn(cut, "Filter 1: ON PK") && !peaceIsOn(line, "Filter 1: ON PK"));
+        std::puts("equalizer files ok");
     }
     std::puts("dsp ok");
 }
