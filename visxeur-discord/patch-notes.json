@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.0.2",
+  "fichier": "v2.0.2/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0.2\n**🔔 Mises à jour à l'écran**\n- Nouvelle version ? Visxeur Audio te le dit en haut de l'écran, même en pleine partie\n- Tu l'installes quand tu veux, d'un clic"
+  ]
+ },
+ {
   "id": "audio-2.0.1",
   "fichier": "v2.0.1/VisxeurAudio.exe",
   "logo": "logo-audio.png",
