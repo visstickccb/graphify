@@ -43,8 +43,9 @@ const VERT = 0x5EE6A8;
 async function log(env, t, couleur, salon) { (globalThis.__logs ||= []).push([salon, t]); }
 const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.id; };
 const MEMOIRE = {};
+const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, pnPasser, sanctions, vxSynchro, MEMOIRE };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, parisMs, pnPasser, sanctions, vxSynchro, MEMOIRE };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -588,9 +589,9 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const E = { ...env, GUILD_ID: "G", PROPRIO: "805183404056379463", BOT_TOKEN: "T" };
   const clic = async (custom_id, qui, o = {}) => {
     appels.length = 0; globalThis.__reponse = null; const suite = [], user = { id: qui, username: "u" + qui };
-    const it = { type: 3, application_id: "A", token: "J", message: { components: ["bouton"] }, data: { custom_id, values: o.values }, ...(o.mp ? { user } : { member: { user, roles: o.roles || [] } }) };
+    const it = { type: o.form ? 5 : 3, application_id: "A", token: "J", message: { id: "70", components: ["bouton"] }, data: { custom_id, values: o.values, components: o.form && Object.entries(o.form).map(([k, v]) => ({ type: 18, component: { type: 3, custom_id: k, values: [v] } })) }, ...(o.mp ? { user } : { member: { user, roles: o.roles || [] } }) };
     const r = mod.botClic(E, it, { waitUntil: p => suite.push(p) }); await Promise.all(suite);
-    const e = appels.filter(a => a.chemin === "/webhooks/A/J/messages/@original").at(-1);
+    const e = appels.filter(a => a.chemin === "/webhooks/A/J/messages/@original" || a.chemin === "/channels/321/messages/70").at(-1);
     return { r: r && await r.json(), dit: e ? e.corps.content : globalThis.__reponse, e };
   };
   const vers = (m, debut) => appels.filter(a => a.methode === m && a.chemin.startsWith(debut));
@@ -660,13 +661,34 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   globalThis.__config.mp_proprio = "321";
   for (const x of notes) assert.ok(/^[a-z0-9.-]{3,60}$/.test(x.id) && x.textes.join("").length < 3500 && !/github/i.test(x.textes.join("")), "a patch note Discord accepts, without a GitHub link");
   await mod.pnPasser(E, cinq); assert.equal(envois.length, 0, "not before the version is online");
-  enLigne = 302; appels.length = 0; await mod.pnPasser(E, cinq); await mod.pnPasser(E, cinq + 600000 * notes.length);
+  enLigne = 302; appels.length = 0; for (let i = 0; i <= notes.length; i++) await mod.pnPasser(E, cinq + 600000 * i);
   assert.equal(envois[0].salon, "321"); assert.deepEqual(envois[0].c.allowed_mentions.roles, []); assert.ok(envois[0].fichiers.every(x => x > 1000)); assert.equal(envois.length, notes.length);
   const pn = appels[0].corps.components[0].components[0].custom_id; assert.equal(pn, "pn:" + notes[0].id); envois.length = 0;
   assert.equal((await clic(pn, "10", { mp: true })).r, null); assert.equal(envois.length, 0, "the Creator only");
-  statut = 500; const rate = await clic(pn, E.PROPRIO, { mp: true }); assert.match(rate.dit, /Pas publié/); assert.deepEqual(rate.e.corps.components, ["bouton"]); statut = 200;
-  assert.match((await clic(pn, E.PROPRIO, { mp: true })).dit, /Publié dans/); assert.match((await clic(pn, E.PROPRIO, { mp: true })).dit, /Déjà publié/);
-  assert.equal(envois.length, 1); assert.equal(envois[0].salon, "1581029739085176944"); assert.deepEqual(envois[0].c.allowed_mentions.roles, ["1578930908805726341"]); assert.equal(globalThis.__coeur, "/channels/1581029739085176944/messages/700");
+  const noms = e => e.corps.components.flatMap(l => l.components.map(b => b.label)), publie = a => { assert.equal(a.salon, "1581029739085176944"); assert.deepEqual(a.c.allowed_mentions.roles, ["1578930908805726341"]); };
+  statut = 500; const rate = await clic(pn, E.PROPRIO, { mp: true }); assert.match(rate.dit, /Pas publié/); assert.deepEqual(noms(rate.e), ["Publier", "Programmer une publication"]); statut = 200;
+  assert.match((await clic(pn, E.PROPRIO, { mp: true })).dit, /Publié dans/); assert.match((await clic(pn, E.PROPRIO, { mp: true })).dit, /Publié dans/);
+  assert.equal(envois.length, 1); publie(envois[0]); assert.equal(globalThis.__coeur, "/channels/1581029739085176944/messages/700");
+
+  // Scheduling: day, date and hour in Paris time, changed or cancelled, sent once at that minute
+  const id2 = "essai-1.0.0", date = "pn_date:" + id2, note = JSON.stringify(notes[0]), P = { mp: true }; envois.length = 0;
+  db.prepare("INSERT INTO patch_notes (id, note, cree) VALUES (?, ?, 0)").run(id2, note);
+  assert.equal((await clic(date, "10", P)).r, null);
+  const f = (await clic(date, E.PROPRIO, P)).r; assert.equal(f.type, 9); assert.ok(f.data.title.length <= 45);
+  const [jours, heures, minutes] = f.data.components.map(l => l.component.options); assert.deepEqual([jours.length, heures.length, minutes.length, new Set(jours.map(x => x.value)).size], [25, 24, 12, 25]); assert.match(jours[1].label, /^Demain, /);
+  const paris = ms => new Date(ms).toLocaleString("sv-SE", { timeZone: "Europe/Paris" }), prog = () => db.prepare("SELECT publier_a FROM patch_notes WHERE id = ?").get(id2).publier_a;
+  const choix = { jour: jours[1].value, heure: "08", minute: "00" }, ok = await clic(date, E.PROPRIO, { mp: true, form: choix });
+  assert.equal(ok.r.type, 6); assert.equal(paris(prog()), choix.jour + " 08:00:00"); assert.match(ok.dit, /Part tout seul/); assert.deepEqual(noms(ok.e), ["Publier maintenant", "Changer la date", "Annuler la programmation"]);
+  for (const [j, h] of [["2027-07-14", "08"], ["2027-03-28", "03"], ["2026-10-25", "04"], ["2027-01-01", "00"]]) assert.equal(paris(mod.parisMs(j, h, "05")), j + " " + h + ":05:00", "summer, winter and the days the clock changes");
+  const avantHeure = prog(); assert.match((await clic(date, E.PROPRIO, { mp: true, form: { jour: "2020-01-01", heure: "08", minute: "00" } })).dit, /déjà passée/); assert.equal(prog(), avantHeure);
+  await mod.pnPasser(E, avantHeure - 60000); assert.equal(envois.length, 0);
+  assert.match((await clic("pn_non:" + id2, E.PROPRIO, P)).dit, /Rien n'est publié/); await mod.pnPasser(E, avantHeure); assert.equal(envois.length, 0, "cancelled");
+  await clic(date, E.PROPRIO, { mp: true, form: choix });
+  statut = 500; await mod.pnPasser(E, avantHeure); assert.equal(prog(), avantHeure, "tried again the next minute"); statut = 200;
+  await mod.pnPasser(E, avantHeure + 60000); await mod.pnPasser(E, avantHeure + 120000); assert.equal(envois.length, 1); publie(envois[0]);
+  db.prepare("INSERT INTO patch_notes (id, note, cree, publier_a) VALUES ('essai-2', ?, 0, 1000)").run(note); globalThis.__mp = null; statut = 500;
+  await mod.pnPasser(E, 16 * 60000); assert.match(globalThis.__mp, /n'est pas parti/); assert.equal(db.prepare("SELECT publier_a FROM patch_notes WHERE id = 'essai-2'").get().publier_a, null); statut = 200;
+  db.exec("DELETE FROM patch_notes");
   globalThis.__discord = avantD; globalThis.fetch = avantF;
 }
 const pan2 = await mod.vxPanel(env);

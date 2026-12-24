@@ -41,6 +41,8 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, membre TEXT, sujet TEXT, salon TEXT, cree INTEGER, statut TEXT DEFAULT 'ouvert')"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS patch_notes (id TEXT PRIMARY KEY, note TEXT, cree INTEGER, statut TEXT DEFAULT 'brouillon')"),
   ]);
+  await env.DB.prepare("ALTER TABLE patch_notes ADD COLUMN publier_a INTEGER").run().catch(() => {}); // heure de publication choisie
+  await env.DB.prepare("ALTER TABLE patch_notes ADD COLUMN mp TEXT").run().catch(() => {});           // message privé avec les boutons
   await env.DB.prepare("ALTER TABLE vx_comptes ADD COLUMN rang_manuel TEXT").run().catch(() => {}); // anciennes bases
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN type TEXT DEFAULT 'config'").run().catch(() => {});
   await env.DB.prepare("ALTER TABLE vx_configs ADD COLUMN officiel INTEGER DEFAULT 0").run().catch(() => {});  // les profils Visxeur (profils-officiels.json), sans compte
@@ -1235,12 +1237,13 @@ const editer = (env, it, content, components = []) => discord(env, "PATCH", "/we
 
 // Renvoie la réponse à donner tout de suite à Discord, ou null si le bouton n'est pas d'ici
 function botClic(env, it, ctx) {
-  const id = String((it.type === 3 && it.data && it.data.custom_id) || ""), m = it.member;
+  const id = String(((it.type === 3 || it.type === 5) && it.data && it.data.custom_id) || ""), m = it.member; // 5 : formulaire envoyé
   const faire = (p, type) => {
     ctx.waitUntil(p.catch(err => repondre(env, it, "⚠️ Erreur : " + String(err && err.message || err).slice(0, 300), false)));
     return Response.json(type === 6 ? { type } : { type: 5, data: { flags: 64 } }); // 6 : le message cliqué est modifié ; 5 : réponse privée
   };
-  if (id.startsWith("pn:") && (it.user || m.user).id === env.PROPRIO) return faire(pnPublier(env, it, id.slice(3)), 6);
+  const pn = id.match(/^pn(_date|_non)?:(.+)$/);
+  if (pn && (it.user || m.user).id === env.PROPRIO) return pn[1] === "_date" && it.type === 3 ? Response.json(pnFormulaire(pn[2])) : faire(pnClic(env, it, pn[1], pn[2]), 6);
   if (!m) return null; // le reste ne se clique que sur le serveur
   if (id === "ticket") return Response.json({ type: 4, data: { flags: 64, content: "Ton ticket parle de quoi ?", components: [{ type: 1, components: [{ type: 3, custom_id: "ticket_sujet", placeholder: "Choisis le sujet",
     options: Object.entries(TICKET_SUJETS).map(([value, [emoji, label, description]]) => ({ value, label, description, emoji: { name: emoji } })) }] }] } });
@@ -1360,8 +1363,15 @@ async function pnEnvoyer(env, salon, n, ping) {
   }, images);
 }
 
-// Toutes les 10 minutes
+// Chaque minute : ce qui est programmé. Toutes les 10 minutes : les nouvelles versions
 async function pnPasser(env, maintenant) {
+  for (const { id, publier_a } of (await env.DB.prepare("SELECT id, publier_a FROM patch_notes WHERE statut = 'brouillon' AND publier_a <= ?").bind(maintenant).all()).results) {
+    const err = await pnPublier(env, id);
+    if (err && err.refus && maintenant - publier_a < 15 * 60000) continue; // rien n'est parti : nouvel essai à la minute suivante
+    if (err) await env.DB.prepare("UPDATE patch_notes SET publier_a = NULL WHERE id = ?").bind(id).run();
+    await pnAfficher(env, id, err && err.message);
+    if (err) await mpProprio(env, "⚠️ Le patch-notes programmé n'est pas parti : " + err.message);
+  }
   if (Math.floor(maintenant / 60000) % 10 !== 5) return;
   await vxTables(env);
   const r = await fetch(PN_DOSSIER + "patch-notes.json", { signal: AbortSignal.timeout(8000) }), mp = await lire(env, "mp_proprio");
@@ -1371,25 +1381,72 @@ async function pnPasser(env, maintenant) {
     // GitHub redirige (302) vers le fichier s'il existe : la version est vraiment en ligne
     if ((await fetch("https://github.com/" + VX_DEPOT + "/releases/download/" + n.fichier, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(8000) })).status !== 302) continue;
     await pnEnvoyer(env, mp, n, false);
-    const b = await discord(env, "POST", "/channels/" + mp + "/messages", { content: "☝️ Voilà ce qui partira dans <#" + PN_SALON + ">, avec le ping Client. Rien n'est publié tant que tu n'as pas cliqué.",
-      components: [{ type: 1, components: [{ type: 2, style: 3, custom_id: "pn:" + n.id, label: "Publier" }] }] });
+    const b = await discord(env, "POST", "/channels/" + mp + "/messages", pnBoutons({ id: n.id }));
     if (!b.ok) throw new Error("bouton refusé (" + b.code + ")");
-    await env.DB.prepare("INSERT INTO patch_notes (id, note, cree) VALUES (?, ?, ?)").bind(n.id, JSON.stringify(n), maintenant).run();
+    await env.DB.prepare("INSERT INTO patch_notes (id, note, cree, mp) VALUES (?, ?, ?, ?)").bind(n.id, JSON.stringify(n), maintenant, b.data.id).run();
     return; // un seul par passage
   }
 }
 
-// Le clic du Creator : publie exactement le texte relu, une seule fois
-async function pnPublier(env, it, id) {
+// Le message privé sous le brouillon, selon où en est le patch-notes
+function pnBoutons({ id, statut, publier_a }, err) {
+  const bouton = (style, custom_id, label) => ({ type: 2, style, custom_id, label }), t = "<t:" + Math.floor(publier_a / 1000);
+  if (statut === "publie") return { content: "✅ Publié dans <#" + PN_SALON + ">, avec le ping Client.", components: [] };
+  return {
+    content: (err ? "⚠️ " + texte(err, 300) + "\n" : "") + (publier_a ? "🗓️ Part tout seul le **" + t + ":F>** (" + t + ":R>) dans <#" + PN_SALON + ">, avec le ping Client."
+      : "☝️ Voilà ce qui partira dans <#" + PN_SALON + ">, avec le ping Client. Rien n'est publié tant que tu n'as pas cliqué."),
+    components: [{ type: 1, components: [bouton(3, "pn:" + id, publier_a ? "Publier maintenant" : "Publier"), bouton(1, "pn_date:" + id, publier_a ? "Changer la date" : "Programmer une publication")]
+      .concat(publier_a ? bouton(2, "pn_non:" + id, "Annuler la programmation") : []) }],
+  };
+}
+async function pnAfficher(env, id, err) {
+  const p = await env.DB.prepare("SELECT * FROM patch_notes WHERE id = ?").bind(id).first(), mp = await lire(env, "mp_proprio");
+  if (p && p.mp && mp) await discord(env, "PATCH", "/channels/" + mp + "/messages/" + p.mp, pnBoutons(p, err));
+}
+
+// Heure de Paris, l'été comme l'hiver
+const parisIso = ms => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+function parisMs(jour, heure, minute) {
+  const t = Date.parse(jour + "T" + heure + ":" + minute + ":00Z"), ecart = ms => Date.parse(new Date(ms).toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).replace(" ", "T") + "Z") - ms;
+  return t - ecart(t - ecart(t));
+}
+function pnFormulaire(id) {
+  const midi = Date.parse(parisIso(Date.now()) + "T12:00:00Z"), deux = n => String(n).padStart(2, "0"), suite = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const menu = (custom_id, label, placeholder, options) => ({ type: 18, label, component: { type: 3, custom_id, placeholder, options } });
+  return { type: 9, data: { custom_id: "pn_date:" + id, title: "Programmer une publication", components: [
+    menu("jour", "Jour et date", "Choisis le jour", suite(25, i => { const d = new Date(midi + i * 86400000); return { value: d.toISOString().slice(0, 10), label: (["Aujourd'hui, ", "Demain, "][i] || "") + d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) }; })),
+    menu("heure", "Heure (Paris)", "Choisis l'heure", suite(24, i => ({ value: deux(i), label: i + " h" }))),
+    menu("minute", "Minutes", "Choisis les minutes", suite(12, i => ({ value: deux(i * 5), label: deux(i * 5), default: !i }))),
+  ] } };
+}
+
+// Le clic du Creator, en privé
+async function pnClic(env, it, quoi, id) {
   await vxTables(env);
+  await env.DB.prepare("UPDATE patch_notes SET mp = ? WHERE id = ?").bind(it.message.id, id).run();
+  let err = null;
+  if (!quoi) err = (await pnPublier(env, id) || {}).message;
+  else {
+    const v = Object.fromEntries((it.data.components || []).map(l => [l.component.custom_id, l.component.values[0]]));
+    err = await pnProgrammer(env, id, quoi === "_date" ? parisMs(v.jour, v.heure, v.minute) : null);
+  }
+  await pnAfficher(env, id, err);
+}
+// quand : l'heure, ou null pour annuler. Renvoie un message d'erreur, ou null
+async function pnProgrammer(env, id, quand) {
+  if (quand !== null && !(quand > Date.now() && quand < Date.now() + 366 * 86400000)) return "Cette heure est déjà passée. Choisis-en une plus tard.";
+  return (await env.DB.prepare("UPDATE patch_notes SET publier_a = ? WHERE id = ? AND statut = 'brouillon' RETURNING id").bind(quand, id).first()) ? null : "Ce patch-notes est déjà publié.";
+}
+// Publie exactement le texte relu, une seule fois. Renvoie l'erreur, ou null (refus : on est sûr que rien n'est parti)
+async function pnPublier(env, id) {
   const p = await env.DB.prepare("UPDATE patch_notes SET statut = 'publie' WHERE id = ? AND statut = 'brouillon' RETURNING note").bind(id).first();
-  if (!p) return editer(env, it, "✅ Déjà publié dans <#" + PN_SALON + ">.");
+  if (!p) return null;
   let m;
   try { m = await pnEnvoyer(env, PN_SALON, JSON.parse(p.note), true); }
   catch (err) {
     await env.DB.prepare("UPDATE patch_notes SET statut = 'brouillon' WHERE id = ?").bind(id).run();
-    return editer(env, it, "⚠️ Pas publié : " + texte(err.message, 300) + "\nTu peux réessayer.", it.message.components);
+    return { message: "Pas publié : " + texte(err.message, 250), refus: / : \d+$|^Discord a refusé/.test(err.message) };
   }
   await aimer(env, "/channels/" + PN_SALON + "/messages", m);
-  await editer(env, it, "✅ Publié dans <#" + PN_SALON + ">, avec le ping Client.");
+  return null;
 }
