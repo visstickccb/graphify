@@ -1,5 +1,17 @@
 [
  {
+  "id": "audio-2.0.0",
+  "fichier": "v2.0.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0\nLa plus grosse mise à jour depuis le début.",
+   "**🎭 Un vrai changeur de voix**\n- Plus de 20 voix : Féminine, Masculine, Enfant, Robot, Démon, Autotune, Chorale, Alien, Talkie, Cathédrale…\n- Ta voix reste naturelle, même très grave ou très aiguë\n- **Cabine d'essai** : dis une phrase, écoute-toi avec chaque voix avant d'aller en vocal\n- Une touche par voix, pour changer en pleine partie",
+   "**⚡ Attrape ça**\n- Un pote sort une phrase culte sur Discord ? Une touche, et elle est dans ta soundboard\n- L'appli trouve la phrase toute seule, les **ciseaux** servent à l'ajuster\n- Tout reste sur ton PC. Préviens tes potes quand c'est activé",
+   "**✨ Réglage magique**\n- Tais-toi 3 secondes, parle 6 secondes : ton micro est réglé\n- Compare avant / après d'un clic\n\n**🎵 Ta musique dans ton micro**\n- Spotify, YouTube ou une autre appli : tes potes l'entendent avec ta voix\n- Elle baisse toute seule quand tu parles",
+   "**Gratuit** : voix Grave, cabine d'essai, Attrape ça, réglage magique et musique\n**Premium** : toutes les voix et la soundboard sans limite"
+  ]
+ },
+ {
    "id": "optic-1.6.2",
    "fichier": "optic-v1.6.2/VXOptic.exe",
    "logo": "logo-optic.png",
