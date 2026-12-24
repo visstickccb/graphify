@@ -709,10 +709,10 @@ const VX_LOGICIELS = {
   optic: {
     nom: "VX Optic", slogan: "Ton écran, prêt pour jouer.",
     texte: "Vois mieux dans le noir, change tout sans quitter la partie, garde tes meilleurs moments.",
-    points: [["Vision auto", "Le filtre suit la lumière du jeu, de jour comme de nuit."], ["Test de vision", "Une minute, et la force est réglée pour tes yeux."], ["Roue rapide", "Une touche en pleine partie pour changer de filtre."], ["Clips", "Ta dernière action enregistrée, prête pour TikTok."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
+    points: [["Vision auto", "Le filtre suit la lumière du jeu, de jour comme de nuit."], ["Live", "Tes viewers voient ton filtre, sur TikTok, OBS et Discord."], ["Roue rapide", "Une touche en pleine partie pour changer de filtre."], ["Clips", "Ta dernière action enregistrée, prête pour TikTok."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
     gratuit: "Vision auto jusqu'à 50 %, roue rapide, réticule, clips, résolution et performance.",
     premium: "Saturation et vibrance jusqu'à 150, Vision auto au maximum, visibilité, tonalité, Mode nuit et Rust nuit.",
-    etapes: ["Lance VXOptic.exe", "Active « Vision auto », ou choisis un profil", "En jeu, garde F9 enfoncé et pousse la souris pour changer de filtre"],
+    etapes: ["Lance VXOptic.exe", "Connecte ton compte Discord : l'appli ne s'utilise pas sans", "Active « Vision auto », ou choisis un profil", "En jeu, garde F9 enfoncé et pousse la souris pour changer de filtre"],
     note: "Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",
   },

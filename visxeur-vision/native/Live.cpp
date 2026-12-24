@@ -185,7 +185,7 @@ struct Stage : ScreenCopy
         D3D11_TEXTURE2D_DESC d {};
         if (last != nullptr) last->GetDesc(&d);
         const bool other = (int) d.Width != w || (int) d.Height != h;
-        if ((other || info.LastPresentTime.QuadPart != 0) && SUCCEEDED(r.As(&t)))
+        if (info.LastPresentTime.QuadPart != 0 && SUCCEEDED(r.As(&t)))  // without it the picture is empty: the pointer alone moved
         {
             if (other)
             {
@@ -232,7 +232,6 @@ struct Stage : ScreenCopy
     // false: the card is gone (driver update, long sleep)
     bool draw()
     {
-        if (lastView == nullptr) return true;
         const D3D11_VIEWPORT whole { 0, 0, (float) width, (float) height, 0, 1 };
         ID3D11ShaderResourceView* views[] { lastView.Get(), toneView.Get() };
         context->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);
@@ -360,6 +359,7 @@ int liveWindow()
             std::copy(o->look, o->look + count, v.begin());
             stage->tint(v);
         }
+        if (stage->lastView == nullptr) continue;
         // A still screen costs nothing: the same picture is only shown again twice a second
         if (!fresh && !tinted && t - drawn < 500.0) continue;
         drawn = t;

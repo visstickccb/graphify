@@ -15,6 +15,7 @@
 #include <magnification.h>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include "LiveOrder.h"
 
 namespace wg = winrt::Windows::Graphics;
@@ -46,7 +47,8 @@ static void pump(int ms)
 }
 
 // 0: Windows.Graphics.Capture, today's way; 1: PrintWindow; 2: BitBlt, the oldest
-static Shot filmed(HWND h, int way)
+static int came = 0;  // pictures the last capture was given
+static Shot filmed(HWND h, int way, int ms = 1500, const std::function<void(int)>& play = {})
 {
     Shot s;
     if (way > 0)
@@ -85,10 +87,12 @@ static Shot filmed(HWND h, int way)
     const auto session = pool.CreateCaptureSession(item);
     session.StartCapture();
     wg::Capture::Direct3D11CaptureFrame frame { nullptr };
-    for (int i = 0; i < 60; ++i)  // a second and a half, and the newest of them
+    came = 0;
+    for (int i = 0; i < ms / 10; ++i)  // the newest of them
     {
-        pump(25);
-        while (auto f = pool.TryGetNextFrame()) frame = f;
+        if (play) play(i);
+        pump(10);
+        while (auto f = pool.TryGetNextFrame()) { frame = f; ++came; }
     }
     if (frame != nullptr)
     {
@@ -178,6 +182,7 @@ int main(int, char** argv)
         }
     };
     const auto none = vv::defaults(), vivid = vv::presetValues(vv::presets[4]), night = vv::presetValues(vv::presets[7]);
+    redraw(g);  // a game never stops
     look(none);
     pump(300);
     check("behind the game, no filter", none);
@@ -200,21 +205,31 @@ int main(int, char** argv)
     {
         const long before = o.drawn;
         const double was = cpu();
-        for (int i = 0; i < 400; ++i) { if (moving) { left_ = RGB(i % 200, 60, 60); redraw(g); } pump(10); }
-        std::printf("%s: %ld pictures and %.0f ms of processor in %s\n", moving ? "moving" : "still", (long) o.drawn - before, cpu() - was, "about 5 s");
+        const auto since = GetTickCount64();
+        filmed(live, 0, 4000, [&](int i) { if (moving) { left_ = RGB(i % 200, 60, 60); redraw(g); } });  // one long capture, as in a live
+        std::printf("%s: %ld pictures drawn, %d filmed, %.0f ms of processor in %.1f s\n", moving ? "moving" : "still", (long) o.drawn - before, came, cpu() - was, (double) (GetTickCount64() - since) / 1000.0);
+        if (moving && came < 40) { std::puts("the film is stuck"); ++wrong; }
     }
+    left_ = RGB(16, 60, 30);
+    redraw(g);
+    pump(300);
+    check("after it moved", night);
 
     // Windows' colour effect (hue, colour blindness, no NVIDIA/AMD): is it in the copied picture already?
-    look(none);
     left_ = RGB(60, 110, 40);
-    redraw(g);
     MagInitialize();
-    MAGCOLOREFFECT grey { { { 0.3f, 0.3f, 0.3f, 0, 0 }, { 0.6f, 0.6f, 0.6f, 0, 0 }, { 0.1f, 0.1f, 0.1f, 0, 0 }, { 0, 0, 0, 1, 0 }, { 0, 0, 0, 0, 1 } } };
-    const bool on = MagSetFullscreenColorEffect(&grey);
-    pump(800);
-    redraw(g);
-    pump(500);
-    std::printf("Windows' colour effect %s, the copied game is %06x (untouched: %06x)\n", on ? "on" : "refused", filmed(live, 0).at(0.25f, 0.5f), through(left_, none));
+    auto strong = vivid;
+    strong[vv::saturation] = 60;
+    strong[vv::hue] = 30;
+    const auto m = vv::matrix(strong);  // as Display::colours() does without a driver
+    MAGCOLOREFFECT effect {};
+    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) effect.transform[i][j] = m[(size_t) (j * 3 + i)];
+    effect.transform[3][3] = effect.transform[4][4] = 1.0f;
+    look(vv::uncopied(strong, strong));
+    std::printf("Windows' colour effect %s\n", MagSetFullscreenColorEffect(&effect) ? "on" : "refused");
+    for (int i = 0; i < 40; ++i) { redraw(g); pump(20); }  // Windows ends the copy of the screen when the effect starts
+    std::printf("pictures %ld, trouble %ld\n", (long) o.drawn, (long) o.trouble);
+    check("with Windows' effect", strong);
     MagUninitialize();
 
     o.quit = 1;

@@ -51,7 +51,7 @@ struct LivePage : juce::Component, private juce::Timer
     void start()
     {
         if (onStart) onStart();
-        failed = !window.open(device(), props.getIntValue("liveHeight", 1080), props.getIntValue("liveFps", 60));
+        failed = !window.open(device(), height(), fps());
         before = 0;
     }
     void restart() { if (window.isOpen()) start(); show(); }
@@ -133,6 +133,11 @@ struct LivePage : juce::Component, private juce::Timer
     }
 
 private:
+    // A small PC starts with the lighter pictures
+    static bool small() { return juce::SystemStats::getNumCpus() <= 4; }
+    int height() const { return props.getIntValue("liveHeight", small() ? 720 : 1080); }
+    int fps() const { return props.getIntValue("liveFps", small() ? 30 : 60); }
+
     juce::StringArray help() const
     {
         if (app == 2) return { tx("Clique sur « Ouvrir VX Live » en haut."), tx("Dans Discord : partage d'écran, Applications, puis « VX Live »."), tx("Le son du jeu ne passe pas par cette fenêtre : tes amis ont l'image avec le filtre, et ta voix.") };
@@ -147,8 +152,8 @@ private:
         const bool on = window.isOpen();
         open.setButtonText(on ? tx("Fermer VX Live") : tx("Ouvrir VX Live"));
         open.setToggleState(!on, juce::dontSendNotification);
-        size.set(props.getIntValue("liveHeight", 1080) > 720 ? 1 : 0);
-        rate.set(props.getIntValue("liveFps", 60) > 30 ? 1 : 0);
+        size.set(height() > 720 ? 1 : 0);
+        rate.set(fps() > 30 ? 1 : 0);
         const int now = window.pictures();
         const bool bad = failed || (on && window.refused());
         state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);

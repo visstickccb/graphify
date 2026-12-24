@@ -133,6 +133,16 @@ inline Matrix matrix(const Values& v)
     return m;
 }
 
+// A copy of the screen (VX Live, clips) already holds Windows' colour effect, never the driver's saturation nor the light: what is
+// left of v to put on it. there: what that effect was
+inline Values uncopied(Values v, const Values& there)
+{
+    v[saturation] = (saturationFactor(v) / std::max(0.05f, saturationFactor(there)) - 1.0f) * 100.0f;
+    v[vibrance] = 0.0f;
+    v[hue] -= there[hue];
+    return v;
+}
+
 inline bool isIdentity(const Matrix& m)
 {
     for (int i = 0; i < 9; ++i)

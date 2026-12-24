@@ -35,8 +35,9 @@ inline Grade gradeOf(const juce::String& id)
     return { "Basic", C(0xff5b616d) };
 }
 
-// Windows' own "animation effects" switched off: nothing moves here either
+// Windows' own "animation effects" switched off: nothing moves here either. Nor on a PC that cannot keep up (Motion)
 inline bool still = false;
+inline int late = 0;  // pictures that came too late, less those on time
 
 // An animation in step with the screen, 60 to 240 times a second: step(seconds since the last one) is called until it returns false.
 // Nothing runs the rest of the time, nor while the window is away. slow: for what moves without end, 80 times a second at most.
@@ -75,6 +76,8 @@ private:
     {
         const double past = last > 0.0 ? now - last : 1.0 / 60.0;
         if (slow && past < 0.012) return;
+        if (past < 0.045) late = juce::jmax(0, late - 1);
+        else if (past < 0.5 && ++late >= 24) still = true;  // things at their place at once feel smoother than things that jerk their way there
         last = now;
         if (!step((float) juce::jlimit(0.001, 0.05, past))) stop();
     }

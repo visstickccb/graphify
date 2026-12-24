@@ -497,6 +497,22 @@ int main()
     assert(gameOf("javaw.exe", "GLFW30") == "Minecraft" && gameOf("javaw.exe", "SunAwtFrame").empty() && gameOf("chrome.exe", "Chrome_WidgetWin_1").empty() && gameOf("", "").empty());
     assert(gameOf("Palworld-Win64-Shipping.exe", "UnrealWindow") == "Palworld" && gameOf("hollow_knight.exe", "UnityWndClass") == "Hollow_knight");
 
+    // On a copy of the screen, what Windows has done and what is left make the whole; the driver's share is not in it
+    {
+        auto near = [](const Matrix& a, const Matrix& b) { for (size_t i = 0; i < 9; ++i) if (std::abs(a[i] - b[i]) > 0.004f) return false; return true; };
+        auto v = defaults();
+        v[saturation] = 150; v[vibrance] = 150; v[hue] = 40; v[vv::gamma] = 1.5f;
+        auto windows = v;                                                     // all of it, or beyond what the driver can do
+        auto beyond = v;
+        beyond[saturation] = 62.5f; beyond[vibrance] = 0;
+        for (auto& there : { windows, beyond, defaults() })
+        {
+            const auto rest = uncopied(v, there);
+            assert(near(times(matrix(rest), matrix(there)), matrix(v)) && rest[vv::gamma] == 1.5f);
+        }
+        assert(isIdentity(matrix(uncopied(v, windows))) && uncopied(defaults(), defaults()) == defaults());
+    }
+
     // The mouse pointer of a live: Windows' three kinds of shapes, 8 x 1
     {
         const uint8_t mono[] { 0b01010000, 0b00110000 };  // black, seen through, white, inverted, black...

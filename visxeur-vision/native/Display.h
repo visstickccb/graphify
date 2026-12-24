@@ -102,6 +102,8 @@ public:
     // Colour asked for beyond what the driver can give (1 = none): Windows adds it, or it is lost when a screen is left out
     float beyond() const { return rest; }
     bool lost() const { return rest > 1.0f && !everyScreen; }
+    // The colours that Windows' own effect puts on the screen, so on every copy of it (see uncopied)
+    const Values& copied() const { return there; }
 
     // Colour blindness correction (vv::Blind), from the next apply() on: in Windows' colour effect, so only with every screen filtered
     int blind = seesAll;
@@ -113,7 +115,7 @@ private:
     void save();
     void colours();
     juce::File saved;
-    Values values = defaults();
+    Values values = defaults(), there = defaults();
     juce::StringArray screens;
     juce::String by, lastGame, written;  // written: ecrans.txt as it is on disk
     std::map<juce::String, float> driverBase;  // the driver's saturation before ours, per screen

@@ -1350,7 +1350,7 @@ void MainComponent::follow()
 void MainComponent::shareLook()
 {
     const auto it = lit.find(livePage->device());
-    live.look(it != lit.end() ? it->second : vv::defaults());
+    live.look(it != lit.end() ? vv::uncopied(it->second, display.copied()) : vv::defaults());
 }
 
 // Nothing is drawn while the window is in the tray: the timer catches up when it comes back
@@ -1662,7 +1662,12 @@ void MainComponent::saveClip(bool alone)
     autoAt = 0;
     autoFree = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax(1, recording.seconds - 5) * 1000;
     juce::Component::SafePointer<MainComponent> self(this);
-    recorder.save(ui::ClipsPage::newFile(alone), [self, alone](bool ok)
+    const auto file = ui::ClipsPage::newFile(alone);
+    // shortcut: the effect of this moment, for the whole clip; to be kept picture by picture if filters are changed often while recording
+    const auto& there = display.copied();
+    if (vv::matrix(there) != vv::matrix(vv::defaults()))
+        colouredClip(juce::String((vv::saturationFactor(there) - 1.0f) * 100.0f, 2) + " " + juce::String(there[vv::hue], 2) + "\t" + file.getFileName());
+    recorder.save(file, [self, alone](bool ok)
     {
         if (self == nullptr || (alone && !ok)) return;
         if (alone) ui::ClipsPage::tidy();
@@ -1673,6 +1678,15 @@ void MainComponent::saveClip(bool alone)
     });
 }
 
+void MainComponent::colouredClip(const juce::String& line)
+{
+    auto all = juce::StringArray::fromLines(props->getValue("clipsColoured"));
+    all.add(line);
+    all.removeEmptyStrings();
+    if (all.size() > 200) all.removeRange(0, all.size() - 200);
+    props->setValue("clipsColoured", all.joinIntoString("\n"));
+}
+
 void MainComponent::renameClip(const juce::File& f)
 {
     dialog(tx("Renommer le clip"), {}, { tx("Renommer"), tx("Annuler") }, [this, f](int r, const juce::StringArray& v)
@@ -1681,6 +1695,8 @@ void MainComponent::renameClip(const juce::File& f)
         if (r != 1 || name.isEmpty()) return;
         const auto to = f.getSiblingFile(name + ".mp4");
         if (to != f && (to.exists() || !f.moveFileTo(to))) dialog(tx("Renommer le clip"), tx("Ce nom est déjà pris, ou le clip est ouvert dans une autre appli."), { "OK" });
+        else for (auto& line : juce::StringArray::fromLines(props->getValue("clipsColoured")))
+            if (line.fromFirstOccurrenceOf("\t", false, false) == f.getFileName()) { colouredClip(line.upToFirstOccurrenceOf("\t", true, false) + to.getFileName()); break; }
         clipsPage->refresh();
     }, { { tx("Nom"), f.getFileNameWithoutExtension() } });
 }
@@ -1706,14 +1722,30 @@ void MainComponent::shareClip(const juce::File& f)
            { { tx("Titre"), f.getFileNameWithoutExtension().startsWith("Clip 20") ? juce::String() : f.getFileNameWithoutExtension() } });
 }
 
+// The filter for a clip: one recorded under Windows' colour effect has the colours already
+vv::Values MainComponent::clipLook(const juce::File& f) const
+{
+    const auto look = effective();
+    if (look != vv::defaults())
+        for (auto& line : juce::StringArray::fromLines(props->getValue("clipsColoured")))
+            if (line.fromFirstOccurrenceOf("\t", false, false) == f.getFileName())
+            {
+                auto there = vv::defaults();
+                there[vv::saturation] = line.getFloatValue();
+                there[vv::hue] = line.fromFirstOccurrenceOf(" ", false, false).getFloatValue();
+                return vv::uncopied(look, there);
+            }
+    return look;
+}
+
 // The clip through the filter in use now, or through Vision auto if there is nothing to see of it
 void MainComponent::makeReel(const juce::File& f, bool vertical)
 {
     if (clipsPage->isMaking()) { dialog(tx("Vidéo en cours"), tx("Une vidéo est déjà en préparation, attends la fin."), { "OK" }); return; }
     vv::Reel how;
     how.vertical = vertical;
-    how.look = effective();
-    how.automatic = vision->on.getToggleState() || how.look == vv::defaults();
+    how.look = clipLook(f);
+    how.automatic = vision->on.getToggleState() || effective() == vv::defaults();
     how.force = reach();
     if (vertical) for (int i = 0; i <= 12; ++i) how.marks.push_back(ui::reelMark((float) i / 12.0f));
     clipsPage->make(f, std::move(how), vv::filterClip, vertical ? ui::ClipTile::kReel : ui::ClipTile::kFiltered, [this, vertical](const juce::File& made)
@@ -1734,7 +1766,7 @@ void MainComponent::makeReel(const juce::File& f, bool vertical)
 void MainComponent::editClip(const juce::File& f)
 {
     if (clipsPage->isMaking()) { dialog(tx("Vidéo en cours"), tx("Une vidéo est déjà en préparation, attends la fin."), { "OK" }); return; }
-    const auto look = effective();
+    const auto look = clipLook(f);
     auto e = std::make_unique<ui::ClipEditor>(f, look == vv::defaults() ? nullptr : std::make_shared<const vv::Table>(vv::matrix(look), vv::ramp(look)));
     juce::Component::SafePointer<MainComponent> self(this);
     auto close = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->clipsPage->edit({}); }); };  // not from inside its own button

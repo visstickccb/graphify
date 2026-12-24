@@ -45,6 +45,13 @@ jobs:
       - name: Build Release
         shell: cmd
         run: cmake --build build --target VisxeurVision
+      - name: Live test
+        continue-on-error: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        shell: cmd
+        run: |
+          for /r build %%f in (VX*Optic*.exe) do copy /y "%%f" VXOptic-live.exe
+          live_test.exe %CD%\VXOptic-live.exe > live-test.txt & type live-test.txt
+          findstr /c:"live ok" live-test.txt
       # Real Windows encoder, sound mixing and MP4 writer, read back with Windows' own decoder (no graphics card here)
       - name: Clip test
         shell: pwsh
@@ -74,13 +81,6 @@ jobs:
           Get-Content eye-test.txt
           if ($p.ExitCode -ne 0) { throw "eye test failed" }
       # Stands in for TikTok LIVE Studio: films "VX Live" behind a full screen game, in the three ways programs film a window
-      - name: Live test
-        continue-on-error: ${{ contains(github.event.head_commit.message, '[essai]') }}
-        shell: cmd
-        run: |
-          for /r build %%f in (VX*Optic*.exe) do copy /y "%%f" VXOptic-live.exe
-          live_test.exe %CD%\VXOptic-live.exe > live-test.txt & type live-test.txt
-          findstr /c:"live ok" live-test.txt
       # What players' own antivirus will say of this file
       - name: Windows Defender
         shell: pwsh

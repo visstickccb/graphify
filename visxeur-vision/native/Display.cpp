@@ -584,6 +584,7 @@ void Display::colours()
         if (!mag) mag = MagInitialize() != FALSE;
         if (mag) colourEffect(m);
     }
+    there = mag ? left : defaults();
 }
 
 void Display::off()
@@ -593,6 +594,7 @@ void Display::off()
     base.clear();
     mine.clear();
     driverBase.clear();
+    there = defaults();
     saved.deleteFile();
     if (mag)
     {

@@ -104,6 +104,8 @@ private:
     void saveClip(bool alone = false);
     void renameClip(const juce::File& f);
     void shareClip(const juce::File& f);
+    vv::Values clipLook(const juce::File& f) const;
+    void colouredClip(const juce::String& line);  // "saturation hue<tab>file": what Windows already put in its pictures
     void makeReel(const juce::File& f, bool vertical);
     void editClip(const juce::File& f);
     void sendClip(const juce::File& f, const juce::String& title);
