@@ -389,9 +389,9 @@ private:
         {
             made.push_back(std::make_unique<Pill>(s.name, Pill::Look::grad));
             momentary(*made.back());
-            made.back()->onClick = [this, s]
+            made.back()->onClick = [self = juce::Component::SafePointer<EqPage>(this), s]
             {
-                juce::MessageManager::callAsync([self = juce::Component::SafePointer<EqPage>(this), s]  // it replaces the button it comes from
+                juce::MessageManager::callAsync([self, s]  // it replaces the button it comes from
                 {
                     if (self == nullptr) return;
                     self->boost.on.store(true);
