@@ -6,13 +6,13 @@ permissions: { contents: read, actions: read }
 jobs:
   essai:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { essai: [debranche] } }
+    strategy: { fail-fast: false, matrix: { essai: [bout2, casque, debranche] } }
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: ilammy/msvc-dev-cmd@v1
         with: { arch: x64 }
       - uses: actions/download-artifact@v4
-        with: { name: VisxeurAudio-native-exe, path: out, run-id: 51606692565, github-token: "${{ github.token }}" }
+        with: { name: VisxeurAudio-native-exe, path: out, run-id: 51613349895, github-token: "${{ github.token }}" }
       - shell: pwsh
         run: essai-son\${{ matrix.essai }}.ps1
