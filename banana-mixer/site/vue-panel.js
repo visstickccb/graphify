@@ -43,10 +43,12 @@ function mdDiscord(t) {
 // ---------- Accueil : ce qui t'attend, puis les chiffres ----------
 var NOMS_APPLIS = { audio: "Visxeur Audio", optic: "VX Optic" };
 var accueil = null;
-function chargerAccueil() {
-  return api("/api/accueil").then(function (d) {
-    accueil = d;
+function chargerAccueil(pret) { // pret : le chargement des bots, dont dépend une pastille
+  return Promise.all([api("/api/accueil"), pret]).then(function (r) {
+    var d = accueil = r[0];
     attente = { "patch-notes": d.notes.filter(function (n) { return !n.publier_a; }).length, tickets: d.tickets.length, avis: d.crashs.length + (d.avis.bas ? 1 : 0), annonces: d.annonces.filter(function (a) { return a.publie < 0; }).length, bots: botsEnRetard().length };
+    var n = Object.keys(attente).reduce(function (t, k) { return t + attente[k]; }, 0);
+    try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (err) {}
   });
 }
 function botsEnRetard() { return etat.bots.filter(function (b) { return ["actif", "impaye", "essai"].indexOf(b.statut) >= 0 && b.echeance && b.echeance < Date.now(); }); }
