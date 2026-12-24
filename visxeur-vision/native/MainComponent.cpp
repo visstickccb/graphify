@@ -920,6 +920,7 @@ MainComponent::MainComponent()
     addChildComponent(*clipsPage);
     livePage = std::make_unique<ui::LivePage>(*props, live);
     livePage->onStart = [this] { shareLook(); };
+    livePage->filtering = [this] { return active; };
     addChildComponent(*livePage);
     macrosPage = std::make_unique<ui::MacrosPage>(*props);
     macrosPage->onRisk = [this](std::function<void()> go)

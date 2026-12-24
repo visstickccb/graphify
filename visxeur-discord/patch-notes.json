@@ -1,5 +1,16 @@
 [
  {
+  "id": "optic-1.7.0",
+  "fichier": "optic-v1.7.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.7\nTon filtre se voit enfin en live.",
+   "**🔴 VX Live**\n- Tes viewers voient ton filtre sur **TikTok LIVE Studio**, OBS et Discord\n- Onglet **Live**, un clic sur « Ouvrir VX Live », puis choisis cette fenêtre dans ton logiciel de live\n- 720p ou 1080p, 30 ou 60 images par seconde\n- Fermée, elle ne prend rien à ton PC",
+   "**🔔 Mises à jour à l'écran**\n- Nouvelle version ? VX Optic te le dit même en pleine partie\n- Tu l'installes quand tu veux, d'un clic",
+   "**🔐 Connexion Discord obligatoire**\n- VX Optic s'utilise maintenant avec ton compte Discord : un clic, et c'est fait\n- Ton grade et tes réglages te suivent sur tous tes PC"
+  ]
+ },
+ {
   "id": "audio-2.0.0",
   "fichier": "v2.0.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",
@@ -12,12 +23,12 @@
   ]
  },
  {
-   "id": "optic-1.6.2",
-   "fichier": "optic-v1.6.2/VXOptic.exe",
-   "logo": "logo-optic.png",
-   "textes": [
-     "## VX Optic 1.6.2 et Visxeur Audio 1.2.1\n- **Ton grade suit ton rôle Discord** : dès que ton rôle change, l'appli change aussi, sans te reconnecter\n- **Staff** : saturation et vibrance jusqu'à 150"
-   ]
+  "id": "optic-1.6.2",
+  "fichier": "optic-v1.6.2/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.6.2 et Visxeur Audio 1.2.1\n- **Ton grade suit ton rôle Discord** : dès que ton rôle change, l'appli change aussi, sans te reconnecter\n- **Staff** : saturation et vibrance jusqu'à 150"
+  ]
  },
  {
   "id": "optic-1.6.1",

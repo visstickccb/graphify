@@ -181,7 +181,7 @@ private:
         use.setVisible(theirs.isVisible());
         title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? (must.isEmpty() ? tx("Connecte-toi") : tx("Connecte ton Discord")) : tx("Valide dans ton navigateur"), juce::dontSendNotification);
         sub.setText(inviting ? tx("Envoie-lui ton lien. Dès qu'il crée son compte, vous gagnez tous les deux 24 h de Premium.")
-                    : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
+                    : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : must.isNotEmpty() ? tx("Lie ton Discord pour continuer.") : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
                     : s == 0 ? (must.isNotEmpty() ? must : tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio."))
                              : tx("Vérifie que la page affiche bien ce code, puis clique sur Activer."), juce::dontSendNotification);
         discordBtn.setVisible(s == 0);

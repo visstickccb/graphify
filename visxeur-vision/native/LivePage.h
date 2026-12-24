@@ -30,7 +30,6 @@ struct LivePage : juce::Component, private juce::Timer
         addChildComponent(screens);
         with.set(0);
         window.show(shown.getToggleState());
-        show();
     }
 
     // The game's screen: the one picked here, else the main one
@@ -47,6 +46,7 @@ struct LivePage : juce::Component, private juce::Timer
     }
 
     std::function<void()> onStart;  // the look of the moment is needed
+    std::function<bool()> filtering;
 
     void start()
     {
@@ -59,7 +59,7 @@ struct LivePage : juce::Component, private juce::Timer
     // The pictures are drawn with the filter of the moment
     void refresh(const vv::Values& v)
     {
-        look = v;
+        look = v == vv::defaults() ? vv::presetValues(vv::presets[4]) : v;  // nothing set yet: an example
         const auto list = sortedMonitors();
         screens.show(list);
         screens.setVisible(list.size() > 1);
@@ -96,7 +96,7 @@ struct LivePage : juce::Component, private juce::Timer
         c.removeFromTop(8);
         rate.setBounds(c.removeFromTop(38));
         c.removeFromTop(14);
-        shown.setBounds(c.removeFromTop(40));
+        shown.setBounds(c.removeFromTop(40).withTrimmedLeft(5));  // labels have that margin
         c.removeFromTop(14);
         screens.setBounds(c.getHeight() > 60 ? c.withHeight(juce::jmin(150, c.getHeight())) : juce::Rectangle<int>());
 
@@ -105,7 +105,7 @@ struct LivePage : juce::Component, private juce::Timer
         with.setBounds(top.removeFromRight(juce::jmin(460, top.getWidth() * 2 / 3)));
         where.setBounds(top);
         note.setBounds(g.removeFromBottom(20));
-        steps = g.withTrimmedTop(12).withTrimmedBottom(6);
+        steps = g.withTrimmedTop(12).withTrimmedBottom(6).withTrimmedLeft(5);
         pictures = {};
     }
 
@@ -154,6 +154,7 @@ private:
         state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);
         state.setText(failed ? tx("Windows a refusé d'ouvrir la fenêtre. Réessaie.")
                       : bad ? tx("Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.")
+                      : on && !filtering() ? tx("Ouverte, mais le filtre est arrêté : tes viewers voient le jeu normal.")
                       : on ? tx("Ouverte. Choisis « VX Live » dans ton logiciel de live.") + (before > 0 && now > before ? "\n" + juce::String(now - before) + tx(" images par seconde") : juce::String())
                       : tx("Fermée : rien ne tourne, rien n'est capturé."), juce::dontSendNotification);
         before = on ? now : 0;

@@ -1113,6 +1113,8 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Tout ce qui passe sur l'écran du jeu se voit en live, tes messages aussi. Le son ne change pas : garde ta source audio.", "Everything on the game's screen is seen live, your messages too. The sound does not change: keep your audio source." },
             { "Windows a refusé d'ouvrir la fenêtre. Réessaie.", "Windows refused to open the window. Try again." },
             { "Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.", "Windows does not let this screen be copied right now. VX Live tries again by itself." },
+            { "Lie ton Discord pour continuer.", "Link your Discord to carry on." },
+            { "Ouverte, mais le filtre est arrêté : tes viewers voient le jeu normal.", "Open, but the filter is off: your viewers see the plain game." },
         };
         std::unordered_map<std::string_view, const char*> m;
         for (auto& p : pairs) m.emplace(p[0], p[1]);
