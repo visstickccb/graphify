@@ -2632,6 +2632,11 @@ void MainComponent::timerCallback()
     if (++ticks % 30 == 0) tellUpdate();
     if (ticks % 150 == 0) watchSound();
     game->tick(!barred);
+    if (isShowing() != (tips != nullptr))  // it looks at the mouse 8 times a second: never while the window is hidden
+    {
+        tips = isShowing() ? std::make_unique<juce::TooltipWindow>(this, 600) : nullptr;
+        if (tips != nullptr) tips->setOpaque(false);  // its corners are round
+    }
     if (barred)
     {
         if (!toldBarred && ticks > 90 && !isShowing())  // started with Windows, straight near the clock

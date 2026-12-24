@@ -224,7 +224,7 @@ private:
 
     struct Tile : juce::Button
     {
-        Tile(PointerPage& p, int i) : juce::Button(tx(names[i])), page(p), shape(i) { onClick = [this] { page.look.shape = shape; page.changed(); }; }
+        Tile(PointerPage& p, int i) : juce::Button(tx(names[i])), page(p), shape(i) { onClick = [this] { page.look.shape = shape; page.changed(); }; setTooltip(getButtonText()); }
         void buttonStateChanged() override { feel.changed(); }
         void paintButton(juce::Graphics& g, bool, bool) override
         {
@@ -235,7 +235,7 @@ private:
             if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, 14.0f, 1.5f); }
             g.setColour(on ? ui::text : muted);
             g.setFont(font(12.0f, true));
-            g.drawText(getButtonText(), r.removeFromBottom(24.0f), juce::Justification::centredTop, false);
+            if (r.getHeight() > 60.0f) g.drawText(getButtonText(), r.removeFromBottom(24.0f), juce::Justification::centredTop, false);  // the smallest window keeps the drawing alone
             auto l = page.look;
             l.shape = shape;
             l.size = shape == vv::PointerLook::arrow ? 17 : shape == vv::PointerLook::dot ? 12 : 20;

@@ -278,6 +278,7 @@ private:
     juce::String gameOn, beforeGame;               // game whose profile is on, and the profile it replaced
     bool beforeOn = false;
 
+    std::unique_ptr<juce::TooltipWindow> tips;  // the help bubbles, while the window is on the screen
     juce::ComponentDragger dragger;
     bool dragging = false, maximised = false;
     juce::Rectangle<int> restoreBounds;

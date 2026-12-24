@@ -151,6 +151,7 @@ private:
     int lost = -1;                          // how many looks in a row found the devices dead; at the first one they may still be opening
     juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
 
+    std::unique_ptr<juce::TooltipWindow> tips;  // the help bubbles, while the window is on the screen
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)

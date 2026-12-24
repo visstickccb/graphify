@@ -385,6 +385,30 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox&) override { return font(13.0f); }
     juce::Font getPopupMenuFont() override { return font(14.0f); }
 
+    static juce::TextLayout helpText(const juce::String& said)
+    {
+        juce::AttributedString a;
+        a.append(said, font(13.0f), ui::text);
+        juce::TextLayout t;
+        t.createLayout(a, 300.0f);
+        return t;
+    }
+    juce::Rectangle<int> getTooltipBounds(const juce::String& said, juce::Point<int> at, juce::Rectangle<int> area) override
+    {
+        const auto t = helpText(said);
+        const int w = juce::roundToInt(t.getWidth()) + 26, h = juce::roundToInt(t.getHeight()) + 18;
+        return juce::Rectangle<int>(at.x > area.getCentreX() ? at.x - w : at.x, at.y > area.getCentreY() ? at.y - h - 10 : at.y + 22, w, h).constrainedWithin(area.reduced(6));
+    }
+    void drawTooltip(juce::Graphics& g, const juce::String& said, int w, int h) override
+    {
+        const auto r = juce::Rectangle<int>(w, h).toFloat().reduced(0.5f);
+        g.setColour(findColour(juce::TooltipWindow::backgroundColourId));
+        g.fillRoundedRectangle(r, 10.0f);
+        g.setColour(juce::Colours::white.withAlpha(0.14f));
+        g.drawRoundedRectangle(r, 10.0f, 1.0f);
+        helpText(said).draw(g, r.reduced(12.5f, 8.5f));
+    }
+
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override
     {
         const auto r = juce::Rectangle<float>(0.0f, 0.0f, (float) w, (float) h).reduced(0.5f);

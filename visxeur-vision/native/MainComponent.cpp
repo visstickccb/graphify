@@ -2784,6 +2784,11 @@ void MainComponent::windowShown(bool on)
     if (on)
     {
         draw(*this, true);
+        if (tips == nullptr)  // it looks at the mouse 8 times a second: never while the window is hidden
+        {
+            tips = std::make_unique<juce::TooltipWindow>(this, 600);
+            tips->setOpaque(false);  // its corners are round
+        }
         shots->refit();
         if (tab == 6) clipsPage->refresh();
         return;
@@ -2791,6 +2796,7 @@ void MainComponent::windowShown(bool on)
     juce::MessageManager::callAsync([self = juce::Component::SafePointer<MainComponent>(this), draw]  // once Windows has really hidden it
     {
         if (self == nullptr || self->isShowing()) return;
+        self->tips.reset();
         self->shots->forget();
         self->clipsPage->forget();
         self->livePage->forget();
