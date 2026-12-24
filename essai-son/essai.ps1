@@ -13,7 +13,7 @@ Get-ChildItem cable -Filter *.cat | ForEach-Object {
 }
 Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
 Start-Sleep 3
-cl /nologo /O2 /EHsc essai-son\mesure.cpp /Fe:mesure.exe | Select-String 'error' ; .\mesure.exe names
+cl /nologo /O2 /EHsc /std:c++17 essai-son\mesure.cpp /Fe:mesure.exe | Out-String; .\mesure.exe names; reg query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' /s /f 'FxProperties' /k | Select-Object -First 6
 "--- before"; .\mesure.exe gain
 choco install equalizerapo -y --no-progress 2>&1 | Select-String 'successful|error'
 $dir = (Get-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO').InstallPath; $cfg = (Get-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO').ConfigPath
@@ -35,17 +35,22 @@ function Tree($id) {
 Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);public static void Click(double x,double y){SetCursorPos((int)x,(int)y);System.Threading.Thread.Sleep(150);mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(300);}}'
 $t = Start-Process "$dir\DeviceSelector.exe" -WorkingDirectory $dir -PassThru; Start-Sleep 4
 "--- tree"; Tree $t.Id; Photo 'devices'
-foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) {
-  if ($x.Current.Name -match '^CABLE (Input|Output)') {
-    $p = $null; $r = $x.Current.BoundingRectangle
-    if ($x.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { "toggle $($x.Current.Name)"; $p.Toggle() } else { "click $($x.Current.Name)"; [M]::Click($r.X + 10, $r.Y + $r.Height / 2) }
-  } } }
-Start-Sleep 1; Photo 'ticked'
-foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -match '^(OK|Apply|Close)$' -and $x.Current.ControlType.ProgrammaticName -match 'Button') { "button $($x.Current.Name)" } } }
-foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -eq 'OK' -and $x.Current.ControlType.ProgrammaticName -match 'Button') { $r = $x.Current.BoundingRectangle; [M]::Click($r.X + $r.Width / 2, $r.Y + $r.Height / 2); break } } }
-Start-Sleep 2; "--- after OK"; Tree $t.Id; Photo 'after'
+Add-Type 'using System;using System.Runtime.InteropServices;public class F{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(60);keybd_event(k,0,2,UIntPtr.Zero);System.Threading.Thread.Sleep(300);}}'
+function Find($pattern, $kind) { foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -match $pattern -and $x.Current.ControlType.ProgrammaticName -match $kind) { return $x } } } }
+function Ticked($x) { $x.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
+[F]::SetForegroundWindow($t.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 500
+foreach ($n in '^CABLE Input$', '^CABLE Output$') {
+  $x = Find $n 'TreeItem'; "$n $(Ticked $x)"
+  $x.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 200; $x.SetFocus(); [F]::Tap(0x20); "  after the space bar: $(Ticked $x)"
+  if ("$(Ticked $x)" -ne 'On') { $r = $x.Current.BoundingRectangle; [M]::Click($r.X + 10, $r.Y + 9); "  after a click: $(Ticked $x)" }
+}
+Photo 'ticked'
+$ok = Find '^OK$' 'Button'; $ok.SetFocus(); [F]::Tap(0x0D); Start-Sleep 2
+if (-not $t.HasExited) { "still there"; Tree $t.Id; Photo 'after' }
+$sub = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }; $sub
 if (-not $t.HasExited) { $t | Stop-Process -Force }
 Get-ChildItem 'HKLM:\SOFTWARE\EqualizerAPO\Child APOs' -ErrorAction SilentlyContinue | Out-String -Width 220
+"--- effects of each output"; Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' | ForEach-Object { $_.PSChildName; reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\$($_.PSChildName)\FxProperties" 2>&1 | Out-String }
 
 "--- the sound service again"; Restart-Service audiosrv -Force; Start-Sleep 2
 $crlf = "`r`n"
