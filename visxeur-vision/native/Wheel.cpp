@@ -235,8 +235,9 @@ void Wheel::timerCallback()
     overlay.show(image, corner, opacity);
 }
 
-void Bubble::say(const Deed& about, const juce::String& line)
+void Bubble::say(const Deed& about, const juce::String& line, double forMs)
 {
+    stay = forMs;
     const auto screen = vv::frontArea();
     const float k = juce::jlimit(1.0f, 2.2f, (float) screen.getHeight() / 1080.0f), h = 46.0f * k;
     const auto f = font(15.0f * k, true);
@@ -264,7 +265,7 @@ void Bubble::say(const Deed& about, const juce::String& line)
 
 void Bubble::timerCallback()
 {
-    constexpr double in = 160, stay = 1500, out = 220;
+    constexpr double in = 160, out = 220;
     const double t = ms() - since;
     if (t >= in + stay + out) { stopTimer(); overlay.hide(); image = {}; return; }
     const float a = t < in ? (float) (t / in) : t < in + stay ? 1.0f : (float) (1.0 - (t - in - stay) / out), ease = a * (2.0f - a);

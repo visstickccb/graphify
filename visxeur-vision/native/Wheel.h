@@ -193,13 +193,13 @@ private:
 class Bubble : private juce::Timer
 {
 public:
-    void say(const Deed& about, const juce::String& line);
+    void say(const Deed& about, const juce::String& line, double forMs = 1500);
 
 private:
     void timerCallback() override;
     vv::Overlay overlay;
     juce::Image image;
     juce::Point<int> corner;
-    double since = 0;
+    double since = 0, stay = 1500;
 };
 }

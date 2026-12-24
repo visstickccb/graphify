@@ -306,7 +306,7 @@ int liveWindow()
     c.lpfnWndProc = proc;
     c.hInstance = GetModuleHandleW(nullptr);
     c.lpszClassName = kLiveClass;
-    c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512) /* the arrow */);
     wchar_t me[MAX_PATH] {};
     WORD icon = 0;
     GetModuleFileNameW(nullptr, me, MAX_PATH);

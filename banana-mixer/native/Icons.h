@@ -26,6 +26,7 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "lock", "M8 11V8A4 4 0 0 1 16 8V11M5.5 11H18.5V20H5.5Z" },
         { "gauge", "M5.6 18.5A8.8 8.8 0 1 1 18.4 18.5M12 13.5L16 8.8M12 13.5V13.6" },
         { "cross", "M12 3V9M12 15V21M3 12H9M15 12H21M12 12V12.1" },
+        { "live", "M12 10.2A1.8 1.8 0 1 1 12 13.8A1.8 1.8 0 1 1 12 10.2M8.2 15.8A5.4 5.4 0 0 1 8.2 8.2M15.8 8.2A5.4 5.4 0 0 1 15.8 15.8M5.3 18.7A9.5 9.5 0 0 1 5.3 5.3M18.7 5.3A9.5 9.5 0 0 1 18.7 18.7" },
         { "clip", "M3.5 6.5H15.5V17.5H3.5ZM15.5 11L20.5 8V16L15.5 13" },
         { "faders", "M6 4V20M12 4V20M18 4V20M4 14.5H8M10 8.5H14M16 16H20" },
         { "wave", "M3 12H5M7.5 8V16M11 4.5V19.5M14.5 8V16M18 10.5V13.5M20.8 12V12.1" },
@@ -94,7 +95,7 @@ struct NavButton : juce::Button
     void paintButton(juce::Graphics& g, bool, bool) override
     {
         auto r = getLocalBounds().toFloat();
-        const auto pill = r.removeFromTop(38.0f).withSizeKeepingCentre(56.0f, 34.0f);
+        const auto pill = r.removeFromTop(juce::jmin(38.0f, r.getHeight() - 15.0f)).withSizeKeepingCentre(56.0f, 34.0f);
         const float on = feel.on, over = feel.over;
         g.setColour(juce::Colours::white.withAlpha(0.06f * over * (1.0f - on)));
         g.fillRoundedRectangle(pill, 17.0f);

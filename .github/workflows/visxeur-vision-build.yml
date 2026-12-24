@@ -88,14 +88,24 @@ jobs:
           & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation | Tee-Object -FilePath defender-test.txt
           if ($LASTEXITCODE -eq 2) { throw "Windows Defender finds something in the exe" }
           exit 0
-      # Plays with the window by itself: how regular the pictures are and what they cost
+      # The app needs a Discord account. Here: one from an earlier start, and the site out of reach, as on a PC without internet
+      - name: A signed-in player
+        shell: pwsh
+        run: Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
+      # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core
       - name: Fluid test
         shell: pwsh
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
-          $p = Start-Process $exe.FullName "--fluid-test" -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }
-          Get-Content fluid-test.txt
+          New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
+          foreach ($cores in 0, 1) {
+            '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.7"/></PROPERTIES>' | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            $p = Start-Process $exe.FullName "--fluid-test" -PassThru
+            if ($cores -eq 1) { $p.ProcessorAffinity = 1 }
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }
+            if ($cores -eq 1) { "one core:"; Copy-Item fluid-test.txt one-core-test.txt } else { "all cores:"; Copy-Item fluid-test.txt all-cores-test.txt }
+            Get-Content fluid-test.txt
+          }
       - name: Pictures over a game
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}
         continue-on-error: true

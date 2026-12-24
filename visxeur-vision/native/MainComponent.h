@@ -10,6 +10,7 @@
 #include "AccountSheet.h"
 #include "Backup.h"
 #include "Clips.h"
+#include "Live.h"
 #include "CrossPage.h"
 #include "Wheel.h"
 
@@ -31,6 +32,7 @@ struct NavButton;
 struct ResolutionPage;
 struct PerformancePage;
 struct ClipsPage;
+struct LivePage;
 struct MacrosPage;
 struct Sounds;
 struct PageIn;
@@ -77,6 +79,7 @@ private:
     void openGuide();
     float reach() const;
     void showPreview();
+    void shareLook();
     void askUnlock();
     void tellLinked();
     void hideToTray();
@@ -121,6 +124,8 @@ private:
     void importShots(std::function<void()> then = {});
     void selectTab(int index);
     void applyAccount();
+    void gate();
+    void insist();
     void accountMenu();
     void askPremium(const juce::String& why);
     void forumRefresh();
@@ -128,6 +133,8 @@ private:
     void forumInstall(int id, const juce::String& title, const juce::String& exe = {});
     void forumDelete(int id, const juce::String& title);
     void checkUpdate(bool manual);
+    void showUpdate();
+    void tellUpdate();
     void downloadUpdate(const juce::String& url, const juce::String& version);
     vv::Values allowed() const;
     vv::Values effective() const;
@@ -183,6 +190,7 @@ private:
     juce::String gameScreen;                                  // the screen of the game, the only one whose light moves
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer VX Optic release
     bool updateBusy = false;
+    juce::uint32 updateTold = 0;            // when the screen last said so, 0: not yet
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::TimedCallback refresh { [this] { send(); } };
     juce::TimedCallback saving { [this] { save(); } };        // once the slider has stopped
@@ -218,6 +226,8 @@ private:
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
     std::unique_ptr<ui::PerformancePage> performancePage;
     std::unique_ptr<ui::ClipsPage> clipsPage;
+    vv::LiveWindow live;
+    std::unique_ptr<ui::LivePage> livePage;
     std::unique_ptr<ui::MacrosPage> macrosPage;
     std::unique_ptr<CrossPage> cross;
     std::unique_ptr<vx::Backup> backup;  // after the two above: it reads both
@@ -270,7 +280,9 @@ private:
     std::unique_ptr<ui::NewsPage> news;       // what the last update brought, shown once
     bool newsDue = false;                     // as soon as the window is on screen
     bool knownHere = false;                   // already used on this PC before today's start
-    static constexpr const char* kNews = "1.6";  // the last news page; to change when there is something worth showing
+    bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
+    bool wasOn = false, crossWas = false;     // what to put back once it is there
+    static constexpr const char* kNews = "1.7";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

@@ -342,9 +342,11 @@ struct MacrosPage : juce::Component, private juce::Timer
     void apply()
     {
         std::vector<vv::Macro> l;
-        for (auto& c : cards) l.push_back(c->m);
+        if (!held) for (auto& c : cards) l.push_back(c->m);
         runner.set(l, onlyFull.getToggleState(), everywhere.getToggleState());
     }
+
+    void hold(bool on) { held = on; apply(); }  // no account: none of them works
 
     void visibilityChanged() override
     {
@@ -446,6 +448,7 @@ private:
     std::function<void(int)> ending;
     std::deque<std::pair<juce::String, juce::uint32>> tries;
     juce::Rectangle<int> foot, strip;
+    bool held = false;
     vv::MacroRunner runner;  // last: its thread stops first
 };
 }

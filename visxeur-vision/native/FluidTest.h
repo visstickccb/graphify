@@ -19,7 +19,7 @@ struct FluidTest : private juce::Timer, private juce::ComponentPeer::VBlankListe
         add("night slider", 2.5, [this](double t) { main.shots->setHour((float) (0.5 - 0.5 * std::cos(t * 4.0))); });
         add("scroll", 2.5, [this](double t) { main.editorView.setViewPosition(0, juce::roundToInt((0.5 - 0.5 * std::cos(t * 4.0)) * juce::jmax(0, main.editor->getHeight() - main.editorView.getHeight()))); });
         add("fold", 3.0, [this, every](double t) { if (every(t, 0.5, step)) main.editor->cards[1]->fold(); });
-        add("pages", 4.0, [this, every](double t) { if (every(t, 0.5, step)) main.selectTab(step % 8); });
+        add("pages", 4.0, [this, every](double t) { if (every(t, 0.5, step)) main.selectTab(step % 9); });
         add("back", 0.5, [this](double) { if (main.tab != 0) main.selectTab(0); });
         add("tray", 5.0, [this](double) { if (main.getTopLevelComponent()->isVisible()) main.getTopLevelComponent()->setVisible(false); });
         add("open again", 1.5, [this](double) { if (!main.getTopLevelComponent()->isVisible()) main.showWindow(); });

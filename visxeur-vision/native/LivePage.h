@@ -1,0 +1,222 @@
+#pragma once
+#include "ClipEditor.h"
+#include "Preview.h"
+#include "Live.h"
+
+namespace ui
+{
+// "Live" tab: the window that live programs film, so that viewers see the filter too
+struct LivePage : juce::Component, private juce::Timer
+{
+    LivePage(juce::PropertiesFile& p, vv::LiveWindow& w) : props(p), window(w)
+    {
+        styleLabel(heading, 26.0f, text, true);
+        heading.setText("Live", juce::dontSendNotification);
+        styleLabel(sub, 13.5f, muted);
+        sub.setText(tx("Tes viewers voient ton filtre, sur TikTok, Twitch, YouTube ou Discord."), juce::dontSendNotification);
+        styleLabel(state, 13.5f, text, false, juce::Justification::topLeft);
+        styleLabel(note, 12.5f, muted, false, juce::Justification::topLeft);
+        styleLabel(where, 16.0f, text, true);
+        where.setText(tx("Comment faire"), juce::dontSendNotification);
+        for (auto* l : { &state, &note }) l->setMinimumHorizontalScale(1.0f);
+        momentary(open);
+        open.onClick = [this] { if (window.isOpen()) window.close(); else start(); show(); };
+        shown.setToggleState(props.getBoolValue("liveShown", false), juce::dontSendNotification);
+        shown.detail = tx("Sinon elle attend au bord de l'écran : elle est filmée pareil");
+        shown.onClick = [this] { props.setValue("liveShown", shown.getToggleState()); window.show(shown.getToggleState()); };
+        screens.lit = [this](const juce::String& d) { return d == device(); };
+        screens.onPick = [this](const juce::String& d) { props.setValue("liveScreen", d); restart(); };
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &open, &state, &size, &rate, &shown, &where, &with, &note }) addAndMakeVisible(c);
+        addChildComponent(screens);
+        with.set(0);
+        window.show(shown.getToggleState());
+        show();
+    }
+
+    // The game's screen: the one picked here, else the main one
+    juce::String device() const
+    {
+        const auto wanted = props.getValue("liveScreen");
+        juce::String main;
+        for (auto& m : vv::monitors())
+        {
+            if (m.device == wanted) return wanted;
+            if (m.primary || main.isEmpty()) main = m.device;
+        }
+        return main;
+    }
+
+    std::function<void()> onStart;  // the look of the moment is needed
+
+    void start()
+    {
+        if (onStart) onStart();
+        failed = !window.open(device(), props.getIntValue("liveHeight", 1080), props.getIntValue("liveFps", 60));
+        before = 0;
+    }
+    void restart() { if (window.isOpen()) start(); show(); }
+
+    // The pictures are drawn with the filter of the moment
+    void refresh(const vv::Values& v)
+    {
+        look = v;
+        const auto list = sortedMonitors();
+        screens.show(list);
+        screens.setVisible(list.size() > 1);
+        pictures = {};
+        show();
+        resized();
+    }
+    void forget() { pictures = {}; }
+
+    void visibilityChanged() override
+    {
+        if (isVisible()) startTimer(1000);
+        else { stopTimer(); forget(); }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto head = r.removeFromTop(60);
+        open.setBounds(head.removeFromRight(196).withSizeKeepingCentre(196, 50));
+        heading.setBounds(head.removeFromTop(36));
+        sub.setBounds(head.removeFromTop(22));
+        r.removeFromTop(16);
+        guide = r.removeFromBottom(172);
+        r.removeFromBottom(14);
+        phones = r.removeFromRight(juce::jmin(r.getWidth() * 11 / 20, juce::roundToInt((float) r.getHeight() * 1.3f)));
+        r.removeFromRight(14);
+        panel = r;
+
+        auto c = panel.reduced(22, 18);
+        state.setBounds(c.removeFromTop(44));
+        c.removeFromTop(8);
+        size.setBounds(c.removeFromTop(38));
+        c.removeFromTop(8);
+        rate.setBounds(c.removeFromTop(38));
+        c.removeFromTop(14);
+        shown.setBounds(c.removeFromTop(40));
+        c.removeFromTop(14);
+        screens.setBounds(c.getHeight() > 60 ? c.withHeight(juce::jmin(150, c.getHeight())) : juce::Rectangle<int>());
+
+        auto g = guide.reduced(22, 14);
+        auto top = g.removeFromTop(38);
+        with.setBounds(top.removeFromRight(juce::jmin(460, top.getWidth() * 2 / 3)));
+        where.setBounds(top);
+        note.setBounds(g.removeFromBottom(20));
+        steps = g.withTrimmedTop(12).withTrimmedBottom(6);
+        pictures = {};
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        for (auto& r : { panel, phones, guide }) paintCard(g, r.toFloat());
+        paintPhones(g);
+        const auto lines = help();
+        auto r = steps.toFloat();
+        const float gap = 18.0f, w = (r.getWidth() - 2.0f * gap) / 3.0f;
+        for (int i = 0; i < 3; ++i)
+        {
+            auto c = r.removeFromLeft(w);
+            r.removeFromLeft(gap);
+            const auto dot = c.removeFromLeft(30.0f).withHeight(30.0f);
+            g.setColour(cyan);
+            g.fillEllipse(dot);
+            g.setColour(dark);
+            g.setFont(font(15.0f, true));
+            g.drawText(juce::String(i + 1), dot, juce::Justification::centred, false);
+            g.setColour(text);
+            g.setFont(font(13.5f));
+            g.drawFittedText(lines[i], c.withTrimmedLeft(12.0f).toNearestInt(), juce::Justification::topLeft, 4, 1.0f);
+        }
+    }
+
+private:
+    juce::StringArray help() const
+    {
+        if (app == 2) return { tx("Clique sur « Ouvrir VX Live » en haut."), tx("Dans Discord : partage d'écran, Applications, puis « VX Live »."), tx("Le son du jeu ne passe pas par cette fenêtre : tes amis ont l'image avec le filtre, et ta voix.") };
+        if (app == 1) return { tx("Clique sur « Ouvrir VX Live » en haut."), tx("Dans OBS : Sources, +, « Capture de fenêtre », puis la fenêtre « VX Live »."), tx("Retire la capture du jeu : VX Live la remplace, avec ton filtre.") };
+        return { tx("Clique sur « Ouvrir VX Live » en haut."), tx("Dans TikTok LIVE Studio : ajoute une source, « Capture de fenêtre », puis choisis « VX Live »."), tx("Retire la capture du jeu : VX Live la remplace, avec ton filtre.") };
+    }
+
+    void timerCallback() override { if (isShowing()) show(); }
+
+    void show()
+    {
+        const bool on = window.isOpen();
+        open.setButtonText(on ? tx("Fermer VX Live") : tx("Ouvrir VX Live"));
+        open.setToggleState(!on, juce::dontSendNotification);
+        size.set(props.getIntValue("liveHeight", 1080) > 720 ? 1 : 0);
+        rate.set(props.getIntValue("liveFps", 60) > 30 ? 1 : 0);
+        const int now = window.pictures();
+        const bool bad = failed || (on && window.refused());
+        state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);
+        state.setText(failed ? tx("Windows a refusé d'ouvrir la fenêtre. Réessaie.")
+                      : bad ? tx("Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.")
+                      : on ? tx("Ouverte. Choisis « VX Live » dans ton logiciel de live.") + (before > 0 && now > before ? "\n" + juce::String(now - before) + tx(" images par seconde") : juce::String())
+                      : tx("Fermée : rien ne tourne, rien n'est capturé."), juce::dontSendNotification);
+        before = on ? now : 0;
+        note.setText(tx("Tout ce qui passe sur l'écran du jeu se voit en live, tes messages aussi. Le son ne change pas : garde ta source audio."), juce::dontSendNotification);
+        screens.repaint();
+    }
+
+    // The same game on two phones: what viewers have today, and with VX Live
+    void paintPhones(juce::Graphics& g)
+    {
+        const auto area = phones.reduced(20, 16).toFloat();
+        const float h = juce::jmin(area.getHeight() - 30.0f, (area.getWidth() - 34.0f) * 0.5f * 16.0f / 9.0f), w = h * 9.0f / 16.0f;
+        if (h < 60.0f) return;
+        const int pw = juce::roundToInt(w), ph = juce::roundToInt(h);
+        if (pictures[0].isNull())
+        {
+            const auto rust = juce::ImageFileFormat::loadFrom(BinaryData::rust_jour_jpg, (size_t) BinaryData::rust_jour_jpgSize).convertedToFormat(juce::Image::RGB);
+            juce::Image game(juce::Image::RGB, pw, ph, true, juce::SoftwareImageType());
+            {
+                juce::Graphics p(game);
+                p.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+                p.drawImage(rust, game.getBounds().toFloat(), juce::RectanglePlacement::fillDestination);
+            }
+            pictures = { game, filtered(game, look) };
+        }
+        const float x0 = area.getCentreX() - w - 17.0f, y = area.getY() + (area.getHeight() - h - 30.0f) * 0.5f;
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto p = juce::Rectangle<float>(x0 + (float) i * (w + 34.0f), y, w, h);
+            juce::Path screen;
+            screen.addRoundedRectangle(p, 16.0f);
+            {
+                juce::Graphics::ScopedSaveState s(g);
+                g.reduceClipRegion(screen);
+                g.drawImageAt(pictures[(size_t) i], juce::roundToInt(p.getX()), juce::roundToInt(p.getY()));
+                const auto live = juce::Rectangle<float>(p.getX() + 10.0f, p.getY() + 10.0f, 44.0f, 20.0f);
+                g.setColour(juce::Colour(0xfffe2c55));
+                g.fillRoundedRectangle(live, 5.0f);
+                g.setColour(juce::Colours::white);
+                g.setFont(font(11.5f, true));
+                g.drawText("LIVE", live, juce::Justification::centred, false);
+            }
+            g.setColour(i == 1 ? cyan : juce::Colours::white.withAlpha(0.2f));
+            g.strokePath(screen, juce::PathStrokeType(2.0f));
+            g.setColour(i == 1 ? text : muted);
+            g.setFont(font(13.0f, true));
+            g.drawText(i == 1 ? tx("Avec VX Live") : tx("Sans"), p.withY(p.getBottom() + 6.0f).withHeight(22.0f), juce::Justification::centred, false);
+        }
+    }
+
+    juce::PropertiesFile& props;
+    vv::LiveWindow& window;
+    juce::Label heading, sub, state, note, where;
+    Pill open { "", Pill::Look::grad };
+    Choice size { tx("Image"), { "720p", "1080p" }, [this](int i) { props.setValue("liveHeight", i == 1 ? 1080 : 720); restart(); } };
+    Choice rate { tx("Fluidité"), { tx("30 images/s"), tx("60 images/s") }, [this](int i) { props.setValue("liveFps", i == 1 ? 60 : 30); restart(); } };
+    Choice with { {}, { "TikTok LIVE Studio", "OBS", "Discord" }, [this](int i) { app = i; with.set(i); repaint(guide); } };
+    Switch shown { tx("Montrer la fenêtre") };
+    ScreenMap screens;
+    vv::Values look = vv::defaults();
+    std::array<juce::Image, 2> pictures;
+    juce::Rectangle<int> panel, phones, guide, steps;
+    int app = 0, before = 0;  // before: pictures at the last second
+    bool failed = false;
+};
+}

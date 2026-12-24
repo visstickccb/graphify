@@ -7,12 +7,12 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, look, strength_, forum, week };
+    enum Art { vision, test, wheel, reel, live, update, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
-    static constexpr int kArts = 4;
+    static constexpr int kArts = 4;  // at most
 
     // force: Vision auto's, 0..1, so that the pictures show what this account really gets
-    NewsPage(const juce::String& head, const juce::String& under, std::array<Item, kArts> list, std::vector<Deed> parts, float force)
+    NewsPage(const juce::String& head, const juce::String& under, std::vector<Item> list, std::vector<Deed> parts, float force)
         : items(std::move(list)), deeds(std::move(parts)), strength(force)
     {
         styleLabel(title, 30.0f, text, true, juce::Justification::centred);
@@ -48,8 +48,9 @@ struct NewsPage : juce::Component
         r.removeFromTop(22);
         done.setBounds(r.removeFromBottom(44).withSizeKeepingCentre(190, 44));
         r.removeFromBottom(20);
-        const int gap = 16, w = (r.getWidth() - gap * (kArts - 1)) / kArts;
-        for (int i = 0; i < kArts; ++i)
+        const int gap = 16, n = (int) items.size(), w = juce::jmin(400, (r.getWidth() - gap * (n - 1)) / n);
+        r = r.withSizeKeepingCentre(w * n + gap * (n - 1), r.getHeight());
+        for (int i = 0; i < n; ++i)
         {
             auto c = r.removeFromLeft(w);
             r.removeFromLeft(gap);
@@ -64,7 +65,7 @@ struct NewsPage : juce::Component
     void paint(juce::Graphics& g) override
     {
         g.fillAll(bg);
-        for (int i = 0; i < kArts; ++i)
+        for (int i = 0; i < (int) items.size(); ++i)
         {
             const auto c = cards[(size_t) i].toFloat(), a = arts[(size_t) i].toFloat();
             juce::Path card;
@@ -116,6 +117,8 @@ private:
         eyes = pair(a.getWidth(), a.getHeight(), 0.62f);
         const auto p = phone(a.toFloat()).toNearestInt();
         video = pair(p.getWidth(), p.getHeight() / 2, 0.7f);
+        air.first = part(rust, p.getWidth(), p.getHeight(), 0.6f);
+        air.second = filtered(air.first, vv::presetValues(vv::presets[4]));
         const auto &warm = vv::presets[2], &vivid = vv::presets[4];
         auto with = [](const juce::Image& i, const vv::Preset& p) { return filtered(i, vv::presetValues(p)); };
         const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
@@ -299,6 +302,43 @@ private:
             const float s = juce::jmin(a.getWidth(), a.getHeight()) * 1.02f;
             drawWheel(g, juce::Rectangle<float>(s, s).withCentre(a.getCentre()), deeds, turn, hot);
         }
+        else if (i == live)  // a phone on which the filter comes
+        {
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a1626), a.getTopLeft(), juce::Colour(0xff14161b), a.getBottomRight(), false));
+            g.fillRect(a);
+            const auto p = phone(a);
+            juce::Path screen;
+            screen.addRoundedRectangle(p, 16.0f);
+            juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 20, { 0, 6 }).drawForPath(g, screen);
+            juce::Graphics::ScopedSaveState s(g);
+            g.reduceClipRegion(screen);
+            g.drawImageAt(air.first, juce::roundToInt(p.getX()), juce::roundToInt(p.getY()));
+            g.setOpacity(lit);
+            g.drawImageAt(air.second, juce::roundToInt(p.getX()), juce::roundToInt(p.getY()));
+            const auto on = juce::Rectangle<float>(p.getX() + 12.0f, p.getY() + 12.0f, 50.0f, 22.0f);
+            g.setColour(juce::Colour(0xfffe2c55));
+            g.fillRoundedRectangle(on, 6.0f);
+            g.setColour(juce::Colours::white);
+            g.setFont(font(12.5f, true));
+            g.drawText("LIVE", on, juce::Justification::centred, false);
+        }
+        else if (i == update)  // over the game, the line that says so
+        {
+            g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
+            const auto f = font(13.0f, true);
+            const juce::String line = tx("Mise à jour disponible");
+            const float w = juce::GlyphArrangement::getStringWidth(f, line) + 62.0f;
+            const auto pill = juce::Rectangle<float>(w, 42.0f).withCentre({ a.getCentreX(), a.getY() + 44.0f - (1.0f - lit) * 16.0f });
+            g.setColour(juce::Colour(0xf2121419).withMultipliedAlpha(lit));
+            g.fillRoundedRectangle(pill, 21.0f);
+            const auto dot = pill.withWidth(42.0f).reduced(6.0f);
+            g.setColour(cyan.withAlpha(lit));
+            g.fillEllipse(dot);
+            drawIcon(g, "down", dot.reduced(6.0f), dark.withAlpha(lit), 2.2f);
+            g.setColour(text.withAlpha(lit));
+            g.setFont(f);
+            g.drawText(line, pill.withTrimmedLeft(46.0f), juce::Justification::centredLeft, false);
+        }
         else
         {
             g.setGradientFill(juce::ColourGradient(cyan.withMultipliedBrightness(0.75f), a.getTopLeft(), cyan.withMultipliedBrightness(0.32f), a.getBottomRight(), false));
@@ -320,14 +360,14 @@ private:
         }
     }
 
-    std::array<Item, kArts> items;
+    std::vector<Item> items;
     std::vector<Deed> deeds;
     const float strength;
     juce::Label title, sub;
     std::array<Pill, kArts> tries { Pill(""), Pill(""), Pill(""), Pill("") };
     Pill done { tx("C'est parti"), Pill::Look::grad };
     std::array<juce::Rectangle<int>, kArts> cards, arts;
-    std::pair<juce::Image, juce::Image> eyes, video, game, whole;  // the same picture, without and with the filter
+    std::pair<juce::Image, juce::Image> eyes, video, game, whole, air;  // the same picture, without and with the filter
     juce::Image liked;                    // the one whose look is copied
     std::array<juce::Image, 3> cards_;    // forum profiles
     std::vector<juce::Image> marks = [] { std::vector<juce::Image> m; for (int i = 0; i <= 12; ++i) m.push_back(reelMark((float) i / 12.0f)); return m; }();

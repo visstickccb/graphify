@@ -36,6 +36,15 @@ function Click($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Mill
 Remove-Item "$dir\VisxeurVision.settings" -ErrorAction SilentlyContinue
 $app = Start-Process $Exe -PassThru
 Start-Sleep 5
+Shot "compte"  # no Discord account: nothing else can be reached
+Key 0x1B $true; Key 0x1B $false
+Start-Sleep 1
+Click 60 300
+Shot "compte-toujours"
+Stop-Process -Id $app.Id
+'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
+$app = Start-Process $Exe -PassThru
+Start-Sleep 5
 Shot "guide-1"
 Click 140 300
 Shot "guide-2"
@@ -49,7 +58,7 @@ Start-Sleep 4  # the settings are written a few seconds after the last change
 Stop-Process -Id $app.Id
 Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|vision|news)"' | ForEach-Object { "first start: " + $_.Line.Trim() } | Set-Content first-start-test.txt
 
-'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
+'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.6"/><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 $app = Start-Process $Exe -PassThru
 Start-Sleep 5
 Shot "0-nouveautes"
@@ -94,11 +103,9 @@ Shot "6-apres"
 Get-Content "$dir\ecrans.txt" -ErrorAction SilentlyContinue | Add-Content screens-test.txt
 "cpu seconds of the app: $((Get-Process -Id $app.Id).CPU), memory MB: $([int]((Get-Process -Id $app.Id).WorkingSet64 / 1MB))" | Add-Content screens-test.txt
 
-# The game is closed: its official profile is offered (from the real site), then a copied picture gives its look
+# The game is closed, then a copied picture gives its look
 Stop-Process -Id $game.Id
-Start-Sleep 7
-Shot "7-profil-du-jeu"
-Key 0x1B $true; Key 0x1B $false
+Start-Sleep 5
 Start-Sleep 1
 [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))
 "clipboard has a picture: $([System.Windows.Forms.Clipboard]::ContainsImage())" | Add-Content screens-test.txt

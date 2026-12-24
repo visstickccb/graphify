@@ -4,6 +4,7 @@
 #include "Screens.h"
 #include "PerformancePage.h"
 #include "ClipsPage.h"
+#include "LivePage.h"
 #include "MacrosPage.h"
 #include "KeysPage.h"
 #include "News.h"
@@ -755,7 +756,7 @@ MainComponent::MainComponent()
     opts.filenameSuffix = ".settings";
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
-    knownHere = props->getAllProperties().size() > 0;
+    knownHere = props->containsKey("news");  // the first start leaves it, once its questions were asked
     custom = fromVar(juce::JSON::parse(props->getValue("custom")));
     const auto saved = juce::JSON::parse(props->getValue("profiles"));  // kept alive: the object below belongs to it
     if (auto* list = saved.getArray())
@@ -917,6 +918,9 @@ MainComponent::MainComponent()
     clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
     clipsPage->onEdit = [this](const juce::File& f) { editClip(f); };
     addChildComponent(*clipsPage);
+    livePage = std::make_unique<ui::LivePage>(*props, live);
+    livePage->onStart = [this] { shareLook(); };
+    addChildComponent(*livePage);
     macrosPage = std::make_unique<ui::MacrosPage>(*props);
     macrosPage->onRisk = [this](std::function<void()> go)
     {
@@ -931,7 +935,7 @@ MainComponent::MainComponent()
     props->setValue("wheelKey", true);
     readKeys();
     const std::tuple<const char*, juce::String, int> bar[] {
-        { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
+        { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "live", "Live", 8 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
         { "bolt", "Macros", 7 }, { "keys", tx("Raccourcis"), 2 }, { "chat", "Forum", 1 }, { "star", tx("Votre avis\ncompte"), -1 } };
     for (auto& [icon, label, index] : bar)
     {
@@ -996,7 +1000,7 @@ MainComponent::MainComponent()
     updateBtn.onClick = [this] { if (updateUrl.isNotEmpty()) downloadUpdate(updateUrl, updateVersion); else checkUpdate(true); };
     addAndMakeVisible(updateBtn);
     checkUpdate(false);
-    updateTimer.startTimer(3 * 60 * 60 * 1000);  // the apps stay open for days in the tray
+    updateTimer.startTimer(60 * 60 * 1000);  // the apps stay open for days in the tray
 
     select(selected);
     showScreens();
@@ -1331,13 +1335,21 @@ void MainComponent::follow()
         if (!display.tone(d, v)) refused = true;
         there = there && v == to;
     }
+    shareLook();
     if (!there) return;
     light.stopTimer();
     if (!std::exchange(settling, false)) return;  // Vision auto's own moves need nothing more
-    if (!active) { display.off(); lit.clear(); showPreview(); return; }
+    if (!active) { display.off(); lit.clear(); shareLook(); showPreview(); return; }
     if (!display.apply(wanted())) askUnlock();
     tellLinked();
     showPreview();
+}
+
+// "VX Live" shows its viewers what the player's screen shows
+void MainComponent::shareLook()
+{
+    const auto it = lit.find(livePage->device());
+    live.look(it != lit.end() ? it->second : vv::defaults());
 }
 
 // Nothing is drawn while the window is in the tray: the timer catches up when it comes back
@@ -1414,16 +1426,14 @@ void MainComponent::openNews(bool newcomer)
     props->setValue("news", kNews);
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
-        !newcomer ? std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
-            { ui::NewsPage::look, tx("Copier un look"), tx("Montre une image dont tu aimes les couleurs : VX Optic trouve les réglages pour ton jeu."), tx("Essayer"), [this] { openLook(); } },
-            { ui::NewsPage::strength_, tx("Intensité du profil"), tx("Trop fort ? Un seul curseur l'adoucit. Marche aussi en jeu, avec une touche ou la roue."), tx("Voir"), [this] { selectTab(0); } },
-            { ui::NewsPage::forum, tx("Forum en images"), tx("Tu vois ce que fait un profil avant de l'installer. Ceux des jeux connus te sont proposés tout seuls."), tx("Ouvrir le forum"), [this] { selectTab(1); } },
-            { ui::NewsPage::week, tx("Ta semaine de jeu"), tx("Ton temps sur chaque jeu, compté tout seul et gardé sur ton PC, avec une image à poster."), tx("Voir ma semaine"), [this] { openWeek(); } } } }
-        : std::array<ui::NewsPage::Item, ui::NewsPage::kArts> { {
+        !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::live, "VX Live", tx("Tes viewers voient enfin ton filtre : TikTok LIVE Studio, OBS et Discord filment VX Live à la place du jeu."), tx("Préparer mon live"), [this] { selectTab(8); } },
+            { ui::NewsPage::update, tx("Mises à jour à l'écran"), tx("Quand une nouvelle version sort, VX Optic te le dit même en pleine partie, sans rien couper."), tx("Vérifier"), [this] { checkUpdate(true); } } }
+        : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
             { ui::NewsPage::wheel, tx("Roue rapide"), (wheelKey.isEmpty() ? tx("Une touche") : tx("Garde ") + wheelKey.toUpperCase()) + tx(" enfoncée en jeu, pousse la souris, relâche : c'est changé, sans quitter la partie."), tx("Choisir mes parts"), [this] { selectTab(2); } },
-            { ui::NewsPage::reel, tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), tx("Voir mes clips"), [this] { selectTab(6); } } } },
+            { ui::NewsPage::reel, tx("Vidéo TikTok"), tx("Un clip devient une vidéo verticale : en haut sans le filtre, en bas avec."), tx("Voir mes clips"), [this] { selectTab(6); } } },
         wheelDeeds(), reach());
     news->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->news = nullptr; }); };
     appear(*news);
@@ -1488,6 +1498,7 @@ void MainComponent::tellLinked()
 
 void MainComponent::setActive(bool on)
 {
+    if (barred) { wasOn = on; return; }
     if (on != active) shots->soften();
     active = on;
     if (on || display.isOn()) glide();
@@ -1605,7 +1616,7 @@ void MainComponent::updateRecorder()
 {
     auto& p = *clipsPage;
     const auto key = [this] { return keysPage->keys.count("clip") ? keysPage->keys.at("clip").toUpperCase() : juce::String(); };
-    if (!p.on.getToggleState())
+    if (!p.on.getToggleState() || barred)
     {
         if (recorder.isRunning() || recording.seconds > 0) recorder.stop();
         recording.seconds = 0;
@@ -2161,8 +2172,13 @@ void MainComponent::timerCallback()
         startTimer(step * 100);
     }
     if (previewDirty && isShowing()) showPreview();
-    if (newsDue && isShowing()) { newsDue = false; if (knownHere) openNews(false); else openGuide(); }
+    if (newsDue && isShowing() && !barred) { newsDue = false; if (knownHere) openNews(false); else openGuide(); }
     ticks += step;
+    if (barred && !toldBarred && ticks > 30 && !isShowing())  // started with Windows, straight near the clock
+    {
+        toldBarred = true;
+        tray->showInfoBubble("VX Optic", tx("Connecte ton Discord pour continuer : clique sur l'icône de VX Optic."));
+    }
     // In a game the filter is checked twice a second, and put back whatever Windows reads back every 10 s
     if (display.isOn() && ticks % (game.isNotEmpty() ? 5 : 20) == 0) display.keep(game.isNotEmpty() && ticks % 100 == 0);
     // A game taking or leaving the screen can drop the filter without Windows saying so: put it back now, then twice
@@ -2183,7 +2199,7 @@ void MainComponent::timerCallback()
     if (following && isShowing()) showPreview();  // the window is open on another screen: its eye follows the game's
     if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
-    if (ticks % 30 == 0) watchGames();
+    if (ticks % 30 == 0 && !barred) watchGames();
     if (offered.first.isNotEmpty() && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
         && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr) offerProfile();
 }
@@ -2232,6 +2248,8 @@ void MainComponent::selectTab(int index)
     cross->component().setVisible(index == 5);
     clipsPage->setVisible(index == 6);
     if (index == 6) { clipsPage->refresh(); updateRecorder(); }
+    livePage->setVisible(index == 8);
+    if (index == 8) livePage->refresh(effective());
     macrosPage->setVisible(index == 7);
     resolutionPage->setVisible(index == 3);
     if (index == 3) resolutionPage->refresh();
@@ -2262,19 +2280,62 @@ void MainComponent::applyAccount()
     profiles->setPremium(premium);
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
-                                               : tx("Créer un compte ou se connecter (Google ou Discord)"));
+                                               : tx("Se connecter avec Discord"));
+    gate();
+}
+
+// VX Optic works with a Discord account: until there is one, its sign-in covers the window and nothing of the app runs.
+// Offline, the account of the last time still counts
+void MainComponent::gate()
+{
+    const bool now = !account->connected() || (account->known() && account->discordName().isEmpty());
+    if (now == barred) return;
+    if (now)
+    {
+        const bool on = active;
+        crossWas = cross->isOn();
+        if (crossWas) { cross->setActive(false); cross->settings().setValue("shown", true); }
+        live.close();
+        comparing = false;
+        news = nullptr;
+        guide = nullptr;
+        sight = nullptr;
+        look = nullptr;
+        week = nullptr;
+        setActive(false);
+        barred = true;
+        wasOn = on;
+        if (sheet == nullptr) accountMenu();
+        insist();  // signed out from the window itself: the same one stays
+    }
+    else
+    {
+        barred = false;
+        setActive(wasOn);
+        if (crossWas) cross->setActive(true);
+        juce::Timer::callAfterDelay(1300, [self = juce::Component::SafePointer<MainComponent>(this)] { if (self != nullptr && !self->barred) self->sheet = nullptr; });  // the time to see who it is
+    }
+    macrosPage->hold(barred);
+    updateRecorder();
+}
+
+void MainComponent::insist()
+{
+    sheet->onClose = nullptr;
+    sheet->insist(tx("VX Optic s'utilise avec ton compte Discord : ton grade, tes réglages et le forum te suivent sur tous tes PC."));
 }
 
 // The account window, under the title bar so the app can still be moved while the browser is open
 void MainComponent::accountMenu()
 {
     auto shut = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->sheet = nullptr; }); };
-    if (sheet != nullptr) { shut(); return; }
+    if (sheet != nullptr) { if (!barred) shut(); return; }
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
           { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
           { premiumPerk(), S::premium } });
-    sheet->onClose = shut;
+    if (barred) insist();
+    else sheet->onClose = shut;
     appear(*sheet);
     sheet->grabKeyboardFocus();
 }
@@ -2427,13 +2488,14 @@ void MainComponent::resized()
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
     accountBtn.setBounds(w - 138 - 14 - 200, 9, 200, 40);
-    updateBtn.setBounds(accountBtn.getX() - 6 - 44, 9, 44, 40);
+    const int news_ = updateUrl.isNotEmpty() && !updateBusy ? 164 : 44;
+    updateBtn.setBounds(accountBtn.getX() - 6 - news_, 9, news_, 40);
     if (soundBtn != nullptr) soundBtn->setBounds(updateBtn.getX() - 4 - 44, 9, 44, 40);
     flags.setBounds(updateBtn.getX() - 4 - 44 - 6 - 68, 9, 68, 40);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
-                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) macrosPage.get(), &cross->component() }) page->setBounds(body);
+                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) livePage.get(), (juce::Component*) macrosPage.get(), &cross->component() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
@@ -2504,7 +2566,7 @@ void MainComponent::checkUpdate(bool manual)
 {
     if (updateBusy) return;
     updateBusy = true;
-    updateBtn.setButtonText(tx("…"));
+    if (manual) showUpdate();
     juce::Component::SafePointer<MainComponent> self(this);
     juce::Thread::launch([self, manual]
     {
@@ -2532,21 +2594,38 @@ void MainComponent::checkUpdate(bool manual)
             if (self == nullptr) return;
             auto& m = *self;
             m.updateBusy = false;
-            m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
             const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
             const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);
+            if (!reached && !manual) return m.showUpdate();  // no connection: what was known still holds
             m.updateUrl = newer ? url : juce::String();
             m.updateVersion = newer ? tag.fromLastOccurrenceOf("v", false, true) : juce::String();
             m.updateBtn.setToggleState(newer, juce::dontSendNotification);
             m.updateBtn.setTooltip(newer ? tx("Version ") + m.updateVersion + tx(" disponible : clique pour l'installer")
                                          : tx("Rechercher une mise à jour"));
+            m.showUpdate();
             if (newer && manual) m.downloadUpdate(url, m.updateVersion);
-            else if (newer) ui::tellUpdate(m, m.tray.get(), *m.props, "VX Optic", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
+            else if (newer && m.isShowing() && juce::Process::isForegroundProcess()) ui::tellUpdate(m, m.tray.get(), *m.props, "VX Optic", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
+            else if (newer && m.updateTold == 0) m.tellUpdate();
             else if (manual)
                 m.dialog(tx("Mise à jour"), !reached ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
                                                      : tx("Tu as déjà la dernière version (") + mine + ").", { "OK" });
         });
     });
+}
+
+void MainComponent::showUpdate()
+{
+    updateBtn.setButtonText(updateBusy ? tx("…") : updateUrl.isNotEmpty() ? tx("Mise à jour ") + updateVersion : juce::String::fromUTF8("↻"));
+    resized();
+}
+
+// On the screen, over the game too: when it is found, then after each game until it is installed
+void MainComponent::tellUpdate()
+{
+    const auto now = juce::Time::getMillisecondCounter();
+    if (updateUrl.isEmpty() || (updateTold != 0 && now - updateTold < 20 * 60 * 1000)) return;  // leaving a game for a moment is not its end
+    updateTold = now;
+    bubble.say({ "update", {}, {}, "down", ui::cyan }, tx("Mise à jour ") + updateVersion + tx(" disponible : ouvre VX Optic pour l'installer"), 8000);
 }
 
 void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
@@ -2560,7 +2639,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
            {
                if (r != 1 || updateBusy) return;
                updateBusy = true;
-               updateBtn.setButtonText(tx("…"));
+               showUpdate();
                updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
                juce::Component::SafePointer<MainComponent> self(this);
                juce::Thread::launch([self, url]
@@ -2589,7 +2668,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                        if (self == nullptr) return;
                        auto& m = *self;
                        m.updateBusy = false;
-                       m.updateBtn.setButtonText(juce::String::fromUTF8("↻"));
+                       m.showUpdate();
                        const auto old = me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe");
                        old.deleteFile();
                        if (ok && me.moveFileTo(old))
@@ -2656,6 +2735,7 @@ void MainComponent::windowShown(bool on)
         if (self == nullptr || self->isShowing()) return;
         self->shots->forget();
         self->clipsPage->forget();
+        self->livePage->forget();
         self->scenes = {};
         self->mark = {};  // one picture kept for the graphics card keeps its whole driver in memory
         // Hidden, a window still wakes the app at every refresh of its screen: 240 times a second for nothing. MainWindow makes it again
@@ -2680,13 +2760,18 @@ void MainComponent::trayMenu()
     const auto all = names();
     for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, tx(all[i]), true, all[i] == selected);
     m.addItem(1, tx("Ouvrir VX Optic"));
+    if (updateUrl.isNotEmpty()) m.addItem(7, tx("Mise à jour ") + updateVersion);
     m.addSeparator();
-    m.addItem(2, active ? tx("Arrêter le filtre") : tx("Activer le filtre"));
-    m.addItem(6, tx("Vision auto"), true, vision->on.getToggleState());
-    m.addSubMenu(tx("Profil"), list);
-    m.addItem(4, cross->isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
-    if (recorder.isRunning()) m.addItem(5, tx("Sauver le clip"));
-    m.addSeparator();
+    if (!barred)
+    {
+        m.addItem(2, active ? tx("Arrêter le filtre") : tx("Activer le filtre"));
+        m.addItem(6, tx("Vision auto"), true, vision->on.getToggleState());
+        m.addSubMenu(tx("Profil"), list);
+        m.addItem(4, cross->isOn() ? tx("Cacher le réticule") : tx("Afficher le réticule"));
+        if (recorder.isRunning()) m.addItem(5, tx("Sauver le clip"));
+        if (live.isOpen()) m.addItem(8, tx("Fermer VX Live"));
+        m.addSeparator();
+    }
     m.addItem(3, tx("Quitter"));
     juce::Process::makeForegroundProcess();  // so the menu closes when clicking elsewhere
     m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, all](int r)
@@ -2696,6 +2781,8 @@ void MainComponent::trayMenu()
         if (r == 6) setVision(!vision->on.getToggleState());
         if (r == 4) cross->setActive(!cross->isOn());
         if (r == 5) saveClip();
+        if (r == 7) { showWindow(); downloadUpdate(updateUrl, updateVersion); }
+        if (r == 8) live.close();
         if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
         if (r >= 100 && r - 100 < all.size()) profiles->onSelect(all[r - 100]);  // same Premium gate as a click in the list
     });
@@ -2727,6 +2814,7 @@ void MainComponent::seeGame()
         const auto window = front.upToLastOccurrenceOf(" ", false, false);  // "class handle size", then maybe " exclusif"
         const auto cls = (front.endsWith(" exclusif") ? window.upToLastOccurrenceOf(" ", false, false) : window).upToLastOccurrenceOf(" ", false, false);
         playingExe = front.isEmpty() ? juce::String() : vv::frontProgram().toLowerCase();
+        if (playing.isNotEmpty() && front.isEmpty()) tellUpdate();
         playing = front.isEmpty() ? juce::String() : ui::raw(vv::gameOf(playingExe.toStdString(), cls.toStdString()).c_str());
     }
     const auto t = juce::Time::getMillisecondCounterHiRes();
@@ -2904,7 +2992,7 @@ void MainComponent::readKeys()
 // 25 times a second: a shortcut fires once when pressed, with exactly its Ctrl / Alt / Maj (so V alone does not fire Ctrl+V)
 void MainComponent::pollKeys()
 {
-    if (keysPage->capturing >= 0) return;
+    if (keysPage->capturing >= 0 || barred) return;
     juce::String pressed;
     for (auto& [id, c] : combos)
     {

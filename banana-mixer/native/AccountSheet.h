@@ -53,7 +53,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         sub.setMinimumHorizontalScale(1.0f);
         discordBtn.onClick = [this] { error = {}; account.login("discord"); };
         googleBtn.onClick = [this] { error = {}; account.login("google"); };
-        main.onClick = [this] { if (inviting) copyLink(); else if (account.busy()) account.reopen(); else juce::URL(account.inviteUrl()).launchInDefaultBrowser(); };
+        main.onClick = [this] { if (inviting) copyLink(); else if (account.busy()) account.reopen(); else if (must.isNotEmpty() && unlinked()) juce::URL(account.accountUrl()).launchInDefaultBrowser(); else juce::URL(account.inviteUrl()).launchInDefaultBrowser(); };
         second.onClick = [this] { if (account.busy()) account.cancelLogin(); else juce::URL(account.accountUrl()).launchInDefaultBrowser(); };
         out.onClick = [this] { account.logout(); };
         close.onClick = [this] { if (onClose) onClose(); };
@@ -84,6 +84,8 @@ struct AccountSheet : juce::Component, private juce::Timer
 
     void say(const juce::String& m) { error = m; refresh(); }  // trouble from the account, shown in the window
     std::function<void()> onClose;
+    // The app needs a Discord account: no way around this window, and nothing but Discord in it
+    void insist(const juce::String& why) { must = why; refresh(); }
 
     bool keyPressed(const juce::KeyPress& k) override
     {
@@ -95,7 +97,7 @@ struct AccountSheet : juce::Component, private juce::Timer
 
     void paint(juce::Graphics& g) override
     {
-        g.fillAll(juce::Colours::black.withAlpha(0.62f));
+        g.fillAll(must.isEmpty() ? juce::Colours::black.withAlpha(0.62f) : bg);
         const auto p = panel().toFloat();
         juce::Path shape;
         shape.addRoundedRectangle(p, 22.0f);
@@ -120,7 +122,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         const int s = state();
         const bool in = s == 3 && !inviting;
         friends.setBounds(art().reduced(22, 20).removeFromBottom(46));
-        r.removeFromTop(in ? 4 : s == 0 && !account.google() ? 76 : 42);
+        r.removeFromTop(in ? 4 : s == 0 && !google() ? 76 : 42);
         title.setBounds(in ? r.removeFromTop(38).withTrimmedLeft(82) : r.removeFromTop(38));
         sub.setBounds((in ? r.removeFromTop(30).withTrimmedLeft(82) : r.removeFromTop(48)).expanded(0, 2));
         r.removeFromTop(in ? 14 : 18);
@@ -142,6 +144,8 @@ private:
     juce::Rectangle<int> art() const { return panel().removeFromLeft(300); }
     juce::Rectangle<int> body() const { return panel().withTrimmedLeft(300).reduced(40, 34); }
 
+    bool google() const { return account.google() && must.isEmpty(); }
+    bool unlinked() const { return state() == 3 && account.known() && account.discordName().isEmpty(); }
     int state() const { return account.busy() ? (account.code().isEmpty() ? 1 : 2) : account.connected() ? 3 : 0; }
 
     void timerCallback() override
@@ -152,6 +156,7 @@ private:
         if (now != shown) { shown = now; refresh(); }
         if (rolls()) ring.start();
         if (s != 0 && frame % 10 == 0) repaint(body());
+        if (must.isNotEmpty() && unlinked() && frame % 50 == 0) account.refresh();  // the player is linking it in the browser
     }
 
     // The logo's ring: open, then turning while the browser works, closed once connected
@@ -174,17 +179,18 @@ private:
         friends.setButtonText(inviting ? tx("Mon compte") : tx("Inviter un ami"));
         theirs.setVisible(inviting && (bool) code["saisir"]);
         use.setVisible(theirs.isVisible());
-        title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? tx("Connecte-toi") : tx("Valide dans ton navigateur"), juce::dontSendNotification);
+        title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? (must.isEmpty() ? tx("Connecte-toi") : tx("Connecte ton Discord")) : tx("Valide dans ton navigateur"), juce::dontSendNotification);
         sub.setText(inviting ? tx("Envoie-lui ton lien. Dès qu'il crée son compte, vous gagnez tous les deux 24 h de Premium.")
                     : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
-                    : s == 0 ? tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio.")
+                    : s == 0 ? (must.isNotEmpty() ? must : tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio."))
                              : tx("Vérifie que la page affiche bien ce code, puis clique sur Activer."), juce::dontSendNotification);
         discordBtn.setVisible(s == 0);
-        googleBtn.setVisible(s == 0 && account.google());
-        main.setVisible(inviting ? code.isObject() : s == 2 || (s == 3 && !account.premium()));
-        main.setButtonText(inviting ? tx("Copier le lien") : s == 2 ? tx("Rouvrir la page") : tx("Passer Premium"));
+        googleBtn.setVisible(s == 0 && google());
+        close.setVisible(must.isEmpty());
+        main.setVisible(inviting ? code.isObject() : s == 2 || (s == 3 && (!account.premium() || (must.isNotEmpty() && unlinked()))));
+        main.setButtonText(inviting ? tx("Copier le lien") : s == 2 ? tx("Rouvrir la page") : must.isNotEmpty() && unlinked() ? tx("Lier mon Discord") : tx("Passer Premium"));
         second.setVisible(s != 0 && !inviting);
-        second.setButtonText(s == 3 ? (account.known() && account.discordName().isEmpty() ? tx("Lier mon Discord") : tx("Gérer mon compte")) : tx("Annuler"));
+        second.setButtonText(s == 3 ? (must.isEmpty() && unlinked() ? tx("Lier mon Discord") : tx("Gérer mon compte")) : tx("Annuler"));
         out.setVisible(s == 3 && !inviting);
         resized();
         repaint();
@@ -267,7 +273,7 @@ private:
 
     void paintNotes(juce::Graphics& g)
     {
-        auto r = content.toFloat().withTrimmedTop(account.google() ? 148.0f : 80.0f);
+        auto r = content.toFloat().withTrimmedTop(google() ? 148.0f : 80.0f);
         if (error.isNotEmpty()) note(g, r.removeFromTop(28.0f), "close", error, hot);
         else note(g, r.removeFromTop(28.0f), "spark", tx("Nouveau compte : 2 h de Premium offertes"), cyan);
         note(g, r.removeFromTop(28.0f), "lock", tx("L'appli ne voit jamais ton mot de passe"), muted);
@@ -390,7 +396,7 @@ private:
     juce::var code;       // what the site says of my code
     juce::String note_;   // the last answer, in the invite page
     juce::Rectangle<int> content;
-    juce::String shown, error;
+    juce::String shown, error, must;  // must: why the app can not be used without an account
     float gap = kGap, turn = 0.0f;
     Motion ring { *this, [this](float seconds) { return roll(seconds); } };
     int frame = 0;
