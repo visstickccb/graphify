@@ -1355,10 +1355,30 @@ async function boosts(env, membres) {
 // Patch-notes : le texte est dans le dépôt. Dès que la version est téléchargeable, le bot l'envoie en privé au Creator, qui le publie d'un clic.
 const PN_DOSSIER = "https://raw.githubusercontent.com/" + VX_DEPOT + "/claude/install-3-skills-ac5f0i/visxeur-discord/", PN_SALON = "1581029739085176944";
 
+// Limites d'un message Discord : 4000 signes et 40 éléments, en-tête et fin compris
+const PN_LOGOS = { "VX Optic": "logo-optic.png", "Visxeur Audio": "logo-audio.png" }, PN_SIGNES = 3500, PN_PARTIES = 14;
+const pnAppli = t => (t.match(/^## (VX Optic|Visxeur Audio)\b/) || [])[1];
+
+// Plusieurs patch-notes en un, le plus récent d'abord : une partie par appli, sous le titre de sa dernière version
+function pnReunir(notes) {
+  const parties = new Map();
+  for (const n of notes) {
+    let cle = n.id;
+    for (let t of n.textes) {
+      if (t.startsWith("## ")) {
+        cle = pnAppli(t) || t.split("\n")[0];
+        if (parties.has(cle)) t = t.split("\n").slice(1).join("\n").trim();
+      }
+      if (t) parties.set(cle, (parties.get(cle) || []).concat(t));
+    }
+  }
+  return [...parties.values()].flat();
+}
+
 async function pnEnvoyer(env, salon, n, ping) {
   const dit = content => ({ type: 10, content }), trait = { type: 14, divider: true, spacing: 2 };
-  const [debut, ...suite] = n.textes, premier = n.logo ? { type: 9, components: [dit(debut)], accessory: { type: 11, media: { url: "attachment://" + n.logo } } } : dit(debut);
-  const images = await Promise.all(["patch-notes.jpg"].concat(n.logo || []).map(async nom => {
+  const logos = n.textes.map((t, i) => PN_LOGOS[pnAppli(t)] || (!i && n.logo)), partie = (t, i) => logos[i] ? { type: 9, components: [dit(t)], accessory: { type: 11, media: { url: "attachment://" + logos[i] } } } : dit(t);
+  const images = await Promise.all([...new Set(["patch-notes.jpg", ...logos.filter(Boolean)])].map(async nom => {
     const r = await fetch(PN_DOSSIER + "images/" + nom, { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(nom + " : " + r.status);
     return [nom, await r.blob()];
@@ -1366,8 +1386,8 @@ async function pnEnvoyer(env, salon, n, ping) {
   return posterFichiers(env, salon, {
     flags: 32768, allowed_mentions: { roles: ping ? [VX_ROLE_CLIENT] : [] },
     components: (ping ? [dit("<@&" + VX_ROLE_CLIENT + ">")] : []).concat({ type: 17, accent_color: BLEU, components: [
-      { type: 12, items: [{ media: { url: "attachment://patch-notes.jpg" } }] }, premier, ...suite.flatMap(t => [trait, dit(t)]),
-      trait, dit("**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>"),
+      { type: 12, items: [{ media: { url: "attachment://patch-notes.jpg" } }] }, ...n.textes.flatMap((t, i) => [partie(t, i), trait]),
+      dit("**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>"),
     ] }),
   }, images);
 }
@@ -1385,14 +1405,25 @@ async function pnPasser(env, maintenant) {
   await vxTables(env);
   const r = await fetch(PN_DOSSIER + "patch-notes.json", { signal: AbortSignal.timeout(8000) }), mp = await lire(env, "mp_proprio");
   if (!r.ok || !mp) throw new Error(mp ? "patch-notes.json : " + r.status : "pas de salon privé avec le Creator");
-  for (const n of await r.json()) {
+  for (const n of (await r.json()).reverse()) { // la plus ancienne d'abord : la suivante la reprend
     if (await env.DB.prepare("SELECT 1 AS x FROM patch_notes WHERE id = ?").bind(n.id).first()) continue;
     // GitHub redirige (302) vers le fichier s'il existe : la version est vraiment en ligne
     if ((await fetch("https://github.com/" + VX_DEPOT + "/releases/download/" + n.fichier, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(8000) })).status !== 302) continue;
+    // Ce qui n'est ni parti ni programmé rejoint cette version : un seul patch-notes à relire. Trop long pour un message, il garde le sien
+    const avec = [];
+    for (const a of (await env.DB.prepare("SELECT id, note FROM patch_notes WHERE statut = 'brouillon' AND publier_a IS NULL ORDER BY cree DESC").all()).results) {
+      const ancien = { id: a.id, textes: JSON.parse(a.note).textes }, textes = pnReunir([n, ...avec, ancien]);
+      if (textes.length <= PN_PARTIES && textes.join("").length <= PN_SIGNES) avec.push(ancien);
+    }
+    n.textes = pnReunir([n, ...avec]);
     await pnEnvoyer(env, mp, n, false);
     const b = await discord(env, "POST", "/channels/" + mp + "/messages", pnBoutons({ id: n.id }));
     if (!b.ok) throw new Error("bouton refusé (" + b.code + ")");
-    await env.DB.prepare("INSERT INTO patch_notes (id, note, cree, mp) VALUES (?, ?, ?, ?)").bind(n.id, JSON.stringify(n), maintenant, b.data.id).run();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO patch_notes (id, note, cree, mp) VALUES (?, ?, ?, ?)").bind(n.id, JSON.stringify(n), maintenant, b.data.id),
+      ...avec.map(a => env.DB.prepare("UPDATE patch_notes SET statut = 'reuni' WHERE id = ? AND statut = 'brouillon'").bind(a.id)),
+    ]);
+    for (const a of avec) await pnAfficher(env, a.id);
     return; // un seul par passage
   }
 }
@@ -1400,7 +1431,8 @@ async function pnPasser(env, maintenant) {
 // Le message privé sous le brouillon, selon où en est le patch-notes
 function pnBoutons({ id, statut, publier_a }, err) {
   const bouton = (style, custom_id, label) => ({ type: 2, style, custom_id, label }), t = "<t:" + Math.floor(publier_a / 1000);
-  if (statut === "publie") return { content: "✅ Publié dans <#" + PN_SALON + ">, avec le ping Client.", components: [] };
+  const fini = { publie: "✅ Publié dans <#" + PN_SALON + ">, avec le ping Client.", reuni: "➕ Ajouté au patch-notes suivant, plus bas : un seul à publier.", ecarte: "🗑️ Écarté : il ne partira pas." }[statut];
+  if (fini) return { content: fini, components: [] };
   return {
     content: (err ? "⚠️ " + texte(err, 300) + "\n" : "") + (publier_a ? "🗓️ Part tout seul le **" + t + ":F>** (" + t + ":R>) dans <#" + PN_SALON + ">, avec le ping Client."
       : "☝️ Voilà ce qui partira dans <#" + PN_SALON + ">, avec le ping Client. Rien n'est publié tant que tu n'as pas cliqué."),
@@ -1514,11 +1546,12 @@ async function panelOutils(env, request, p) {
   if ((r = p.match(PN_DE))) {
     const n = await env.DB.prepare("SELECT * FROM patch_notes WHERE id = ?").bind(r[1]).first();
     if (!n) return non("Ce patch-notes n'existe plus.", 404);
-    if (n.statut !== "brouillon") return non("Ce patch-notes est déjà publié.", 409);
+    if (n.statut !== "brouillon") return non(n.statut === "reuni" ? "Ce patch-notes a rejoint le suivant : recharge la page." : "Ce patch-notes est déjà publié.", 409);
     let err = null, fait;
     if (m === "PUT") {
-      const textes = (Array.isArray(d.textes) ? d.textes : []).map(t => texte(t, 3500)).filter(Boolean).slice(0, 6);
-      if (!textes.length || textes.join("").length > 3500) return non("Le texte doit faire entre 1 et 3500 caractères.");
+      const textes = (Array.isArray(d.textes) ? d.textes : []).map(t => texte(t, PN_SIGNES)).filter(Boolean);
+      if (textes.length > PN_PARTIES) return non("Pas plus de " + PN_PARTIES + " parties.");
+      if (!textes.length || textes.join("").length > PN_SIGNES) return non("Le texte doit faire entre 1 et 3500 caractères.");
       await env.DB.prepare("UPDATE patch_notes SET note = ? WHERE id = ? AND statut = 'brouillon'").bind(JSON.stringify(Object.assign(JSON.parse(n.note), { textes })), n.id).run();
       fait = "modifié";
     } else if (m === "DELETE") { await env.DB.prepare("UPDATE patch_notes SET statut = 'ecarte', publier_a = NULL WHERE id = ? AND statut = 'brouillon'").bind(n.id).run(); fait = "écarté"; }

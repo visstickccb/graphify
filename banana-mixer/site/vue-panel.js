@@ -99,7 +99,7 @@ function chargerNotes() {
           (n.publier_a ? '<button class="btn btn-discret" type="button" data-note-annuler="' + id + '">Annuler la programmation</button>' : "") + '<button class="btn btn-discret" type="button" data-note-modifier="' + id + '">Modifier</button><button class="btn btn-discret" type="button" data-note-ecarter="' + id + '">Écarter</button></div>') + "</section>";
     }).join("") || '<div class="vide">Aucun patch-notes en attente. Le prochain arrive avec la prochaine version.</div>';
     var publies = l.filter(function (n) { return n.statut !== "brouillon"; });
-    if (publies.length) $("#notes").insertAdjacentHTML("beforeend", '<section class="bloc"><h3>Déjà passés</h3><ul class="liste">' + publies.map(function (n) { return "<li><b>" + e(nomNote(n.id)) + "</b><span>" + (n.statut === "publie" ? "Publié" : "Écarté") + "</span></li>"; }).join("") + "</ul></section>");
+    if (publies.length) $("#notes").insertAdjacentHTML("beforeend", '<section class="bloc"><h3>Déjà passés</h3><ul class="liste">' + publies.map(function (n) { return "<li><b>" + e(nomNote(n.id)) + "</b><span>" + ({ publie: "Publié", reuni: "Ajouté au suivant" }[n.statut] || "Écarté") + "</span></li>"; }).join("") + "</ul></section>");
     function fait(message) { return function () { toast(message); noteEditee = null; return chargerNotes().then(majMenu); }; }
     function envoyer(id, methode, corps, message) { return api("/api/patch-notes/" + id, { methode: methode, corps: corps }).then(fait(message)); }
     function montrer(err) { toast(err.message, true); }

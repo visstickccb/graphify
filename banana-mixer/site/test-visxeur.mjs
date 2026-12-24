@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, sanctions, vxSynchro, MEMOIRE };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -664,7 +664,17 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   await mod.pnPasser(E, cinq); assert.equal(envois.length, 0, "not before the version is online");
   enLigne = 302; appels.length = 0; for (let i = 0; i <= notes.length; i++) await mod.pnPasser(E, cinq + 600000 * i);
   assert.equal(envois[0].salon, "321"); assert.deepEqual(envois[0].c.allowed_mentions.roles, []); assert.ok(envois[0].fichiers.every(x => x > 1000)); assert.equal(envois.length, notes.length);
-  const pn = appels[0].corps.components[0].components[0].custom_id; assert.equal(pn, "pn:" + notes[0].id); envois.length = 0;
+  const pn = "pn:" + notes[0].id; assert.deepEqual(appels.filter(a => a.methode === "POST").map(a => a.corps.components[0].components[0].custom_id), notes.map(x => "pn:" + x.id).reverse(), "the oldest version first");
+  // What was neither sent nor scheduled joins the next version, as long as Discord takes it in one message
+  const etats = Object.fromEntries(db.prepare("SELECT id, statut, note FROM patch_notes").all().map(x => [x.id, x])), reunis = Object.values(etats).filter(x => x.statut === "reuni"), dernier = JSON.parse(etats[notes[0].id].note);
+  assert.equal(etats[notes[0].id].statut, "brouillon"); assert.equal(etats["audio-2.0.1"].statut, "reuni"); assert.equal(appels.filter(a => a.methode === "PATCH" && /Ajouté au patch-notes suivant/.test(a.corps.content)).length, reunis.length);
+  assert.ok(dernier.textes.some(t => t.startsWith("**🔐 Connexion Discord")) && dernier.textes.some(t => t.startsWith("## VX Optic 1.7")) && !dernier.textes.some(t => t.startsWith("## Visxeur Audio 2.0.1")));
+  const elements = c => c.reduce((s, x) => s + 1 + elements(x.components || []) + (x.accessory ? 1 : 0), 0), signes = c => c.reduce((s, x) => s + (x.content || "").length + signes(x.components || []), 0);
+  for (const x of envois) assert.ok(elements(x.c.components) < 40 && signes(x.c.components) < 3950, "Discord's limits, with room for the ping");
+  const mots = JSON.stringify(Object.values(etats).filter(x => x.statut === "brouillon").map(x => x.note)); for (const x of notes) for (const l of x.textes.join("\n").split("\n").filter(l => l && !l.startsWith("## "))) assert.ok(mots.includes(JSON.stringify(JSON.stringify(l)).slice(3, -3)), "nothing is lost: " + l);
+  assert.deepEqual(mod.pnReunir([{ id: "b", textes: ["## VX Optic 2.1\nB", "b"] }, { id: "a", textes: ["# Libre", "x", "## Visxeur Audio 3\nA"] }, { id: "c", textes: ["## VX Optic 2.0 et Visxeur Audio 2\nC", "## Dans les deux\nD", "## Visxeur Audio 2"] }]),
+    ["## VX Optic 2.1\nB", "b", "C", "# Libre", "x", "## Visxeur Audio 3\nA", "## Dans les deux\nD"]);
+  envois.length = 0;
   assert.equal((await clic(pn, "10", { mp: true })).r, null); assert.equal(envois.length, 0, "the Creator only");
   const noms = e => e.corps.components.flatMap(l => l.components.map(b => b.label)), publie = a => { assert.equal(a.salon, "1581029739085176944"); assert.deepEqual(a.c.allowed_mentions.roles, ["1578930908805726341"]); };
   statut = 500; const rate = await clic(pn, E.PROPRIO, { mp: true }); assert.match(rate.dit, /Pas publié/); assert.deepEqual(noms(rate.e), ["Publier", "Programmer une publication"]); statut = 200;
