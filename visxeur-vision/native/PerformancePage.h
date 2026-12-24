@@ -49,7 +49,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         amd.detail = tx("La carte étire l'image à la place de l'écran (résolutions étirées)");
         amd.onClick = [this]
         {
-            ask([on = amd.getToggleState(), no = tx("Le pilote AMD a refusé ce réglage.")]() mutable { return vv::amdScaling(on, true) == vv::Panel::set ? juce::String() : no; });
+            change([on = amd.getToggleState(), no = tx("Le pilote AMD a refusé ce réglage.")]() mutable { return vv::amdScaling(on, true) == vv::Panel::set ? juce::String() : no; });
         };
         addChildComponent(amd);
         addChildComponent(games);  // last: over the rest
@@ -98,7 +98,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         const auto key = "nvBefore" + juce::String::toHexString((int) o.id);
         if (rows[i]->getToggleState())
         {
-            ask([self = juce::Component::SafePointer<PerformancePage>(this), o, key, no = refused()]
+            change([self = juce::Component::SafePointer<PerformancePage>(this), o, key, no = refused()]
             {
                 // The player's own value, to give it back when this is switched off
                 const auto was = vv::nvidiaRead({ o.id })[0];
@@ -112,14 +112,14 @@ struct PerformancePage : juce::Component, private juce::Timer
             return;
         }
         const auto was = (uint32_t) props.getValue(key).getLargeIntValue();
-        ask([id = o.id, was, own = props.containsKey(key) && was != o.value, no = refused()] { return vv::nvidiaWrite(id, own ? &was : nullptr) ? juce::String() : no; });
+        change([id = o.id, was, own = props.containsKey(key) && was != o.value, no = refused()] { return vv::nvidiaWrite(id, own ? &was : nullptr) ? juce::String() : no; });
     }
 
     static juce::String refused() { return tx("Le pilote NVIDIA a refusé ce réglage. Essaie en lançant VX Optic en administrateur."); }
 
     void setLimit(int i)
     {
-        ask([fps = (uint32_t) limits[i], no = refused()] { return vv::nvidiaWrite(vv::nvidiaMaxFps, fps > 0 ? &fps : nullptr) ? juce::String() : no; });
+        change([fps = (uint32_t) limits[i], no = refused()] { return vv::nvidiaWrite(vv::nvidiaMaxFps, fps > 0 ? &fps : nullptr) ? juce::String() : no; });
     }
 
     // What the graphics card and the screens answer. A driver can take half a second: the page is there before
@@ -157,11 +157,26 @@ struct PerformancePage : juce::Component, private juce::Timer
     // `work` (its answer: what went wrong), then what the card says, away from the window's thread
     void ask(std::function<juce::String()> work)
     {
+        ++asked;
         juce::Thread::launch([self = juce::Component::SafePointer<PerformancePage>(this), work = std::move(work)]
         {
-            const auto error = work != nullptr ? work() : juce::String();
-            juce::MessageManager::callAsync([self, error, f = Facts::read()] { if (self != nullptr) self->show(f, error); });
+            const auto error = work();
+            juce::MessageManager::callAsync([self, error, f = Facts::read()]
+            {
+                if (self == nullptr || --self->asked > 0) return;  // another answer, newer, is on its way
+                self->hold(false);
+                self->show(f, error);
+            });
         });
+    }
+
+    // One change of the card at a time: a second click before its answer would take our value for the player's own
+    void change(std::function<juce::String()> work) { hold(true); ask(std::move(work)); }
+    void hold(bool on)
+    {
+        for (auto& r : rows) r->setEnabled(!on);
+        amd.setEnabled(!on);
+        limit.setEnabled(!on);
     }
 
     void refresh(const juce::String& error = {})
@@ -293,6 +308,7 @@ private:
     Switch amd { tx("Mise à l'échelle par la carte") };
     Pill faster { "", Pill::Look::grad };
     Pill optimizeAll { tx("Tout optimiser"), Pill::Look::grad };  // one-click: every Windows game option at once
+    int asked = 0;      // answers still to come
     juce::String slow;  // screen running below what it can do, and the mode it should have
     vv::Mode best;
     juce::StringArray hz;
