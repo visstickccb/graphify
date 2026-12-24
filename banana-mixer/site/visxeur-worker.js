@@ -425,6 +425,16 @@ async function vxEnregistrerSons(env, id, sons) {
 // Clips de jeu : tout compte connecté en partage, 5 par jour. Le bot poste la vidéo dans le salon « clips » du Discord, le site n'en garde que l'image.
 const VX_CLIP_OCTETS = 9.5 * 1024 * 1024, VX_CLIP_IMAGE = 60000, VX_CLIP_JOUR = 5;
 const vxClipSupprimer = (env, id) => env.DB.batch(["vx_configs WHERE id", "vx_clips WHERE config_id", "vx_likes WHERE config_id"].map(t => env.DB.prepare("DELETE FROM " + t + " = ?").bind(id)));
+async function vxPublicationSupprimer(env, id) {
+  const k = await env.DB.prepare("SELECT salon, message FROM vx_clips WHERE config_id = ?").bind(id).first();
+  if (k) {
+    const d = await discord(env, "DELETE", "/channels/" + k.salon + "/messages/" + k.message);
+    if (!d.ok && d.code !== 404) return json({ erreur: "Discord n'a pas supprimé la vidéo, réessaie." }, 502);  // jamais retiré ici mais encore visible là-bas
+  }
+  await vxClipSupprimer(env, id);
+  await env.DB.prepare("DELETE FROM vx_sons WHERE config_id = ?").bind(id).run();
+  return json({ ok: true });
+}
 
 async function vxClipSalon(env) {
   const id = await salonId(env, "clips");
@@ -548,16 +558,10 @@ async function vxForum(env, request, m, p) {
   if (officiel) return json({ id: officiel.id, titre: officiel.titre, type: officiel.type, reglages: JSON.parse(officiel.reglages) });
   if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
   if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)\/supprimer$/)) && m === "POST") {
-    const f = await env.DB.prepare("SELECT f.compte_id, k.salon, k.message FROM vx_configs f LEFT JOIN vx_clips k ON k.config_id = f.id WHERE f.id = ?").bind(Number(r[1])).first();
+    const f = await env.DB.prepare("SELECT compte_id FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
     if (!f) return json({ erreur: "Config introuvable." }, 404);
     if (f.compte_id !== c.id && !vxEstCeo(env, c)) return json({ erreur: "Ce n'est pas ta config." }, 403);
-    if (f.message) {
-      const d = await discord(env, "DELETE", "/channels/" + f.salon + "/messages/" + f.message);
-      if (!d.ok && d.code !== 404) return json({ erreur: "Discord n'a pas supprimé la vidéo, réessaie." }, 502);  // jamais retiré ici mais encore visible là-bas
-    }
-    await vxClipSupprimer(env, Number(r[1]));
-    await env.DB.prepare("DELETE FROM vx_sons WHERE config_id = ?").bind(Number(r[1])).run();
-    return json({ ok: true });
+    return vxPublicationSupprimer(env, Number(r[1]));
   }
   // Thumbs up: any connected account, once per config; a second press takes it back
   if ((r = p.match(/^\/visxeur\/api\/forum\/(\d+)\/aimer$/)) && m === "POST") {
@@ -632,7 +636,7 @@ async function vxPanel(env) {
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
-    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: c.rang === "basic" && !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", cree: c.cree, vu: c.vu }));
+    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: c.rang === "basic" && !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", fin: c.essai_fin, cree: c.cree, vu: c.vu }));
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, amis.results[0], chiffres.results[0]);
 }
 
@@ -1098,7 +1102,7 @@ function invCorps(top) {
 
 // Toutes les 10 minutes : donne les paliers atteints, puis corrige le message du classement s'il a changé
 async function invPasser(env, maintenant) {
-  if (Math.floor(maintenant / 60000) % 10) return;
+  if (Math.floor(maintenant / 60000) % 10 || await coupe(env, "invitations")) return;
   await vxTables(env);
   const inv = await gwInvitations(env);
   if (!inv || !inv.membres) return;
@@ -1173,7 +1177,7 @@ async function tiktokPublier(env, id) {
 // Toutes les 5 minutes.
 // shortcut: la page d'intégration publique du profil (celle des blogs), que TikTok peut changer ou refuser ; sinon l'API officielle, qui demande une appli validée par TikTok
 async function tiktokPasser(env, maintenant) {
-  if (Math.floor(maintenant / 60000) % 5) return;
+  if (Math.floor(maintenant / 60000) % 5 || await coupe(env, "tiktok")) return;
   const p = await fetch("https://www.tiktok.com/embed/@" + TIKTOK, { signal: AbortSignal.timeout(8000) }).catch(() => ({ status: 503 })), page = p.ok ? await p.text() : "";
   const vus = [...new Set([...page.matchAll(/(?:"id":\s*"|\/video\/)(7\d{18})\b/g)].map(m => m[1]))].filter(id => tiktokDate(id) < maintenant + 3600000).sort();
   const etat = JSON.stringify({ etat: vus.length ? "ok" : p.ok ? "liste vide" : "erreur " + p.status, derniere: vus.length ? tiktokDate(vus.at(-1)) : 0 });
@@ -1261,6 +1265,7 @@ const TICKETS_PAR_JOUR = 5;
 
 async function ticketOuvrir(env, it, sujet) {
   if (!Object.hasOwn(TICKET_SUJETS, sujet)) return editer(env, it, "Ce sujet n'existe pas.");
+  if (await coupe(env, "tickets")) return editer(env, it, "Les tickets sont fermés pour le moment. Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
   await vxTables(env);
   const u = it.member.user, [emoji, nom] = TICKET_SUJETS[sujet], maintenant = Date.now();
   const deja = await env.DB.prepare("SELECT * FROM tickets WHERE membre = ? AND statut = 'ouvert'").bind(u.id).first();
@@ -1291,12 +1296,16 @@ async function ticketFermer(env, it, id) {
   const t = await env.DB.prepare("SELECT * FROM tickets WHERE id = ?").bind(id).first(), u = it.member.user;
   if (!t || t.statut !== "ouvert") return repondre(env, it, "Ce ticket est déjà fermé.", false);
   if (u.id !== t.membre && !(it.member.roles || []).includes(VX_ROLE_STAFF) && !(await estFondateur(env, it))) return repondre(env, it, "Seuls la personne du ticket et le Staff peuvent le fermer.", false);
-  if (!(await env.DB.prepare("UPDATE tickets SET statut = 'ferme' WHERE id = ? AND statut = 'ouvert' RETURNING id").bind(id).first())) return repondre(env, it, "Ce ticket est déjà fermé.", false);
-  await repondre(env, it, "🔒 Je garde une copie de la conversation, puis ce fil disparaît.", true);
-  const err = await ticketRanger(env, t, u.id).then(() => null, e => e.message);
-  if (!err) return;
-  await env.DB.prepare("UPDATE tickets SET statut = 'ouvert' WHERE id = ?").bind(id).run();
-  await repondre(env, it, "⚠️ Ticket pas fermé : " + err + ". Réessaie.", false);
+  const err = await ticketClore(env, t, u.id, () => repondre(env, it, "🔒 Je garde une copie de la conversation, puis ce fil disparaît.", true));
+  if (err) await repondre(env, it, "⚠️ Ticket pas fermé : " + err + ". Réessaie.", false);
+}
+// Renvoie un message d'erreur, ou null si le ticket est fermé
+async function ticketClore(env, t, par, prevenir) {
+  if (!(await env.DB.prepare("UPDATE tickets SET statut = 'ferme' WHERE id = ? AND statut = 'ouvert' RETURNING id").bind(t.id).first())) return "il est déjà fermé";
+  if (prevenir) await prevenir();
+  const err = await ticketRanger(env, t, par).then(() => null, e => e.message);
+  if (err) await env.DB.prepare("UPDATE tickets SET statut = 'ouvert' WHERE id = ?").bind(t.id).run();
+  return err;
 }
 
 // Le fil n'est supprimé qu'une fois sa copie arrivée dans #logs-tickets : le texte dans un fichier, et les images jointes
@@ -1337,7 +1346,7 @@ async function boosts(env, membres) {
   const avant = JSON.parse((await lire(env, "boosts")) || "null");
   await ecrire(env, "boosts", JSON.stringify(Object.assign({}, avant, dates))); // avant d'écrire à la personne : jamais deux fois merci
   MEMOIRE.boosts = vus;
-  const salon = avant && await salonId(env, "discussion"); // premier passage : ceux qui boostent déjà sont seulement notés
+  const salon = avant && !(await coupe(env, "boosts")) && await salonId(env, "discussion"); // premier passage : ceux qui boostent déjà sont seulement notés
   if (salon) for (const id in dates) if (avant[id] !== dates[id]) await discord(env, "POST", "/channels/" + salon + "/messages", { content: "<@" + id + ">", allowed_mentions: { users: [id] },
     embeds: [{ color: 0xB44CFF, title: "💜 Merci pour le boost !", description: "Tu passes **Booster**. Dans les applis, ça t'ouvre :\n\n**VX Optic**\n- Saturation et vibrance jusqu'à 62\n- Formes Carré et Losange pour le réticule\n\n**Visxeur Audio**\n- 5 sons dans la soundboard\n- Voix UHQ\n- Compresseur" }],
     components: [{ type: 1, components: [{ type: 2, style: 5, url: env.URL_BOT + "/visxeur", label: "Activer mon grade" }] }] });
@@ -1448,5 +1457,152 @@ async function pnPublier(env, id) {
     return { message: "Pas publié : " + texte(err.message, 250), refus: / : \d+$|^Discord a refusé/.test(err.message) };
   }
   await aimer(env, "/channels/" + PN_SALON + "/messages", m);
+  return null;
+}
+
+// ---------- Panel : ce qui attend, patch-notes, tickets, avis, forum, écrire avec le bot, automatismes ----------
+const AUTOMATISMES = {
+  tickets: ["Tickets", "Les membres ouvrent un ticket depuis #support."],
+  liens: ["Anti-spam", "Deux liens en moins de 30 secondes : ban définitif."],
+  invitations: ["Classement des invitations", "Le classement se met à jour et le Premium à gagner est donné."],
+  tiktok: ["TikTok", "Chaque nouvelle vidéo part dans #content-média."],
+  boosts: ["Merci aux boosts", "Un message de remerciement à chaque nouveau booster."],
+};
+const coupes = async env => JSON.parse((await lire(env, "automatismes_coupes")) || "[]");
+const coupe = async (env, cle) => (await coupes(env)).includes(cle);
+
+// Tout ce qui demande une action, en une seule lecture de la base
+async function accueilPanel(env) {
+  await vxTables(env);
+  const m = Date.now(), semaine = m - 7 * 86400000, vu = JSON.parse((await lire(env, "panel_vu")) || "{}");
+  const q = (sql, ...v) => env.DB.prepare(sql).bind(...v);
+  const [tickets, notes, annonces, crashs, avis, moyenne, gw, comptes, visites, soucis] = (await env.DB.batch([
+    q("SELECT id, sujet, cree FROM tickets WHERE statut = 'ouvert' ORDER BY cree"),
+    q("SELECT id, publier_a FROM patch_notes WHERE statut = 'brouillon' ORDER BY cree DESC"),
+    q("SELECT id, titre, publie, programme, erreur FROM annonces WHERE publie <= 0 ORDER BY id DESC LIMIT 20"),
+    q("SELECT app, COUNT(*) AS n, MAX(cree) AS cree FROM vx_crashs WHERE cree > ? GROUP BY app", vu.crashs || semaine),
+    q("SELECT COUNT(*) AS n, COALESCE(SUM(note <= 3), 0) AS bas, MAX(cree) AS cree FROM vx_avis WHERE cree > ?", vu.avis || semaine),
+    q("SELECT ROUND(AVG(note), 1) AS note, COUNT(*) AS n FROM vx_avis"),
+    q("SELECT id, titre, fin, (SELECT COUNT(*) FROM gw_participants WHERE gw_id = gw.id) AS inscrits FROM gw WHERE statut = 'ouvert' ORDER BY fin"),
+    q("SELECT COUNT(*) AS total, COALESCE(SUM(cree > ?), 0) AS nouveaux, COALESCE(SUM(vu > ?), 0) AS actifs FROM vx_comptes", semaine, semaine),
+    q("SELECT jour, type, n FROM vx_visites WHERE jour >= ?", vxJour(m - 13 * 86400000)),
+    q("SELECT cle, valeur FROM config WHERE cle LIKE 'erreur\\_%' ESCAPE '\\' OR cle = 'derniere_erreur'"),
+  ])).map(r => r.results);
+  const jours = [];
+  for (let i = 13; i >= 0; i--) jours.push({ jour: vxJour(m - i * 86400000), vue: 0, audio: 0, optic: 0 });
+  for (const v of visites) { const j = jours.find(x => x.jour === v.jour); if (j && v.type in j) j[v.type] = v.n; }
+  return { tickets, notes, annonces, crashs, avis: avis[0], moyenne: moyenne[0], giveaways: gw, comptes: comptes[0], visites: jours,
+    soucis: soucis.map(x => ({ cle: x.cle, date: Date.parse(x.valeur.slice(0, 24)), texte: texte(x.valeur.slice(25), 200) })).filter(x => x.date > m - 86400000) };
+}
+
+const TICKET_DE = /^\/api\/tickets\/(\d+)$/, PN_DE = /^\/api\/patch-notes\/([a-z0-9.-]{3,60})$/;
+// Les pages du panel ajoutées ici ; null si l'adresse n'est pas une des leurs. panelApi a déjà vérifié la session et l'en-tête.
+async function panelOutils(env, request, p) {
+  const m = request.method, d = m === "GET" || m === "DELETE" ? {} : await request.json().catch(() => ({})), non = (erreur, code = 400) => json({ erreur }, code);
+  const dire = async (salon, corps) => { const r = await discord(env, "POST", "/channels/" + salon + "/messages", corps); return r.ok ? json({ ok: true, id: r.data.id }) : non("Discord a refusé (" + r.code + ")."); };
+  let r;
+  await vxTables(env);
+  if (p === "/api/accueil" && m === "GET") return json(await accueilPanel(env));
+  if (p === "/api/vu" && m === "POST") {
+    if (!["crashs", "avis"].includes(d.quoi)) return non("Inconnu.");
+    await ecrire(env, "panel_vu", JSON.stringify(Object.assign(JSON.parse((await lire(env, "panel_vu")) || "{}"), { [d.quoi]: Date.now() })));
+    return json({ ok: true });
+  }
+
+  if (p === "/api/patch-notes" && m === "GET")
+    return json((await env.DB.prepare("SELECT * FROM patch_notes ORDER BY cree DESC LIMIT 30").all()).results.map(x => ({ id: x.id, statut: x.statut, cree: x.cree, publier_a: x.publier_a, textes: JSON.parse(x.note).textes || [] })));
+  if ((r = p.match(PN_DE))) {
+    const n = await env.DB.prepare("SELECT * FROM patch_notes WHERE id = ?").bind(r[1]).first();
+    if (!n) return non("Ce patch-notes n'existe plus.", 404);
+    if (n.statut !== "brouillon") return non("Ce patch-notes est déjà publié.", 409);
+    let err = null, fait;
+    if (m === "PUT") {
+      const textes = (Array.isArray(d.textes) ? d.textes : []).map(t => texte(t, 3500)).filter(Boolean).slice(0, 6);
+      if (!textes.length || textes.join("").length > 3500) return non("Le texte doit faire entre 1 et 3500 caractères.");
+      await env.DB.prepare("UPDATE patch_notes SET note = ? WHERE id = ? AND statut = 'brouillon'").bind(JSON.stringify(Object.assign(JSON.parse(n.note), { textes })), n.id).run();
+      fait = "modifié";
+    } else if (m === "DELETE") { await env.DB.prepare("UPDATE patch_notes SET statut = 'ecarte', publier_a = NULL WHERE id = ? AND statut = 'brouillon'").bind(n.id).run(); fait = "écarté"; }
+    else if (m === "POST" && "quand" in d) { err = await pnProgrammer(env, n.id, d.quand === null ? null : Math.round(Number(d.quand))); fait = d.quand === null ? "déprogrammé" : "programmé"; }
+    else if (m === "POST") { err = (await pnPublier(env, n.id) || {}).message; fait = "publié"; }
+    else return null;
+    await pnAfficher(env, n.id, err);
+    if (err) return non(err);
+    await noter(env, "Patch-notes " + fait + " : " + n.id);
+    return json({ ok: true });
+  }
+
+  if (p === "/api/tickets" && m === "GET") {
+    const l = (await env.DB.prepare("SELECT * FROM tickets ORDER BY statut = 'ouvert' DESC, cree DESC LIMIT 25").all()).results;
+    const noms = Object.fromEntries((await env.DB.prepare("SELECT discord_id, discord_nom FROM vx_comptes WHERE discord_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(l.map(t => t.membre))).all()).results.map(c => [c.discord_id, c.discord_nom]));
+    await Promise.all([...new Set(l.filter(t => t.statut === "ouvert" && !noms[t.membre]).map(t => t.membre))].slice(0, 15).map(async id => { const u = await discord(env, "GET", "/users/" + id); if (u.ok) noms[id] = u.data.global_name || u.data.username; }));
+    return json(l.map(t => ({ id: t.id, sujet: (TICKET_SUJETS[t.sujet] || ["", t.sujet]).slice(0, 2).join(" "), nom: noms[t.membre] || t.membre, salon: t.salon, cree: t.cree, ouvert: t.statut === "ouvert" })));
+  }
+  if ((r = p.match(TICKET_DE))) {
+    const t = await env.DB.prepare("SELECT * FROM tickets WHERE id = ? AND statut = 'ouvert'").bind(Number(r[1])).first();
+    if (!t || !t.salon) return non("Ce ticket est fermé.", 404);
+    if (m === "GET") {
+      const l = await discord(env, "GET", "/channels/" + t.salon + "/messages?limit=100");
+      if (!l.ok) return non(l.code === 404 ? "Ce fil n'existe plus sur Discord." : "Discord ne répond pas (" + l.code + ").");
+      const nom = u => u.global_name || u.username;
+      return json(l.data.reverse().slice(l.data.length < 100 ? 1 : 0).map(x => ({ id: x.id, nom: nom(x.author), moi: x.author.id === env.BOT_ID || x.author.id === env.PROPRIO, membre: x.author.id === t.membre, date: Date.parse(x.timestamp), // le premier est le mode d'emploi du bot
+        avatar: x.author.avatar ? "https://cdn.discordapp.com/avatars/" + x.author.id + "/" + x.author.avatar + ".png?size=64" : null,
+        texte: x.content.replace(/<@!?(\d+)>/g, (y, id) => { const u = (x.mentions || []).find(z => z.id === id); return u ? "@" + nom(u) : y; }),
+        fichiers: (x.attachments || []).map(a => ({ nom: a.filename, url: a.url, image: /^image\//.test(a.content_type || "") })) })));
+    }
+    if (m === "POST") {
+      const message = texte(d.texte, 1800);
+      return message ? dire(t.salon, { content: "<@" + t.membre + "> " + message, allowed_mentions: { users: [t.membre] } }) : non("Écris ta réponse.");
+    }
+    if (m === "DELETE") {
+      const err = await ticketClore(env, t, env.PROPRIO);
+      if (err) return non("Ticket pas fermé : " + err + ".");
+      await noter(env, "Ticket " + t.id + " fermé");
+      return json({ ok: true });
+    }
+  }
+
+  if (p === "/api/avis" && m === "GET") return json((await env.DB.prepare("SELECT a.id, a.app, a.version, a.note, a.texte, a.cree, c.nom FROM vx_avis a LEFT JOIN vx_comptes c ON c.id = a.compte_id ORDER BY a.id DESC LIMIT 200").all()).results);
+  if (p === "/api/forum" && m === "GET") return json((await env.DB.prepare("SELECT f.id, f.titre, COALESCE(f.type, 'config') AS type, f.cree, f.installs, c.nom, (SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes FROM vx_configs f JOIN vx_comptes c ON c.id = f.compte_id ORDER BY f.id DESC LIMIT 200").all()).results);
+  if ((r = p.match(/^\/api\/forum\/(\d+)$/)) && m === "DELETE") {
+    const f = await env.DB.prepare("SELECT titre FROM vx_configs WHERE id = ?").bind(Number(r[1])).first();
+    if (!f) return non("Déjà retiré.", 404);
+    const x = await vxPublicationSupprimer(env, Number(r[1]));
+    if (x.ok) await noter(env, "Retiré du forum : " + f.titre);
+    return x;
+  }
+  if (p === "/api/visxeur/offrir" && m === "POST") {
+    const jours = Math.round(Number(d.jours));
+    if (!(jours >= 1 && jours <= 365)) return non("Entre 1 et 365 jours.");
+    const c = await env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) + ? WHERE id = ? RETURNING nom, essai_fin").bind(Date.now(), jours * 86400000, Number(d.id) || 0).first();
+    if (!c) return non("Compte introuvable.", 404);
+    await noter(env, gwNombre(jours, "jour") + " de Premium offert" + (jours > 1 ? "s" : "") + " à " + (c.nom || "un compte"));
+    return json({ ok: true, fin: c.essai_fin });
+  }
+
+  if (p === "/api/salons" && m === "GET") {
+    const l = await discord(env, "GET", "/guilds/" + env.GUILD_ID + "/channels");
+    return l.ok ? json(l.data.filter(x => x.type === 0 || x.type === 5).sort((a, b) => a.position - b.position).map(x => ({ id: x.id, nom: x.name }))) : non("Discord ne répond pas (" + l.code + ").");
+  }
+  if (p === "/api/message" && m === "POST") {
+    const message = texte(d.texte, 2000);
+    if (!/^\d{17,20}$/.test(d.salon || "") || !message) return non("Choisis un salon et écris ton message.");
+    const x = await dire(d.salon, { content: message, allowed_mentions: { parse: ["users"] } }); // jamais @everyone ni un rôle par erreur : les annonces sont là pour ça
+    if (x.ok) await noter(env, "Message du bot : " + message.slice(0, 80));
+    return x;
+  }
+  if (p === "/api/bans" && m === "GET") {
+    const l = await discord(env, "GET", "/guilds/" + env.GUILD_ID + "/bans?limit=200");
+    return l.ok ? json(l.data.map(b => ({ id: b.user.id, nom: b.user.global_name || b.user.username, raison: b.reason || "" })).reverse()) : non("Discord ne répond pas (" + l.code + ").");
+  }
+  if (p === "/api/automatismes") {
+    let c = await coupes(env);
+    if (m === "POST") {
+      if (!Object.hasOwn(AUTOMATISMES, d.cle)) return non("Inconnu.");
+      c = c.filter(x => x !== d.cle).concat(d.actif ? [] : [d.cle]);
+      await ecrire(env, "automatismes_coupes", JSON.stringify(c));
+      await noter(env, AUTOMATISMES[d.cle][0] + (d.actif ? " : activé" : " : coupé"));
+    }
+    return json(Object.entries(AUTOMATISMES).map(([cle, [nom, detail]]) => ({ cle, nom, detail, actif: !c.includes(cle) })));
+  }
   return null;
 }

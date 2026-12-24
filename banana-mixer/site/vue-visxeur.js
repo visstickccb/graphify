@@ -19,53 +19,46 @@ function vxGraphe(jours, app) {
   });
   return s + "</svg>";
 }
+// ---------- Joueurs : comptes, grades, Premium offert, téléchargements ----------
+var vxFiltre = "", vxCherche = "";
+var VX_GRADES = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", staff: "Staff", ceo: "Creator" }, VX_TEINTES = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", staff: "#7fd0ff", ceo: "#ff4d5e" };
 function vueVisxeur() {
-  var NOMS = { audio: "Visxeur Audio", optic: "VX Optic" };
-  $("#vue").innerHTML = '<h2>Application</h2><div style="display:flex;gap:8px;margin-top:14px">' +
-    ["audio", "optic"].map(function (a) { return '<button type="button" class="btn' + (a === vxApp ? " btn-nacre" : "") + '" data-vx-app="' + a + '">' + NOMS[a] + "</button>"; }).join("") + "</div>" +
-    '<div id="vx-chiffres" class="chiffres" style="margin-top:18px"><p class="chargement">Chargement…</p></div>' +
-    '<style>#vx-graphe{--vx-s1:#257de0;--vx-s2:#f47230}@media (prefers-color-scheme:dark){#vx-graphe{--vx-s1:#338ced;--vx-s2:#e76624}}</style>' +
-    '<section class="bloc" style="margin-top:16px" id="vx-graphe"><div class="bloc-tete"><h3>Page de téléchargement <span style="color:var(--doux);font-weight:500;font-size:13.5px">30 derniers jours</span></h3><span id="vx-legende" style="font-size:13.5px"></span></div><div id="vx-courbe" style="padding:6px 4px 2px"></div><details style="margin:6px 4px 10px"><summary style="cursor:pointer;color:var(--doux);font-size:13px">Voir le détail par jour</summary><div id="vx-table" style="font-size:13px;max-height:220px;overflow:auto;margin-top:6px"></div></details></section>' +
-    '<section class="bloc" style="margin-top:16px"><div class="bloc-tete"><h3>Comptes <span style="color:var(--doux);font-weight:500;font-size:13.5px">communs à Visxeur Audio et VX Optic</span></h3><span id="vx-lien" style="color:var(--doux);font-size:13.5px"></span></div><ul class="liste membres" id="vx-comptes"></ul></section>' +
-    '<section class="bloc" style="margin-top:16px"><div class="bloc-tete"><h3>Plantages <span style="color:var(--doux);font-weight:500;font-size:13.5px">envoyés par l\'appli au lancement suivant</span></h3></div><ul class="liste" id="vx-crashs"></ul></section>';
-  Array.prototype.forEach.call(document.querySelectorAll("[data-vx-app]"), function (b) {
-    b.addEventListener("click", function () { vxApp = b.dataset.vxApp; vueVisxeur(); });
-  });
-  var LIB = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", staff: "Staff", ceo: "Creator" }, TEINTE = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", staff: "#7fd0ff", ceo: "#ff4d5e" };
+  $("#vue").innerHTML = '<h2>Joueurs</h2><p class="intro">Un seul compte pour Visxeur Audio et VX Optic. Un grade changé ici change aussi sur Discord.</p><div id="vx-chiffres" class="chiffres"><p class="chargement">Chargement…</p></div>' +
+    '<section class="bloc" style="margin-top:16px"><div class="cherche"><input id="vx-cherche" type="search" placeholder="Pseudo, e-mail ou Discord" aria-label="Chercher un joueur" value="' + e(vxCherche) + '"></div><div class="segments" id="vx-filtres" style="background:var(--fond)"></div><div id="vx-comptes" style="margin-top:8px"><p class="chargement">Chargement…</p></div></section>' +
+    '<section class="bloc" style="margin-top:16px" id="vx-graphe"><div class="bloc-tete"><h3>Page de téléchargement, 30 derniers jours</h3><div class="segments" style="background:var(--fond)">' + ["audio", "optic"].map(function (a) { return '<button type="button" data-vx-app="' + a + '" aria-pressed="' + (a === vxApp) + '">' + NOMS_APPLIS[a] + "</button>"; }).join("") + "</div></div>" +
+    '<p id="vx-legende" style="margin:0 0 8px;font-size:14px"></p><div id="vx-courbe"></div><details style="margin-top:8px"><summary style="cursor:pointer;color:var(--doux);font-size:14px">Voir le détail par jour</summary><div id="vx-table" style="font-size:14px;max-height:220px;overflow:auto;margin-top:6px"></div></details></section>';
+  var d = null;
+  function graphe() {
+    var tot = function (k) { return d.visites.reduce(function (a, j) { return a + j[k]; }, 0); }, pt = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + c + ';margin-right:6px"></span>'; };
+    $("#vx-legende").innerHTML = pt("var(--vx-s1)") + "Visites <b>" + tot("vue") + "</b> &nbsp; " + pt("var(--vx-s2)") + "Téléchargements <b>" + tot(vxApp) + "</b>";
+    $("#vx-courbe").innerHTML = vxGraphe(d.visites, vxApp);
+    $("#vx-table").innerHTML = '<table style="border-collapse:collapse;width:100%"><tr style="text-align:left"><th>Jour</th><th>Visites</th><th>Téléchargements</th></tr>' + d.visites.slice().reverse().map(function (j) { return "<tr><td>" + j.jour.slice(8) + "/" + j.jour.slice(5, 7) + "</td><td>" + j.vue + "</td><td>" + j[vxApp] + "</td></tr>"; }).join("") + "</table>";
+  }
+  function liste() {
+    var q = vxCherche.toLowerCase(), l = d.comptes.filter(function (c) { return (!vxFiltre || (vxFiltre === "sans" ? !c.discord_lie : c.rang === vxFiltre)) && (!q || [c.nom, c.email, c.discord].join(" ").toLowerCase().indexOf(q) >= 0); });
+    var n = { sans: d.comptes.filter(function (c) { return !c.discord_lie; }).length }; d.comptes.forEach(function (c) { n[c.rang] = (n[c.rang] || 0) + 1; });
+    $("#vx-filtres").innerHTML = [["", "Tous " + d.comptes.length]].concat(Object.keys(VX_GRADES).concat("sans").filter(function (k) { return n[k]; }).map(function (k) { return [k, (VX_GRADES[k] || "Sans Discord") + " " + n[k]]; })).map(function (f) { return '<button type="button" data-filtre="' + f[0] + '" aria-pressed="' + (vxFiltre === f[0]) + '">' + f[1] + "</button>"; }).join("");
+    chacun("[data-filtre]", function (b) { b.addEventListener("click", function () { vxFiltre = b.getAttribute("data-filtre"); liste(); }); });
+    $("#vx-comptes").innerHTML = l.map(function (c) {
+      var teinte = VX_TEINTES[c.rang] || (c.essai && VX_TEINTES.premium), courant = c.manuel || c.rang;
+      var infos = [c.email, c.discord_lie ? "Discord : " + (c.discord || "lié") : "Discord non lié", c.essai ? "Premium offert jusqu'au " + dateCourte(c.fin) : null, c.vu ? "vu " + ilYa(c.vu) : "créé " + ilYa(c.cree)];
+      return '<div class="compte"><div><b>' + e(c.nom || c.email || "Compte") + "</b>" + (teinte ? '<span class="grade" style="background:' + teinte + '">' + (c.rang === "basic" ? "Premium offert" : VX_GRADES[c.rang]) + "</span>" : "") + "<p>" + infos.filter(Boolean).map(e).join(" · ") + '</p></div><div class="rangee">' +
+        (c.rang === "basic" ? '<select class="choix" data-offrir="' + c.id + '" aria-label="Offrir du Premium"><option value="">Offrir…</option><option value="1">1 jour</option><option value="3">3 jours</option><option value="7">7 jours</option><option value="30">30 jours</option></select>' : "") +
+        '<select class="choix" data-rang="' + c.id + '" aria-label="Grade">' + Object.keys(VX_GRADES).map(function (r) { return '<option value="' + r + '"' + (courant === r ? " selected" : "") + ">" + VX_GRADES[r] + "</option>"; }).join("") + "</select></div></div>";
+    }).join("") || '<p class="vide-court">Personne ne correspond.</p>';
+    function changer(sel, chemin, corps, message) { sel.disabled = true; api(chemin, { methode: "POST", corps: corps }).then(function (r) { toast(message(r)); return charger(); }).catch(function (err) { toast(err.message, true); return charger(); }); }
+    chacun("[data-rang]", function (s) { s.addEventListener("change", function () { changer(s, "/api/visxeur/rang", { id: Number(s.getAttribute("data-rang")), rang: s.value }, function (r) { return r.discord ? "Grade changé, sur Discord aussi" : "Grade changé dans les applis"; }); }); });
+    chacun("[data-offrir]", function (s) { s.addEventListener("change", function () { if (s.value) changer(s, "/api/visxeur/offrir", { id: Number(s.getAttribute("data-offrir")), jours: Number(s.value) }, function (r) { return "Premium offert jusqu'au " + dateCourte(r.fin); }); }); });
+  }
   function charger() {
-    api("/api/visxeur").then(function (d) {
-      function tuile(lib, val, sous) { return '<div class="chiffre"><div class="lib">' + lib + '</div><div class="val">' + val + '</div><div class="sous">' + sous + "</div></div>"; }
-      var f = d.forum[vxApp];
-      $("#vx-chiffres").innerHTML = tuile("Comptes", d.total, d.nouveaux + " cette semaine") + tuile("Premium", d.premium, d.total ? Math.round(d.premium / d.total * 100) + " % des comptes" : "—") + tuile("Boosters", d.boosters, "rôle Discord Booster") +
-        tuile(vxApp === "optic" ? "Profils et clips sur le forum" : "Configs et soundboards", f.publications, f.installs + " installation" + (f.installs > 1 ? "s" : "")) +
-        tuile("Actifs sur 7 jours", d.actifs, d.google ? "Google + Discord" : "Discord (Google à configurer)") + tuile("Amis invités", d.parrainages, "24 h de Premium chacun");
-      $("#vx-lien").textContent = d.lien;
-      var tot = function (k) { return d.visites.reduce(function (a, j) { return a + j[k]; }, 0); }, pt = function (c) { return '<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:' + c + ';margin-right:5px"></span>'; };
-      $("#vx-legende").innerHTML = pt("var(--vx-s1)") + "Visites <b>" + tot("vue") + "</b> &nbsp; " + pt("var(--vx-s2)") + "Téléchargements <b>" + tot(vxApp) + "</b>";
-      $("#vx-courbe").innerHTML = vxGraphe(d.visites, vxApp);
-      $("#vx-table").innerHTML = '<table style="border-collapse:collapse;width:100%"><tr style="text-align:left"><th>Jour</th><th>Visites</th><th>Téléchargements</th></tr>' + d.visites.slice().reverse().map(function (j) { return "<tr><td>" + j.jour.slice(8) + "/" + j.jour.slice(5, 7) + "</td><td>" + j.vue + "</td><td>" + j[vxApp] + "</td></tr>"; }).join("") + "</table>";
-      $("#vx-comptes").innerHTML = d.comptes.length ? d.comptes.map(function (c) {
-        var teinte = TEINTE[c.rang] || (c.essai && TEINTE.premium);
-        var badge = teinte ? '<b style="display:inline-block;padding:1px 10px;border-radius:999px;font-size:12.5px;color:#101114;background:' + teinte + '">' + (c.rang === "basic" ? "Premium offert" : LIB[c.rang]) + "</b>" : '<span style="color:var(--doux)">Gratuit</span>';
-        var infos = [c.email, c.discord_lie ? "Discord : " + (c.discord || "lié") : "Discord non lié", c.google ? "Google" : null, c.vu ? "vu " + ilYa(c.vu) : "créé " + ilYa(c.cree)];
-        var courant = c.manuel || c.rang;
-        var opts = ["basic", "booster", "premium", "streamer", "staff", "ceo"].map(function (r) { return '<option value="' + r + '"' + (courant === r ? " selected" : "") + ">" + LIB[r] + "</option>"; }).join("");
-        return '<li style="align-items:center"><div class="membre"><b>' + e(c.nom || c.email || "Compte") + "</b> " + badge + "<span>" + infos.filter(Boolean).map(e).join(" · ") + "</span></div>" +
-          '<select class="vx-rang" data-id="' + c.id + '" style="background:var(--surface);color:inherit;border:1px solid var(--bord-fort);border-radius:999px;padding:7px 12px;font:inherit">' + opts + "</select></li>";
-      }).join("") : '<li class="vide-court">Aucun compte pour l\'instant.</li>';
-      var cr = d.crashs.filter(function (x) { return x.app === vxApp; });
-      $("#vx-crashs").innerHTML = cr.length ? cr.map(function (x) {
-        return '<li style="display:block"><b>' + e(x.version || "?") + "</b> <span style=\"color:var(--doux)\">" + ilYa(x.cree) + '</span><pre style="white-space:pre-wrap;font-size:12px;margin:6px 0 0;max-height:140px;overflow:auto">' + e(x.texte) + "</pre></li>";
-      }).join("") : '<li class="vide-court">Aucun plantage signalé.</li>';
-      Array.prototype.forEach.call(document.querySelectorAll(".vx-rang"), function (sel) {
-        sel.addEventListener("change", function () {
-          sel.disabled = true;
-          api("/api/visxeur/rang", { methode: "POST", corps: { id: Number(sel.dataset.id), rang: sel.value } })
-            .then(function (r) { toast(r.discord ? "Grade changé, sur Discord aussi." : "Grade changé dans les applis."); charger(); })
-            .catch(function (err) { sel.disabled = false; toast(err.message, true); });
-        });
-      });
+    return api("/api/visxeur").then(function (r) {
+      if (!$("#vx-comptes")) return;
+      d = r;
+      $("#vx-chiffres").innerHTML = tuile("Comptes", d.total, d.nouveaux + " cette semaine") + tuile("Actifs sur 7 jours", d.actifs, d.discord + " reliés à Discord") + tuile("Premium", d.premium, d.total ? Math.round(d.premium / d.total * 100) + " % des comptes" : "—") + tuile("Boosters", d.boosters, "rôle Discord Booster") + tuile("Amis invités", d.parrainages, "24 h de Premium chacun");
+      liste(); graphe();
     }).catch(function (err) { toast(err.message, true); });
   }
+  $("#vx-cherche").addEventListener("input", function () { vxCherche = this.value.trim(); if (d) liste(); });
+  chacun("[data-vx-app]", function (b) { b.addEventListener("click", function () { vxApp = b.getAttribute("data-vx-app"); chacun("[data-vx-app]", function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (d) graphe(); }); });
   charger();
 }

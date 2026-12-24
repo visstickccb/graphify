@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert";
 
 const db = new DatabaseSync(":memory:");
+db.exec("CREATE TABLE annonces (id INTEGER PRIMARY KEY, titre TEXT, publie INTEGER, programme INTEGER, erreur TEXT); CREATE TABLE config (cle TEXT, valeur TEXT)"); // of the panel's own code
 const stmt = (sql, args = []) => ({
   bind: (...a) => stmt(sql, a),
   first: async () => db.prepare(sql).get(...args) ?? null,
@@ -45,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, parisMs, pnPasser, sanctions, vxSynchro, MEMOIRE };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, sanctions, vxSynchro, MEMOIRE };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -688,7 +689,43 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   await mod.pnPasser(E, avantHeure + 60000); await mod.pnPasser(E, avantHeure + 120000); assert.equal(envois.length, 1); publie(envois[0]);
   db.prepare("INSERT INTO patch_notes (id, note, cree, publier_a) VALUES ('essai-2', ?, 0, 1000)").run(note); globalThis.__mp = null; statut = 500;
   await mod.pnPasser(E, 16 * 60000); assert.match(globalThis.__mp, /n'est pas parti/); assert.equal(db.prepare("SELECT publier_a FROM patch_notes WHERE id = 'essai-2'").get().publier_a, null); statut = 200;
-  db.exec("DELETE FROM patch_notes");
+
+  // The panel's own pages: the same actions as the buttons, with the same checks
+  const outil = async (methode, chemin, corps) => { appels.length = 0; const r = await mod.panelOutils(E, new Request("https://site" + chemin, { method: methode, body: corps && JSON.stringify(corps) }), chemin); return r && { code: r.status, d: await r.json() }; };
+  assert.equal(await outil("GET", "/api/autre"), null);
+  db.exec("DELETE FROM patch_notes; DELETE FROM tickets; DELETE FROM annonces"); envois.length = 0;
+  db.prepare("INSERT INTO patch_notes (id, note, cree, mp) VALUES ('p-1', ?, 0, '70')").run(note);
+  const plus = Date.now() + 86400000; assert.equal((await outil("POST", "/api/patch-notes/p-1", { quand: plus })).code, 200); assert.equal(vers("PATCH", "/channels/321/messages/70").length, 1, "the private message follows");
+  assert.equal((await outil("POST", "/api/patch-notes/p-1", { quand: 5 })).code, 400); assert.equal((await outil("PUT", "/api/patch-notes/p-1", { textes: [" "] })).code, 400);
+  assert.equal((await outil("PUT", "/api/patch-notes/p-1", { textes: ["# Titre", "Suite"] })).code, 200); const pn1 = (await outil("GET", "/api/patch-notes")).d[0]; assert.deepEqual([pn1.textes, pn1.publier_a], [["# Titre", "Suite"], plus]);
+  assert.equal((await outil("POST", "/api/patch-notes/p-1", { quand: null })).code, 200); assert.equal((await outil("POST", "/api/patch-notes/p-1", {})).code, 200); assert.equal(envois.length, 1); publie(envois[0]); assert.equal(envois[0].c.components[1].components[1].components[0].content, "# Titre");
+  assert.equal((await outil("POST", "/api/patch-notes/p-1", {})).code, 409, "never twice"); assert.equal(envois.length, 1);
+
+  db.exec("INSERT INTO tickets (id, membre, sujet, salon, cree) VALUES (50, '10', 'optic', '900', 1), (51, '11', 'bot', '901', 2)");
+  fil = [msg("3", "salut <@77>", { mentions: [{ id: "77", username: "staff" }], attachments: [{ filename: "a.png", url: "https://cdn/a.png", content_type: "image/png" }] }), msg("1", "mode d'emploi", { author: { id: "BOT", username: "bot", bot: true } })];
+  const li = (await outil("GET", "/api/tickets")).d; assert.deepEqual(li.map(t => [t.id, t.ouvert, t.sujet]), [[51, true, "🤖 Bot sur mesure"], [50, true, "🖥️ VX Optic"]]);
+  const conv = (await outil("GET", "/api/tickets/50")).d; assert.equal(conv.length, 1); assert.deepEqual([conv[0].texte, conv[0].membre, conv[0].moi, conv[0].fichiers[0].image], ["salut @staff", true, false, true]);
+  assert.equal((await outil("POST", "/api/tickets/50", { texte: " " })).code, 400); await outil("POST", "/api/tickets/50", { texte: "c'est réglé @everyone" }); assert.deepEqual([appels[0].chemin, appels[0].corps.allowed_mentions], ["/channels/900/messages", { users: ["10"] }]);
+  globalThis.fetch = async (url, o = {}) => /1585340442734624979/.test(url) ? Response.json({ id: "1" }, { status: logs }) : url === "https://cdn/a.png" ? new Response("i") : assert.fail(url);
+  logs = 500; assert.equal((await outil("DELETE", "/api/tickets/50")).code, 400); assert.equal(db.prepare("SELECT statut FROM tickets WHERE id = 50").get().statut, "ouvert");
+  logs = 200; assert.equal((await outil("DELETE", "/api/tickets/50")).code, 200); assert.equal(vers("DELETE", "/channels/900").length, 1); assert.equal((await outil("GET", "/api/tickets/50")).code, 404);
+
+  const accueil = (await outil("GET", "/api/accueil")).d; assert.deepEqual([accueil.tickets.length, accueil.notes.length, accueil.visites.length], [1, 0, 14]);
+  globalThis.__config.panel_vu = null; db.exec("INSERT INTO vx_crashs (app, version, texte, cree) VALUES ('optic', '1', 'x', " + (Date.now() - 1000) + ")"); assert.equal((await outil("GET", "/api/accueil")).d.crashs[0].app, "optic");
+  await outil("POST", "/api/vu", { quoi: "crashs" }); assert.equal((await outil("GET", "/api/accueil")).d.crashs.length, 0);
+
+  const compteP = db.prepare("SELECT id FROM vx_comptes LIMIT 1").get().id, offert = (await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 3 })).d.fin; assert.ok(offert > Date.now() + 2.9 * 86400000);
+  assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 2 })).d.fin - offert, 2 * 86400000, "days add up"); assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: -4 })).code, 400);
+  db.exec("INSERT INTO vx_configs (id, compte_id, titre, micro, casque, reglages, cree, type) VALUES (9001, " + compteP + ", 'Mon clip', '', '', '{}', 1, 'clip'); INSERT INTO vx_clips (config_id, salon, message, duree) VALUES (9001, '888', '44', 10)");
+  assert.equal((await outil("DELETE", "/api/forum/9001")).code, 200); assert.equal(vers("DELETE", "/channels/888/messages/44").length, 1); assert.equal((await outil("GET", "/api/forum")).d.some(x => x.id === 9001), false);
+  assert.equal((await outil("POST", "/api/message", { salon: "../x", texte: "a" })).code, 400); await outil("POST", "/api/message", { salon: "1578930924823777320", texte: "Salut @everyone" }); assert.deepEqual(appels[0].corps.allowed_mentions, { parse: ["users"] });
+
+  // Switches: what is off does nothing
+  assert.ok((await outil("GET", "/api/automatismes")).d.every(x => x.actif)); assert.equal((await outil("POST", "/api/automatismes", { cle: "toString", actif: false })).code, 400);
+  for (const cle of ["tickets", "tiktok", "invitations"]) await outil("POST", "/api/automatismes", { cle, actif: false });
+  assert.match((await clic("ticket_sujet", "12", { values: ["bot"] })).dit, /fermés pour le moment/); globalThis.fetch = async () => assert.fail("off"); await mod.tiktokPasser(E, 0); await mod.invPasser(E, 0);
+  await outil("POST", "/api/automatismes", { cle: "tickets", actif: true }); assert.match((await clic("ticket_sujet", "12", { values: ["bot"] })).dit, /Ton ticket est ouvert/);
+  delete globalThis.__config.automatismes_coupes; db.exec("DELETE FROM patch_notes; DELETE FROM tickets; UPDATE vx_comptes SET essai_fin = 0");
   globalThis.__discord = avantD; globalThis.fetch = avantF;
 }
 const pan2 = await mod.vxPanel(env);
