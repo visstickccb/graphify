@@ -65,6 +65,13 @@ public:
         if (now == 0) loop.stop();
         else loop.start(now, heard);
     }
+    // Windows' sound was restarted: the capture goes on without any error, but hears nothing until it is made again
+    void again()
+    {
+        pid = 0;
+        loop.stop();
+        tick();
+    }
     State state() const
     {
         if (exe.empty()) return State::off;
@@ -103,6 +110,7 @@ public:
         }
     }
     void tick() { who.tick(); }
+    void again() { who.again(); }
     Follower::State state() const { return who.state(); }
 
     // What it holds, oldest first, brought up to a good level. Null: nothing was heard
@@ -155,6 +163,7 @@ public:
     Bed() { for (auto& b : buf) b.assign((size_t) kSize, 0.0f); }
     void listenTo(const std::string& exe) { on = !exe.empty(); who.follow(exe); }
     void tick() { who.tick(); }
+    void again() { who.again(); }
     Follower::State state() const { return who.state(); }
     float level() { return heard.exchange(0.0f); }
 

@@ -1631,6 +1631,7 @@ MainComponent::MainComponent()
             for (auto& n : type->getDeviceNames(true))
                 if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
         if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
+        chosen = setup;
     }
     openMonitor();
     refreshDeviceLists();
@@ -1959,10 +1960,9 @@ void MainComponent::watchCable()
         if (n.containsIgnoreCase("CABLE Input"))
         {
             cableWatchTicks = 0;
-            auto setup = deviceManager.getAudioDeviceSetup();
-            if (monitorDevice.isEmpty() || monitorDevice == setup.outputDeviceName) monitorDevice = setup.outputDeviceName;
-            setup.outputDeviceName = n;
-            deviceManager.setAudioDeviceSetup(setup, true);
+            if (monitorDevice.isEmpty()) monitorDevice = chosen.outputDeviceName;
+            chosen.outputDeviceName = n;
+            deviceManager.setAudioDeviceSetup(chosen, true);
             openMonitor();
             refreshDeviceLists();
             routePcSound(false);
@@ -2243,7 +2243,7 @@ MainComponent::~MainComponent()
     // Visxeur closed: hand Windows back the real mic, otherwise every app would record the silent cable
     if (pcAuto)
     {
-        const auto mic = deviceManager.getAudioDeviceSetup().inputDeviceName;
+        const auto mic = chosen.inputDeviceName;
         if (juce::String::fromUTF8(vx::defaultDeviceName(true).c_str()).containsIgnoreCase("CABLE")
             && mic.isNotEmpty() && !mic.containsIgnoreCase("CABLE"))
             vx::setDefaultDevice(mic.toStdString(), true);
@@ -2321,24 +2321,22 @@ void MainComponent::refreshDeviceLists()
 {
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     if (type == nullptr) return;
-    const auto setup = deviceManager.getAudioDeviceSetup();
     juce::StringArray ins;  // our own cable is never a mic for Visxeur itself (it would loop)
     for (auto& n : type->getDeviceNames(true))
         if (!n.containsIgnoreCase("CABLE")) ins.add(n);
     outPage->toolbar.setLists(ins, type->getDeviceNames(false),
-                              setup.inputDeviceName, setup.outputDeviceName, monitorDevice);
+                              chosen.inputDeviceName, chosen.outputDeviceName, monitorDevice);
     outPage->toolbar.resized();
 }
 
 void MainComponent::applyDevices()
 {
     auto& tb = outPage->toolbar;
-    auto setup = deviceManager.getAudioDeviceSetup();
-    if (tb.mic.getSelectedItemIndex() >= 0) setup.inputDeviceName = tb.mic.getText();
-    if (tb.out.getSelectedItemIndex() >= 0) setup.outputDeviceName = tb.out.getText();
+    if (tb.mic.getSelectedItemIndex() >= 0) chosen.inputDeviceName = tb.mic.getText();
+    if (tb.out.getSelectedItemIndex() >= 0) chosen.outputDeviceName = tb.out.getText();
     if (tb.mon.getSelectedItemIndex() >= 0) monitorDevice = tb.mon.getText();
-    setup.useDefaultInputChannels = setup.useDefaultOutputChannels = true;
-    const auto err = deviceManager.setAudioDeviceSetup(setup, true);
+    chosen.useDefaultInputChannels = chosen.useDefaultOutputChannels = true;
+    const auto err = deviceManager.setAudioDeviceSetup(chosen, true);
     openMonitor();
     refreshDeviceLists();
     routePcSound(false);
@@ -2350,8 +2348,7 @@ void MainComponent::applyDevices()
 // Headphones on the same device as the output (no virtual cable): the output itself carries the monitor mix
 void MainComponent::openMonitor()
 {
-    const auto setup = deviceManager.getAudioDeviceSetup();
-    const bool same = monitorDevice.isEmpty() || monitorDevice == setup.outputDeviceName;
+    const bool same = monitorDevice.isEmpty() || monitorDevice == chosen.outputDeviceName;
     mainIsMonitor.store(same);
     if (same)
     {
@@ -2362,11 +2359,61 @@ void MainComponent::openMonitor()
     if (err.isNotEmpty()) DBG("monitor: " << err);
 }
 
+bool MainComponent::there(const juce::String& device, bool input) const
+{
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    return type != nullptr && device.isNotEmpty() && type->getDeviceNames(input).contains(device);
+}
+
+// TEMPO
+static void tempo(const juce::String& t)
+{
+   #if JUCE_WINDOWS
+    juce::File("C:\\Visxeur\\trace.txt").appendText(juce::Time::getCurrentTime().toString(false, true, true, true) + "." + juce::String(juce::Time::getCurrentTime().getMilliseconds()) + "  " + t + "\n");
+   #else
+    std::cerr << "TEMPO " << t << std::endl;
+   #endif
+}
+
+// All that plays or listens, made again
 void MainComponent::reopenSound()
 {
     deviceManager.closeAudioDevice();
-    deviceManager.restartLastAudioDevice();
+    auto setup = chosen;
+    for (auto& mic : { chosen.inputDeviceName, juce::String() })  // rather without the microphone than no sound at all: watchSound() brings it back
+    {
+        setup.inputDeviceName = mic;
+        const auto why = deviceManager.setAudioDeviceSetup(setup, false);  // TEMPO
+        tempo("  open '" + mic + "' + '" + setup.outputDeviceName + "': " + (why.isEmpty() ? juce::String("ok") : why));
+        if (why.isEmpty()) break;
+    }
     openMonitor();
+    memory.again();
+    bed.again();
+}
+
+// Every 5 s. Windows' sound can be restarted at any time (Equalizer APO, a driver): the devices still look open, but they stop or run wild. Or the manager
+// took others, or no microphone, because Windows hid them for a moment. Opened again, less and less often if that changes nothing
+void MainComponent::watchSound()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto speed = (double) played.exchange(0) / (rate * 0.001 * (now - std::exchange(looked, now)));  // 1: real time
+    const auto open = deviceManager.getAudioDeviceSetup();
+    auto* dev = deviceManager.getCurrentAudioDevice();
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    const bool dead = speed < 0.2 || speed > 3.0, otherOut = open.outputDeviceName != chosen.outputDeviceName;
+    const bool otherMic = open.inputDeviceName != chosen.inputDeviceName || (dev != nullptr && open.inputDeviceName.isNotEmpty() && dev->getActiveInputChannels().isZero());
+    const bool noPhones = !mainIsMonitor.load() && !monitor.isOpen();
+    if (type != nullptr && (dead || otherOut || otherMic || noPhones)) type->scanForDevices();
+    const bool out = there(chosen.outputDeviceName, false), mic = there(chosen.inputDeviceName, true);
+    const bool main = (dead && (out || mic)) || (otherOut && out) || (otherMic && mic);
+    lost = main || (noPhones && there(monitorDevice, false)) ? lost + 1 : 0;
+    tempo("speed " + juce::String(speed, 2) + " lost " + juce::String(lost) + " device " + (dev == nullptr ? juce::String("none") : dev->getName() + " in " + dev->getActiveInputChannels().toString(2) + " out " + dev->getActiveOutputChannels().toString(2))
+          + " | now '" + open.inputDeviceName + "' '" + open.outputDeviceName + "' | mic there " + juce::String((int) mic) + " out there " + juce::String((int) out) + " | headphones " + (mainIsMonitor.load() ? "same" : monitor.isOpen() ? "open" : "closed")
+          + " | hears " + juce::String((int) memory.state()));
+    if (lost <= 0 || !juce::isPowerOfTwo(lost)) return;
+    if (main) reopenSound();
+    else openMonitor();
 }
 
 void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
@@ -2568,15 +2615,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     if (++ticks % 30 == 0) tellUpdate();
-    if (ticks % 150 == 0)
-    {
-        // Windows' sound was restarted (Equalizer APO, a driver): the devices still look open, but they stop or run wild. Opened again, less and
-        // less often if that changes nothing
-        const auto now = juce::Time::getMillisecondCounterHiRes();
-        const auto speed = (double) played.exchange(0) / (rate * 0.001 * (now - std::exchange(looked, now)));  // 1: real time
-        lost = (speed < 0.2 || speed > 3.0) && (lost > 0 || deviceManager.getCurrentAudioDevice() != nullptr) ? lost + 1 : 0;
-        if (lost > 0 && juce::isPowerOfTwo(lost)) reopenSound();
-    }
+    if (ticks % 150 == 0) watchSound();
     game->tick(!barred);
     if (barred)
     {
@@ -2752,16 +2791,13 @@ void MainComponent::speak(bool english)
 void MainComponent::deviceStatus()
 {
     auto& tb = outPage->toolbar;
-    const auto setup = deviceManager.getAudioDeviceSetup();
     auto* dev = deviceManager.getCurrentAudioDevice();
-    auto* type = deviceManager.getCurrentDeviceTypeObject();
     const bool running = dev != nullptr && dev->isOpen() && dev->isPlaying();
-    const auto present = [type](const juce::String& n, bool input) { return type != nullptr && n.isNotEmpty() && type->getDeviceNames(input).contains(n); };
 
-    const bool micOk = running && present(setup.inputDeviceName, true) && dev->getActiveInputChannels().countNumberOfSetBits() > 0;
-    tb.setStatus(0, micOk, micOk ? tx("connecté") : setup.inputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté ou éteint"));
-    const bool outOk = running && present(setup.outputDeviceName, false);
-    tb.setStatus(1, outOk, outOk ? tx("connecté") : setup.outputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté"));
-    const bool monOk = mainIsMonitor.load() ? outOk : monitor.isOpen() && present(monitorDevice, false);
+    const bool micOk = running && there(chosen.inputDeviceName, true) && dev->getActiveInputChannels().countNumberOfSetBits() > 0;
+    tb.setStatus(0, micOk, micOk ? tx("connecté") : chosen.inputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté ou éteint"));
+    const bool outOk = running && there(chosen.outputDeviceName, false);
+    tb.setStatus(1, outOk, outOk ? tx("connecté") : chosen.outputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté"));
+    const bool monOk = mainIsMonitor.load() ? outOk : monitor.isOpen() && there(monitorDevice, false);
     tb.setStatus(2, monOk, monOk ? tx("connecté") : tx("non détecté ou éteint"));
 }

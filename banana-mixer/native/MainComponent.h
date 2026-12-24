@@ -70,6 +70,8 @@ private:
     void installApo(bool on);
     void apoInstalled(vx::ApoDone, bool on);
     void reopenSound();
+    void watchSound();
+    bool there(const juce::String& device, bool input) const;
     void routePcSound(bool force);
     void deviceStatus();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -106,6 +108,7 @@ private:
     int capacity = 0;
     std::vector<float> scratch;
     juce::String monitorDevice;
+    juce::AudioDeviceManager::AudioDeviceSetup chosen;  // the player's devices: the manager moves to others when Windows hides them for a moment
 
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };

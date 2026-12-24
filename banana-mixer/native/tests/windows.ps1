@@ -84,4 +84,15 @@ $style = [W]::GetWindowLongW($h, -20); $seen = [W]::IsWindowVisible($h)
 Start-Sleep 9; $gone = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) -eq [IntPtr]::Zero
 "update notice: visible $seen, at $($r.l),$($r.t) to $($r.r),$($r.b), above all $([bool]($style -band 8)), lets the mouse through $([bool]($style -band 32)), pink $pink, gone after $gone, " + $(if ($seen -and $pink -gt 50 -and $gone) { 'ok' } else { 'WRONG' })
 $v, $a, $b, $web | Where-Object { -not $_.HasExited } | Stop-Process -Force
+
+# Equalizer APO for real, put on this output by the app without a window of its own, then taken away by its own uninstaller: the effects are as they were
+Remove-Item HKLM:\SOFTWARE\EqualizerAPO -Recurse -Force
+Invoke-WebRequest https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe -OutFile apo.exe -UserAgent VisxeurAudio
+$render = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'; $id = (Get-ChildItem $render | Where-Object { (Get-ItemProperty $_.PSPath).DeviceState -eq 1 } | Select-Object -First 1).PSChildName
+function Effects { (5..7 | ForEach-Object { (Get-ItemProperty "$render\$id\FxProperties" -ErrorAction SilentlyContinue)."{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$_" }) -join ' ' }
+function Work($file) { $p = Start-Process out\VisxeurAudio.exe "--apo $id `"$file`"" -PassThru; if ($p.WaitForExit(90000)) { $p.ExitCode } else { $p.Kill(); 'no answer' } }
+$was = Effects; $bad = Work "$env:WINDIR\System32\where.exe"; $good = Work "$PWD\apo.exe"; $is = Effects
+$apo = (Get-ItemProperty HKLM:\SOFTWARE\EqualizerAPO -ErrorAction SilentlyContinue).InstallPath
+if ($apo) { Start-Process "$apo\Uninstall.exe" '/S', "_?=$apo" -Wait }
+"Equalizer APO: another file $bad, the official one $good, '$was' then '$is' then '$(Effects)', " + $(if ($bad -eq 0 -and $good -eq 1 -and $is -match 'EACD2258.*EC1CC9CE' -and (Effects) -eq $was) { 'ok' } else { 'WRONG' })
 exit 0
