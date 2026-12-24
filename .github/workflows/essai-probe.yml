@@ -1,0 +1,11 @@
+name: essai probe
+on: { push: { paths: ['essai-probe/**'] } }
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - shell: cmd
+        run: cl /nologo /std:c++20 /EHsc /utf-8 essai-probe\probe.cpp d3d11.lib dxgi.lib windowsapp.lib user32.lib gdi32.lib magnification.lib && probe.exe
