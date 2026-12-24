@@ -21,6 +21,18 @@ static const double kPi = 3.14159265358979;
 static const DWORD kConvert = 0x80000000 | 0x08000000;
 static void check(HRESULT r, const char* what) { if (FAILED(r)) { printf("%s: 0x%08lx\n", what, (unsigned long) r); exit(2); } }
 static std::wstring nameOf(IMMDevice* d) { IPropertyStore* p; d->OpenPropertyStore(STGM_READ, &p); PROPVARIANT v; PropVariantInit(&v); p->GetValue(PKEY_Device_FriendlyName, &v); std::wstring s = v.pwszVal ? v.pwszVal : L""; p->Release(); return s; }
+// What a program may do: 1 a user or everything in one token, 2 the administrator half, 3 the everyday half
+static std::string rights(DWORD pid)
+{
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), t = nullptr; if (!p) return "closed";
+    if (!OpenProcessToken(p, TOKEN_QUERY, &t)) { CloseHandle(p); return "token closed"; }
+    TOKEN_ELEVATION_TYPE k {}; TOKEN_ELEVATION up {}; DWORD d; BYTE il[100] {}, g[8000] {}, admins[68]; DWORD a = 68; CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admins, &a);
+    GetTokenInformation(t, TokenElevationType, &k, sizeof k, &d); GetTokenInformation(t, TokenElevation, &up, sizeof up, &d); GetTokenInformation(t, TokenIntegrityLevel, il, sizeof il, &d); GetTokenInformation(t, TokenGroups, g, sizeof g, &d);
+    auto* sid = ((TOKEN_MANDATORY_LABEL*) il)->Label.Sid; std::string admin = "not in";
+    for (DWORD i = 0; i < ((TOKEN_GROUPS*) g)->GroupCount; ++i) if (EqualSid(((TOKEN_GROUPS*) g)->Groups[i].Sid, admins)) admin = ((TOKEN_GROUPS*) g)->Groups[i].Attributes & SE_GROUP_ENABLED ? "yes" : "only to refuse";
+    char out[200]; snprintf(out, sizeof out, "half %d, elevated %lu, level %lu, administrators: %s", (int) k, up.TokenIsElevated, sid ? *GetSidSubAuthority(sid, *GetSidSubAuthorityCount(sid) - 1) : 0, admin.c_str());
+    CloseHandle(t); CloseHandle(p); return out;
+}
 // Every window that shows, and every program that starts, with the time: "watch <seconds>"
 static std::map<std::wstring, int> seen;
 static double now() { static const ULONGLONG t0 = GetTickCount64(); return (GetTickCount64() - t0) / 1000.0; }
@@ -42,7 +54,7 @@ static void watch(double seconds)
         std::map<DWORD, std::wstring> all; HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W p { sizeof p };
         for (BOOL ok = Process32FirstW(h, &p); ok; ok = Process32NextW(h, &p)) all[p.th32ProcessID] = p.szExeFile;
         CloseHandle(h);
-        if (!first) for (auto& [id, n] : all) if (!running.count(id)) { wprintf(L"  %6.2f s  starts %ls\n", now(), n.c_str()); fflush(stdout); }
+        if (!first) for (auto& [id, n] : all) if (!running.count(id)) { wprintf(L"  %6.2f s  starts %ls  %hs\n", now(), n.c_str(), n.find(L"Visxeur") != std::wstring::npos || n.find(L"DeviceSel") != std::wstring::npos ? rights(id).c_str() : ""); fflush(stdout); }
         if (!first) for (auto& [id, n] : running) if (!all.count(id)) { wprintf(L"  %6.2f s  ends   %ls\n", now(), n.c_str()); fflush(stdout); }
         running = all; EnumWindows(look, first); first = false; Sleep(15);
     }
@@ -73,13 +85,14 @@ static int strip(const std::string& guid)
 }
 int main(int argc, char** argv)
 {
+    if (argc > 2 && std::string(argv[1]) == "rights") { printf("%s\n", rights((DWORD) atoi(argv[2])).c_str()); return 0; }
     if (argc > 2 && std::string(argv[1]) == "strip") return strip(argv[2]);
     if (argc > 2 && std::string(argv[1]) == "pitch")  // how loud 440, 880 and 1760 Hz are in the last 2 s of a 16-bit stereo wav
     {
         FILE* f = fopen(argv[2], "rb"); if (!f) { printf("no file\n"); return 1; } fseek(f, 0, SEEK_END); const long all = ftell(f), want = 48000 * 2 * 4; const long from = all > want + 44 ? all - want : 44;
         std::vector<short> x((size_t) ((all - from) / 2)); fseek(f, from, SEEK_SET); fread(x.data(), 2, x.size(), f); fclose(f); const size_t n = x.size() / 2;
-        for (double h : { 440.0, 880.0, 1760.0, 3520.0, 7040.0 }) { double s = 0, c = 0; for (size_t i = 0; i < n; ++i) { s += x[2 * i] * sin(2 * kPi * h * i / 48000); c += x[2 * i] * cos(2 * kPi * h * i / 48000); } printf("%g Hz: %.3f  ", h, 2 * sqrt(s * s + c * c) / n / 32768); }
-        printf("\n"); return 0;
+        double best = 0, hz = 0; for (double h = 50; h < 23000; h += 5) { double a = 0, b = 0; for (size_t i = 0; i < n && i < 9600; ++i) { a += x[2 * i] * sin(2 * kPi * h * i / 48000); b += x[2 * i] * cos(2 * kPi * h * i / 48000); } if (a * a + b * b > best) { best = a * a + b * b; hz = h; } }
+        printf("the strongest note at its end: %g Hz, %.3f", hz, n == 0 ? 0 : 2 * sqrt(best) / (n < 9600 ? n : 9600) / 32768); printf("\n"); return 0;
     }
     if (argc > 2 && std::string(argv[1]) == "watch") { watch(atof(argv[2])); return 0; }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);

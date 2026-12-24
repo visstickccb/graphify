@@ -38,8 +38,11 @@ function Follow($until, $seconds) {
 $eq = '{&quot;n&quot;:&quot;&quot;,&quot;p&quot;:12.8,&quot;s&quot;:false,&quot;g&quot;:[25.4,17.4,13.7,4.5,-0.6,-2.1,-3.6,-3.6,-0.6,4.9,12.2,17.8,26.7],&quot;h&quot;:[10,21,42,83,166,333,577,1000,2000,4000,8000,16000,20000],&quot;q&quot;:[1,1,1,1,1,1,1,1,1,1,1,1,1]}'
 $dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null; Set-Content "$env:APPDATA\Visxeur\langue.txt" 'fr' -ErrorAction SilentlyContinue
 Set-Content "$dir\VisxeurAudio.settings" ('<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="6"/><VALUE name="masterDb" val="-60"/><VALUE name="gain" val="-60"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="note.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="gameEq" val="' + $eq + '"/></PROPERTIES>')
-runas.exe /trustlevel:0x20000 "$PWD\out\VisxeurAudio.exe"; Start-Sleep 7; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
-T "the app runs without administrator rights: $($null -ne $v)"; if (-not $v) { exit 0 }
+# Like a player's: the everyday half of an administrator's account, the other half only when Windows is asked
+"this script: $(.\mesure.exe rights $PID)"
+Register-ScheduledTask essai -Action (New-ScheduledTaskAction -Execute "$PWD\out\VisxeurAudio.exe" -WorkingDirectory $PWD) -Principal (New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries) | Out-Null
+Start-ScheduledTask essai; Start-Sleep 7; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
+T "the app runs: $($null -ne $v), $(if ($v) { .\mesure.exe rights $v.Id })"; if (-not $v) { Get-ScheduledTaskInfo essai | Out-String; exit 0 }
 "sound: $(.\mesure.exe sessions $v.Id)"
 
 Copy-Item mesure.exe note.exe; $n = Start-Process .\note.exe 'note', '440', '150' -PassThru -NoNewWindow; Start-Sleep 5
