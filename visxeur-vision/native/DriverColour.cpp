@@ -2,6 +2,7 @@
 // game, where Windows' colour effect may not go, and costs the graphics card nothing. Nothing is touched in the game itself.
 // Both drivers' libraries are loaded at run time from System32; anything unexpected means "not available" and the caller falls back.
 #include "Display.h"
+#include "Tuning.h"
 
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
@@ -54,6 +55,65 @@ struct Nvidia
         read3d = (decltype(read3d)) query(0x73BF8338);      // GetSetting
         write3d = (decltype(write3d)) query(0x577DD202);    // SetSetting
         remove3d = (decltype(remove3d)) query(0xE4A26362);  // DeleteProfileSetting
+        cards = (decltype(cards)) query(0xE5AC921F);          // NvAPI_EnumPhysicalGPUs
+        fullName = (decltype(fullName)) query(0xCEEE8E9F);    // NvAPI_GPU_GetFullName
+        states = (decltype(states)) query(0x6FF81213);        // NvAPI_GPU_GetPstates20
+        setStates = (decltype(setStates)) query(0x0F4DAE6B);  // NvAPI_GPU_SetPstates20
+        clocks = (decltype(clocks)) query(0xDCB616C3);        // NvAPI_GPU_GetAllClockFrequencies
+        loads = (decltype(loads)) query(0x60DED2ED);          // NvAPI_GPU_GetDynamicPstatesInfoEx
+        heats = (decltype(heats)) query(0xE3640A56);          // NvAPI_GPU_GetThermalSettings
+    }
+
+    struct Pairs { uint32_t version, flags; struct { uint32_t present, value; } at[32]; };  // NV_GPU_CLOCK_FREQUENCIES: kHz, 0 the core, 4 the memory
+    struct Loads { uint32_t version, flags; struct { uint32_t present, value; } at[8]; };   // NV_GPU_DYNAMIC_PSTATES_INFO_EX: %, 0 the core
+    struct Heats { uint32_t version, count; struct { int32_t maker, lo, hi, now, target; } at[3]; };  // NV_GPU_THERMAL_SETTINGS
+    int (__cdecl* cards)(void**, uint32_t*) = nullptr;
+    int (__cdecl* fullName)(void*, char*) = nullptr;
+    int (__cdecl* states)(void*, Pstates20*) = nullptr;
+    int (__cdecl* setStates)(void*, const Pstates20*) = nullptr;
+    int (__cdecl* clocks)(void*, Pairs*) = nullptr;
+    int (__cdecl* loads)(void*, Loads*) = nullptr;
+    int (__cdecl* heats)(void*, uint32_t, Heats*) = nullptr;
+
+    // The first card that can be tuned, else the first one
+    void* tune(CardTune& out, uint32_t& version)
+    {
+        void* all[64] {};
+        uint32_t n = 0;
+        void* best = nullptr;
+        if (cards == nullptr || states == nullptr || cards(all, &n) != 0) return nullptr;
+        for (uint32_t i = 0; i < juce::jmin(n, 64u); ++i)
+        {
+            CardTune t;
+            auto p = std::make_unique<Pstates20>();
+            uint32_t v = 0;
+            for (auto [number, size] : { std::pair { 3u, 7416u }, { 2u, 7416u }, { 1u, 7316u } })  // an older driver only knows the older ones
+            {
+                *p = {};
+                p->version = size | (number << 16);
+                if (states(all[i], p.get()) == 0) { v = size | (number << 16); break; }
+            }
+            if (v == 0) continue;
+            readTune(*p, t);
+            t.found = true;
+            char full[64] {};
+            if (fullName != nullptr && fullName(all[i], full) == 0) std::memcpy(t.name, full, sizeof(full) - 1);
+            Pairs c {};
+            c.version = (uint32_t) sizeof(Pairs) | (3u << 16);
+            if (clocks != nullptr && clocks(all[i], &c) == 0) { t.coreNow = (int) (c.at[0].value / 1000); t.memoryNow = (int) (c.at[4].value / 1000); }
+            Loads l {};
+            l.version = (uint32_t) sizeof(Loads) | (1u << 16);
+            if (loads != nullptr && loads(all[i], &l) == 0) t.load = (int) l.at[0].value;
+            Heats h {};
+            h.version = (uint32_t) sizeof(Heats) | (2u << 16);
+            if (heats != nullptr && heats(all[i], 0, &h) == 0 && h.count > 0) t.heat = h.at[0].now;
+            if (best != nullptr && t.coreMax <= 0) continue;
+            best = all[i];
+            out = t;
+            version = v;
+            if (t.coreMax > 0) break;
+        }
+        return best;
     }
 
     struct Setting  // NVDRS_SETTING_V1, docs.nvidia.com/nvapi
@@ -274,6 +334,30 @@ const char* driverSaturation(const juce::String& device, float& s, bool write, j
 
 std::vector<DriverValue> nvidiaRead(const std::vector<uint32_t>& ids) { std::lock_guard l(oneAtATime); return nvidia().get3d(ids); }
 bool nvidiaWrite(uint32_t id, const uint32_t* value) { std::lock_guard l(oneAtATime); return nvidia().set3d(id, value); }
+CardTune cardTune()
+{
+    std::lock_guard l(oneAtATime);
+    CardTune t;
+    uint32_t v = 0;
+    nvidia().tune(t, v);
+    return t;
+}
+
+int tuneCard(int core, int memory)
+{
+    std::lock_guard l(oneAtATime);
+    CardTune t;
+    uint32_t v = 0;
+    void* card = nvidia().tune(t, v);
+    if (card == nullptr || nvidia().setStates == nullptr) return -3;  // NVAPI_NO_IMPLEMENTATION
+    auto p = std::make_unique<Pstates20>(wantedTune(t, core, memory));
+    if (p->numClocks == 0) return -104;  // NVAPI_NOT_SUPPORTED: nothing can be changed on this one
+    p->version = v;
+    if (const int e = nvidia().setStates(card, p.get()); e != 0) return e;
+    nvidia().tune(t, v);
+    return tuned(t, core, memory) ? 0 : -1;
+}
+
 Panel amdScaling(bool& on, bool write) { std::lock_guard l(oneAtATime); return amd().gpuScaling(on, write); }
 }
 #endif

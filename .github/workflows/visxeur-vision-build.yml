@@ -93,6 +93,24 @@ jobs:
             if ($p.ExitCode -ne 0) { $wrong++ }
           }
           if ($wrong) { throw "FPS test failed $wrong times out of 3" }
+      # Windows' own mouse pointer: ours in place, read back as Windows draws it, then the one before again
+      - name: Pointer test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--pointer-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "pointer test: no answer" }
+          Get-Content pointer-test.txt
+          if ($p.ExitCode -ne 0) { throw "pointer test failed" }
+      # "Overclock" without a card to change: the second VX Optic, started as administrator, must say so and stop
+      - name: Overclock test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--tune-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "overclock test: no answer" }
+          Get-Content tune-test.txt
+          if ($p.ExitCode -ne 0) { throw "overclock test failed" }
       # The "Performance" tab on a real Windows: each setting on then off, each game's file lighter then as it was, a browser held back then let go
       - name: PC test
         shell: pwsh
@@ -154,7 +172,7 @@ jobs:
           New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
           foreach ($run in "all-cores", "one-core", "signed-out") {
             $token = if ($run -eq "signed-out") { "" } else { '<VALUE name="vxToken" val="build"/>' }
-            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.9`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.10`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
             $p = Start-Process $exe.FullName "--fluid-test" -PassThru
             if ($run -eq "one-core") { $p.ProcessorAffinity = 1 }
             if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }

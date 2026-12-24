@@ -32,6 +32,28 @@ inline void shareOut(std::vector<double>& waits, double time /* ms */, unsigned 
     waits.insert(waits.end(), pictures - 1, usual);
 }
 
+// One change of the screen. pictures 0: the screen itself was lost there (a game that changes the mode), nothing to count across it
+struct Shown { double ms, area; unsigned pictures; };
+
+// The waits between the pictures of the game: a clock, a notification, a chat that moves changes a small part of the screen only,
+// and would cut a freeze in two. What most changes cover is the game's own size
+inline std::vector<double> waitsOf(const std::vector<Shown>& all)
+{
+    std::vector<double> waits, areas;
+    for (auto& s : all) if (s.pictures > 0) areas.push_back(s.area);
+    if (areas.empty()) return waits;
+    const auto middle = areas.begin() + (long) (areas.size() / 2);
+    std::nth_element(areas.begin(), middle, areas.end());
+    double last = -1;
+    for (auto& s : all)
+    {
+        if (s.pictures > 0 && s.area < *middle / 4) continue;
+        if (s.pictures > 0 && last >= 0 && s.ms > last) shareOut(waits, s.ms - last, s.pictures);
+        last = s.pictures > 0 ? s.ms : -1;
+    }
+    return waits;
+}
+
 constexpr int kFpsPoints = 40;
 inline Fps fpsOf(std::vector<double> waits /* ms */, int hz)
 {

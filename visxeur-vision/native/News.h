@@ -1,13 +1,14 @@
 #pragma once
 #include "ClipsPage.h"
 #include "SightPage.h"
+#include "PointerPage.h"
 
 namespace ui
 {
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, look, strength_, forum, week };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -350,6 +351,20 @@ private:
             g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
             g.drawImage(rough, a);
             badge(g, { a.getCentreX(), a.getBottom() - 34.0f }, tx("Mode potato"), cyan, lit);
+        }
+        else if (i == pointer)  // it wanders, and changes its shape and colour on the way
+        {
+            const double t = now();
+            const int turnOf = (int) (t / 1.6);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2b3040), a.getTopLeft(), juce::Colour(0xff14161c), a.getBottomRight(), false));
+            g.fillRect(a);
+            static const juce::uint32 inks[] { 0xffffffff, 0xff7fd0ff, 0xff3fe0a5, 0xffffc857, 0xffff7ad9 };
+            vv::PointerLook l;
+            l.shape = turnOf % vv::PointerLook::kShapes;
+            l.size = 20;
+            l.colour = juce::Colour(inks[(size_t) turnOf % std::size(inks)]);
+            const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.8f;
+            l.draw(g, juce::Rectangle<float>(side, side).withCentre(a.getCentre() + juce::Point<float>((float) std::cos(t * 0.9) * a.getWidth() * 0.2f, (float) std::sin(t * 1.3) * a.getHeight() * 0.14f)));
         }
         else if (i == update)  // over the game, the line that says so
         {

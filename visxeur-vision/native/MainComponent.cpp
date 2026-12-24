@@ -5,6 +5,7 @@
 #include "PerformancePage.h"
 #include "ClipsPage.h"
 #include "LivePage.h"
+#include "PointerPage.h"
 #include "MacrosPage.h"
 #include "KeysPage.h"
 #include "News.h"
@@ -905,6 +906,8 @@ MainComponent::MainComponent()
     resolutionPage->onApply = [this](const juce::String& d, vv::Mode m) { changeMode(d, m); };
     resolutionPage->onRestore = [this](const juce::String& d) { vv::restoreMode(d); resizedScreens.removeString(d); modeChanged(); };
     addChildComponent(*resolutionPage);
+    pointerPage = std::make_unique<ui::PointerPage>(*props);
+    addChildComponent(*pointerPage);
     resolutionPage->scaling = props->getIntValue("scaling", vv::scaleStretched);
     resolutionPage->onScaling = [this](int s)
     {
@@ -917,6 +920,11 @@ MainComponent::MainComponent()
     performancePage->week.onClick = [this] { openWeek(); };
     performancePage->fps.onTest = [this] { askFps(); };
     performancePage->fps.onPost = [this](const juce::Image& img) { savePicture(img, "Test FPS"); };
+    performancePage->tune.onAsk = [this](const juce::String& what, std::function<void(bool)> answer)
+    {
+        dialog(tx("Garder cet overclocking ?"), what + tx(". Sans réponse, ta carte revient comme avant dans 15 secondes."), { tx("Garder"), tx("Annuler") },
+               [answer](int r, const juce::StringArray&) { answer(r == 1); }, {}, 15000);
+    };
     performancePage->onFaster = [this](const juce::String& d, vv::Mode m) { changeMode(d, m, true); };
     addChildComponent(*performancePage);
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
@@ -945,7 +953,7 @@ MainComponent::MainComponent()
     props->setValue("wheelKey", true);
     readKeys();
     const std::tuple<const char*, juce::String, int> bar[] {
-        { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "clip", "Clips", 6 }, { "live", "Live", 8 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
+        { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "pointer", tx("Curseur"), 9 }, { "clip", "Clips", 6 }, { "live", "Live", 8 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
         { "bolt", "Macros", 7 }, { "keys", tx("Raccourcis"), 2 }, { "chat", "Forum", 1 }, { "star", tx("Votre avis\ncompte"), -1 } };
     for (auto& [icon, label, index] : bar)
     {
@@ -964,7 +972,7 @@ MainComponent::MainComponent()
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     cross = CrossPage::create(*account, ui::still);
     addChildComponent(cross->component());
-    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength" };
+    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength", "pointerLook" };
     auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
     backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
     backup->beforeSave = [this] { save(); cross->settings(); };
@@ -1439,6 +1447,7 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::pointer, tx("Curseur"), tx("Ta souris à ta façon dans tout Windows : six formes, ta couleur, ta taille. Sans perdre un seul FPS."), tx("Choisir le mien"), [this] { selectTab(9); } },
             { ui::NewsPage::fps, "Test FPS", tx("Lance le test, change tes réglages, relance-le : tes vrais FPS avant et après, avec la courbe et une image à poster."), tx("Tester mes FPS"), [this] { selectTab(4); performancePage->show(2); } },
             { ui::NewsPage::potato, tx("Mode potato"), tx("Rust, FiveM, Fortnite et Roblox au plus léger en un clic, et ton FOV. Tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(1); } } }
         : std::vector<ui::NewsPage::Item> {
@@ -2293,6 +2302,8 @@ void MainComponent::selectTab(int index)
     cross->component().setVisible(index == 5);
     clipsPage->setVisible(index == 6);
     if (index == 6) { clipsPage->refresh(); updateRecorder(); }
+    pointerPage->setVisible(index == 9);
+    if (index == 9) pointerPage->refresh();
     livePage->setVisible(index == 8);
     if (index == 8) livePage->refresh(effective());
     macrosPage->setVisible(index == 7);
@@ -2323,6 +2334,7 @@ void MainComponent::applyAccount()
     for (auto& c : editor->cards) c->setLocked(!premium);
     vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
     profiles->setPremium(premium);
+    performancePage->allowTuning(account->grade() == "ceo" || account->grade() == "staff");
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
                                                : tx("Se connecter avec Discord"));
@@ -2540,7 +2552,7 @@ void MainComponent::resized()
     flags.setBounds(updateBtn.getX() - 4 - 44 - 6 - 68, 9, 68, 40);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
-    for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(),
+    for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(), (juce::Component*) pointerPage.get(),
                                    (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) livePage.get(), (juce::Component*) macrosPage.get(), &cross->component() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));

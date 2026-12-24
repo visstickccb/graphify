@@ -3,6 +3,8 @@
 #include "English.h"
 #include "Macros.h"
 #include "Live.h"
+#include "PointerPage.h"
+#include "Tuning.h"
 
 class VisionApplication : public juce::JUCEApplication
 {
@@ -10,13 +12,27 @@ public:
     const juce::String getApplicationName() override { return "VX Optic"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     // two copies would fight over the screen's ramp; an update starts the new one while the old one (filter already off) quits
-    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated") || getCommandLineParameters().contains("--live"); }
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated") || getCommandLineParameters().contains("--live") || getCommandLineParameters().contains("--overclock"); }
 
     void initialise(const juce::String& commandLine) override
     {
         if (commandLine.contains("--live"))  // started by the app itself: the window that live programs film (Live.h)
         {
             setApplicationReturnValue(vv::liveWindow());
+            quit();
+            return;
+        }
+        if (commandLine.contains("--overclock"))  // again by itself, as administrator: changes the card, and changes it back if nobody answers (Tuning.h)
+        {
+            setApplicationReturnValue(vv::TuneTrial::helper(commandLine));
+            quit();
+            return;
+        }
+        if (commandLine.contains("--tune-test"))  // the build machine: that second VX Optic, without a card to change
+        {
+            const auto report = vv::TuneTrial::selfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("tune-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
             quit();
             return;
         }
@@ -49,6 +65,14 @@ public:
         {
             const auto report = vv::fpsSelfTest();
             juce::File::getCurrentWorkingDirectory().getChildFile("fps-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
+            quit();
+            return;
+        }
+        if (commandLine.contains("--pointer-test"))  // again: the mouse pointer, put then given back
+        {
+            const auto report = vv::pointerSelfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("pointer-test.txt").replaceWithText(report);
             setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
             quit();
             return;

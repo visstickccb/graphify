@@ -32,6 +32,24 @@ struct Choice : juce::Component
     std::vector<std::unique_ptr<Pill>> pills;
 };
 
+// A name, its slider and its value
+struct Slide : juce::Component
+{
+    explicit Slide(const juce::String& label)
+    {
+        styleLabel(name, 13.5f, text.withAlpha(0.9f));
+        name.setText(label, juce::dontSendNotification);
+        slider.setSliderStyle(juce::Slider::LinearHorizontal);
+        slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 26);
+        slider.setScrollWheelEnabled(false);
+        addAndMakeVisible(name);
+        addAndMakeVisible(slider);
+    }
+    void resized() override { auto r = getLocalBounds(); name.setBounds(r.removeFromLeft(104)); slider.setBounds(r); }
+    juce::Label name;
+    juce::Slider slider;
+};
+
 // The words laid over a video of that size: dark on a white label, on as many lines as needed (four at most)
 inline juce::Image captionImage(const juce::String& words, juce::Point<int> video)
 {

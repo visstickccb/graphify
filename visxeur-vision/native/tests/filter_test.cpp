@@ -14,6 +14,8 @@
 #include "LiveOrder.h"
 #include "GameTune.h"
 #include "Fps.h"
+#include "Pointer.h"
+#include "Overclock.h"
 #include <memory>
 #include <random>
 #include <sstream>
@@ -30,6 +32,43 @@ int main()
         for (int i = 0; i < 256; ++i) assert(std::abs(r0[c][i] - i / 255.0f) < 1e-4f);
     assert(isIdentity(matrix(defaults())));
 
+    // Overclocking: only the clocks the card lets change, never under the factory setting nor over its own limits
+    {
+        Pstates20 p {};
+        p.numStates = 2;
+        p.numClocks = 2;
+        p.states[0].id = 8;
+        p.states[0].clocks[0] = { 0, 1, 1, { 90000, 0, 90000 }, {} };
+        p.states[1].id = 0;
+        p.states[1].clocks[0] = { 4, 0, 1, { 300000, -1000000, 900000 }, {} };
+        p.states[1].clocks[1] = { 0, 1, 1, { 45000, -1000000, 1000000 }, {} };
+        CardTune t;
+        readTune(p, t);
+        assert(t.core == 45 && t.memory == 300 && t.coreMax == kCoreMost && t.memoryMax == 900);
+        const auto w = wantedTune(t, 5000, -50);
+        assert(w.numStates == 1 && w.numClocks == 2 && w.states[0].id == 0 && w.states[0].clocks[0].domain == 0 && w.states[0].clocks[0].delta.value == kCoreMost * 1000);
+        assert(w.states[0].clocks[1].domain == 4 && w.states[0].clocks[1].delta.value == 0 && w.numVoltages == 0);
+        assert(tuned(t, 60, 300) && !tuned(t, 120, 300) && !tuned(t, 45, 800));
+        p.states[1].clocks[0].editable = p.states[1].clocks[1].editable = 0;  // a locked laptop
+        CardTune locked;
+        readTune(p, locked);
+        assert(locked.coreMax == 0 && locked.memoryMax == 0 && wantedTune(locked, 100, 100).numClocks == 0);
+    }
+    // The mouse pointer's file: two sizes of a ring's corner, white and see-through
+    {
+        std::vector<uint32_t> small(32 * 32, 0), large(40 * 40, 0xffffffffu);
+        small[1] = 0xffff0000u;  // top row, second pixel
+        const auto f = cursorFile({ { 32, small }, { 40, large } }, 0.5f);
+        auto at = [&](size_t i, int bytes) { uint32_t v = 0; for (int b = 0; b < bytes; ++b) v |= (uint32_t) (uint8_t) f[i + (size_t) b] << (8 * b); return v; };
+        const size_t first = 6 + 2 * 16, one = 40 + 32 * 32 * 4 + 32 * 4, two = 40 + 40 * 40 * 4 + 40 * 8;
+        assert(f.size() == first + one + two && at(2, 2) == 2 && at(4, 2) == 2);
+        assert(at(6, 1) == 32 && at(10, 2) == 16 && at(12, 2) == 16 && at(14, 4) == one && at(18, 4) == first);
+        assert(at(22, 1) == 40 && at(26, 2) == 20 && at(30, 4) == two && at(34, 4) == first + one);
+        assert(at(first, 4) == 40 && at(first + 8, 4) == 64 && at(first + 14, 2) == 32);
+        const size_t lastRow = first + 40 + 31 * 32 * 4, mask = first + 40 + 32 * 32 * 4;  // the top row comes last
+        assert(at(lastRow, 4) == 0 && at(lastRow + 4, 4) == 0xffff0000u);
+        assert((uint8_t) f[mask] == 0xff && (uint8_t) f[mask + 31 * 4] == 0xbf && (uint8_t) f[first + one + 40 + 40 * 40 * 4] == 0);  // 1: see-through
+    }
     // FPS: 20 s at 100 a second with one freeze of half a second
     {
         std::vector<double> waits(1950, 10.0);
@@ -47,6 +86,16 @@ int main()
         std::vector<double> first;
         shareOut(first, 30.0, 3);
         assert(first == std::vector<double>(3, 10.0));
+        // The clock moves in the middle of a freeze: it is not a picture of the game. The screen lost for a while is not a freeze
+        std::vector<Shown> screen;
+        for (int i = 0; i < 20; ++i) screen.push_back({ i * 10.0, 1000.0, 1 });
+        screen.push_back({ 430.0, 40.0, 1 });
+        screen.push_back({ 590.0, 1000.0, 1 });
+        screen.push_back({ 0, 0, 0 });
+        screen.push_back({ 5000.0, 1000.0, 1 });
+        screen.push_back({ 5010.0, 1000.0, 1 });
+        const auto game = waitsOf(screen);
+        assert(game.size() == 21 && game[18] == 10 && game[19] == 400 && game[20] == 10 && waitsOf({}).empty());
         assert(fpsOf({}, 60).mean == 0 && fpsOf(std::vector<double>(30, 100.0), 60).mean == 0);  // a still picture is not a measure
         auto is = [](int mean, int low, int hz) { Fps r; r.mean = mean; r.low = low; r.hz = hz; return r; };
         assert(gainOf(is(80, 40, 144), is(100, 41, 144)).percent == 25 && gainOf(is(100, 40, 144), is(80, 40, 144)).percent == -20);

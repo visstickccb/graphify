@@ -30,6 +30,7 @@ struct GuidePage;
 struct KeysPage;
 struct NavButton;
 struct ResolutionPage;
+struct PointerPage;
 struct PerformancePage;
 struct ClipsPage;
 struct LivePage;
@@ -229,6 +230,7 @@ private:
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
+    std::unique_ptr<ui::PointerPage> pointerPage;
     std::unique_ptr<ui::PerformancePage> performancePage;
     std::unique_ptr<ui::ClipsPage> clipsPage;
     vv::LiveWindow live;
@@ -290,7 +292,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.9";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.10";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

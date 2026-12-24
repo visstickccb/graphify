@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 1.9.0)
+project(VisxeurVision VERSION 1.10.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -16,7 +16,7 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 juce_add_gui_app(VisxeurVision PRODUCT_NAME "VX Optic" COMPANY_NAME "Visxeur" COMPANY_COPYRIGHT "Visxeur" COMPANY_WEBSITE "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger"
     DESCRIPTION "VX Optic - filtre de couleurs pour les jeux" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(VisionData SOURCES assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
-target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp Clips.cpp FpsMeter.cpp Live.cpp Macros.cpp Wheel.cpp CrossPage.cpp CrossDisplay.cpp ${VISXEUR}/Bubble.cpp)
+target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Display.cpp DriverColour.cpp Clips.cpp FpsMeter.cpp Live.cpp Macros.cpp Pointer.cpp Tuning.cpp Wheel.cpp CrossPage.cpp CrossDisplay.cpp ${VISXEUR}/Bubble.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE
     VX_OPTIC_PALETTE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0

@@ -21,8 +21,8 @@ struct FluidTest : private juce::Timer, private juce::ComponentPeer::VBlankListe
         add("fold", 3.0, [this, every](double t) { if (every(t, 0.5, step)) main.editor->cards[1]->fold(); });
         add("pages", 4.0, [this, every](double t) { if (!every(t, 0.5, step)) return;
             const double from = ms();
-            main.selectTab(step % 9);
-            opening << " " << step % 9 << ": " << juce::String(ms() - from, 1); });
+            main.selectTab(step % 10);
+            opening << " " << step % 10 << ": " << juce::String(ms() - from, 1); });
         add("back", 0.5, [this](double) { if (main.tab != 0) main.selectTab(0); });
         add("tray", 5.0, [this](double) { if (main.getTopLevelComponent()->isVisible()) main.getTopLevelComponent()->setVisible(false); });
         add("open again", 1.5, [this](double) { if (!main.getTopLevelComponent()->isVisible()) main.showWindow(); });

@@ -2,6 +2,7 @@
 #include "ClipsPage.h"
 #include "FpsView.h"
 #include "GamesView.h"
+#include "TuneView.h"
 
 namespace ui
 {
@@ -54,6 +55,9 @@ struct PerformancePage : juce::Component, private juce::Timer
         addChildComponent(amd);
         addChildComponent(games);  // last: over the rest
         addChildComponent(fps);
+        addChildComponent(tune);
+        side.setInterceptsMouseClicks(false, true);
+        side.pills.back()->setVisible(false);
         show(0);
     }
 
@@ -63,8 +67,19 @@ struct PerformancePage : juce::Component, private juce::Timer
         side.set(which);
         games.setVisible(which == 1);
         fps.setVisible(which == 2);
+        tune.setVisible(which == 3);
         sub.setText(which == 1 ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
-                    : which == 2 ? tx("Tes images par seconde, mesurées avant puis après tes réglages.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
+                    : which == 2 ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
+                    : which == 3 ? tx("Ta carte graphique un peu plus vite que d'origine, avec retour automatique.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
+    }
+
+    // Shown to the Creator and the Staff first: nobody has tried it on a real card yet
+    void allowTuning(bool on)
+    {
+        if (side.pills.back()->isVisible() == on) return;
+        side.pills.back()->setVisible(on);
+        if (!on && tune.isVisible()) show(0);
+        resized();
     }
 
     static juce::String kept(size_t i) { return "winBefore" + juce::String((int) i); }
@@ -258,12 +273,15 @@ struct PerformancePage : juce::Component, private juce::Timer
         auto r = getLocalBounds();
         auto head = r.removeFromTop(58);
         week.setBounds(head.removeFromRight(170).withSizeKeepingCentre(170, 50));
-        side.setBounds(head.removeFromRight(74 + 288).withSizeKeepingCentre(74 + 288, 40));  // 74: a Choice's title, empty here
+        const int tabs = 4 * 96, seen = side.pills.back()->isVisible() ? tabs : tabs - 96;
+        const auto at = head.removeFromRight(seen).withSizeKeepingCentre(seen, 40);
+        side.setBounds(at.getX() - 74, at.getY(), 74 + tabs, at.getHeight());  // 74: a Choice's title, empty here
         heading.setBounds(head.removeFromTop(36));
         sub.setBounds(head);
         r.removeFromTop(16);
         games.setBounds(r);
         fps.setBounds(r);
+        tune.setBounds(r);
         tiles = r.removeFromTop(86);
         faster.setBounds(tiles.withTrimmedLeft(tiles.getWidth() - 160).withHeight(28).translated(-12, 10));  // in the screen's tile
         r.removeFromTop(14);
@@ -293,6 +311,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     std::function<void(const juce::String&, vv::Mode)> onFaster;
     Pill week { tx("Ta semaine de jeu") };
     FpsView fps { props };
+    TuneView tune;
 
 private:
     friend juce::String (::pcSelfTest)();
@@ -301,7 +320,7 @@ private:
     std::array<std::unique_ptr<Switch>, kCalm + 1> win;
     std::array<bool, kCalm + 1> refusedHere {};
     std::array<std::unique_ptr<Switch>, 4> rows;
-    Choice side { {}, { "PC", tx("Jeux"), "Test FPS" }, [this](int i) { show(i); } };
+    Choice side { {}, { "PC", tx("Jeux"), "Test FPS", "Overclock" }, [this](int i) { show(i); } };
     GamesView games { props };
     const juce::Array<int> limits { 0, 60, 120, 144, 240 };
     Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };

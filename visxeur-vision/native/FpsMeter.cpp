@@ -6,21 +6,21 @@
 
 namespace vv
 {
-std::vector<double> pictureWaits(const juce::String& device, double seconds, const std::atomic<bool>& stop)
+static std::vector<Shown> watch(const juce::String& device, double seconds, const std::atomic<bool>& stop)
 {
     ScreenCopy s;
     if (s.find(device).isNotEmpty()) return {};
     s.hurry();
     LARGE_INTEGER perSecond;
     QueryPerformanceFrequency(&perSecond);
-    std::vector<double> waits;
-    LONGLONG last = 0;
+    std::vector<Shown> all;
+    std::vector<RECT> parts;
     const auto end = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
     while (!stop && juce::Time::getMillisecondCounterHiRes() < end)
     {
         if (s.copy == nullptr)  // at the start (Vision auto's own copy is being given back), or the game changed the screen mode
         {
-            last = 0;
+            all.push_back({ 0, 0, 0 });
             if (!s.duplicate()) { Sleep(100); continue; }
         }
         DXGI_OUTDUPL_FRAME_INFO info {};
@@ -30,13 +30,22 @@ std::vector<double> pictureWaits(const juce::String& device, double seconds, con
         if (FAILED(hr)) { s.copy.Reset(); continue; }
         if (const auto t = info.LastPresentTime.QuadPart; t != 0)  // 0: the pointer alone moved
         {
-            if (last != 0 && t > last) shareOut(waits, (double) (t - last) * 1000.0 / (double) perSecond.QuadPart, juce::jmax(1u, (unsigned) info.AccumulatedFrames));
-            last = t;
+            double area = 1e9;  // not said: taken for the whole screen
+            parts.resize(info.TotalMetadataBufferSize / sizeof(RECT) + 1);
+            UINT bytes = 0;
+            if (info.TotalMetadataBufferSize > 0 && SUCCEEDED(s.copy->GetFrameDirtyRects((UINT) (parts.size() * sizeof(RECT)), parts.data(), &bytes)))
+            {
+                area = 0;
+                for (size_t i = 0; i < bytes / sizeof(RECT); ++i) area += (double) (parts[i].right - parts[i].left) * (parts[i].bottom - parts[i].top);
+            }
+            all.push_back({ (double) t * 1000.0 / (double) perSecond.QuadPart, area, juce::jmax(1u, (unsigned) info.AccumulatedFrames) });
         }
         s.copy->ReleaseFrame();
     }
-    return waits;
+    return all;
 }
+
+std::vector<double> pictureWaits(const juce::String& device, double seconds, const std::atomic<bool>& stop) { return waitsOf(watch(device, seconds, stop)); }
 
 juce::String fpsSelfTest()
 {
@@ -49,9 +58,9 @@ juce::String fpsSelfTest()
     MONITORINFOEXW mi {};
     mi.cbSize = sizeof(mi);
     GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY), &mi);
-    std::vector<double> waits;
+    std::vector<Shown> seen;
     std::atomic<bool> stop { false };
-    std::thread meter([&] { waits = pictureWaits(juce::String(mi.szDevice), 8.0, stop); });
+    std::thread meter([&] { seen = watch(juce::String(mi.szDevice), 8.0, stop); });
     timeBeginPeriod(1);
     const auto start = juce::Time::getMillisecondCounterHiRes();
     double next = start, last = 0;
@@ -77,6 +86,7 @@ juce::String fpsSelfTest()
     meter.join();
     DestroyWindow(h);
     const int hz = juce::jmax(30, currentMode(juce::String(mi.szDevice)).hz);
+    auto waits = waitsOf(seen);
     const auto f = fpsOf(waits, hz), real = fpsOf(drawn, hz);
     juce::String report;
     for (auto& [name, v, all] : { std::tuple { "drawn", real, &drawn }, std::tuple { "counted", f, &waits } })
@@ -86,6 +96,9 @@ juce::String fpsSelfTest()
         for (auto i = juce::jmax<std::ptrdiff_t>(0, worst - 3); i < juce::jmin<std::ptrdiff_t>((std::ptrdiff_t) all->size(), worst + 4); ++i) report << " " << juce::roundToInt((*all)[(size_t) i]);
         report << "\n";
     }
+    int small = 0;
+    for (auto& s : seen) small += s.pictures > 0 && s.area < 400 * 300 / 4;
+    report << "changes seen: " << (int) seen.size() << ", of which " << small << " far smaller than the window\n";
     if (std::abs(f.mean - real.mean) > 2 || std::abs(f.freeze - real.freeze) > 3000 / hz || std::abs(f.low - real.low) > 2) report << "FAILED, on a screen of " << hz << " Hz\n";
     return report;
 }
