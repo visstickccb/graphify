@@ -111,7 +111,49 @@ struct Denoise {
     }
 };
 
-// One input channel: gate, compressor, EQ, voice, gain. Pan and mixing happen in Mixer.
+// Peak limiter: instant attack on the sample peak, 60 ms release, so the output never exceeds the ceiling.
+// (The Python version reused the compressor detector, which let ~4 dB through on a sine.)
+struct Limiter {
+    double rel = 0.0, env = 0.0;
+    void prepare(double fs) { rel = std::exp(-1.0 / (fs * 0.06)); env = 0.0; }
+    double gain(double peak, double ceilLin)
+    {
+        env = std::max(peak, env * rel);
+        return env > ceilLin ? ceilLin / env : 1.0;
+    }
+};
+
+// Keeps the highest value written since the UI last read it, so short peaks are never missed
+inline void holdPeak(std::atomic<float>& a, float v)
+{
+    float cur = a.load(std::memory_order_relaxed);
+    while (v > cur && !a.compare_exchange_weak(cur, v)) {}
+}
+
+// The big equalizer: a level, then 13 bells of 30 dB at most, the way Equalizer APO and Peace do it. What goes over the top is cut flat, which
+// is the bass boost sound, or held back (safe)
+inline constexpr int kBoost = 13;
+inline constexpr float kBoostHz[kBoost] { 10, 21, 42, 83, 166, 333, 577, 1000, 2000, 4000, 8000, 16000, 20000 };
+struct Boost {
+    std::atomic<bool> on { false }, safe { false };
+    std::atomic<float> pre { 0.0f }, peak { 0.0f };  // peak: before the cut, for the screen
+    std::array<std::atomic<float>, kBoost> hz, db, q;
+
+    Boost()
+    {
+        for (size_t b = 0; b < kBoost; ++b) { hz[b].store(kBoostHz[b]); db[b].store(0.0f); q[b].store(1.0f); }
+    }
+    void like(const Boost& o)
+    {
+        on.store(o.on.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        safe.store(o.safe.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        pre.store(o.pre.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        for (auto [a, c] : { std::pair { &hz, &o.hz }, { &db, &o.db }, { &q, &o.q } })
+            for (size_t b = 0; b < kBoost; ++b) (*a)[b].store((*c)[b].load(std::memory_order_relaxed), std::memory_order_relaxed);
+    }
+};
+
+// One input channel: gate, compressor, EQ, voice, big equalizer, gain. Pan and mixing happen in Mixer.
 struct Strip {
     std::atomic<float> gainDb { 0.0f }, pan { 0.0f }, peak { 0.0f };
     std::atomic<bool> mute { false }, holdMute { false }, gateOn { false }, compOn { false }, voiceOn { false };
@@ -121,6 +163,7 @@ struct Strip {
     std::atomic<bool> nrOn { false }, uhq { false };  // antibruit; "UHQ" voice = no noise at all + saturated voice
     std::atomic<float> nrAmount { 1.0f };
     std::array<std::atomic<float>, kBands> eq;
+    Boost boost;
     // Intellipan, VOICE mode: x -1..1 = tone tilt (Lo..Hi), y 0..1 = brightness + echo. PAN mode only moves `pan`.
     std::atomic<bool> ipVoice { false };
     std::atomic<float> ipX { 0.0f }, ipY { 0.0f };
@@ -145,6 +188,7 @@ struct Strip {
                  { &gateOn, &o.gateOn }, { &compOn, &o.compOn }, { &voiceOn, &o.voiceOn }, { &nrOn, &o.nrOn }, { &uhq, &o.uhq }, { &ipVoice, &o.ipVoice } })
             a->store(b->load());
         for (int i = 0; i < kBands; ++i) eq[(size_t) i].store(o.eq[(size_t) i].load());
+        boost.like(o.boost);
     }
 
     void prepare(double f)
@@ -155,6 +199,9 @@ struct Strip {
         voice.prepare(f);
         denoise.prepare(f);
         rumble.set(3, 70.0, 0.0, f, 0.707);  // always on: DC, desk thumps and fan hum never reach the mix
+        useBoost = false;
+        boostLimit.prepare(f);
+        for (auto& c : boostSet) c.fill(std::numeric_limits<float>::quiet_NaN());
         uhqHp.set(0, 200.0, -9.0, f);          // thin the low end before the drive
         uhqPresence.set(1, 2800.0, 6.0, f, 0.9);
         uhqTone.set(2, 9000.0, -10.0, f);       // tame the fizz the clipping makes
@@ -214,6 +261,21 @@ struct Strip {
             }
             echoMix = y * 0.3;
         }
+        const bool was = std::exchange(useBoost, boost.on.load(std::memory_order_relaxed));
+        if (useBoost != was) rumble.set(3, useBoost ? 20.0 : 70.0, 0.0, fs, 0.707);  // the lows are what it is for
+        if (useBoost) {
+            holdPeak(boost.peak, std::exchange(boostTop, 0.0f));
+            boostLin = dbToLin(boost.pre.load(std::memory_order_relaxed));
+            boostSafe = boost.safe.load(std::memory_order_relaxed);
+            nBoost = 0;
+            for (size_t b = 0; b < kBoost; ++b) {
+                const std::array<float, 3> now { boost.hz[b].load(std::memory_order_relaxed), boost.db[b].load(std::memory_order_relaxed), boost.q[b].load(std::memory_order_relaxed) };
+                if (now != boostSet[b]) boostBq[b].set(1, now[0], now[1], fs, now[2]);
+                boostSet[b] = now;
+                if (now[1] == 0.0f || !was) boostBq[b].z1 = boostBq[b].z2 = 0.0;
+                if (now[1] != 0.0f) boostActive[(size_t) nBoost++] = b;
+            }
+        }
         const double ang = ((double) pan.load(std::memory_order_relaxed) + 1.0) * kPi / 4.0;
         panL = std::cos(ang);
         panR = std::sin(ang);
@@ -239,6 +301,13 @@ struct Strip {
                 x += d * echoMix;
             }
         }
+        if (useBoost) {
+            x *= boostLin;
+            for (int k = 0; k < nBoost; ++k) x = boostBq[boostActive[(size_t) k]].process(x);
+            const double top = std::abs(x);
+            boostTop = std::max(boostTop, (float) top);
+            x = boostSafe ? x * boostLimit.gain(top, 0.89) : std::clamp(x, -1.0, 1.0);
+        }
         return x * lin;
     }
 
@@ -257,29 +326,18 @@ struct Strip {
     std::array<double, kBands> cachedEq;
     std::array<int, kBands> active {};
     int nActive = 0;
+    bool useBoost = false, boostSafe = false;
+    double boostLin = 1.0;
+    float boostTop = 0.0f;
+    std::array<Biquad, kBoost> boostBq;
+    std::array<std::array<float, 3>, kBoost> boostSet;  // what boostBq was made for
+    std::array<size_t, kBoost> boostActive {};
+    int nBoost = 0;
+    Limiter boostLimit;
     Gate gate;
     Comp comp;
     Voice voice;
 };
-
-// Peak limiter: instant attack on the sample peak, 60 ms release, so the output never exceeds the ceiling.
-// (The Python version reused the compressor detector, which let ~4 dB through on a sine.)
-struct Limiter {
-    double rel = 0.0, env = 0.0;
-    void prepare(double fs) { rel = std::exp(-1.0 / (fs * 0.06)); env = 0.0; }
-    double gain(double peak, double ceilLin)
-    {
-        env = std::max(peak, env * rel);
-        return env > ceilLin ? ceilLin / env : 1.0;
-    }
-};
-
-// Keeps the highest value written since the UI last read it, so short peaks are never missed
-inline void holdPeak(std::atomic<float>& a, float v)
-{
-    float cur = a.load(std::memory_order_relaxed);
-    while (v > cur && !a.compare_exchange_weak(cur, v)) {}
-}
 
 // The mix: strips -> pan -> + soundboard -> master gain -> limiter -> output (Discord).
 // Monitor (headphones): the output when "S'écouter" is on, else only the soundboard; plus monitor-only sounds.
@@ -302,6 +360,7 @@ struct Mixer {
     // Voice and antibruit act on every input: a stereo mic feeds the same voice into both, and an untreated
     // copy in the second one would cover the effect (the "voice changer does nothing" bug).
     std::atomic<bool> voiceOn { false }, uhq { false }, nrOn { false };
+    Boost boost;                             // same reason
     std::atomic<float> musicDb { -12.0f };   // another program's music, for Discord only
     std::atomic<bool> musicDuck { true };    // a quarter of it while someone talks
     std::atomic<float> voiceSemis { 0.0f }, voiceTimbre { 0.0f }, voiceKind { 0.0f }, nrAmount { 1.0f };
@@ -322,9 +381,10 @@ struct Mixer {
                  const float* boardL, const float* boardR, const float* extraL, const float* extraR, int n, const float* musicL = nullptr, const float* musicR = nullptr)
     {
         const double mg = dbToLin(masterDb.load(std::memory_order_relaxed));
-        const bool lim = limiterOn.load(std::memory_order_relaxed);
+        const bool own = limiterOn.load(std::memory_order_relaxed);
+        const bool lim = own || (boost.on.load(std::memory_order_relaxed) && boost.safe.load(std::memory_order_relaxed));  // both inputs add up after their own
         const bool mon = monitorOn.load(std::memory_order_relaxed);
-        const double ceil = dbToLin(ceiling.load(std::memory_order_relaxed));
+        const double ceil = own ? dbToLin(ceiling.load(std::memory_order_relaxed)) : 0.89;
         const double mus = dbToLin(musicDb.load(std::memory_order_relaxed)), ducked = musicDuck.load(std::memory_order_relaxed) ? 0.25 : 1.0;
         for (auto& s : strips) {
             s.voiceOn.store(voiceOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -334,6 +394,8 @@ struct Mixer {
             s.voiceKind.store(voiceKind.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrOn.store(nrOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrAmount.store(nrAmount.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            if (boost.on.load(std::memory_order_relaxed)) s.boost.like(boost);
+            else s.boost.on.store(false, std::memory_order_relaxed);
             s.beginBlock();
         }
 

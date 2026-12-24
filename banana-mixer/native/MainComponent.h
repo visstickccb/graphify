@@ -22,6 +22,7 @@ struct OutPage;
 struct ForumPage;
 struct BoardPage;
 struct VoicePage;
+struct EqPage;
 }
 
 // Root component: own title bar (drag, minimise, maximise, close), left bar, pages, audio routing.
@@ -126,6 +127,7 @@ private:
     std::unique_ptr<ui::OutPage> outPage;
     std::unique_ptr<ui::BoardPage> boardPage;
     std::unique_ptr<ui::VoicePage> voicePage;
+    std::unique_ptr<ui::EqPage> eqPage;
     std::unique_ptr<ui::ForumPage> forumPage;
     int currentTab = 0;
 

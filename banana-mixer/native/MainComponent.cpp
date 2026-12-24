@@ -2,6 +2,7 @@
 #include "Library.h"
 #include "Controls.h"
 #include "VoicePage.h"
+#include "EqPage.h"
 #include "ListenCards.h"
 #include "Scissors.h"
 #include "MagicPage.h"
@@ -621,7 +622,7 @@ struct EqCard : Card
     EqCard()
     {
         styleLabel(title, 13.0f, text, true);
-        title.setText(tx("ÉGALISEUR"), juce::dontSendNotification);
+        title.setText(tx("TIMBRE"), juce::dontSendNotification);
         styleLabel(tip, 12.0f, muted, false, juce::Justification::centredRight);
         tip.setText(tx("Glisse les points de la courbe · double-clic = 0 dB"), juce::dontSendNotification);
         addAndMakeVisible(title);
@@ -1469,7 +1470,7 @@ MainComponent::MainComponent()
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
-    currentTab = juce::jlimit(0, 5, props->getIntValue("tab", 0));
+    currentTab = juce::jlimit(0, 6, props->getIntValue("tab", 0));
     pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
@@ -1491,7 +1492,7 @@ MainComponent::MainComponent()
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     // The mixer's values and the mute key; not what belongs to this PC (devices, sounds, keys of the sounds)
-    juce::StringArray kept { "muteKey" };
+    juce::StringArray kept { "muteKey", "boostKey", "boostSets" };
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) kept.add(k);
     for (auto& [k, a] : boolParams(mixer)) if (sharedBool(k)) kept.add(k);
     backup = std::make_unique<vx::Backup>(*account, "audio", std::vector<vx::Backup::Source> { { props.get(), [kept](const juce::String& k) { return kept.contains(k); } } });
@@ -1590,7 +1591,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(maxBtn);
     addAndMakeVisible(closeBtn);
 
-    const std::tuple<const char*, const char*, int> bar[] { { "faders", "Mixeur", 0 }, { "wave", "Effets", 1 }, { "mic", "Voix", 4 },
+    const std::tuple<const char*, const char*, int> bar[] { { "faders", "Mixeur", 0 }, { "wave", "Effets", 1 }, { "bass", "Égaliseur", 6 }, { "mic", "Voix", 4 },
                                                             { "grid", "Soundboard", 3 }, { "head", "Sortie", 2 }, { "chat", "Forum", 5 } };
     for (auto& [icon, label, index] : bar)
     {
@@ -1646,8 +1647,15 @@ void MainComponent::createPages()
     outPage = std::make_unique<ui::OutPage>();
     boardPage = std::make_unique<ui::BoardPage>(board, memory, bed, mixer, *props, [this] { return rate; });
     voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *props, [this] { return rate; });
-    voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code); };
+    voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || eqPage->isBound(code); };
     voicePage->onKeep = [this](std::shared_ptr<vx::Clip> c, const juce::String& name) { boardPage->add(*c, name); selectTab(3); };
+    eqPage = std::make_unique<ui::EqPage>(mixer, board, *props);
+    eqPage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || voicePage->isBound(code); };
+    eqPage->onSave = [this]
+    {
+        dialog(tx("Enregistrer ce réglage"), tx("Il reste sur ton compte, à un clic en haut de la page. Le même nom remplace l'ancien."), { tx("Enregistrer"), tx("Annuler") },
+               [this](int r, const juce::StringArray& v) { if (r == 1) eqPage->save(v[0]); }, { { tx("Nom"), "" } });
+    };
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
     forumPage->onReload = [this] { forumRefresh(); };
@@ -1664,6 +1672,7 @@ void MainComponent::createPages()
     addChildComponent(*outPage);
     addChildComponent(*boardPage);
     addChildComponent(*voicePage);
+    addChildComponent(*eqPage);
     outPage->autoBtn.setToggleState(pcAuto, juce::dontSendNotification);
     outPage->onAuto = [this](bool on) { pcAuto = on; saveSettings(); routePcSound(false); };
     outPage->onFix = [this] { routePcSound(true); };
@@ -1943,6 +1952,9 @@ static juce::Range<float> configRange(const juce::String& key)
     if (k == "compThr") return { -40.0f, 0.0f };
     if (k == "compRatio") return { 1.0f, 20.0f };
     if (k == "compMakeup") return { 0.0f, 24.0f };
+    if (k == "boostPre" || k.startsWith("boostDb")) return { -30.0f, 30.0f };
+    if (k.startsWith("boostHz")) return { 10.0f, 20000.0f };
+    if (k.startsWith("boostQ")) return { 0.1f, 10.0f };
     if (k == "voiceSemis" || k == "voiceTimbre" || k.startsWith("eq")) return { -12.0f, 12.0f };
     if (k == "voiceKind") return { 0.0f, (float) (vx::characters().size() - 1) };
     return {};
@@ -1981,6 +1993,7 @@ void MainComponent::applyConfig(const juce::var& r)
     for (auto& [k, a] : boolParams(mixer))
         if (sharedBool(k) && r[juce::Identifier(k)].isBool()) a->store((bool) r[juce::Identifier(k)]);
     if (!r.hasProperty("voiceKind")) adoptOldVoice(mixer);
+    if (!r.hasProperty("boost")) mixer.boost.on.store(false);  // shared before the big equalizer existed
     saveSettings();
     createPages();
 }
@@ -2177,7 +2190,9 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
 {
     std::vector<std::pair<juce::String, std::atomic<float>*>> v {
         { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &boardDb },
-        { "voiceSemis", &mixer.voiceSemis }, { "voiceTimbre", &mixer.voiceTimbre }, { "voiceKind", &mixer.voiceKind }, { "nrAmount", &mixer.nrAmount }, { "musicDb", &mixer.musicDb } };
+        { "voiceSemis", &mixer.voiceSemis }, { "voiceTimbre", &mixer.voiceTimbre }, { "voiceKind", &mixer.voiceKind }, { "nrAmount", &mixer.nrAmount }, { "musicDb", &mixer.musicDb }, { "boostPre", &mixer.boost.pre } };
+    for (size_t b = 0; b < vx::kBoost; ++b)
+        for (auto [name, a] : { std::pair { "boostDb", &mixer.boost.db }, { "boostHz", &mixer.boost.hz }, { "boostQ", &mixer.boost.q } }) v.push_back({ name + juce::String(b), &(*a)[b] });
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2195,7 +2210,8 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
 std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolParams(vx::Mixer& mixer)
 {
     std::vector<std::pair<juce::String, std::atomic<bool>*>> v { { "limiter", &mixer.limiterOn }, { "monitor", &mixer.monitorOn },
-        { "voice", &mixer.voiceOn }, { "uhq", &mixer.uhq }, { "nr", &mixer.nrOn }, { "musicDuck", &mixer.musicDuck } };
+        { "voice", &mixer.voiceOn }, { "uhq", &mixer.uhq }, { "nr", &mixer.nrOn }, { "musicDuck", &mixer.musicDuck },
+        { "boost", &mixer.boost.on }, { "boostSafe", &mixer.boost.safe } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2366,16 +2382,17 @@ void MainComponent::resized()
     sub.setBounds(body.removeFromTop(22));
     body.removeFromTop(14);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
-                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get() })
+                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get(), (juce::Component*) eqPage.get() })
         p->setBounds(body);
 }
 
 void MainComponent::selectTab(int index)
 {
     currentTab = index;
-    static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, égaliseur, porte et compresseur." },
+    static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, timbre, porte et compresseur." },
                                      { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
-                                     { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" } };
+                                     { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" },
+                                     { "Égaliseur", "Basses, aigus et volume de ta voix, jusqu'au gros son saturé." } };
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
     heading.setText(tx(titles[index][0]), juce::dontSendNotification);
     sub.setText(tx(titles[index][1]), juce::dontSendNotification);
@@ -2386,6 +2403,7 @@ void MainComponent::selectTab(int index)
     outPage->setVisible(index == 2);
     boardPage->setVisible(index == 3);
     voicePage->setVisible(index == 4);
+    eqPage->setVisible(index == 6);
     forumPage->setVisible(index == 5);
     if (index == 5) forumRefresh();
     if (index == 2) deviceStatus();
@@ -2425,7 +2443,7 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
     if (e.y < kHeader) toggleMaximise();
 }
 
-// Alt+1..6 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
+// Alt+1..7 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
 void MainComponent::showMuteKey()
 {
     mixPage->strips[0]->keyBtn.setButtonText(muteCapture ? tx("Appuie sur une touche…")
@@ -2438,18 +2456,18 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     if (barred) return false;
     if (muteCapture)
     {
-        if (key != juce::KeyPress::escapeKey && (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()))) return true;  // a pad or a voice has it: pick another
+        if (key != juce::KeyPress::escapeKey && (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || eqPage->isBound(key.getKeyCode()))) return true;  // a pad or a voice has it: pick another
         muteKey = key == juce::KeyPress::escapeKey ? 0 : key.getKeyCode();
         muteCapture = false;
         props->setValue("muteKey", muteKey);
         showMuteKey();
         return true;
     }
-    if (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
+    if (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || eqPage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
-        if (c >= '1' && c <= '6') { selectTab((int) (c - '1')); return true; }
+        if (c >= '1' && c <= '7') { selectTab((int) (c - '1')); return true; }
         return false;
     }
     if (key == juce::KeyPress::spaceKey) { board.stopAll(); return true; }
@@ -2484,6 +2502,7 @@ void MainComponent::timerCallback()
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);
     voicePage->pollKeys(typing);
+    eqPage->pollKeys(typing);
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
     mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey));
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
@@ -2494,6 +2513,7 @@ void MainComponent::timerCallback()
     if (currentTab == 1 && fxPage->magic != nullptr) fxPage->magic->refresh();
     if (currentTab == 3) boardPage->refresh();
     if (currentTab == 4) voicePage->refresh();
+    if (currentTab == 6) eqPage->refresh();
     if (currentTab == 2 && ticks % 15 == 0) deviceStatus();
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }

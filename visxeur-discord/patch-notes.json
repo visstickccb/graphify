@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.1.0",
+  "fichier": "v2.1.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.1\n**🔊 Le gros son bass boost**\n- Nouvel onglet **Égaliseur** : 13 curseurs et un volume, jusqu'à 30 dB chacun\n- 3 réglages prêts en un clic : **FFFF**, **Bass boost** et **Basses à fond**\n- Garde les tiens sous un nom, ils te suivent sur ton compte\n- Une touche pour l'allumer et l'éteindre en pleine partie\n- **Sans saturer** : les basses sans le grésillement"
+  ]
+ },
+ {
   "id": "audio-2.0.2",
   "fichier": "v2.0.2/VisxeurAudio.exe",
   "logo": "logo-audio.png",

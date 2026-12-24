@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <complex>
 
@@ -12,6 +13,7 @@ struct Biquad {
 
     void set(int kind, double f0, double gainDb, double fs, double q = 1.0)
     {
+        f0 = std::min(f0, fs * 0.45);  // a headset at 16 kHz: above half its rate, the filter would run away
         const double A = std::pow(10.0, gainDb / 40.0);
         const double w0 = 2.0 * kPi * f0 / fs;
         const double cw = std::cos(w0), sw = std::sin(w0);

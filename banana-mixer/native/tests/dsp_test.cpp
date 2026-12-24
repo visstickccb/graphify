@@ -131,7 +131,7 @@ int main()
 
     // The magic setting: a weak microphone with a hiss comes out loud and clean, a silent one is refused
     {
-        std::vector<float> mic(FS * 9);
+        std::vector<float> mic(48000 * 9);
         unsigned seed = 7;
         for (size_t i = 0; i < mic.size(); ++i) {
             seed = seed * 1664525u + 1013904223u;
@@ -139,7 +139,7 @@ int main()
         }
         assert(!vx::tune(mic, FS, 3.0, vx::Strip(), true, false).heard);
         const auto words = sung(130.0, 6.0);
-        for (size_t i = 0; i < words.size() && i + FS * 3 < mic.size(); ++i) if (i % FS < FS * 6 / 10) mic[i + FS * 3] += words[i] * 0.03f;
+        for (size_t i = 0; i < words.size() && i + 144000 < mic.size(); ++i) if (i % 48000 < 28800) mic[i + 144000] += words[i] * 0.3f;
         const auto t = vx::tune(mic, FS, 3.0, vx::Strip(), true, false);
         std::printf("magic: voice %.1f -> %.1f dB, noise %.0f -> %.0f dB below, gate at %.0f\n", t.before, t.after, t.noiseBefore, t.noiseAfter, t.gateThr);
         assert(t.heard && t.nr && t.gate && t.comp && !t.weak && std::abs(t.after + 19.0) < 1.5 && t.noiseAfter > t.noiseBefore + 10.0);
@@ -271,6 +271,62 @@ int main()
         const float* none[2] { nullptr, nullptr };
         vx::bareMic(none, 2, a.data(), b.data(), n);
         assert(*std::max_element(a.begin(), a.end()) == 0.0f);
+    }
+    // The big equalizer, with a real setting from Peace: the numbers below come from the same bells worked out with scipy
+    {
+        const float dbs[vx::kBoost] { 25.4f, 17.4f, 13.7f, 4.5f, -0.6f, -2.1f, -3.6f, -3.6f, -0.6f, 4.9f, 12.2f, 17.8f, 26.7f };
+        auto m = std::make_unique<vx::Mixer>();
+        m->boost.pre = 12.8f;
+        for (size_t b = 0; b < vx::kBoost; ++b) m->boost.db[b] = dbs[b];
+        const int n = 480;
+        std::vector<float> a((size_t) n), L((size_t) n), R((size_t) n), mL((size_t) n), mR((size_t) n), all;
+        int both = 1;
+        auto hear = [&](double hz, double loud, bool on, bool safe, double fs = FS) {  // one second of a note, the end of what leaves
+            m->boost.on = on; m->boost.safe = safe;
+            m->prepare(fs);
+            all.clear();
+            const float* in[2] { a.data(), a.data() };
+            for (int i = 0; i < (int) fs; i += n) {
+                for (int k = 0; k < n; ++k) a[(size_t) k] = (float) (loud * std::sin(2 * vx::kPi * hz * (i + k) / fs));
+                m->process(in, both, L.data(), R.data(), mL.data(), mR.data(), nullptr, nullptr, nullptr, nullptr, n);
+                if (i > fs * 0.7) all.insert(all.end(), L.begin(), L.end());
+            }
+            float top = 0.0f;
+            for (float v : all) { assert(std::isfinite(v)); top = std::max(top, std::abs(v)); }
+            return top / 0.70710678;
+        };
+        for (auto [hz, db] : { std::pair { 60.0, 29.46 }, { 100.0, 21.45 }, { 300.0, 10.03 }, { 1000.0, 7.90 }, { 3000.0, 18.05 }, { 8000.0, 31.20 }, { 14000.0, 35.06 } }) {
+            hear(hz, 1e-4, true, false);
+            double e = 0.0;
+            for (float v : all) e += (double) v * v;  // not the highest sample: there are six in a turn at 8 kHz
+            const double got = 20.0 * std::log10(2.0 * std::sqrt(e / (double) all.size()) / 1e-4);
+            std::printf("bass boost %5.0f Hz: %+.2f dB (expect %+.2f)\n", hz, got, db);
+            assert(std::abs(got - db) < 0.1);
+        }
+        const double flat = hear(100.0, 0.5, true, false), held = hear(100.0, 0.5, true, true), off = hear(1000.0, 0.5, false, false);
+        int cut = 0;
+        hear(100.0, 0.5, true, false);
+        for (float v : all) cut += std::abs(v) > 0.7071f;
+        std::printf("loud voice: %.3f cut flat (%d %% of the time), %.3f held back, %.3f when off; peak seen %.1f\n", flat, cut * 100 / (int) all.size(), held, off, (double) m->strips[0].boost.peak.load());
+        assert(std::abs(flat - 1.0) < 0.001 && cut > (int) all.size() / 2 && held < 0.8901 && held > 0.6 && std::abs(off - 0.5) < 0.005 && m->strips[0].boost.peak.load() > 1.5f);
+        both = 2;  // the usual microphone, the same voice on its two channels
+        assert(hear(100.0, 0.5, true, true) * 0.70710678 < 0.8901 && hear(100.0, 0.5, true, false) * 0.70710678 == 1.0);
+        for (double fs : { 16000.0, 44100.0, 96000.0 }) {  // a headset at 16 kHz: no filter runs away once the voice stops
+            vx::Strip s;
+            s.like(m->strips[0]);
+            assert(s.boost.on && s.boost.db[3] == 4.5f && s.boost.hz[3] == 83.0f);
+            for (auto& d : s.boost.db) d = 30.0f;
+            s.prepare(fs);
+            s.beginBlock();
+            double said = 0.0, left = 0.0;
+            for (int i = 0; i < (int) fs * 5; ++i) {
+                const double y = s.process(i < (int) fs ? 0.2 * std::sin(2 * vx::kPi * 300.0 * i / fs) : 0.0);
+                assert(std::isfinite(y));
+                if (i < (int) fs) said = std::max(said, std::abs(y));
+                if (i >= (int) fs * 4) left = std::max(left, std::abs(y));
+            }
+            assert(said == 1.0 && left < 1e-3);
+        }
     }
     std::puts("dsp ok");
 }

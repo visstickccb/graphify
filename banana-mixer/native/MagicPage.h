@@ -221,6 +221,7 @@ private:
         w->x = take.voice();
         w->now.like(mixer.strips[(size_t) take.channel()]);
         w->now.voiceOn.store(false);
+        w->now.boost.on.store(false);  // the microphone is tuned, not the effect that comes after it
         juce::Component::SafePointer<MagicPage> self(this);
         juce::Thread::launch([self, w, fs = rate, comp = compAllowed, both = take.both()]
         {
