@@ -467,6 +467,20 @@ struct OutPage : juce::Component
         for (auto* c : std::initializer_list<juce::Component*> { &pcTitle, &pcStatus, &micStatus, &pcNote, &fixBtn, &autoBtn, &soundBtn })
             pcCard.addAndMakeVisible(c);
         routeCard.addAndMakeVisible(routeTitle);
+
+        styleLabel(volTitle, 16.0f, text, true);
+        volTitle.setText(tx("Volume du casque"), juce::dontSendNotification);
+        styleLabel(volVal, 14.0f, muted, true);
+        styleSlider(volHp, juce::Slider::LinearHorizontal, 0.0, 100.0, 1.0, 100.0, 100.0, cyan);
+        volHp.onValueChange = [this] { volVal.setText(juce::String((int) volHp.getValue()) + " %", juce::dontSendNotification); if (onVol) onVol((float) volHp.getValue() / 100.0f); };
+        addAndMakeVisible(volCard);
+        for (auto* c : std::initializer_list<juce::Component*> { &volTitle, &volVal, &volHp }) volCard.addAndMakeVisible(c);
+    }
+
+    void setVol(float v)
+    {
+        volHp.setValue(juce::jlimit(0.0, 100.0, v * 100.0), juce::dontSendNotification);
+        volVal.setText(juce::String((int) (v * 100)) + " %", juce::dontSendNotification);
     }
 
     void setPcStatus(const juce::String& windowsOut, const juce::String& casque, const juce::String& windowsIn, const juce::String& micVx)
@@ -499,6 +513,8 @@ struct OutPage : juce::Component
         auto r = getLocalBounds();
         toolbar.setBounds(r.removeFromTop(108));
         r.removeFromTop(16);
+        volCard.setBounds(r.removeFromTop(84));
+        r.removeFromTop(16);
         pcCard.setBounds(r.removeFromTop(228));
         r.removeFromTop(16);
         routeCard.setBounds(r.removeFromTop(170));
@@ -522,14 +538,23 @@ struct OutPage : juce::Component
         routeTitle.setBounds(q.removeFromTop(24));
         q.removeFromTop(12);
         for (auto& l : route) { l.setBounds(q.removeFromTop(26)); q.removeFromTop(6); }
+
+        auto vc = volCard.getLocalBounds().reduced(24, 16);
+        volTitle.setBounds(vc.removeFromTop(24));
+        vc.removeFromTop(8);
+        auto vr = vc.removeFromTop(24);
+        volVal.setBounds(vr.removeFromRight(60));
+        volHp.setBounds(vr);
     }
 
     Toolbar toolbar;
-    Card pcCard, routeCard;
-    juce::Label pcTitle, pcStatus, micStatus, pcNote, routeTitle, route[3];
+    Card pcCard, routeCard, volCard;
+    juce::Label pcTitle, pcStatus, micStatus, pcNote, routeTitle, route[3], volTitle, volVal;
+    juce::Slider volHp;
     Pill fixBtn, autoBtn, soundBtn;
     std::function<void()> onFix;
     std::function<void(bool)> onAuto;
+    std::function<void(float)> onVol;
 };
 
 // ---------------------------------------------------------------- Effets
@@ -1613,6 +1638,7 @@ MainComponent::MainComponent()
     auto saved = juce::parseXML(props->getValue("audioDevices"));
     setAudioChannels(2, 2, saved.get());
     monitorDevice = props->getValue("monitorDevice");
+    monitorVolume = (float) props->getDoubleValue("monitorVolume", 1.0);
     if (auto* type = deviceManager.getCurrentDeviceTypeObject())
     {
         const auto outs = type->getDeviceNames(false);
@@ -1685,6 +1711,8 @@ void MainComponent::createPages()
     outPage->autoBtn.setToggleState(pcAuto, juce::dontSendNotification);
     outPage->onAuto = [this](bool on) { pcAuto = on; saveSettings(); routePcSound(false); };
     outPage->onFix = [this] { routePcSound(true); };
+    outPage->setVol(monitorVolume);
+    outPage->onVol = [this](float g) { monitor.setVolume(g); monitorVolume = g; saveSettings(); };
 
     auto& tb = outPage->toolbar;
     tb.autostart.setToggleState(autostartEnabled(), juce::dontSendNotification);
@@ -2310,6 +2338,7 @@ void MainComponent::saveSettings()
     game->save();
     if (auto xml = deviceManager.createStateXml()) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
+    props->setValue("monitorVolume", monitorVolume);
     props->setValue("tab", currentTab);
     props->setValue("pcAuto", pcAuto);
     if (auto* w = dynamic_cast<juce::ResizableWindow*>(getTopLevelComponent()))
@@ -2339,7 +2368,7 @@ void MainComponent::applyDevices()
     const auto err = deviceManager.setAudioDeviceSetup(chosen, true);
     openMonitor();
     refreshDeviceLists();
-    routePcSound(false);
+    routePcSound(true);  // choix explicite : les périphériques choisis deviennent les périphériques Windows par défaut
     if (err.isNotEmpty())
         dialog(tx("Périphérique audio"), err, { "OK" });
     saveSettings();
@@ -2357,6 +2386,7 @@ void MainComponent::openMonitor()
     }
     const auto err = monitor.open(deviceManager.getCurrentAudioDeviceType(), monitorDevice, rate);
     if (err.isNotEmpty()) DBG("monitor: " << err);
+    monitor.setVolume(monitorVolume);  // shortcut: le volume casque agit sur le monitor séparé (cas CABLE + casque) ; sans CABLE le casque EST la sortie principale et suit Windows
 }
 
 bool MainComponent::there(const juce::String& device, bool input) const

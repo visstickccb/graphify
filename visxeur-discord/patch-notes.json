@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.2.2",
+  "fichier": "v2.2.2/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.2\n**🎧 Le volume du casque, à toi de choisir**\n- Un curseur **Volume du casque** dans l'onglet Sortie : règle ce que **toi** tu entends, sans changer ce que Discord entend\n- Quand tu choisis ton micro et ton casque dans Visxeur, ils deviennent **automatiquement les périphériques par défaut de Windows**"
+  ]
+ },
+ {
   "id": "audio-2.2.1",
   "fichier": "v2.2.1/VisxeurAudio.exe",
   "logo": "logo-audio.png",

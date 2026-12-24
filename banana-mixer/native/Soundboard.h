@@ -429,6 +429,9 @@ public:
 
     bool isOpen() const { auto* dev = dm.getCurrentAudioDevice(); return running && dev != nullptr && dev->isPlaying(); }
 
+    // Headphone volume only (what you hear); Discord's mix is a separate path, untouched. 0..1.
+    void setVolume(float v) { vol.store(juce::jlimit(0.0f, 1.0f, v)); }
+
     // Main audio thread
     void push(const float* L, const float* R, int n)
     {
@@ -474,6 +477,10 @@ public:
                 juce::FloatVectorOperations::clear(out[ch] + c, n - c);
             }
         }
+        const float g = vol.load();
+        if (g != 1.0f)
+            for (int ch = 0; ch < numOut; ++ch)
+                if (out[ch] != nullptr) juce::FloatVectorOperations::multiply(out[ch], g, n);
     }
 
     void audioDeviceAboutToStart(juce::AudioIODevice*) override {}
@@ -490,6 +497,7 @@ private:
     juce::String device;
     juce::AbstractFifo fifo { kSize };
     juce::AudioBuffer<float> buf, tmp;
+    std::atomic<float> vol { 1.0f };
     bool running = false;
 };
 

@@ -108,6 +108,7 @@ private:
     int capacity = 0;
     std::vector<float> scratch;
     juce::String monitorDevice;
+    float monitorVolume = 1.0f;  // headphone monitor level (0..1), what you hear only
     juce::AudioDeviceManager::AudioDeviceSetup chosen;  // the player's devices: the manager moves to others when Windows hides them for a moment
 
     juce::Label brand;

@@ -358,6 +358,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Pour que Discord t'entende : installe VB-CABLE, relance, puis choisis « CABLE Input » ci-dessus.", "So Discord can hear you: install VB-CABLE, restart, then choose “CABLE Input” above." },
             { "Tout régler maintenant", "Set it all up now" },
             { "Automatique", "Automatic" },
+            { "Volume du casque", "Headphone volume" },
             { "Paramètres son de Windows", "Windows sound settings" },
             { "Garder tout seul : son du PC sur le casque, et Visxeur comme micro de Windows", "Keep it that way: PC sound to the headset, and Visxeur as the Windows mic" },
             { "Partout dans Windows", "Everywhere in Windows" },
