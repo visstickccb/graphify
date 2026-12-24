@@ -48,8 +48,11 @@ public:
     }
     void tick()
     {
-        if (exe.empty() || loop.state() == Loopback::State::refused) return;
-        if (exe == "*") { if (loop.state() == Loopback::State::off) loop.start(0, heard); return; }
+        const auto s = loop.state();
+        worked = worked || s == Loopback::State::on;
+        if (exe.empty() || (s == Loopback::State::refused && !worked)) return;
+        const bool ended = s == Loopback::State::off || s == Loopback::State::refused;  // Windows' sound was restarted, or was not back yet
+        if (exe == "*") { if (ended) loop.start(0, heard); return; }
         uint32_t now = 0;
         for (size_t from = 0; now == 0 && from < exe.size();)
         {
@@ -57,7 +60,7 @@ public:
             now = findProgram(exe.substr(from, to - from));
             from = to + 1;
         }
-        if (now == pid && (now == 0 || loop.state() != Loopback::State::off)) return;
+        if (now == pid && (now == 0 || !ended)) return;
         pid = now;
         if (now == 0) loop.stop();
         else loop.start(now, heard);
@@ -73,6 +76,7 @@ private:
     const Loopback::Heard heard;
     std::string exe;
     uint32_t pid = 0;
+    bool worked = false;  // else "refused" is this Windows, for good
     Loopback loop;
 };
 

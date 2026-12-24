@@ -2362,7 +2362,6 @@ void MainComponent::openMonitor()
     if (err.isNotEmpty()) DBG("monitor: " << err);
 }
 
-// Windows' sound was restarted (Equalizer APO, a driver): the devices still look open, but nothing passes any more
 void MainComponent::reopenSound()
 {
     deviceManager.closeAudioDevice();
@@ -2569,10 +2568,14 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     if (++ticks % 30 == 0) tellUpdate();
-    if (ticks % 150 == 0)  // every 5 s, and less and less often when opening again changes nothing
+    if (ticks % 150 == 0)
     {
-        silent = played.exchange(0) < (int) rate && (silent > 0 || deviceManager.getCurrentAudioDevice() != nullptr) ? silent + 1 : 0;
-        if (silent > 0 && juce::isPowerOfTwo(silent)) reopenSound();
+        // Windows' sound was restarted (Equalizer APO, a driver): the devices still look open, but they stop or run wild. Opened again, less and
+        // less often if that changes nothing
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        const auto speed = (double) played.exchange(0) / (rate * 0.001 * (now - std::exchange(looked, now)));  // 1: real time
+        lost = (speed < 0.2 || speed > 3.0) && (lost > 0 || deviceManager.getCurrentAudioDevice() != nullptr) ? lost + 1 : 0;
+        if (lost > 0 && juce::isPowerOfTwo(lost)) reopenSound();
     }
     game->tick(!barred);
     if (barred)

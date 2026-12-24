@@ -142,8 +142,9 @@ private:
     int cableWatchTicks = 0, ticks = 0;
     bool pcAuto = true;  // put the PC's sound back on the headphones when Windows sends it into CABLE  // > 0 while waiting for "CABLE Input" to appear after the installer ran
     std::atomic<bool> cableBusy { false }, apoBusy { false };
-    std::atomic<int> played { 0 };  // samples since the last look, every 5 s
-    int silent = 0;                 // how many looks in a row found less than a second of sound
+    std::atomic<juce::int64> played { 0 };  // samples since the last look, every 5 s
+    double looked = juce::Time::getMillisecondCounterHiRes();
+    int lost = -1;                          // how many looks in a row found the devices dead; at the first one they may still be opening
     juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
 
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open
