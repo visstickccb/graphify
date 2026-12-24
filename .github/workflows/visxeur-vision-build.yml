@@ -97,6 +97,8 @@ jobs:
           Put "$env:LOCALAPPDATA\Roblox\GlobalBasicSettings_13.xml" "<Properties>`n`t<int name=`"FramerateCap`">-1</int>`n`t<token name=`"SavedQualityLevel`">0</token>`n</Properties>`n"
           Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
           $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
+          $born = $browser.PriorityClass  # it takes this machine's own, when that one is low
+          $browser.PriorityClass = "Normal"
           $p = Start-Process $exe.FullName "--pc-test" -PassThru
           $slow = $false
           foreach ($i in 1..600) { $browser.Refresh(); if ($browser.PriorityClass -eq "BelowNormal") { $slow = $true }; if ($p.HasExited) { break }; Start-Sleep -Milliseconds 100 }
@@ -105,7 +107,7 @@ jobs:
           $after = $browser.PriorityClass
           Stop-Process -Id $browser.Id
           Get-Content pc-test.txt
-          "browser: held back $slow, then $after"
+          "browser: started $born, set to Normal, held back $slow, then $after"
           if ($p.ExitCode -ne 0 -or (Select-String pc-test.txt -Pattern "no file" -Quiet) -or -not $slow -or $after -ne "Normal") { throw "pc test failed" }
       # What players' own antivirus will say of this file
       - name: Windows Defender
