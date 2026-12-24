@@ -27,6 +27,11 @@ int main(int argc, char** argv)
         for (UINT i = 0; i < n; ++i) { IMMDevice* d; c->Item(i, &d); d->GetId(&id); wprintf(L"input: %ls  %ls\n", nameOf(d).c_str(), id); }
         return 0;
     }
+    if (argc > 2 && std::string(argv[1]) == "rename")
+    {
+        IPropertyStore* p; check(out->OpenPropertyStore(STGM_READWRITE, &p), "properties"); PROPVARIANT v; PropVariantInit(&v); v.vt = VT_LPWSTR; std::wstring w(argv[2], argv[2] + strlen(argv[2])); v.pwszVal = w.data();
+        check(p->SetValue(PKEY_Device_DeviceDesc, v), "name"); check(p->Commit(), "commit"); wprintf(L"now: %ls\n", nameOf(out).c_str()); return 0;
+    }
     const double hz[] { 30, 60, 100, 300, 1000, 3000, 8000, 14000 };
     const double amp = argc > 2 ? atof(argv[2]) : 0.001;
     // "reload <amp> <from> <to>": copies a file on another after 1.5 s and says when the sound changed

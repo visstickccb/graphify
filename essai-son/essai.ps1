@@ -1,4 +1,8 @@
 $ErrorActionPreference = 'Continue'
+# a desktop program may record here
+foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged') {
+  New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow
+}
 Start-Service Audiosrv
 New-Item -ItemType Directory -Force cable | Out-Null
 Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip -OutFile cable\pack.zip
@@ -8,51 +12,56 @@ Get-ChildItem cable -Filter *.cat | ForEach-Object {
   if ($c) { $s = New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add($c); $s.Close() }
 }
 Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
-Start-Sleep 4
+Start-Sleep 3
 cl /nologo /O2 /EHsc essai-son\mesure.cpp /Fe:mesure.exe | Select-String 'error' ; .\mesure.exe names
-"--- before any install"; .\mesure.exe gain
+"--- before"; .\mesure.exe gain
+choco install equalizerapo -y --no-progress 2>&1 | Select-String 'successful|error'
+$dir = (Get-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO').InstallPath; $cfg = (Get-ItemProperty 'HKLM:\SOFTWARE\EqualizerAPO').ConfigPath
 
-"--- install"
-choco install equalizerapo -y --no-progress 2>&1 | Select-Object -Last 25
-$key = 'HKLM:\SOFTWARE\EqualizerAPO'
-if (-not (Test-Path $key)) {
-  "choco did not do it, trying the official page"
-  curl.exe -sSL -o apo.exe -w 'http %{http_code} %{size_download} %{url_effective}\n' https://sourceforge.net/projects/equalizerapo/files/latest/download
-  Get-Item apo.exe | Select-Object Name, Length; (Get-Item apo.exe).VersionInfo | Format-List FileDescription, FileVersion, ProductName
-}
-Get-ItemProperty $key -ErrorAction SilentlyContinue | Out-String
-Get-ChildItem $key -Recurse -ErrorAction SilentlyContinue | Out-String
-$dir = (Get-ItemProperty $key -ErrorAction SilentlyContinue).InstallPath; $cfg = (Get-ItemProperty $key -ErrorAction SilentlyContinue).ConfigPath
-"install: $dir"; "config: $cfg"
-if ($dir) {
-  Get-ChildItem $dir | Select-Object Name, Length | Format-Table -AutoSize | Out-String -Width 200
-  Get-ChildItem $dir -Filter *.exe | ForEach-Object { "$($_.Name) $($_.VersionInfo.FileVersion)" }
-  Get-ChildItem $cfg | Select-Object Name, Length | Format-Table -AutoSize | Out-String
-  "--- config.txt"; Get-Content "$cfg\config.txt"; "--- example.txt"; Get-Content "$cfg\example.txt" -ErrorAction SilentlyContinue
-  "--- rights"; icacls $cfg; icacls "$cfg\config.txt"
-}
-Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio' -ErrorAction SilentlyContinue | Out-String
-
-"--- the device window"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 function Photo($name) {
   $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $img = New-Object Drawing.Bitmap $b.Width, $b.Height
   [Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size); $m = New-Object IO.MemoryStream
   $enc = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'; $p = New-Object Drawing.Imaging.EncoderParameters 1
-  $p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 45L; $img.Save($m, $enc, $p)
+  $p.Param[0] = New-Object Drawing.Imaging.EncoderParameter ([Drawing.Imaging.Encoder]::Quality), 40L; $img.Save($m, $enc, $p)
   $t = [Convert]::ToBase64String($m.ToArray()); "PHOTO $name $($t.Length)"; for ($i = 0; $i -lt $t.Length; $i += 3000) { "P64:" + $t.Substring($i, [Math]::Min(3000, $t.Length - $i)) }; "PHOTO END"
 }
-$tool = Get-ChildItem $dir -Filter *.exe | Where-Object Name -match '^(DeviceSelector|Configurator)\.exe$' | Select-Object -First 1
-if ($tool) {
-  $t = Start-Process $tool.FullName -PassThru; Start-Sleep 5; Photo 'devices'
-  $root = [Windows.Automation.AutomationElement]::RootElement
-  $cond = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $t.Id
-  foreach ($w in $root.FindAll('Children', $cond)) {
-    "window: $($w.Current.Name) $($w.Current.ClassName)"
-    foreach ($x in $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) {
-      $r = $x.Current.BoundingRectangle; "  $($x.Current.ControlType.ProgrammaticName) '$($x.Current.Name)' [$($r.X),$($r.Y) $($r.Width)x$($r.Height)] $(($x.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern','' }) -join ',')"
-    }
-  }
-  $t | Stop-Process -Force
+$all = [Windows.Automation.Condition]::TrueCondition; $root = [Windows.Automation.AutomationElement]::RootElement
+function Windows($id) { $root.FindAll('Children', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $id)) }
+function Tree($id) {
+  foreach ($w in (Windows $id)) { "window: $($w.Current.Name) $($w.Current.ClassName)"
+    foreach ($x in $w.FindAll('Descendants', $all)) { $r = $x.Current.BoundingRectangle; "  $($x.Current.ControlType.ProgrammaticName -replace 'ControlType.','') '$($x.Current.Name)' [$($r.X),$($r.Y) $($r.Width)x$($r.Height)] $(($x.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName -replace 'PatternIdentifiers.Pattern','' }) -join ',')" } }
 }
+Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]static extern void mouse_event(uint f,int x,int y,uint d,UIntPtr e);public static void Click(double x,double y){SetCursorPos((int)x,(int)y);System.Threading.Thread.Sleep(150);mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(300);}}'
+$t = Start-Process "$dir\DeviceSelector.exe" -WorkingDirectory $dir -PassThru; Start-Sleep 4
+"--- tree"; Tree $t.Id; Photo 'devices'
+foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) {
+  if ($x.Current.Name -match '^CABLE (Input|Output)') {
+    $p = $null; $r = $x.Current.BoundingRectangle
+    if ($x.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$p)) { "toggle $($x.Current.Name)"; $p.Toggle() } else { "click $($x.Current.Name)"; [M]::Click($r.X + 10, $r.Y + $r.Height / 2) }
+  } } }
+Start-Sleep 1; Photo 'ticked'
+foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -match '^(OK|Apply|Close)$' -and $x.Current.ControlType.ProgrammaticName -match 'Button') { "button $($x.Current.Name)" } } }
+foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -eq 'OK' -and $x.Current.ControlType.ProgrammaticName -match 'Button') { $r = $x.Current.BoundingRectangle; [M]::Click($r.X + $r.Width / 2, $r.Y + $r.Height / 2); break } } }
+Start-Sleep 2; "--- after OK"; Tree $t.Id; Photo 'after'
+if (-not $t.HasExited) { $t | Stop-Process -Force }
+Get-ChildItem 'HKLM:\SOFTWARE\EqualizerAPO\Child APOs' -ErrorAction SilentlyContinue | Out-String -Width 220
+
+"--- the sound service again"; Restart-Service audiosrv -Force; Start-Sleep 2
+$crlf = "`r`n"
+function Conf($first, $mine) { [IO.File]::WriteAllText("$cfg\visxeur.txt", $mine); [IO.File]::WriteAllText("$cfg\config.txt", $first); Start-Sleep -Milliseconds 400 }
+$bands = @(10, 25.4), @(21, 17.4), @(42, 13.7), @(83, 4.5), @(166, -0.6), @(333, -2.1), @(577, -3.6), @(1000, -3.6), @(2000, -0.6), @(4000, 4.9), @(8000, 12.2), @(16000, 17.8), @(20000, 26.7)
+$in = [Globalization.CultureInfo]::InvariantCulture
+$eq = ($bands | ForEach-Object { 'Filter: ON PK Fc {0} Hz Gain {1} dB Q 1' -f $_[0].ToString($in), $_[1].ToString($in) }) -join $crlf
+$ffff = "Preamp: 12.8 dB$crlf$eq$crlf"
+$inc = "Include: visxeur.txt$crlf"
+"--- 1 nothing"; Conf '' ''; .\mesure.exe gain
+"--- 2 FFFF"; Conf $inc $ffff; .\mesure.exe gain
+"--- 3 FFFF, only what is heard"; Conf $inc "Stage: post-mix$crlf$ffff"; .\mesure.exe gain
+"--- 4 the cable left out"; Conf $inc "Stage: post-mix$crlf`If: sizeof(regexSearch(`"CABLE`", connectionName)) == 0$crlf$ffff`EndIf:$crlf"; .\mesure.exe gain
+"--- 5 another name left out"; Conf $inc "Stage: post-mix$crlf`If: sizeof(regexSearch(`"XYZ`", connectionName)) == 0$crlf$ffff`EndIf:$crlf"; .\mesure.exe gain
+"--- 6 the lines after ours still count everywhere (-6 dB twice: output and input)"; Conf "$inc`Preamp: -6 dB$crlf" "Stage: post-mix$crlf`If: sizeof(regexSearch(`"CABLE`", connectionName)) == 0$crlf$ffff`EndIf:$crlf"; .\mesure.exe gain
+"--- 7 renamed"; Conf $inc "Stage: post-mix$crlf`If: sizeof(regexSearch(`"CABLE`", connectionName)) == 0$crlf$ffff`EndIf:$crlf"; .\mesure.exe rename Casque; Restart-Service audiosrv -Force; Start-Sleep 2; .\mesure.exe gain
+"--- 8 switched off, how fast"; [IO.File]::WriteAllText("$PWD\off.txt", "# off$crlf"); .\mesure.exe reload 0.001 off.txt "$cfg\visxeur.txt"; .\mesure.exe gain
+"--- 9 loud: how much passes over full scale"; Conf $inc "Stage: post-mix$crlf$ffff"; .\mesure.exe gain 0.05
 exit 0
