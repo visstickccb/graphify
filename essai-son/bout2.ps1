@@ -37,7 +37,7 @@ function Follow($until, $seconds) {
 }
 $eq = '{&quot;n&quot;:&quot;&quot;,&quot;p&quot;:12.8,&quot;s&quot;:false,&quot;g&quot;:[25.4,17.4,13.7,4.5,-0.6,-2.1,-3.6,-3.6,-0.6,4.9,12.2,17.8,26.7],&quot;h&quot;:[10,21,42,83,166,333,577,1000,2000,4000,8000,16000,20000],&quot;q&quot;:[1,1,1,1,1,1,1,1,1,1,1,1,1]}'
 # Like a player's: an administrator's account whose programs have everyday rights, until Windows is asked
-$pw = -join (1..20 | ForEach-Object { [char](Get-Random -Minimum 97 -Maximum 123) }) + 'A7!'; net user joueur $pw /add | Out-Null; net localgroup Administrators joueur /add | Out-Null
+$pw = -join (1..10 | ForEach-Object { [char](Get-Random -Minimum 97 -Maximum 123) }) + 'A7!'; net user joueur $pw /add /y | Out-Null; net localgroup Administrators joueur /add | Out-Null
 $cred = New-Object PSCredential 'joueur', (ConvertTo-SecureString $pw -AsPlainText -Force)
 New-Item -ItemType Directory -Force C:\Visxeur | Out-Null; icacls C:\Visxeur /grant 'joueur:(OI)(CI)F' | Out-Null; Copy-Item out\VisxeurAudio.exe C:\Visxeur; $exe = 'C:\Visxeur\VisxeurAudio.exe'
 Start-Process cmd.exe '/c exit' -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur -Wait; $home2 = (Get-CimInstance Win32_UserProfile | Where-Object LocalPath -like '*joueur*').LocalPath; "its folder: $home2"
