@@ -69,9 +69,10 @@ Start-Sleep 1; $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 $pink = 0
 if ($r.r -gt $r.l) {
   $img = New-Object Drawing.Bitmap ($r.r - $r.l), ($r.b - $r.t)
-  [Drawing.Graphics]::FromImage($img).CopyFromScreen($r.l, $r.t, 0, 0, $img.Size, [Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt')
+  [Drawing.Graphics]::FromImage($img).CopyFromScreen($r.l, $r.t, 0, 0, $img.Size)
   for ($x = 0; $x -lt $img.Width; $x += 2) { for ($y = 0; $y -lt $img.Height; $y += 2) { $c = $img.GetPixel($x, $y); if ($c.R -gt 230 -and $c.G -lt 150 -and $c.B -gt 150) { $pink++ } } }
 }
+$i = (Get-Item out\VisxeurAudio.exe).VersionInfo; "file: $($i.CompanyName) / $($i.FileDescription) / $($i.FileVersion)"
 $style = [W]::GetWindowLongW($h, -20); $seen = [W]::IsWindowVisible($h)
 Start-Sleep 9; $gone = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) -eq [IntPtr]::Zero
 "update notice: visible $seen, at $($r.l),$($r.t) to $($r.r),$($r.b), above all $([bool]($style -band 8)), lets the mouse through $([bool]($style -band 32)), pink $pink, gone after $gone, " + $(if ($seen -and $pink -gt 50 -and $gone) { 'ok' } else { 'WRONG' })
