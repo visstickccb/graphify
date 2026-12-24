@@ -2349,6 +2349,7 @@ void MainComponent::gate()
         juce::Timer::callAfterDelay(1300, [self = juce::Component::SafePointer<MainComponent>(this)] { if (self != nullptr && !self->barred) self->sheet = nullptr; });  // the time to see who it is
     }
     macrosPage->hold(barred);
+    repaint();
     updateRecorder();
 }
 
@@ -2498,7 +2499,7 @@ void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
-    g.fillRect(0, 0, kRail, getHeight());
+    if (!barred) g.fillRect(0, 0, kRail, getHeight());
     const int size = juce::roundToInt(38.0f * g.getInternalContext().getPhysicalPixelScaleFactor());
     if (mark.getWidth() != size) mark = juce::NativeImageType().convert(logo.rescaled(size, size, juce::Graphics::highResamplingQuality));
     g.drawImage(mark, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);

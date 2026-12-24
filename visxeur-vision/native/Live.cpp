@@ -311,7 +311,9 @@ int liveWindow()
     GetModuleFileNameW(nullptr, me, MAX_PATH);
     c.hIcon = ExtractAssociatedIconW(c.hInstance, me, &icon);
     RegisterClassW(&c);
-    const HWND window = CreateWindowExW(WS_EX_APPWINDOW, kLiveClass, kLiveTitle, WS_POPUP, 0, 0, o->width, o->height, nullptr, nullptr, c.hInstance, nullptr);
+    // Layered, though opaque: wholly behind a game, Windows stops updating an ordinary window and whoever films it gets a frozen picture
+    const HWND window = CreateWindowExW(WS_EX_APPWINDOW | WS_EX_LAYERED, kLiveClass, kLiveTitle, WS_POPUP, 0, 0, o->width, o->height, nullptr, nullptr, c.hInstance, nullptr);
+    SetLayeredWindowAttributes(window, 0, 255, LWA_ALPHA);
     SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR) o);
     place(window, *o);
 

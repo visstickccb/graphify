@@ -124,9 +124,9 @@ static uint32_t through(COLORREF c, const vv::Values& v)
     vv::pixel(vv::matrix(v), vv::ramp(v), r, g, b);
     return (uint32_t) b | (uint32_t) g << 8 | (uint32_t) r << 16;
 }
-static bool near_(uint32_t a, uint32_t b)
+static bool near_(uint32_t a, uint32_t b, int most = 3)
 {
-    for (int i = 0; i < 24; i += 8) if (std::abs((int) (a >> i & 255) - (int) (b >> i & 255)) > 3) return false;
+    for (int i = 0; i < 24; i += 8) if (std::abs((int) (a >> i & 255) - (int) (b >> i & 255)) > most) return false;
     return true;
 }
 
@@ -206,9 +206,9 @@ int main(int, char** argv)
         const long before = o.drawn;
         const double was = cpu();
         const auto since = GetTickCount64();
-        filmed(live, 0, 4000, [&](int i) { if (moving) { left_ = RGB(i % 200, 60, 60); redraw(g); } });  // one long capture, as in a live
+        const auto end = filmed(live, 0, 4000, [&](int i) { if (moving) { left_ = RGB(i % 200, 60, 60); redraw(g); } });  // one long capture, as in a live
         std::printf("%s: %ld pictures drawn, %d filmed, %.0f ms of processor in %.1f s\n", moving ? "moving" : "still", (long) o.drawn - before, came, cpu() - was, (double) (GetTickCount64() - since) / 1000.0);
-        if (moving && came < 40) { std::puts("the film is stuck"); ++wrong; }
+        if (moving && (came < 40 || !near_(end.at(0.25f, 0.5f), through(left_, night), 40))) { std::puts("the film is stuck"); ++wrong; }  // the last picture, a few late at most
     }
     left_ = RGB(16, 60, 30);
     redraw(g);
