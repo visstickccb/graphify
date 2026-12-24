@@ -16,6 +16,22 @@ struct Fps
     std::vector<int> curve;  // pictures a second, slice of time after slice of time
 };
 
+// Several pictures since the last look, and one time for all of them: they kept the pace of the last ones, and what is
+// left over is the wait of the one that was late. Shared out equally, a freeze followed by a quick picture looked half as long
+inline void shareOut(std::vector<double>& waits, double time /* ms */, unsigned pictures)
+{
+    std::vector<double> recent(waits.end() - (long) std::min<size_t>(9, waits.size()), waits.end());
+    double usual = time / pictures;
+    if (!recent.empty())
+    {
+        const auto middle = recent.begin() + (long) (recent.size() / 2);
+        std::nth_element(recent.begin(), middle, recent.end());
+        usual = std::min(usual, *middle);
+    }
+    waits.push_back(time - usual * (pictures - 1));
+    waits.insert(waits.end(), pictures - 1, usual);
+}
+
 constexpr int kFpsPoints = 40;
 inline Fps fpsOf(std::vector<double> waits /* ms */, int hz)
 {

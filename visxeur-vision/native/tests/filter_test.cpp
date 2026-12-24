@@ -38,6 +38,15 @@ int main()
         assert(f.mean == 98 && f.freeze == 510 && f.hz == 144);  // 1950 pictures in 20 s
         assert(f.low == 28);  // the 19 slowest: one of 510 ms and 18 of 10, so 19 in 0.69 s
         assert((int) f.curve.size() == kFpsPoints && f.curve[0] == 100 && f.curve[14] < 15 && f.curve.back() == 100);  // the freeze is seen, where it was
+        // A freeze of 400 ms and the quick picture after it, seen in one look: still 400 ms. At a steady pace, two are just two
+        std::vector<double> seen(20, 33.0);
+        shareOut(seen, 433.0, 2);
+        assert(seen.size() == 22 && std::abs(seen[20] - 400) < 0.01 && std::abs(seen[21] - 33) < 0.01);
+        shareOut(seen, 20.0, 2);
+        assert(seen.size() == 24 && seen[22] == 10 && seen[23] == 10);
+        std::vector<double> first;
+        shareOut(first, 30.0, 3);
+        assert(first == std::vector<double>(3, 10.0));
         assert(fpsOf({}, 60).mean == 0 && fpsOf(std::vector<double>(30, 100.0), 60).mean == 0);  // a still picture is not a measure
         auto is = [](int mean, int low, int hz) { Fps r; r.mean = mean; r.low = low; r.hz = hz; return r; };
         assert(gainOf(is(80, 40, 144), is(100, 41, 144)).percent == 25 && gainOf(is(100, 40, 144), is(80, 40, 144)).percent == -20);

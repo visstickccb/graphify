@@ -30,8 +30,7 @@ std::vector<double> pictureWaits(const juce::String& device, double seconds, con
         if (FAILED(hr)) { s.copy.Reset(); continue; }
         if (const auto t = info.LastPresentTime.QuadPart; t != 0)  // 0: the pointer alone moved
         {
-            const auto n = juce::jmax(1u, (unsigned) info.AccumulatedFrames);  // several since the last look: their wait is shared out
-            if (last != 0 && t > last) waits.insert(waits.end(), n, (double) (t - last) * 1000.0 / (double) perSecond.QuadPart / n);
+            if (last != 0 && t > last) shareOut(waits, (double) (t - last) * 1000.0 / (double) perSecond.QuadPart, juce::jmax(1u, (unsigned) info.AccumulatedFrames));
             last = t;
         }
         s.copy->ReleaseFrame();
@@ -80,11 +79,14 @@ juce::String fpsSelfTest()
     const int hz = juce::jmax(30, currentMode(juce::String(mi.szDevice)).hz);
     const auto f = fpsOf(waits, hz), real = fpsOf(drawn, hz);
     juce::String report;
-    for (auto& [name, v] : { std::pair { "drawn", real }, std::pair { "counted", f } })
-        report << name << ": " << v.mean << " a second, slowest 1 % " << v.low << ", longest wait " << v.freeze << " ms\n";
-    // The average and the slowest 1 % are what the player reads, and they match to the picture. The one injected freeze is only
-    // checked to be seen: a virtual screen (the build machine) shares its refreshes out, so its exact length drifts; a real screen is precise
-    if (std::abs(f.mean - real.mean) > 2 || std::abs(f.low - real.low) > 2 || f.freeze < 150) report << "FAILED, on a screen of " << hz << " Hz\n";
+    for (auto& [name, v, all] : { std::tuple { "drawn", real, &drawn }, std::tuple { "counted", f, &waits } })
+    {
+        report << name << ": " << v.mean << " a second, slowest 1 % " << v.low << ", longest wait " << v.freeze << " ms, around it";
+        const auto worst = std::max_element(all->begin(), all->end()) - all->begin();
+        for (auto i = juce::jmax<std::ptrdiff_t>(0, worst - 3); i < juce::jmin<std::ptrdiff_t>((std::ptrdiff_t) all->size(), worst + 4); ++i) report << " " << juce::roundToInt((*all)[(size_t) i]);
+        report << "\n";
+    }
+    if (std::abs(f.mean - real.mean) > 2 || std::abs(f.freeze - real.freeze) > 3000 / hz || std::abs(f.low - real.low) > 2) report << "FAILED, on a screen of " << hz << " Hz\n";
     return report;
 }
 }

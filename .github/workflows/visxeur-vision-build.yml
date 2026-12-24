@@ -85,10 +85,14 @@ jobs:
         shell: pwsh
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
-          $p = Start-Process $exe.FullName "--fps-test" -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FPS test: no answer" }
-          Get-Content fps-test.txt
-          if ($p.ExitCode -ne 0) { throw "FPS test failed" }
+          $wrong = 0
+          foreach ($try in 1..3) {  # a freeze seen together with the next picture does not happen each time
+            $p = Start-Process $exe.FullName "--fps-test" -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FPS test: no answer" }
+            Get-Content fps-test.txt
+            if ($p.ExitCode -ne 0) { $wrong++ }
+          }
+          if ($wrong) { throw "FPS test failed $wrong times out of 3" }
       # The "Performance" tab on a real Windows: each setting on then off, each game's file lighter then as it was, a browser held back then let go
       - name: PC test
         shell: pwsh
