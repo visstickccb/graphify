@@ -224,11 +224,13 @@ struct EqPage : juce::Component
     {
         using S = GameSound::State;
         const auto s = game.state();
-        if (s == S::missing) juce::URL("https://sourceforge.net/projects/equalizerapo/").launchInDefaultBrowser();
-        if (s == S::elsewhere) vx::openApoWindow();
         if (s == S::peace || s == S::cut) game.peace(s == S::cut);
+        else if (onInstall) onInstall(false);
         say();
     }
+
+    void busy(const juce::String& what) { working = what; say(); }  // Equalizer APO is being installed; "": no more
+    void gameOn() { turn(sides[0], true); }
 
     void visibilityChanged() override { if (!isVisible()) capture(false); }
 
@@ -277,7 +279,7 @@ struct EqPage : juce::Component
 
     std::function<void()> onSave;    // asks for a name, then save()
     std::function<bool(int)> taken;  // the key already does something else
-    std::function<void()> onMissing;  // the game's side needs Equalizer APO
+    std::function<void(bool)> onInstall;  // the game's side needs Equalizer APO. true: it was being switched on
     bool capturing = false;
 
 private:
@@ -457,7 +459,7 @@ private:
     {
         if (on && &side == sides.data() && game.look() == GameSound::State::missing)
         {
-            if (onMissing) onMissing();
+            if (onInstall && working.isEmpty()) onInstall(true);
             on = false;
         }
         side.boost.on.store(on);
@@ -470,15 +472,17 @@ private:
         using S = GameSound::State;
         const auto s = game.look();
         const auto device = juce::String::fromUTF8(vx::defaultDeviceName(false).c_str());
-        notice.setText(s == S::missing     ? tx("Il manque Equalizer APO, le moteur gratuit qu'utilise Peace.")
-                       : s == S::refused   ? tx("Windows refuse d'écrire dans le dossier d'Equalizer APO : réinstalle-le.")
-                       : s == S::elsewhere ? tx("Equalizer APO n'est pas activé sur ce casque : coche-le dans sa fenêtre.")
+        const bool still = working.isNotEmpty();
+        notice.setText(still               ? working
+                       : s == S::missing   ? tx("Il manque Equalizer APO, le moteur gratuit qu'utilise Peace.")
+                       : s == S::refused   ? tx("Windows refuse d'écrire dans le dossier d'Equalizer APO.")
+                       : s == S::elsewhere ? tx("Equalizer APO n'est pas activé sur ce casque.")
                        : s == S::peace     ? tx("Peace est allumé aussi : les deux s'ajoutent, le son est doublé.")
                        : s == S::cut       ? tx("Peace est coupé : Visxeur s'occupe du son.")
                                            : tx("Prêt sur ") + device, juce::dontSendNotification);
-        notice.setColour(juce::Label::textColourId, s == S::ready || s == S::cut ? muted : hot);
-        act.setButtonText(s == S::missing ? tx("L'installer") : s == S::elsewhere ? tx("Ouvrir sa fenêtre") : s == S::peace ? tx("Couper Peace") : tx("Rallumer Peace"));
-        const bool help = s != S::ready && s != S::refused;
+        notice.setColour(juce::Label::textColourId, still ? cyan : s == S::ready || s == S::cut ? muted : hot);
+        act.setButtonText(s == S::missing ? tx("L'installer") : s == S::refused ? tx("Le réinstaller") : s == S::elsewhere ? tx("L'activer") : s == S::peace ? tx("Couper Peace") : tx("Rallumer Peace"));
+        const bool help = s != S::ready && !still;
         if (help != act.isVisible()) { act.setVisible(help); resized(); }
     }
 
@@ -523,6 +527,7 @@ private:
     Pill keep { tx("Enregistrer") }, bin { tx("Supprimer") }, flat { tx("Aplanir") }, keyBtn { {} }, act { {}, Pill::Look::grad }, safe { tx("Sans saturer"), Pill::Look::chan };
     Desk desk;
     juce::Label title, notice;
+    juce::String working;
     Column level;
     std::array<Column, vx::kBoost> bands;
     BoostGauge gauge;

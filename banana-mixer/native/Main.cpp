@@ -8,8 +8,8 @@ class VisxeurApplication : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "Visxeur Audio"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    // After an in-app update the new exe starts while the old one is still closing
-    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }
+    // After an in-app update the new exe starts while the old one is still closing; --apo works for the one on screen
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated") || getCommandLineParameters().contains("--apo "); }
 
     void initialise(const juce::String& commandLine) override
     {
@@ -53,6 +53,13 @@ public:
             }
             juce::File::getCurrentWorkingDirectory().getChildFile("sound-test.txt").replaceWithText(lines.joinIntoString("\n"));
             setApplicationReturnValue(ok ? 0 : 1);
+            quit();
+            return;
+        }
+        const auto words = getCommandLineParameterArray();
+        if (const int at = words.indexOf("--apo"); at >= 0)  // started by vx::setUpApo with administrator rights: no window, only the work
+        {
+            setApplicationReturnValue((int) vx::apoWork(words[at + 1].toStdString(), words[at + 2].toStdString()));
             quit();
             return;
         }

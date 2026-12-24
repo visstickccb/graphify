@@ -1657,11 +1657,12 @@ void MainComponent::createPages()
         dialog(tx("Enregistrer ce réglage"), tx("Il reste sur ton compte, à un clic en haut de la page. Le même nom remplace l'ancien."), { tx("Enregistrer"), tx("Annuler") },
                [this](int r, const juce::StringArray& v) { if (r == 1) eqPage->save(v[0]); }, { { tx("Nom"), "" } });
     };
-    eqPage->onMissing = [this]
+    eqPage->onInstall = [this](bool on)
     {
-        dialog(tx("Il manque Equalizer APO"), tx("C'est le moteur gratuit qu'utilise Peace : il change le son dans Windows, sans aucun retard.\n\n1. Télécharge-le et installe-le.\n"
-                  "2. À la fin, coche ton casque dans la liste.\n3. Reviens ici. Si rien ne change, redémarre le PC."),
-               { tx("Ouvrir la page"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1) eqPage->fix(); });
+        if (!on) return installApo(false);  // its own button
+        dialog(tx("Il manque Equalizer APO"), tx("C'est le moteur gratuit qui change le son de ton PC, le même que Peace. Visxeur l'installe et le règle tout seul.\n\n"
+                  "Ferme ton jeu, puis accepte la fenêtre de Windows. Le son se coupe un instant."),
+               { tx("Installer"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1) installApo(true); });
     };
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
@@ -1884,6 +1885,67 @@ void MainComponent::installCable()
             }
         });
     });
+}
+
+// ---------------------------------------------------------------- Equalizer APO
+
+// On the headphones without a single window of its own (vx::setUpApo), with its official installer when it is missing or too old (not bundled: 12 MB,
+// and another licence). on: the player was switching the game's equalizer on, so it comes on at the end
+void MainComponent::installApo(bool on)
+{
+    if (apoBusy.exchange(true)) return;
+    const bool fetch = game->look() == ui::GameSound::State::refused || !vx::apoPlace().recent;
+    eqPage->busy(fetch ? tx("Téléchargement d'Equalizer APO…") : tx("Accepte la fenêtre de Windows."));
+    auto* window = getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr;
+    juce::Component::SafePointer<MainComponent> self(this);
+    jobs.addJob([self, window, fetch, on]
+    {
+        const auto say = [self](const juce::String& t) { juce::MessageManager::callAsync([self, t] { if (self != nullptr) self->eqPage->busy(t); }); };
+        const auto setup = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurEqualizerAPO.exe");
+        auto done = vx::ApoDone::works;
+        if (fetch)
+        {
+            setup.deleteFile();
+            int status = 0;
+            const auto in = juce::URL("https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe")
+                                .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
+                                                       .withExtraHeaders("User-Agent: VisxeurAudio").withConnectionTimeoutMs(15000).withStatusCode(&status));
+            juce::FileOutputStream out(setup);  // whether it is whole and genuine is checked by vx::setUpApo
+            if (in == nullptr || status != 200 || !out.openedOk() || out.writeFromInputStream(*in, -1) <= 0) done = vx::ApoDone::failed;
+            else say(tx("Accepte la fenêtre de Windows."));
+        }
+        if (done == vx::ApoDone::works)
+            done = vx::setUpApo(fetch ? setup.getFullPathName().toStdString() : std::string(), window, [&, told = false]() mutable
+            {
+                if (!std::exchange(told, true)) say(tx("Installation… Le son se coupe un instant."));
+                return !juce::ThreadPoolJob::getCurrentThreadPoolJob()->shouldExit();
+            });
+        setup.deleteFile();
+        juce::MessageManager::callAsync([self, done, on] { if (self != nullptr) self->apoInstalled(done, on); });
+    });
+}
+
+void MainComponent::apoInstalled(vx::ApoDone done, bool on)
+{
+    using Done = vx::ApoDone;
+    apoBusy = false;
+    eqPage->busy({});
+    if (done == Done::works || done == Done::restart)
+    {
+        reopenSound();
+        if (on && game->state() != ui::GameSound::State::missing) eqPage->gameOn();
+        if (done == Done::restart) dialog(tx("Redémarre ton PC"), tx("Equalizer APO est en place, mais Windows ne s'en servira qu'après un redémarrage."), { "OK" });
+        return;
+    }
+    const auto again = [this, on](int r, const juce::StringArray&)
+    {
+        if (r == 1) installApo(on);
+        if (r == 2) juce::URL("https://sourceforge.net/projects/equalizerapo/").launchInDefaultBrowser();
+    };
+    if (done == Done::refused)
+        dialog(tx("Il manque ton accord"), tx("Windows le demande une seule fois, pour mettre Equalizer APO sur ton casque."), { tx("Réessayer"), tx("Plus tard") }, [again](int r, const juce::StringArray& v) { if (r == 1) again(r, v); });
+    else
+        dialog(tx("L'installation n'a pas marché"), tx("Vérifie ta connexion et réessaie. Sinon, tu peux installer Equalizer APO depuis sa page."), { tx("Réessayer"), tx("Ouvrir la page"), tx("Plus tard") }, again);
 }
 
 // Every 2 s while the installer may be running: rescan, and route the output to CABLE Input once it exists
@@ -2300,6 +2362,14 @@ void MainComponent::openMonitor()
     if (err.isNotEmpty()) DBG("monitor: " << err);
 }
 
+// Windows' sound was restarted (Equalizer APO, a driver): the devices still look open, but nothing passes any more
+void MainComponent::reopenSound()
+{
+    deviceManager.closeAudioDevice();
+    deviceManager.restartLastAudioDevice();
+    openMonitor();
+}
+
 void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate)
 {
     rate = sampleRate;
@@ -2312,6 +2382,7 @@ void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate
 void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
 {
     juce::ScopedNoDenormals noDenormals;  // biquads/echo/pitch leave tiny values that otherwise stall the FPU
+    played.fetch_add(info.numSamples, std::memory_order_relaxed);
     auto& buf = *info.buffer;
     if (buf.getNumChannels() < 2 || capacity == 0)
     {
@@ -2498,6 +2569,11 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     if (++ticks % 30 == 0) tellUpdate();
+    if (ticks % 150 == 0)  // every 5 s, and less and less often when opening again changes nothing
+    {
+        silent = played.exchange(0) < (int) rate && (silent > 0 || deviceManager.getCurrentAudioDevice() != nullptr) ? silent + 1 : 0;
+        if (silent > 0 && juce::isPowerOfTwo(silent)) reopenSound();
+    }
     game->tick(!barred);
     if (barred)
     {

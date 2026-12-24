@@ -67,6 +67,9 @@ private:
     void askPremium(const juce::String& why);
     void installCable();
     void watchCable();
+    void installApo(bool on);
+    void apoInstalled(vx::ApoDone, bool on);
+    void reopenSound();
     void routePcSound(bool force);
     void deviceStatus();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
@@ -138,7 +141,9 @@ private:
     bool maximised = false, dragging = false;
     int cableWatchTicks = 0, ticks = 0;
     bool pcAuto = true;  // put the PC's sound back on the headphones when Windows sends it into CABLE  // > 0 while waiting for "CABLE Input" to appear after the installer ran
-    std::atomic<bool> cableBusy { false };
+    std::atomic<bool> cableBusy { false }, apoBusy { false };
+    std::atomic<int> played { 0 };  // samples since the last look, every 5 s
+    int silent = 0;                 // how many looks in a row found less than a second of sound
     juce::ThreadPool jobs { 1 };  // last: joined before the rest is destroyed
 
     std::unique_ptr<ui::AccountSheet> sheet;  // the account window, while it is open

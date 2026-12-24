@@ -57,7 +57,7 @@ public:
             now = findProgram(exe.substr(from, to - from));
             from = to + 1;
         }
-        if (now == pid) return;
+        if (now == pid && (now == 0 || loop.state() != Loopback::State::off)) return;
         pid = now;
         if (now == 0) loop.stop();
         else loop.start(now, heard);

@@ -13,11 +13,17 @@ bool setDefaultDevice(const std::string& nameUtf8, bool input);  // makes it the
 bool keyDown(int keyCode);  // key held anywhere in Windows, even while a game has the focus (soundboard binds)
 bool animationsOff();        // Windows' setting "animation effects"
 
-// Equalizer APO, the engine that changes what the PC plays (Apo.h): where it reads its settings ("" when it is not installed), and whether the
-// default output goes through it. Its own window is where the devices are ticked
-struct ApoPlace { std::string config; bool here = false; };
+// Equalizer APO, the engine that changes what the PC plays (Apo.h): where it reads its settings ("" when it is not installed), whether the
+// default output goes through it, and whether it is recent enough for setUpApo() without its installer
+struct ApoPlace { std::string config; bool here = false, recent = false; };
 ApoPlace apoPlace();
-void openApoWindow();
+
+// Puts it on the default output, none of its own windows opened. installer: its official file, just downloaded; "": it is already on this PC.
+// Windows asks the player once, in front of the window given here; then a second Visxeur, with administrator rights, does the work: apoWork(), whose
+// result is its exit code. Takes up to a minute, not on the UI thread. going: called while it works, false stops waiting for it
+enum class ApoDone { failed, works, restart, refused };  // restart: it is in place, but only a restart of the PC will tell
+ApoDone setUpApo(const std::string& installer, void* window, const std::function<bool()>& going);
+ApoDone apoWork(const std::string& output, const std::string& installer);
 
 // The voices installed with Windows, French ones first, and one of them reading a sentence (48 kHz mono; takes a moment, not on the UI thread)
 struct Speaker { std::string id, name; };

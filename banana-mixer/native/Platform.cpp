@@ -16,12 +16,15 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <aclapi.h>
 #include <audioclient.h>
 #include <audiopolicy.h>
+#include <bcrypt.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
 #include <sapi.h>
+#pragma comment(lib, "bcrypt.lib")
 
 namespace {
 const PROPERTYKEY kFriendlyName { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
@@ -85,29 +88,43 @@ IMMDeviceEnumerator* enumerator()
     return e;
 }
 
-std::wstring apoValue(const wchar_t* name)
+// HKEY_LOCAL_MACHINE: a text, "" when there is none
+std::wstring kept(const std::wstring& key, const std::wstring& name)
 {
     wchar_t s[600] {};
     DWORD size = sizeof s;
-    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\EqualizerAPO", name, RRF_RT_REG_SZ, nullptr, s, &size) == ERROR_SUCCESS ? s : L"";
+    return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name.c_str(), RRF_RT_REG_SZ, nullptr, s, &size) == ERROR_SUCCESS ? s : L"";
+}
+
+const std::wstring kApo = L"SOFTWARE\\EqualizerAPO", kOutputs = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render\\";
+const wchar_t* const kBefore = L"{EACD2258-FCAC-4FF4-B36D-419E924A6D79}";  // the two halves of the engine, before and after the mix
+const wchar_t* const kAfter = L"{EC1CC9CE-FAED-4822-828A-82A81A6F018F}";
+const wchar_t* const kNoEffects = L"{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5";  // Windows' setting that switches off every effect of an output
+
+// The Windows default output, as the registry names it: "{...}"
+std::wstring defaultOutput()
+{
+    Com com;
+    Ptr<IMMDeviceEnumerator> en { enumerator() };
+    Ptr<IMMDevice> dev;
+    LPWSTR id = nullptr;
+    if (!en.p || FAILED(en->GetDefaultAudioEndpoint(eRender, eMultimedia, &dev.p)) || FAILED(dev->GetId(&id))) return {};
+    const std::wstring whole(id);
+    CoTaskMemFree(id);
+    return whole.substr(whole.rfind(L'{'));
 }
 } // namespace
 
 vx::ApoPlace vx::apoPlace()
 {
     ApoPlace place;
-    place.config = utf8(apoValue(L"ConfigPath").c_str());
+    place.config = utf8(kept(kApo, L"ConfigPath").c_str());
     if (place.config.empty()) return place;
-    Com com;
-    Ptr<IMMDeviceEnumerator> en { enumerator() };
-    Ptr<IMMDevice> dev;
-    LPWSTR id = nullptr;
-    if (!en.p || FAILED(en->GetDefaultAudioEndpoint(eRender, eMultimedia, &dev.p)) || FAILED(dev->GetId(&id))) return place;
-    const std::wstring whole(id);
-    CoTaskMemFree(id);
+    int major = 0, minor = 0;
+    swscanf_s(kept(L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EqualizerAPO", L"DisplayVersion").c_str(), L"%d.%d", &major, &minor);
+    place.recent = major * 100 + minor >= 104;  // the first that says whether it runs
     HKEY key = nullptr;
-    const auto path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render\\" + whole.substr(whole.rfind(L'{')) + L"\\FxProperties";
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return place;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, (kOutputs + defaultOutput() + L"\\FxProperties").c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) return place;
     wchar_t name[300], data[1000];
     for (DWORD i = 0;; ++i)
     {
@@ -117,22 +134,12 @@ vx::ApoPlace vx::apoPlace()
         if (r == ERROR_MORE_DATA) continue;
         if (r != ERROR_SUCCESS) break;
         _wcsupr_s(data);
-        // the two halves of the engine, before and after the mix
-        place.here = place.here || wcsstr(data, L"EACD2258-FCAC-4FF4-B36D-419E924A6D79") != nullptr || wcsstr(data, L"EC1CC9CE-FAED-4822-828A-82A81A6F018F") != nullptr;
+        place.here = place.here || wcsstr(data, kBefore) != nullptr || wcsstr(data, kAfter) != nullptr;
     }
+    DWORD off = 0, size = sizeof off;
+    if (RegGetValueW(key, nullptr, kNoEffects, RRF_RT_REG_DWORD, nullptr, &off, &size) == ERROR_SUCCESS && off != 0) place.here = false;
     RegCloseKey(key);
     return place;
-}
-
-void vx::openApoWindow()
-{
-    const auto dir = apoValue(L"InstallPath");
-    for (auto* exe : { L"\\DeviceSelector.exe", L"\\Configurator.exe" })  // its name since 1.4, and before
-        if (GetFileAttributesW((dir + exe).c_str()) != INVALID_FILE_ATTRIBUTES)
-        {
-            ShellExecuteW(nullptr, nullptr, (dir + exe).c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);  // from its own folder, or it does not start
-            return;
-        }
 }
 
 std::string vx::defaultDeviceName(bool input)
@@ -375,7 +382,8 @@ struct vx::Loopback::Impl
         while (WaitForMultipleObjects(2, next, FALSE, 1000) != WAIT_OBJECT_0)
         {
             UINT32 frames = 0;
-            while (SUCCEEDED(capture->GetNextPacketSize(&frames)) && frames > 0)
+            HRESULT alive;
+            while (SUCCEEDED(alive = capture->GetNextPacketSize(&frames)) && frames > 0)
             {
                 BYTE* data = nullptr;
                 DWORD about = 0;
@@ -383,11 +391,315 @@ struct vx::Loopback::Impl
                 heard((about & AUDCLNT_BUFFERFLAGS_SILENT) != 0 ? silence.data() : (const float*) data, (int) std::min<UINT32>(frames, 48000));
                 capture->ReleaseBuffer(frames);
             }
+            if (FAILED(alive)) { state = State::off; return true; }  // Windows' sound was restarted: the one who listens starts again
         }
         client->Stop();
         return true;
     }
 };
+
+// ---------------------------------------------------------------- Equalizer APO, put in place: what its own window does when an output is ticked in it
+
+namespace
+{
+// Its installer 1.4.2 for 64-bit Windows, as its site gives it (whose MD5 for it is 410aab9749ae4673b950bc29a4eb226f). No other file is ever run
+// shortcut: Windows on ARM needs another one, the player is sent to the site there
+const char* const kInstaller = "7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa";
+
+// That file, held so that nobody can change it while it is used. INVALID_HANDLE_VALUE: it is another one
+HANDLE official(const std::wstring& path)
+{
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return file;
+    std::vector<UCHAR> all(13000000);
+    UCHAR sum[32] {};
+    DWORD size = 0;
+    std::string hex;
+    if (ReadFile(file, all.data(), (DWORD) all.size(), &size, nullptr) && BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, all.data(), size, sum, sizeof sum) == 0)
+        for (auto x : sum) { char two[3]; std::snprintf(two, sizeof two, "%02x", x); hex += two; }
+    if (hex == kInstaller) return file;
+    CloseHandle(file);
+    return INVALID_HANDLE_VALUE;
+}
+
+bool install(const std::wstring& path)
+{
+    const HANDLE file = official(path);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    STARTUPINFOW how {};
+    how.cb = sizeof how;
+    PROCESS_INFORMATION it {};
+    std::wstring line = L"\"" + path + L"\" /S";
+    DWORD code = 1;
+    if (CreateProcessW(path.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &it))
+    {
+        // Even silent, it starts the window where the outputs are ticked and waits for it. Output does that part: the window is ended before it shows
+        for (int i = 0; i < 2400 && WaitForSingleObject(it.hProcess, 50) == WAIT_TIMEOUT; ++i)
+            for (auto& [pid, p] : processes())
+                if (p.parent == it.dwProcessId && p.exe == "DeviceSelector.exe")
+                    if (const HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pid)) { TerminateProcess(h, 0); CloseHandle(h); }
+        GetExitCodeProcess(it.hProcess, &code);  // 259: still there after two minutes
+        CloseHandle(it.hThread);
+        CloseHandle(it.hProcess);
+    }
+    CloseHandle(file);
+    return code == 0;
+}
+
+bool write(const std::wstring& key, const std::wstring& name, const std::wstring& text, DWORD type = REG_SZ)
+{
+    const std::wstring ended = text + L'\0';  // a list ends with two zeros
+    return RegSetKeyValueW(HKEY_LOCAL_MACHINE, key.c_str(), name.c_str(), type, ended.c_str(), (DWORD) ((text.size() + (type == REG_MULTI_SZ ? 2 : 1)) * sizeof(wchar_t))) == ERROR_SUCCESS;
+}
+void drop(const std::wstring& key, const std::wstring& name) { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.c_str(), name.c_str()); }
+bool there(const std::wstring& key, const std::wstring& name) { return RegGetValueW(HKEY_LOCAL_MACHINE, key.c_str(), name.c_str(), RRF_RT_ANY, nullptr, nullptr, nullptr) == ERROR_SUCCESS; }
+bool there(const std::wstring& key)
+{
+    HKEY h = nullptr;
+    const bool yes = RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.c_str(), 0, KEY_READ, &h) == ERROR_SUCCESS;
+    if (yes) RegCloseKey(h);
+    return yes;
+}
+
+// Some outputs are closed even to administrators: they become the owners and get the right to write, which its uninstaller needs as well
+bool allow(const std::wstring& key)
+{
+    auto name = L"MACHINE\\" + key;
+    BYTE admins[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof admins;
+    HANDLE token = nullptr;
+    TOKEN_PRIVILEGES owner {};
+    owner.PrivilegeCount = 1;
+    owner.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admins, &size) || !LookupPrivilegeValueW(nullptr, L"SeTakeOwnershipPrivilege", &owner.Privileges[0].Luid)
+        || !OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token)) return false;
+    AdjustTokenPrivileges(token, FALSE, &owner, 0, nullptr, nullptr);
+    CloseHandle(token);
+    PACL before = nullptr, after = nullptr;
+    PSECURITY_DESCRIPTOR whole = nullptr;
+    EXPLICIT_ACCESSW all {};
+    all.grfAccessPermissions = KEY_ALL_ACCESS;
+    all.grfAccessMode = SET_ACCESS;
+    all.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT;
+    BuildTrusteeWithSidW(&all.Trustee, admins);
+    const bool ok = SetNamedSecurityInfoW(name.data(), SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION, admins, nullptr, nullptr, nullptr) == ERROR_SUCCESS
+                 && GetNamedSecurityInfoW(name.c_str(), SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION, nullptr, nullptr, &before, nullptr, &whole) == ERROR_SUCCESS
+                 && SetEntriesInAclW(1, &all, before, &after) == ERROR_SUCCESS
+                 && SetNamedSecurityInfoW(name.data(), SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION, nullptr, nullptr, after, nullptr) == ERROR_SUCCESS;
+    LocalFree(after);
+    LocalFree(whole);
+    return ok;
+}
+
+// The service every sound of Windows goes through, stopped and started again with the ones that lean on it: a second or two of silence
+bool restartSound()
+{
+    struct Service { SC_HANDLE h; ~Service() { if (h != nullptr) CloseServiceHandle(h); } };
+    const Service all { OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT) };
+    const auto open = [&](const std::wstring& name) { return OpenServiceW(all.h, name.c_str(), SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS | SERVICE_ENUMERATE_DEPENDENTS); };
+    const auto reach = [](SC_HANDLE s, DWORD wanted)
+    {
+        SERVICE_STATUS now {};
+        for (int i = 0; i < 400 && QueryServiceStatus(s, &now); ++i, Sleep(50))
+        {
+            if (now.dwCurrentState == wanted) return true;
+            if (wanted == SERVICE_STOPPED && now.dwCurrentState == SERVICE_RUNNING) ControlService(s, SERVICE_CONTROL_STOP, &now);
+            if (wanted == SERVICE_RUNNING && now.dwCurrentState == SERVICE_STOPPED) StartServiceW(s, 0, nullptr);  // the first time is not always the right one
+        }
+        return false;
+    };
+    const Service sound { open(L"AudioSrv") };
+    std::vector<ENUM_SERVICE_STATUSW> leaning(1000);
+    DWORD more = 0, count = 0;
+    if (!EnumDependentServicesW(sound.h, SERVICE_ACTIVE, leaning.data(), (DWORD) (leaning.size() * sizeof leaning[0]), &more, &count)) count = 0;
+    bool ok = true;
+    for (DWORD i = 0; ok && i < count; ++i) ok = reach(Service { open(leaning[i].lpServiceName) }.h, SERVICE_STOPPED);
+    ok = ok && reach(sound.h, SERVICE_STOPPED);
+    ok = reach(sound.h, SERVICE_RUNNING) && ok;  // whatever happened above, the sound comes back
+    while (count-- > 0) StartServiceW(Service { open(leaning[count].lpServiceName) }.h, 0, nullptr);
+    return ok;
+}
+
+// One playback device and the effects Windows runs on it
+struct Output
+{
+    const std::wstring id, fx, notes;
+    std::map<int, std::wstring> was;  // the driver's own effect in each slot, or the marks its uninstaller knows: "!VALUE" nothing, "!KEY" no list at all
+    // The slots before and after the mix that the engine can take. Which ones Windows really uses depends on the driver: the likeliest first
+    std::vector<std::pair<int, int>> places { { 5, 7 }, { 5, 6 }, { 1, 2 } };
+
+    static std::wstring effect(int slot) { return L"{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}," + std::to_wstring(slot); }
+    static std::wstring modes(int slot) { return L"{d3993a3f-99c2-4402-b5ec-a92a0367664b}," + std::to_wstring(slot); }
+    static bool nothing(const std::wstring& v) { return v.empty() || v[0] == L'!'; }
+
+    explicit Output(const std::wstring& guid) : id(guid), fx(kOutputs + guid + L"\\FxProperties"), notes(kApo + L"\\Child APOs\\" + guid)
+    {
+        const bool none = !there(fx);
+        const auto has = [&](int slot) { return there(fx, effect(slot)); };
+        std::set<int> ours;
+        for (int slot : { 1, 2, 5, 6, 7 })
+        {
+            auto& v = was[slot] = none ? L"!KEY" : has(slot) ? kept(fx, effect(slot)) : L"!VALUE";
+            if (_wcsicmp(v.c_str(), kBefore) != 0 && _wcsicmp(v.c_str(), kAfter) != 0) continue;
+            ours.insert(slot);
+            v = L"!VALUE";
+        }
+        int first = 0;
+        if (!ours.empty())  // already there: the driver's own effects are in the notes
+        {
+            for (auto& [slot, v] : was) if (there(notes, effect(slot))) v = kept(notes, effect(slot));
+            first = ours.count(7) != 0 ? 0 : ours.count(5) + ours.count(6) != 0 ? 1 : 2;
+        }
+        else if (none || ((has(1) || has(2)) && !has(5) && !has(6) && !has(7) && !has(13) && !has(14) && !has(15))) first = 2;  // an old driver
+        else if (there(kOutputs + guid + L"\\Properties", L"{b3f8fa53-0004-438e-9003-51a46e139bfc},41")) first = 1;  // Bluetooth, two outputs in one
+        std::rotate(places.begin(), places.begin() + first, places.begin() + first + 1);
+    }
+
+    // The engine plays the driver's effects inside its own, and the notes let its uninstaller put everything back
+    bool take(int before, int after) const
+    {
+        HKEY list = nullptr;
+        const auto open = [&] { return RegCreateKeyExW(HKEY_LOCAL_MACHINE, fx.c_str(), 0, nullptr, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, nullptr, &list, nullptr) == ERROR_SUCCESS; };
+        if (!open() && (!allow(kOutputs + id) || !open())) return false;
+        RegCloseKey(list);
+
+        auto first = was.at(before), last = was.at(after);
+        if (nothing(first) && nothing(last)) { first = was.at(before == 1 ? 5 : 1); last = was.at(before == 1 ? 6 : 2); }
+        bool ok = write(notes, L"PreMixChild", nothing(first) ? L"" : first) && write(notes, L"PostMixChild", nothing(last) ? L"" : last)
+               && write(notes, L"AllowSilentBufferModification", L"false") && write(notes, L"Version", L"2");
+        for (auto& [slot, v] : was) ok = ok && write(notes, effect(slot), v);
+        if (was.at(1) == L"!KEY") ok = ok && write(fx, L"{b725f130-47ef-101a-a5f1-02608c9eebac},10", L"Equalizer APO");
+        if (!ok) return false;
+
+        for (auto& [slot, v] : was)
+        {
+            if (slot == before || slot == after)
+                ok = ok && write(fx, effect(slot), slot == before ? kBefore : kAfter)
+                  && (before == 1 || there(fx, modes(slot)) || write(fx, modes(slot), L"{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}", REG_MULTI_SZ));
+            else if (before == 1 || slot < 5 || nothing(v)) drop(fx, effect(slot));
+            else ok = ok && write(fx, effect(slot), v);  // back, if an earlier try had taken it
+        }
+        drop(fx, kNoEffects);
+        return ok;
+    }
+
+    // Restarts Windows' sound and plays a silence there. While the engine's settings name a pipe, each half that Windows loads says so in it, and
+    // says it again once the driver's effect runs inside. 30: all is well; 20: only the half after the mix, the one Apo.h needs; -1: no restart
+    static constexpr int kAll = 30, kEnough = 17;
+    int hear() const
+    {
+        const auto alone = [&](const wchar_t* child) { const auto c = kept(notes, child); return c.empty() || c == L"{00000000-0000-0000-0000-000000000000}"; };
+        bool runs[2][2] { { false, alone(L"PreMixChild") }, { false, alone(L"PostMixChild") } };
+        const auto score = [&] { return (runs[0][0] ? 10 : 0) + (runs[1][0] ? 20 : 0) - (runs[0][1] ? 0 : 1) - (runs[1][1] ? 0 : 2); };
+
+        SECURITY_DESCRIPTOR anyone {};  // Windows' sound engine has an account of its own
+        InitializeSecurityDescriptor(&anyone, SECURITY_DESCRIPTOR_REVISION);
+        SetSecurityDescriptorDacl(&anyone, TRUE, nullptr, FALSE);
+        SECURITY_ATTRIBUTES who { sizeof(SECURITY_ATTRIBUTES), &anyone, FALSE };
+        const HANDLE pipe = CreateNamedPipeW(L"\\\\.\\pipe\\VisxeurAudioApo", PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED, PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS, 1, 0, 1024, 0, &who);
+        if (pipe == INVALID_HANDLE_VALUE) return 0;
+        write(kApo, L"DeviceTestPipeName", L"VisxeurAudioApo");  // before the restart: another program may be the first to play there
+        const bool restarted = restartSound();
+        const auto end = GetTickCount64() + (restarted ? 4000 : 0);
+        std::thread player([&]
+        {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            for (bool started = false; !started && GetTickCount64() < end; Sleep(started ? 0 : 200))  // the output may need a moment to come back
+            {
+                Ptr<IMMDeviceEnumerator> en { enumerator() };
+                Ptr<IMMDevice> dev;
+                Ptr<IAudioClient> sound;
+                WAVEFORMATEX* format = nullptr;
+                started = en.p && SUCCEEDED(en->GetDevice((L"{0.0.0.00000000}." + id).c_str(), &dev.p))
+                       && SUCCEEDED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &sound.p)) && SUCCEEDED(sound->GetMixFormat(&format))
+                       && SUCCEEDED(sound->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 1000000, 0, format, nullptr));
+                CoTaskMemFree(format);
+            }
+            CoUninitialize();
+        });
+
+        OVERLAPPED step {};
+        step.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        DWORD got = 0;
+        const auto finished = [&](BOOL now)
+        {
+            const DWORD e = now ? ERROR_SUCCESS : GetLastError();
+            if (e == ERROR_PIPE_CONNECTED) return true;
+            if (e != ERROR_SUCCESS && e != ERROR_IO_PENDING) return false;
+            const auto t = GetTickCount64();
+            if (GetOverlappedResultEx(pipe, &step, &got, t < end ? (DWORD) (end - t) : 0, FALSE)) return true;
+            CancelIoEx(pipe, &step);
+            GetOverlappedResult(pipe, &step, &got, TRUE);
+            return false;
+        };
+        while (score() < kAll && GetTickCount64() < end)
+        {
+            char line[1024];  // {"deviceGuid":"{...}", "stage":"PostMix", "phase":"Initialize"}
+            if (finished(ConnectNamedPipe(pipe, &step)) && finished(ReadFile(pipe, line, sizeof line, nullptr, &step)))
+            {
+                auto said = wide(std::string(line, got)), mine = id;
+                for (auto* s : { &said, &mine }) CharLowerBuffW(s->data(), (DWORD) s->size());
+                if (said.find(mine) != std::wstring::npos) runs[said.find(L"postmix") != std::wstring::npos][said.find(L"childapo") != std::wstring::npos] = true;
+            }
+            DisconnectNamedPipe(pipe);
+        }
+        CloseHandle(pipe);
+        CloseHandle(step.hEvent);
+        drop(kApo, L"DeviceTestPipeName");
+        player.join();
+        return restarted ? score() : -1;
+    }
+};
+}
+
+vx::ApoDone vx::apoWork(const std::string& output, const std::string& installer)
+{
+    const auto id = wide(output);
+    GUID known;
+    if (FAILED(IIDFromString(id.c_str(), &known)) || !there(kOutputs + id) || (!installer.empty() && !install(wide(installer)))) return ApoDone::failed;
+    const DWORD yes = 1;  // else Windows only takes signed effects; its installer sets it too
+    RegSetKeyValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Audio", L"DisableProtectedAudioDG", REG_DWORD, &yes, sizeof yes);
+
+    const Output out(id);
+    auto best = out.places.front();
+    int top = 0;
+    for (auto place : out.places)
+    {
+        if (!out.take(place.first, place.second)) return ApoDone::failed;
+        const int score = out.hear();
+        if (score < 0) return ApoDone::restart;
+        if (score == Output::kAll) return ApoDone::works;
+        if (score > top) { top = score; best = place; }
+    }
+    return out.take(best.first, best.second) && restartSound() && top >= Output::kEnough ? ApoDone::works : ApoDone::restart;
+}
+
+vx::ApoDone vx::setUpApo(const std::string& installer, void* window, const std::function<bool()>& going)
+{
+    Com com;
+    USHORT mine = 0, pc = 0;
+    const auto id = defaultOutput();
+    const HANDLE file = installer.empty() ? nullptr : official(wide(installer));
+    if (file != nullptr && file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    if (id.empty() || file == INVALID_HANDLE_VALUE || (IsWow64Process2(GetCurrentProcess(), &mine, &pc) && pc == IMAGE_FILE_MACHINE_ARM64)) return ApoDone::failed;
+    wchar_t me[2000] {};
+    GetModuleFileNameW(nullptr, me, 2000);
+    const auto what = L"--apo " + id + L" \"" + wide(installer) + L"\"";
+    SHELLEXECUTEINFOW ask {};
+    ask.cbSize = sizeof ask;
+    ask.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    ask.hwnd = (HWND) window;
+    ask.lpVerb = L"runas";
+    ask.lpFile = me;
+    ask.lpParameters = what.c_str();
+    ask.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&ask) || ask.hProcess == nullptr) return GetLastError() == ERROR_CANCELLED ? ApoDone::refused : ApoDone::failed;
+    DWORD code = 0;
+    while (going() && WaitForSingleObject(ask.hProcess, 100) == WAIT_TIMEOUT) {}
+    GetExitCodeProcess(ask.hProcess, &code);
+    CloseHandle(ask.hProcess);
+    return code == (DWORD) ApoDone::works ? ApoDone::works : code == (DWORD) ApoDone::restart ? ApoDone::restart : ApoDone::failed;
+}
 
 #else
 // On Linux, for testing the interface only: the program is whatever plays into the test sound server's "appli" output
@@ -416,9 +728,23 @@ bool vx::speak(const std::string& text, const std::string&, std::vector<int16_t>
     for (size_t i = 0; i < pcm.size(); ++i) pcm[i] = (int16_t) ((i / 200) % 2 != 0 ? 5000 : -5000);
     return true;
 }
-// VISXEUR_APO: a folder that stands for the engine's
-vx::ApoPlace vx::apoPlace() { const char* dir = std::getenv("VISXEUR_APO"); return { dir != nullptr ? dir : "", dir != nullptr && std::getenv("VISXEUR_APO_AWAY") == nullptr }; }
-void vx::openApoWindow() {}
+// VISXEUR_APO: a folder that stands for the engine's. VISXEUR_APO_SETUP: the one it gets once it is installed, or "restart", "refused", "failed"
+vx::ApoPlace vx::apoPlace()
+{
+    const char* dir = std::getenv("VISXEUR_APO");
+    return { dir != nullptr ? dir : "", dir != nullptr && std::getenv("VISXEUR_APO_AWAY") == nullptr, std::getenv("VISXEUR_APO_SETUP") != nullptr };
+}
+vx::ApoDone vx::setUpApo(const std::string&, void*, const std::function<bool()>& going)
+{
+    const char* set = std::getenv("VISXEUR_APO_SETUP");
+    const std::string end = set != nullptr ? set : "failed";
+    for (int i = 0; i < 25 && end != "refused" && going(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (end[0] != '/') return end == "restart" ? ApoDone::restart : end == "refused" ? ApoDone::refused : ApoDone::failed;
+    setenv("VISXEUR_APO", set, 1);
+    unsetenv("VISXEUR_APO_AWAY");
+    return ApoDone::works;
+}
+vx::ApoDone vx::apoWork(const std::string&, const std::string&) { return ApoDone::failed; }
 std::string vx::defaultDeviceName(bool input) { return input ? "" : "Casque de test"; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 bool vx::animationsOff() { return false; }
