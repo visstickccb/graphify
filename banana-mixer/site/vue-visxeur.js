@@ -24,6 +24,7 @@ var vxFiltre = "", vxCherche = "";
 var VX_GRADES = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", staff: "Staff", ceo: "Creator" }, VX_TEINTES = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", staff: "#7fd0ff", ceo: "#ff4d5e" };
 function vueVisxeur() {
   $("#vue").innerHTML = '<h2>Joueurs</h2><p class="intro">Un seul compte pour Visxeur Audio et VX Optic. Un grade changé ici change aussi sur Discord.</p><div id="vx-chiffres" class="chiffres"><p class="chargement">Chargement…</p></div>' +
+    '<section class="bloc" style="margin-top:16px"><h3>Essai Premium des nouveaux comptes</h3><p style="margin:4px 0 10px;color:var(--doux);font-size:14px">Premium offert automatiquement à chaque nouveau compte, en heures. 0 = aucun essai.</p><div class="rangee"><input id="vx-essai" type="number" min="0" max="720" step="1" style="width:90px" aria-label="Heures d\'essai"> <span style="color:var(--doux)">heures</span> <button type="button" id="vx-essai-ok" class="btn btn-nacre">Enregistrer</button></div></section>' +
     '<section class="bloc" style="margin-top:16px"><div class="cherche"><input id="vx-cherche" type="search" placeholder="Pseudo, e-mail ou Discord" aria-label="Chercher un joueur" value="' + e(vxCherche) + '"></div><div class="segments" id="vx-filtres" style="background:var(--fond)"></div><div id="vx-comptes" style="margin-top:8px"><p class="chargement">Chargement…</p></div></section>' +
     '<section class="bloc" style="margin-top:16px" id="vx-graphe"><div class="bloc-tete"><h3>Page de téléchargement, 30 derniers jours</h3><div class="segments" style="background:var(--fond)">' + ["audio", "optic"].map(function (a) { return '<button type="button" data-vx-app="' + a + '" aria-pressed="' + (a === vxApp) + '">' + NOMS_APPLIS[a] + "</button>"; }).join("") + "</div></div>" +
     '<p id="vx-legende" style="margin:0 0 8px;font-size:14px"></p><div id="vx-courbe"></div><details style="margin-top:8px"><summary style="cursor:pointer;color:var(--doux);font-size:14px">Voir le détail par jour</summary><div id="vx-table" style="font-size:14px;max-height:220px;overflow:auto;margin-top:6px"></div></details></section>';
@@ -60,5 +61,10 @@ function vueVisxeur() {
   }
   $("#vx-cherche").addEventListener("input", function () { vxCherche = this.value.trim(); if (d) liste(); });
   chacun("[data-vx-app]", function (b) { b.addEventListener("click", function () { vxApp = b.getAttribute("data-vx-app"); chacun("[data-vx-app]", function (x) { x.setAttribute("aria-pressed", String(x === b)); }); if (d) graphe(); }); });
+  api("/api/visxeur/essai").then(function (r) { if ($("#vx-essai")) $("#vx-essai").value = r.heures; }).catch(function () {});
+  $("#vx-essai-ok").addEventListener("click", function () {
+    var h = Number($("#vx-essai").value);
+    api("/api/visxeur/essai", { methode: "POST", corps: { heures: h } }).then(function (r) { toast(r.heures ? "Essai réglé sur " + r.heures + " h" : "Plus d'essai pour les nouveaux comptes"); }).catch(function (err) { toast(err.message, true); });
+  });
   charger();
 }

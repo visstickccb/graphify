@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -726,6 +726,9 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 
   const compteP = db.prepare("SELECT id FROM vx_comptes LIMIT 1").get().id, offert = (await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 3 })).d.fin; assert.ok(offert > Date.now() + 2.9 * 86400000);
   assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 2 })).d.fin - offert, 2 * 86400000, "days add up"); assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: -4 })).code, 400);
+  assert.equal((await outil("GET", "/api/visxeur/essai")).d.heures, 2, "trial defaults to 2h");
+  assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 48 })).d.heures, 48); assert.equal((await outil("GET", "/api/visxeur/essai")).d.heures, 48);
+  assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 999 })).code, 400); assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 0 })).d.heures, 0, "0 = no trial");
   db.exec("INSERT INTO vx_configs (id, compte_id, titre, micro, casque, reglages, cree, type) VALUES (9001, " + compteP + ", 'Mon clip', '', '', '{}', 1, 'clip'); INSERT INTO vx_clips (config_id, salon, message, duree) VALUES (9001, '888', '44', 10)");
   assert.equal((await outil("DELETE", "/api/forum/9001")).code, 200); assert.equal(vers("DELETE", "/channels/888/messages/44").length, 1); assert.equal((await outil("GET", "/api/forum")).d.some(x => x.id === 9001), false);
   assert.equal((await outil("POST", "/api/message", { salon: "../x", texte: "a" })).code, 400); await outil("POST", "/api/message", { salon: "1578930924823777320", texte: "Salut @everyone" }); assert.deepEqual(appels[0].corps.allowed_mentions, { parse: ["users"] });
@@ -737,6 +740,43 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   await outil("POST", "/api/automatismes", { cle: "tickets", actif: true }); assert.match((await clic("ticket_sujet", "12", { values: ["bot"] })).dit, /Ton ticket est ouvert/);
   delete globalThis.__config.automatismes_coupes; db.exec("DELETE FROM patch_notes; DELETE FROM tickets; UPDATE vx_comptes SET essai_fin = 0");
   globalThis.__discord = avantD; globalThis.fetch = avantF;
+}
+// Bot commands: /invitations, /premium (Staff), /avertir + /sanctions, /clip
+{
+  const avantD = globalThis.__discord, dm = [];
+  globalThis.__discord = async (chemin, corps) => {
+    if (chemin === "/users/@me/channels") return { ok: true, code: 200, data: { id: "dm9" } };
+    if (chemin === "/channels/dm9/messages") { dm.push(corps.content); return { ok: true, code: 200 }; }
+    if (/\/channels\/888\/messages$/.test(chemin)) { globalThis.__clip = corps.content; return { ok: true, code: 200 }; }
+    return { ok: true, code: 200, data: {} }; // members-search: no members array -> gwInvitations falls back to __liens
+  };
+  const A = "700000000000000011", B = "700000000000000012", P = "700000000000000500", W = "700000000000000600";
+  const it = (id, roles = []) => ({ application_id: "A", token: "T", member: { user: { id, username: "u", global_name: "U" }, roles } });
+  const dire = async (fn, id, args = {}, roles = []) => { globalThis.__reponse = null; await fn(env, it(id, roles), args); return globalThis.__reponse; };
+
+  globalThis.__liens = { a: [5, A], b: [2, B] };
+  assert.match(await dire(mod.vxInvitationsCmd, A), /5 invitations.*1ᵉʳ sur 2/s, "invitations + rank, self");
+  assert.match(await dire(mod.vxInvitationsCmd, "caller", { membre: B }), /2 invitations.*2ᵉ sur 2/s, "invitations of another member");
+  delete globalThis.__liens;
+
+  db.prepare("INSERT INTO vx_comptes (nom, discord_id, cree) VALUES ('p', ?, 1)").run(P);
+  assert.match(await dire(mod.vxPremiumCmd, "chef", { membre: "700000000000000404", jours: 3 }), /pas encore relié/, "premium needs a linked account");
+  assert.match(await dire(mod.vxPremiumCmd, "chef", { membre: P, jours: 3 }), /3 jours de Premium/);
+  assert.ok(db.prepare("SELECT essai_fin FROM vx_comptes WHERE discord_id=?").get(P).essai_fin > Date.now() + 2.9 * 86400000, "premium days applied");
+  assert.match(await dire(mod.vxPremiumCmd, "chef", { membre: P, jours: 0 }), /Entre 1 et 365/);
+
+  assert.match(await dire(mod.vxAvertirCmd, "chef", { membre: W, raison: "spam" }), /averti \(n°1\)/);
+  await dire(mod.vxAvertirCmd, "chef", { membre: W, raison: "encore" });
+  assert.equal(dm.length, 2, "the warned member is DMed each time");
+  assert.match(await dire(mod.vxSanctionsCmd, "chef", { membre: W }), /2 avertissements[\s\S]*encore[\s\S]*spam/, "sanctions list, newest first");
+  assert.match(await dire(mod.vxSanctionsCmd, "chef", { membre: "700000000000000777" }), /aucun avertissement/);
+
+  assert.match(await dire(mod.vxClipCmd, "700000000000000404", { lien: "https://x/c" }), /Relie d'abord/, "clip needs a linked account");
+  assert.match(await dire(mod.vxClipCmd, P, { lien: "pas-un-lien" }), /https:/, "clip needs an https link");
+  assert.match(await dire(mod.vxClipCmd, P, { lien: "https://tiktok.com/@a/video/1" }), /dans <#888>/);
+  assert.match(globalThis.__clip, /a partagé un clip/);
+  assert.match(await dire(mod.vxClipCmd, P, { lien: "https://tiktok.com/@a/video/2" }), /Attends un peu/, "30 s cooldown");
+  globalThis.__discord = avantD; delete mod.MEMOIRE.clip;
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

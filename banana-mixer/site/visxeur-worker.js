@@ -39,6 +39,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS gw (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, texte TEXT, jours INTEGER, gagnants INTEGER, invitations INTEGER, fin INTEGER, statut TEXT DEFAULT 'ouvert', message_id TEXT, channel_id TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS gw_participants (gw_id INTEGER, membre TEXT, nom TEXT, date INTEGER, gagne INTEGER DEFAULT 0, donne INTEGER DEFAULT 0, PRIMARY KEY (gw_id, membre))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS tickets (id INTEGER PRIMARY KEY AUTOINCREMENT, membre TEXT, sujet TEXT, salon TEXT, cree INTEGER, statut TEXT DEFAULT 'ouvert')"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avertissements (id INTEGER PRIMARY KEY AUTOINCREMENT, membre TEXT, par TEXT, raison TEXT, date INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS patch_notes (id TEXT PRIMARY KEY, note TEXT, cree INTEGER, statut TEXT DEFAULT 'brouillon')"),
   ]);
   await env.DB.prepare("ALTER TABLE patch_notes ADD COLUMN publier_a INTEGER").run().catch(() => {}); // heure de publication choisie
@@ -167,7 +168,8 @@ async function vxIdentite(env, request, cle, valeur, infos) {
   }
   const r = await env.DB.prepare("INSERT INTO vx_comptes (" + cle + ", " + champs.join(", ") + ", cree, vu) VALUES (?" + ", ?".repeat(champs.length) + ", ?, ?) RETURNING id")
     .bind(valeur, ...champs.map(k => infos[k]), Date.now(), Date.now()).first();
-  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + VX_ESSAI_MS, r.id).run();
+  const essaiH = await lire(env, "vx_essai_heures"); // durée réglable sur le panel ; vide = 2 h, "0" = pas d'essai
+  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + (essaiH == null || essaiH === "" ? VX_ESSAI_MS : Math.max(0, Number(essaiH)) * 3600000), r.id).run();
   await log(env, "👤 **Nouveau compte** n° " + r.id + " : " + (cle === "discord_id" ? "<@" + valeur + "> (" + infos.discord_nom + "), avec Discord" : infos.nom.split("@")[0] + ", avec Google"), VERT, LOG_COMPTES).catch(() => {}); // un log raté n'empêche pas la connexion
   return { compteId: r.id, session: await vxNouvelleSession(env, r.id, "web") };
 }
@@ -1141,6 +1143,7 @@ async function moncompte(env, it) {
   const champs = [{ name: "Grade", value: nom + (fin && rang === "premium" ? " offert, jusqu'au <t:" + fin + ":f> (<t:" + fin + ":R>)" : "") }];
   champs.push({ name: "Invitations", value: n === null ? "Discord ne les donne pas pour l'instant. Réessaie dans une minute." : "**" + gwNombre(n, "ami") + "**" + (suivant ? ". Encore " + (suivant[0] - n) + " pour gagner " + invJours(suivant[1]) + " de Premium." : ". Tu as tout débloqué, merci !") });
   if (attente.j) champs.push({ name: "En attente", value: "**" + invJours(attente.j) + " de Premium** à activer : relie ton compte ci-dessous." });
+  champs.push({ name: "Tes applis", value: "VX Optic et Visxeur Audio : " + env.URL_BOT + "/visxeur/telecharger" });
   champs.push({ name: "Compte Visxeur", value: c ? "Relié à ton Discord ✅" : "Pas encore relié. Connecte-toi avec Discord pour retrouver ton grade dans les applis." });
   await discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { allowed_mentions: { parse: [] },
     embeds: [{ color: couleur, title: texte(u.global_name || u.username, 60), fields: champs }],
@@ -1240,6 +1243,69 @@ const VX_ROLE_CREATOR = "1578930906968887299", VX_SALON_SUPPORT = "1578930924823
 const editer = (env, it, content, components = []) => discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { content, components, allowed_mentions: { parse: [] } });
 
 // Renvoie la réponse à donner tout de suite à Discord, ou null si le bouton n'est pas d'ici
+// ---------- Commandes du bot : /premium, /avertir, /sanctions, /invitations, /clip ----------
+const estIdDiscord = s => /^\d{17,20}$/.test(String(s || ""));
+
+// /invitations [membre] : nombre d'invitations et rang (tout le monde)
+async function vxInvitationsCmd(env, it, o) {
+  const inv = await gwInvitations(env);
+  if (!inv) return repondre(env, it, "⚠️ Discord ne donne pas les invitations pour l'instant. Réessaie dans une minute.", false);
+  const id = estIdDiscord(o.membre) ? o.membre : it.member.user.id;
+  const n = inv.n[id] || 0, tous = Object.values(inv.n).filter(x => x > 0);
+  const rang = tous.filter(x => x > n).length + 1, suivant = INV_PALIERS.find(([a]) => a > n);
+  return repondre(env, it, "📨 <@" + id + "> : **" + gwNombre(n, "invitation") + "**" + (n ? " — " + rang + (rang === 1 ? "ᵉʳ" : "ᵉ") + " sur " + tous.length : "") + ".\n" +
+    (suivant ? "Encore **" + (suivant[0] - n) + "** pour gagner " + invJours(suivant[1]) + " de Premium." : n ? "Tout débloqué, merci !" : "Invite des amis avec ton lien pour gagner du Premium."));
+}
+
+// /premium @membre <jours> : le Staff offre du Premium (compte relié à Discord)
+async function vxPremiumCmd(env, it, o) {
+  const id = o.membre, jours = Math.round(Number(o.jours));
+  if (!estIdDiscord(id)) return repondre(env, it, "⚠️ Choisis un membre.", false);
+  if (!(jours >= 1 && jours <= 365)) return repondre(env, it, "⚠️ Entre 1 et 365 jours.", false);
+  const c = await env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) + ? WHERE discord_id = ? RETURNING essai_fin").bind(Date.now(), jours * 86400000, id).first();
+  if (!c) return repondre(env, it, "⚠️ <@" + id + "> n'a pas encore relié son Discord. Dis-lui de se connecter sur " + env.URL_BOT + "/visxeur, puis réessaie.", false);
+  await log(env, "✨ **Premium** : " + gwNombre(jours, "jour") + " à <@" + id + "> par <@" + it.member.user.id + ">", 0x5EE6A8);
+  return repondre(env, it, "✅ **" + gwNombre(jours, "jour") + " de Premium** pour <@" + id + "> (jusqu'au <t:" + Math.floor(c.essai_fin / 1000) + ":D>). Actif dans VX Optic et Visxeur Audio.");
+}
+
+// /avertir @membre <raison> : le Staff note un avertissement (dans les logs sanctions)
+async function vxAvertirCmd(env, it, o) {
+  const id = o.membre, raison = texte(o.raison, 400);
+  if (!estIdDiscord(id)) return repondre(env, it, "⚠️ Choisis un membre.", false);
+  if (!raison) return repondre(env, it, "⚠️ Donne une raison.", false);
+  await env.DB.prepare("INSERT INTO vx_avertissements (membre, par, raison, date) VALUES (?, ?, ?, ?)").bind(id, it.member.user.id, raison, Date.now()).run();
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_avertissements WHERE membre = ?").bind(id).first()).n;
+  await log(env, "⚠️ **Avertissement** n°" + n + " : <@" + id + "> (`" + id + "`) par <@" + it.member.user.id + ">\nRaison : " + raison, 0xFFC857, LOG_SANCTIONS);
+  const dm = await discord(env, "POST", "/users/@me/channels", { recipient_id: id }).catch(() => null);
+  if (dm && dm.ok) await discord(env, "POST", "/channels/" + dm.data.id + "/messages", { content: "⚠️ Tu as reçu un **avertissement** sur le Discord Visxeur :\n> " + raison }).catch(() => {});
+  return repondre(env, it, "✅ <@" + id + "> averti (n°" + n + "). Noté dans les logs.");
+}
+
+// /sanctions @membre : liste des avertissements (Staff)
+async function vxSanctionsCmd(env, it, o) {
+  const id = o.membre;
+  if (!estIdDiscord(id)) return repondre(env, it, "⚠️ Choisis un membre.", false);
+  const l = (await env.DB.prepare("SELECT raison, par, date FROM vx_avertissements WHERE membre = ? ORDER BY date DESC, id DESC LIMIT 15").bind(id).all()).results;
+  if (!l.length) return repondre(env, it, "✅ <@" + id + "> n'a aucun avertissement.");
+  return repondre(env, it, "📋 **" + gwNombre(l.length, "avertissement") + "** pour <@" + id + "> :\n" +
+    l.map((x, i) => "**" + (i + 1) + ".** <t:" + Math.floor(x.date / 1000) + ":d> — " + texte(x.raison, 200) + " _(par <@" + x.par + ">)_").join("\n"));
+}
+
+// /clip <lien> : partage un clip dans #clips (tout compte relié), court délai anti-spam
+async function vxClipCmd(env, it, o) {
+  const lien = texte(o.lien, 300), u = it.member.user, now = Date.now();
+  if (!/^https:\/\/\S+$/i.test(lien)) return repondre(env, it, "⚠️ Donne un lien qui commence par https://", false);
+  if (!(await env.DB.prepare("SELECT 1 AS x FROM vx_comptes WHERE discord_id = ?").bind(u.id).first())) return repondre(env, it, "⚠️ Relie d'abord ton compte sur " + env.URL_BOT + "/visxeur.", false);
+  (MEMOIRE.clip ||= {});
+  if (now - (MEMOIRE.clip[u.id] || 0) < 30000) return repondre(env, it, "⏳ Attends un peu avant de repartager un clip.", false);
+  const salon = await salonId(env, "clips");
+  if (!salon) return repondre(env, it, "⚠️ Le salon des clips est introuvable.", false);
+  const r = await discord(env, "POST", "/channels/" + salon + "/messages", { content: "🎬 **" + texte(u.global_name || u.username, 60) + "** a partagé un clip :\n" + lien, allowed_mentions: { parse: [] } });
+  if (!r.ok) return repondre(env, it, "⚠️ Envoi impossible (" + r.code + ").", false);
+  MEMOIRE.clip[u.id] = now;
+  return repondre(env, it, "✅ Ton clip est dans <#" + salon + "> !");
+}
+
 function botClic(env, it, ctx) {
   const id = String(((it.type === 3 || it.type === 5) && it.data && it.data.custom_id) || ""), m = it.member; // 5 : formulaire envoyé
   const faire = (p, type) => {
@@ -1602,6 +1668,13 @@ async function panelOutils(env, request, p) {
     const x = await vxPublicationSupprimer(env, Number(r[1]));
     if (x.ok) await noter(env, "Retiré du forum : " + f.titre);
     return x;
+  }
+  if (p === "/api/visxeur/essai" && m === "GET") { const h = await lire(env, "vx_essai_heures"); return json({ heures: h == null || h === "" ? 2 : Number(h) }); }
+  if (p === "/api/visxeur/essai" && m === "POST") {
+    const h = Number(d.heures);
+    if (!(h >= 0 && h <= 720)) return non("Entre 0 et 720 heures (0 = pas d'essai).");
+    await ecrire(env, "vx_essai_heures", String(h));
+    return json({ ok: true, heures: h });
   }
   if (p === "/api/visxeur/offrir" && m === "POST") {
     const jours = Math.round(Number(d.jours));
