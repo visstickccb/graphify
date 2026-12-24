@@ -11,6 +11,7 @@
 #include "Cut.h"
 #include "Look.h"
 #include "Games.h"
+#include "LiveOrder.h"
 #include <random>
 #include <sstream>
 #include <tuple>
@@ -495,6 +496,18 @@ int main()
     assert(gameOf("RustClient.exe", "UnityWndClass") == "Rust" && gameOf("VALORANT-Win64-Shipping.exe", "VALORANTUnrealWindow") == "Valorant" && gameOf("FiveM_b2802_GTAProcess.exe", "grcWindow") == "GTA V");
     assert(gameOf("javaw.exe", "GLFW30") == "Minecraft" && gameOf("javaw.exe", "SunAwtFrame").empty() && gameOf("chrome.exe", "Chrome_WidgetWin_1").empty() && gameOf("", "").empty());
     assert(gameOf("Palworld-Win64-Shipping.exe", "UnrealWindow") == "Palworld" && gameOf("hollow_knight.exe", "UnityWndClass") == "Hollow_knight");
+
+    // The mouse pointer of a live: Windows' three kinds of shapes, 8 x 1
+    {
+        const uint8_t mono[] { 0b01010000, 0b00110000 };  // black, seen through, white, inverted, black...
+        int h = 2;
+        const auto m = pointerPixels(1, 8, h, 1, mono);
+        assert(h == 1 && m.size() == 8 && m[0] == 0xff000000u && m[1] == 0 && m[2] == 0xffffffffu && m[3] == 0xffffffffu && m[4] == 0xff000000u);
+        const uint8_t colour[] { 1, 2, 3, 128, 0, 0, 0, 0 };
+        assert(pointerPixels(2, 2, h, 8, colour) == (std::vector<uint32_t> { 0x80030201u, 0 }));
+        const uint8_t masked[] { 1, 2, 3, 0, 0, 0, 0, 255, 9, 9, 9, 255 };
+        assert(pointerPixels(4, 3, h, 12, masked) == (std::vector<uint32_t> { 0xff030201u, 0, 0xff090909u }));
+    }
 
     std::puts("filter ok");
 }

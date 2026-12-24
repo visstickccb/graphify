@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "English.h"
 #include "Macros.h"
+#include "Live.h"
 
 class VisionApplication : public juce::JUCEApplication
 {
@@ -8,10 +9,16 @@ public:
     const juce::String getApplicationName() override { return "VX Optic"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
     // two copies would fight over the screen's ramp; an update starts the new one while the old one (filter already off) quits
-    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated"); }
+    bool moreThanOneInstanceAllowed() override { return getCommandLineParameters().contains("--updated") || getCommandLineParameters().contains("--live"); }
 
     void initialise(const juce::String& commandLine) override
     {
+        if (commandLine.contains("--live"))  // started by the app itself: the window that live programs film (Live.h)
+        {
+            setApplicationReturnValue(vv::liveWindow());
+            quit();
+            return;
+        }
         if (commandLine.contains("--clip-test"))  // the build machine: writes a clip and reads it back, no window
         {
             const auto dir = juce::File::getCurrentWorkingDirectory();

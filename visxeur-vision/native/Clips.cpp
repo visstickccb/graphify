@@ -9,8 +9,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 #include <initguid.h>
-#include <d3d11_4.h>
-#include <dxgi1_2.h>
+#include "ScreenCopy.h"
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
@@ -21,14 +20,11 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <shobjidl.h>
-#include <wrl/client.h>
 #include <atomic>
 #include <condition_variable>
 #include <map>
 #include <mutex>
 #include <thread>
-
-using Microsoft::WRL::ComPtr;
 
 namespace vv
 {
@@ -283,14 +279,10 @@ struct Tap
 
 // ---------------------------------------------------------------- Screen
 
-struct Screen
+struct Screen : ScreenCopy
 {
-    ComPtr<ID3D11Device> device;
-    ComPtr<ID3D11DeviceContext> context;
     ComPtr<ID3D11VideoDevice> video;
     ComPtr<ID3D11VideoContext> videoContext;
-    ComPtr<IDXGIOutput1> output;
-    ComPtr<IDXGIOutputDuplication> copy;
     ComPtr<IMFDXGIDeviceManager> manager;
     ComPtr<IMFVideoSampleAllocatorEx> pool;
     ComPtr<ID3D11VideoProcessorEnumerator> kinds;
@@ -298,52 +290,26 @@ struct Screen
     ComPtr<ID3D11Texture2D> last;                  // the newest picture, kept for the next tick
     ComPtr<ID3D11VideoProcessorInputView> source;
     std::map<std::pair<ID3D11Texture2D*, UINT>, ComPtr<ID3D11VideoProcessorOutputView>> targets;
-    UINT vendor = 0;
-    int w = 0, h = 0, outW = 0, outH = 0;
+    int outW = 0, outH = 0;
 
-    // The graphics card and the output that drive this monitor; "" when all is well. encode: to record, not only to look
+    // encode: to record, not only to look
     juce::String find(const juce::String& name, bool encode = true)
     {
-        ComPtr<IDXGIFactory1> factory;
-        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return "DXGI";
-        ComPtr<IDXGIAdapter1> adapter;
-        for (UINT i = 0; factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; ++i)
-        {
-            ComPtr<IDXGIOutput> o;
-            for (UINT k = 0; adapter->EnumOutputs(k, o.ReleaseAndGetAddressOf()) == S_OK; ++k)
-            {
-                DXGI_OUTPUT_DESC d {};
-                o->GetDesc(&d);
-                if (juce::String(d.DeviceName) != name) continue;
-                DXGI_ADAPTER_DESC1 a {};
-                adapter->GetDesc1(&a);
-                vendor = a.VendorId;
-                if (FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT | (encode ? D3D11_CREATE_DEVICE_VIDEO_SUPPORT : 0u),
-                                             nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context))) return "D3D11";
-                if (FAILED(o.As(&output))) return "DXGI 1.2";
-                if (!encode) return {};
-                ComPtr<ID3D10Multithread> safe;
-                if (SUCCEEDED(device.As(&safe))) safe->SetMultithreadProtected(TRUE);
-                // One tiny job per picture: it goes ahead of the game's queue instead of waiting behind it and stuttering
-                ComPtr<IDXGIDevice> dxgi;
-                if (SUCCEEDED(device.As(&dxgi))) dxgi->SetGPUThreadPriority(7);
-                UINT token = 0;
-                if (FAILED(device.As(&video)) || FAILED(context.As(&videoContext)) || FAILED(MFCreateDXGIDeviceManager(&token, &manager))
-                    || FAILED(manager->ResetDevice(device.Get(), token))) return "D3D11 video";
-                return {};
-            }
-        }
-        return vxlang::tx("écran introuvable");
+        const auto e = ScreenCopy::find(name, encode ? D3D11_CREATE_DEVICE_VIDEO_SUPPORT : 0u);
+        if (e.isNotEmpty() || !encode) return e;
+        ComPtr<ID3D10Multithread> safe;
+        if (SUCCEEDED(device.As(&safe))) safe->SetMultithreadProtected(TRUE);
+        hurry();
+        UINT token = 0;
+        return FAILED(device.As(&video)) || FAILED(context.As(&videoContext)) || FAILED(MFCreateDXGIDeviceManager(&token, &manager))
+               || FAILED(manager->ResetDevice(device.Get(), token)) ? "D3D11 video" : "";
     }
 
-    // (Re)starts the copy: a game changing the screen mode ends it
     bool duplicate()
     {
-        copy.Reset();
-        if (FAILED(output->DuplicateOutput(device.Get(), &copy))) return false;
-        DXGI_OUTDUPL_DESC d {};
-        copy->GetDesc(&d);
-        if ((int) d.ModeDesc.Width != w || (int) d.ModeDesc.Height != h) { w = (int) d.ModeDesc.Width; h = (int) d.ModeDesc.Height; last.Reset(); processor.Reset(); }
+        const int wide = w, tall = h;
+        if (!ScreenCopy::duplicate()) return false;
+        if (w != wide || h != tall) { last.Reset(); processor.Reset(); }
         return true;
     }
 
@@ -352,13 +318,8 @@ struct Screen
     {
         targets.clear();
         source.Reset();
-        D3D11_TEXTURE2D_DESC t {};
-        t.Width = (UINT) w; t.Height = (UINT) h;
-        t.MipLevels = t.ArraySize = 1;
-        t.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        t.SampleDesc.Count = 1;
-        t.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(device->CreateTexture2D(&t, nullptr, last.ReleaseAndGetAddressOf()))) return false;
+        last = texture();
+        if (last == nullptr) return false;
         D3D11_VIDEO_PROCESSOR_CONTENT_DESC c {};
         c.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
         c.InputFrameRate = c.OutputFrameRate = { (UINT) fps, 1 };
