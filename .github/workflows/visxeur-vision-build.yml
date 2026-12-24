@@ -46,7 +46,6 @@ jobs:
         shell: cmd
         run: cmake --build build --target VisxeurVision
       - name: Live test
-        continue-on-error: ${{ contains(github.event.head_commit.message, '[essai]') }}
         shell: cmd
         run: |
           for /r build %%f in (VX*Optic*.exe) do copy /y "%%f" VXOptic-live.exe
