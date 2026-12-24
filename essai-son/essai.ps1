@@ -39,14 +39,18 @@ Add-Type 'using System;using System.Runtime.InteropServices;public class F{[DllI
 function Find($pattern, $kind) { foreach ($w in (Windows $t.Id)) { foreach ($x in $w.FindAll('Descendants', $all)) { if ($x.Current.Name -match $pattern -and $x.Current.ControlType.ProgrammaticName -match $kind) { return $x } } } }
 function Ticked($x) { $x.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState }
 [F]::SetForegroundWindow($t.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 500
-foreach ($n in '^CABLE Input$', '^CABLE Output$') {
-  $x = Find $n 'TreeItem'; "$n $(Ticked $x)"
-  $x.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); Start-Sleep -Milliseconds 200; $x.SetFocus(); [F]::Tap(0x20); "  after the space bar: $(Ticked $x)"
-  if ("$(Ticked $x)" -ne 'On') { $r = $x.Current.BoundingRectangle; [M]::Click($r.X + 10, $r.Y + 9); "  after a click: $(Ticked $x)" }
+function Here { $e = [Windows.Automation.AutomationElement]::FocusedElement; "$($e.Current.ControlType.ProgrammaticName -replace 'ControlType.','') '$($e.Current.Name)'" }
+for ($i = 0; $i -lt 8 -and (Here) -notmatch '^Tree'; $i++) { [F]::Tap(0x09); "tab: $(Here)" }
+[F]::Tap(0x24); "home: $(Here)"
+for ($i = 0; $i -lt 8; $i++) {
+  [F]::Tap(0x28); $h = Here
+  if ($h -match 'CABLE (Input|Output)') { [F]::Tap(0x20) }
+  "down: $h, input $(Ticked (Find '^CABLE Input$' 'TreeItem')), output $(Ticked (Find '^CABLE Output$' 'TreeItem'))"
 }
 Photo 'ticked'
-$ok = Find '^OK$' 'Button'; $ok.SetFocus(); [F]::Tap(0x0D); Start-Sleep 2
-if (-not $t.HasExited) { "still there"; Tree $t.Id; Photo 'after' }
+for ($i = 0; $i -lt 8 -and (Here) -notmatch "'OK'"; $i++) { [F]::Tap(0x09); "tab: $(Here)" }
+[F]::Tap(0x20); Start-Sleep 2
+if (-not $t.HasExited) { "still there"; Tree $t.Id; Photo 'after'; [F]::Tap(0x0D); Start-Sleep 1; "gone now: $($t.HasExited)" }
 $sub = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }; $sub
 if (-not $t.HasExited) { $t | Stop-Process -Force }
 Get-ChildItem 'HKLM:\SOFTWARE\EqualizerAPO\Child APOs' -ErrorAction SilentlyContinue | Out-String -Width 220
