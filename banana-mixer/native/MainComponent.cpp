@@ -320,7 +320,7 @@ struct Toolbar : Card
     {
         static const char* caps[] { "Micro", "Vers Discord (CABLE Input)", "Casque" };
         juce::Label* labels[] { &micCap, &outCap, &monCap };
-        const auto t = (tx(caps[i]) + tx("  ●  ") + why).toUpperCase();
+        const auto t = tx(caps[i]).toUpperCase() + tx("  ●  ") + why;
         if (labels[i]->getText() != t) labels[i]->setText(t, juce::dontSendNotification);
         labels[i]->setColour(juce::Label::textColourId, ok ? juce::Colour(0xff3ddc84) : hot);
     }

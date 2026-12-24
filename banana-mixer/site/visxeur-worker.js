@@ -685,7 +685,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à une version publiée
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/optic-v1.0.0/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/v2.0.0/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -693,8 +693,8 @@ const VX_LOGICIELS = {
   audio: {
     nom: "Visxeur Audio", slogan: "Ta voix, propre et à ta façon.",
     texte: "Nettoie ton micro, change ta voix et lance tes sons en direct, sur Discord, en jeu et en stream.",
-    points: [["Antibruit", "Clavier, ventilo et souffle disparaissent."], ["Voix", "Grave, Monstre, Aigu, Chipmunk ou UHQ."], ["Soundboard", "Tes sons sur la touche de ton choix, même en jeu."], ["Effets", "Égaliseur, porte et compresseur."]],
-    gratuit: "3 sons, voix Grave et tous les réglages de base.",
+    points: [["Voix", "Féminine, Robot, Démon, Autotune… plus de 20, chacune sur sa touche."], ["Attrape ça", "Un pote sort une phrase culte ? Elle devient un son."], ["Réglage magique", "Parle 10 secondes, ton micro se règle tout seul."], ["Musique", "Spotify dans ton micro, qui baisse quand tu parles."], ["Soundboard", "Tes sons sur la touche de ton choix, même en jeu."], ["Antibruit", "Clavier, ventilo et souffle disparaissent."]],
+    gratuit: "3 sons, voix Grave, Attrape ça, musique et réglage magique.",
     premium: "Sons illimités, toutes les voix, partage sur le forum.",
     etapes: ["Lance VisxeurAudio.exe", "Clique sur « Installer VB-CABLE automatiquement », puis redémarre ton PC", "Dans l'onglet Sortie, choisis ton micro et ton casque (point vert = connecté)", "Sur Discord, laisse ton micro sur « Par défaut »"],
     lien: "https://github.com/" + VX_DEPOT + "/releases/latest/download/VisxeurAudio.exe",
