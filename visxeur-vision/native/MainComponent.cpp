@@ -734,6 +734,7 @@ const vv::Preset* findPreset(const juce::String& name)
 } // namespace
 
 #include "FluidTest.h"
+#include "PcTest.h"
 
 // ---------------------------------------------------------------- MainComponent
 
@@ -1036,6 +1037,7 @@ MainComponent::~MainComponent()
     removeMouseListener(sounds.get());
     removeMouseListener(&editor->unpick);
     for (auto& d : resizedScreens) vv::restoreMode(d);
+    vv::calmBackground(false);
     display.off();
     save();
     props->saveIfNeeded();
@@ -1429,7 +1431,7 @@ void MainComponent::openNews(bool newcomer)
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::live, "VX Live", tx("Tes viewers voient enfin ton filtre : TikTok LIVE Studio, OBS et Discord filment VX Live à la place du jeu."), tx("Préparer mon live"), [this] { selectTab(8); } },
-            { ui::NewsPage::update, tx("Mises à jour à l'écran"), tx("Quand une nouvelle version sort, VX Optic te le dit même en pleine partie, sans rien couper."), tx("Vérifier"), [this] { checkUpdate(true); } } }
+            { ui::NewsPage::potato, tx("Mode potato"), tx("Rust, FiveM, Fortnite et Roblox au plus léger en un clic, et ton FOV. Tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(true); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -2850,6 +2852,7 @@ void MainComponent::seeGame()
         playingExe = front.isEmpty() ? juce::String() : vv::frontProgram().toLowerCase();
         if (playing.isNotEmpty() && front.isEmpty()) tellUpdate();
         playing = front.isEmpty() ? juce::String() : ui::raw(vv::gameOf(playingExe.toStdString(), cls.toStdString()).c_str());
+        vv::calmBackground(playing.isNotEmpty() && props->getBoolValue("calm"));
     }
     const auto t = juce::Time::getMillisecondCounterHiRes();
     const double since = std::exchange(looked, t);

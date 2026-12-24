@@ -7,7 +7,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, look, strength_, forum, week };
+    enum Art { vision, test, wheel, reel, live, update, potato, look, strength_, forum, week };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -129,6 +129,7 @@ private:
         game.second = with(with(game.first, warm), warm);
         whole.first = part(rust, a.getWidth(), a.getHeight(), 0.6f);
         whole.second = with(whole.first, vivid);
+        rough = whole.first.rescaled(juce::jmax(1, a.getWidth() / 12), juce::jmax(1, a.getHeight() / 12));
         for (size_t i = 0; i < cards_.size(); ++i)
         {
             const auto scene = part(i == 1 ? tunnel : rust, 104, 64, 0.5f);
@@ -322,6 +323,14 @@ private:
             g.setFont(font(12.5f, true));
             g.drawText("LIVE", on, juce::Justification::centred, false);
         }
+        else if (i == potato)  // the game, then the game as a potato would draw it
+        {
+            g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
+            g.setOpacity(lit);
+            g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);
+            g.drawImage(rough, a);
+            badge(g, { a.getCentreX(), a.getBottom() - 34.0f }, tx("Mode potato"), cyan, lit);
+        }
         else if (i == update)  // over the game, the line that says so
         {
             g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
@@ -368,6 +377,7 @@ private:
     Pill done { tx("C'est parti"), Pill::Look::grad };
     std::array<juce::Rectangle<int>, kArts> cards, arts;
     std::pair<juce::Image, juce::Image> eyes, video, game, whole, air;  // the same picture, without and with the filter
+    juce::Image rough;                    // whole.first in big squares
     juce::Image liked;                    // the one whose look is copied
     std::array<juce::Image, 3> cards_;    // forum profiles
     std::vector<juce::Image> marks = [] { std::vector<juce::Image> m; for (int i = 0; i <= 12; ++i) m.push_back(reelMark((float) i / 12.0f)); return m; }();

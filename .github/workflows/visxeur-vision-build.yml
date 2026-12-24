@@ -80,7 +80,33 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
           Get-Content eye-test.txt
           if ($p.ExitCode -ne 0) { throw "eye test failed" }
-      # Stands in for TikTok LIVE Studio: films "VX Live" behind a full screen game, in the three ways programs film a window
+      # The "Performance" tab on a real Windows: each setting on then off, each game's file lighter then as it was, a browser held back then let go
+      - name: PC test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $utf8 = New-Object System.Text.UTF8Encoding $false
+          function Put($path, $text, $encoding = $utf8) { New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null; [IO.File]::WriteAllText($path, $text, $encoding) }
+          New-Item -Force "HKCU:\Software\Valve\Steam" | Out-Null
+          Set-ItemProperty "HKCU:\Software\Valve\Steam" SteamPath ("$pwd/steam".Replace("\", "/"))
+          Put "$pwd\steam\steamapps\libraryfolders.vdf" ('"libraryfolders" { "0" { "path" "' + "$pwd\jeux é".Replace("\", "\\") + '" } }')
+          Put "$pwd\jeux é\steamapps\common\Rust\cfg\client.cfg" "effects.ao `"True`"`r`ngraphics.fov `"75`"`r`ngraphics.shadowquality `"2`"`r`n"
+          Put "$env:APPDATA\CitizenFX\gta5_settings.xml" "<Settings>`r`n  <graphics>`r`n    <LodScale value=`"1.000000`" />`r`n    <ShadowQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
+          Put "$env:APPDATA\CitizenFX\fivem.cfg" "seta `"cl_drawFPS`" `"true`"`n"
+          Put "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini" "[ScalabilityGroups]`r`nsg.ShadowQuality=3`r`nPlayer=Zoé 😀`r`nbMotionBlur=True`r`n" ([Text.Encoding]::Unicode)
+          Put "$env:LOCALAPPDATA\Roblox\GlobalBasicSettings_13.xml" "<Properties>`n`t<int name=`"FramerateCap`">-1</int>`n`t<token name=`"SavedQualityLevel`">0</token>`n</Properties>`n"
+          Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
+          $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
+          $p = Start-Process $exe.FullName "--pc-test" -PassThru
+          $slow = $false
+          foreach ($i in 1..600) { $browser.Refresh(); if ($browser.PriorityClass -eq "BelowNormal") { $slow = $true }; if ($p.HasExited) { break }; Start-Sleep -Milliseconds 100 }
+          if (-not $p.HasExited) { $p.Kill(); throw "pc test: no answer" }
+          $browser.Refresh()
+          $after = $browser.PriorityClass
+          Stop-Process -Id $browser.Id
+          Get-Content pc-test.txt
+          "browser: held back $slow, then $after"
+          if ($p.ExitCode -ne 0 -or (Select-String pc-test.txt -Pattern "no file" -Quiet) -or -not $slow -or $after -ne "Normal") { throw "pc test failed" }
       # What players' own antivirus will say of this file
       - name: Windows Defender
         shell: pwsh
@@ -89,11 +115,17 @@ jobs:
           (Get-Item $exe.FullName).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion, LegalCopyright
           $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
           if (-not $mp) { "no Windows Defender on this machine: not checked"; exit 0 }
-          $out = & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
-          $code = $LASTEXITCODE
-          if ($out -match 'CmdTool: Failed with hr') { "Windows Defender engine did not start on this runner: not checked"; exit 0 }
-          if ($code -eq 2) { throw "Windows Defender finds something in the exe" }
-          exit 0
+          # Some of these machines have its service stopped: it is started, and asked again if it does not answer yet
+          foreach ($try in 1..4) {
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
+            $code = $LASTEXITCODE
+            $asleep = [bool] (Select-String -Path defender-test.txt -Pattern '0x800106ba' -Quiet)
+            if (-not $asleep) { break }
+            Start-Sleep 15
+          }
+          if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
+          if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
       # The app needs a Discord account. Here: one from an earlier start, and the site out of reach, as on a PC without internet
       - name: A signed-in player
         shell: pwsh
@@ -105,7 +137,7 @@ jobs:
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
           New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
           foreach ($cores in 0, 1) {
-            '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.7"/></PROPERTIES>' | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.8"/></PROPERTIES>' | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
             $p = Start-Process $exe.FullName "--fluid-test" -PassThru
             if ($cores -eq 1) { $p.ProcessorAffinity = 1 }
             if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }

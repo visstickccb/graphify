@@ -284,10 +284,12 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.7";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.8";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MainComponent)
 };
+
+juce::String pcSelfTest();  // PcTest.h

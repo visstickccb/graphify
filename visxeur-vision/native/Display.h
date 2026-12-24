@@ -57,15 +57,18 @@ Panel amdScaling(bool& on, bool write);                // "GPU scaling": the car
 
 // Windows' own settings that count in game
 struct WindowsOption { const char* label; const char* detail; };
-inline const std::array<WindowsOption, 4> windowsOptions {{
+inline const std::array<WindowsOption, 5> windowsOptions {{
     { "Mode Jeu", "Windows donne la priorité au jeu en cours" },
     { "Enregistrement Xbox coupé", "La Game Bar ne filme plus en fond (les clips de VX Optic continuent)" },
     { "Alimentation hautes performances", "Le processeur reste à pleine vitesse. Sur un portable, la batterie dure moins" },
     { "Accélération de la souris coupée", "Le même geste donne toujours la même distance : mieux pour viser" },
+    { "Effets de Windows coupés", "Plus de transparence ni de fenêtres qui glissent : utile sur un petit PC" },
 }};
 bool windowsOption(int i);
 // before: what it replaced, kept by the caller and given back when switching off ("" = unknown: Windows' own default)
 bool setWindowsOption(int i, bool on, juce::String& before);
+// The browsers and launchers left open give way to the game while it is on, then go back to normal. Never a game, a voice chat nor a recorder
+void calmBackground(bool on);
 void pcLoad(int& cpu, int& ram);  // percent; cpu since the last call
 
 bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)

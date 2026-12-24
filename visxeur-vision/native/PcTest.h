@@ -1,0 +1,71 @@
+#pragma once
+
+// "--pc-test": the build machine switches each Windows setting and each game's file on then off, and pc-test.txt says whether everything came back
+juce::String pcSelfTest()
+{
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("vxoptic-pc-test");  // not the player's own settings
+    juce::String out;
+    auto say = [&](const juce::String& what, const juce::String& result) { out << what << ": " << result << "\n"; };
+    {
+        juce::PropertiesFile props(dir.getChildFile("test.settings"), juce::PropertiesFile::Options());
+        ui::PerformancePage page(props);
+        for (size_t i = 0; i < page.win.size(); ++i)
+        {
+            const bool was = page.isOn(i);
+            const auto key = ui::PerformancePage::kept(i);
+            if (was) page.turn(i, false);
+            const bool on = page.turn(i, true) && page.isOn(i);
+            const auto before = props.getValue(key);
+            const bool off = page.turn(i, false) && !page.isOn(i) && !props.containsKey(key);
+            page.turn(i, true);
+            const bool same = props.getValue(key) == before;  // what it replaces now is what it replaced then: it did come back
+            if (!was) page.turn(i, false);
+            props.removeValue(key);
+            say(page.win[i]->getButtonText(), !on ? "FAILED to switch on" : !off ? "FAILED to switch off" : !same ? "FAILED to come back: " + before + " / " + props.getValue(key) : "ok, was " + before);
+        }
+
+        // The button leaves alone what the player had already switched on
+        page.turn(0, true);
+        props.removeValue(ui::PerformancePage::kept(0));
+        std::vector<bool> first, after;
+        for (size_t i = 0; i < page.win.size(); ++i) first.push_back(page.isOn(i));
+        page.optimize();
+        const bool all = page.nothingLeft();
+        page.optimize();
+        for (size_t i = 0; i < page.win.size(); ++i) after.push_back(page.isOn(i));
+        say("everything, then back", all && first == after ? "ok" : "FAILED");
+
+        for (auto& c : page.games.cards)
+        {
+            auto files = [&]
+            {
+                std::pair<juce::MemoryBlock, juce::MemoryBlock> b;
+                ui::gameFile(c->game.format).loadFileAsData(b.first);
+                ui::gameFile(c->game.choiceFormat).loadFileAsData(b.second);
+                return b;
+            };
+            const auto original = files();
+            if (original.first.isEmpty()) { say(c->game.name, "no file"); continue; }
+            c->potato.setToggleState(true, juce::sendNotificationSync);
+            const auto light = files();
+            const bool lighter = light.first != original.first && c->potato.getToggleState();
+            bool chosen = true;
+            if (c->choice != nullptr)
+            {
+                c->choose(2);
+                const auto wide = files();
+                chosen = wide != light && c->choice->pills[2]->getToggleState();
+                c->choose(3);
+                c->choose(0);
+                chosen = chosen && files() == light;
+            }
+            c->potato.setToggleState(false, juce::sendNotificationSync);
+            say(c->game.name, !lighter ? "FAILED, no potato (" + c->note.getText() + ")" : !chosen ? "FAILED, no choice (" + c->note.getText() + ")" : files() != original ? "FAILED to come back" : "ok");
+        }
+    }
+    dir.deleteRecursively();
+    vv::calmBackground(true);  // the workflow looks at a browser's priority meanwhile
+    juce::Thread::sleep(3000);
+    vv::calmBackground(false);
+    return out;
+}

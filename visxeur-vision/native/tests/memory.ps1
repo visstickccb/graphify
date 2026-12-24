@@ -29,7 +29,7 @@ function Shot($file) {
 }
 $dir = "$env:APPDATA\VisxeurVision"
 New-Item -ItemType Directory -Force $dir | Out-Null
-'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.7"/><VALUE name="vision" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
+'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.8"/><VALUE name="vision" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 $app = Start-Process $Exe -PassThru
 Start-Sleep 8
 Say "open"

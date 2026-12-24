@@ -44,6 +44,14 @@ public:
             quit();
             return;
         }
+        if (commandLine.contains("--pc-test"))  // again: the "Performance" tab's settings, on then off
+        {
+            const auto report = pcSelfTest();
+            juce::File::getCurrentWorkingDirectory().getChildFile("pc-test.txt").replaceWithText(report);
+            setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
+            quit();
+            return;
+        }
         // Started by Windows at login ("Application automatique"): filter on, straight to the tray icon
         window = std::make_unique<MainWindow>(getApplicationName(), !commandLine.contains("--minimized"));
         if (commandLine.contains("--fluid-test")) dynamic_cast<MainComponent*>(window->getContentComponent())->playAlone();

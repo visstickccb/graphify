@@ -315,6 +315,13 @@ namespace
 struct RegValue { const wchar_t *path, *name; DWORD on, off, missing; };  // missing: how Windows behaves without the value
 const RegValue gameMode[] { { L"Software\\Microsoft\\GameBar", L"AutoGameModeEnabled", 1, 0, 1 }, { L"Software\\Microsoft\\GameBar", L"AllowAutoGameMode", 1, 0, 1 } };
 const RegValue noCapture[] { { L"System\\GameConfigStore", L"GameDVR_Enabled", 0, 1, 1 }, { L"Software\\Microsoft\\Windows\\CurrentVersion\\GameDVR", L"AppCaptureEnabled", 0, 1, 1 } };
+const RegValue opaque[] { { L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"EnableTransparency", 0, 1, 1 } };
+std::vector<RegValue> regValues(int i)
+{
+    if (i == 0) return { std::begin(gameMode), std::end(gameMode) };
+    if (i == 1) return { std::begin(noCapture), std::end(noCapture) };
+    return { std::begin(opaque), std::end(opaque) };
+}
 
 bool readReg(const RegValue& r, DWORD& v)
 {
@@ -340,11 +347,19 @@ bool setPowerPlan(const juce::String& id)
 const char *highPlan = "{8C5E7FDA-E8BF-4A96-9A85-A6E23A8C635C}", *balancedPlan = "{381B4222-F694-41F0-9685-FF5BB260DF2E}";
 }
 
+// Windows that slide when they are minimised. Not SPI_SETCLIENTAREAANIMATION: every app would lose its animations, this one too
+static bool windowsSlide()
+{
+    ANIMATIONINFO a { sizeof(a), 0 };
+    return SystemParametersInfoW(SPI_GETANIMATION, sizeof(a), &a, 0) && a.iMinAnimate != 0;
+}
+
 bool windowsOption(int i)
 {
     if (i == 2) return powerPlan().equalsIgnoreCase(highPlan);
     if (i == 3) { int m[3] {}; return SystemParametersInfoW(SPI_GETMOUSE, 0, m, 0) && m[2] == 0; }
-    for (auto& r : i == 0 ? gameMode : noCapture)
+    if (i == 4 && windowsSlide()) return false;
+    for (auto& r : regValues(i))
     {
         DWORD v = 0;
         if ((readReg(r, v) ? v : r.missing) != r.on) return false;
@@ -357,7 +372,7 @@ bool setWindowsOption(int i, bool on, juce::String& before)
     if (i == 2)
     {
         if (on) before = powerPlan();
-        return setPowerPlan(on ? highPlan : before.isNotEmpty() ? before : juce::String(balancedPlan));
+        return setPowerPlan(on ? highPlan : before.isNotEmpty() && !before.equalsIgnoreCase(highPlan) ? before : juce::String(balancedPlan));
     }
     if (i == 3)
     {
@@ -368,23 +383,56 @@ bool setWindowsOption(int i, bool on, juce::String& before)
             before = juce::String(m[0]) + "," + juce::String(m[1]) + "," + juce::String(m[2]);
             m[0] = m[1] = m[2] = 0;
         }
-        else if (const auto old = juce::StringArray::fromTokens(before, ",", ""); old.size() == 3)
+        else if (const auto old = juce::StringArray::fromTokens(before, ",", ""); old.size() == 3 && old[2] != "0")
             for (int k = 0; k < 3; ++k) m[k] = old[k].getIntValue();
         return SystemParametersInfoW(SPI_SETMOUSE, 0, m, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != 0;
     }
     juce::StringArray was;
     const auto old = juce::StringArray::fromTokens(before, ",", "");
+    const auto values = regValues(i);
     int k = 0;
     bool ok = true;
-    for (auto& r : i == 0 ? gameMode : noCapture)
+    for (auto& r : values)
     {
         DWORD v = 0;
         was.add(juce::String((int) (readReg(r, v) ? v : r.missing)));
-        ok = writeReg(r, on ? r.on : old.size() == 2 && (DWORD) old[k].getIntValue() != r.on ? (DWORD) old[k].getIntValue() : r.off) && ok;
+        ok = writeReg(r, on ? r.on : k < old.size() ? (DWORD) old[k].getIntValue() : r.off) && ok;
         ++k;
     }
+    if (i == 4)
+    {
+        was.add(windowsSlide() ? "1" : "0");
+        ANIMATIONINFO a { sizeof(a), on ? 0 : k < old.size() ? old[k].getIntValue() : 1 };
+        ok = SystemParametersInfoW(SPI_SETANIMATION, sizeof(a), &a, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != 0 && ok;
+        SendNotifyMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM) L"ImmersiveColorSet");  // the taskbar redraws itself at once
+    }
     if (on) before = was.joinIntoString(",");
+    else if (before.isNotEmpty() && windowsOption(i)) before = {}, ok = setWindowsOption(i, false, before) && ok;  // it was already so before: off means off
     return ok;
+}
+
+void calmBackground(bool on)
+{
+    static std::vector<HANDLE> calmed;  // kept open: a number could belong to another program by then
+    for (auto h : calmed) { SetPriorityClass(h, NORMAL_PRIORITY_CLASS); CloseHandle(h); }
+    calmed.clear();
+    if (!on) return;
+    static const juce::StringArray heavy { "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe",
+                                           "eadesktop.exe", "upc.exe", "battle.net.exe", "onedrive.exe" };
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof(e);
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
+    {
+        if (!heavy.contains(juce::String(e.szExeFile), true)) continue;
+        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
+        if (h == nullptr) continue;
+        // One that chose its own priority keeps it
+        if (GetPriorityClass(h) == NORMAL_PRIORITY_CLASS && SetPriorityClass(h, BELOW_NORMAL_PRIORITY_CLASS)) calmed.push_back(h);
+        else CloseHandle(h);
+    }
+    CloseHandle(snap);
 }
 
 void pcLoad(int& cpu, int& ram)
@@ -687,9 +735,10 @@ Mode currentMode(const juce::String& d) { return fakeModes.count(d) ? fakeModes[
 bool setMode(const juce::String& d, const Mode& m) { fakeModes[d] = m; return true; }
 bool restoreMode(const juce::String& d) { fakeModes.erase(d); return true; }
 bool saveMode(const juce::String&) { return true; }
-static bool fakeOptions[4] { true, false, false, false };
+static bool fakeOptions[5] { true, false, false, false, false };
 bool windowsOption(int i) { return fakeOptions[i]; }
 bool setWindowsOption(int i, bool on, juce::String&) { fakeOptions[i] = on; return true; }
+void calmBackground(bool) {}
 void pcLoad(int& cpu, int& ram) { cpu = 23; ram = 61; }
 bool setScaling(const juce::String&, int) { return true; }
 juce::StringArray graphicsCards() { return { "NVIDIA GeForce RTX 4070" }; }
