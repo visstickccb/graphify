@@ -47,6 +47,13 @@ static void watch(double seconds)
 }
 int main(int argc, char** argv)
 {
+    if (argc > 2 && std::string(argv[1]) == "pitch")  // how loud 440, 880 and 1760 Hz are in the last 2 s of a 16-bit stereo wav
+    {
+        FILE* f = fopen(argv[2], "rb"); if (!f) { printf("no file\n"); return 1; } fseek(f, 0, SEEK_END); const long all = ftell(f), want = 48000 * 2 * 4; const long from = all > want + 44 ? all - want : 44;
+        std::vector<short> x((size_t) ((all - from) / 2)); fseek(f, from, SEEK_SET); fread(x.data(), 2, x.size(), f); fclose(f); const size_t n = x.size() / 2;
+        for (double h : { 440.0, 880.0, 1760.0, 3520.0, 7040.0 }) { double s = 0, c = 0; for (size_t i = 0; i < n; ++i) { s += x[2 * i] * sin(2 * kPi * h * i / 48000); c += x[2 * i] * cos(2 * kPi * h * i / 48000); } printf("%g Hz: %.3f  ", h, 2 * sqrt(s * s + c * c) / n / 32768); }
+        printf("\n"); return 0;
+    }
     if (argc > 2 && std::string(argv[1]) == "watch") { watch(atof(argv[2])); return 0; }
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     IMMDeviceEnumerator* e; check(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**) &e), "enumerator");
@@ -62,13 +69,14 @@ int main(int argc, char** argv)
     }
     if (argc > 3 && std::string(argv[1]) == "note")  // one note for some seconds; like a real program, it starts again when Windows' sound comes back
     {
-        const double f1 = atof(argv[2]); const ULONGLONG stop = GetTickCount64() + (ULONGLONG) (atof(argv[3]) * 1000); long long n2 = 0;
+        double f1 = atof(argv[2]) / 2; const ULONGLONG stop = GetTickCount64() + (ULONGLONG) (atof(argv[3]) * 1000); long long n2 = 0;
         WAVEFORMATEX w { WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0 };
         for (; GetTickCount64() < stop; Sleep(300))
         {
             IMMDevice* d; IAudioClient* k; IAudioRenderClient* r2; UINT32 size2, pad;
             if (FAILED(e->GetDefaultAudioEndpoint(eRender, eConsole, &d)) || FAILED(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &k)) || FAILED(k->Initialize(AUDCLNT_SHAREMODE_SHARED, kConvert, 1000000, 0, &w, nullptr))
                 || FAILED(k->GetService(__uuidof(IAudioRenderClient), (void**) &r2)) || FAILED(k->GetBufferSize(&size2)) || FAILED(k->Start())) continue;
+            f1 *= 2;
             for (BYTE* b; GetTickCount64() < stop && SUCCEEDED(k->GetCurrentPadding(&pad)) && SUCCEEDED(r2->GetBuffer(size2 - pad, &b)); Sleep(20))
             { for (UINT32 i = 0; i < size2 - pad; ++i, ++n2) ((float*) b)[2 * i] = ((float*) b)[2 * i + 1] = (float) (0.1 * sin(2 * kPi * f1 * n2 / 48000.0)); r2->ReleaseBuffer(size2 - pad, 0); }
         }

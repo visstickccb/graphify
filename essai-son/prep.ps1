@@ -12,7 +12,7 @@ Get-ChildItem cable -Filter *.cat | ForEach-Object {
 Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
 $hosts = "$env:WINDIR\System32\drivers\etc\hosts"; $free = Get-Content $hosts -Raw
 function Block($more) { Set-Content $hosts "$free`n127.0.0.1 visstick-communaute.visstickcb.workers.dev`n$more"; ipconfig /flushdns | Out-Null }
-Block '127.0.0.1 downloads.sourceforge.net'
+Block ''
 foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged') {
   New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow
 }

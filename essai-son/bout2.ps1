@@ -45,16 +45,18 @@ T "the app runs without administrator rights: $($null -ne $v)"; if (-not $v) { e
 Copy-Item mesure.exe note.exe; $n = Start-Process .\note.exe 'note', '440', '150' -PassThru -NoNewWindow; Start-Sleep 5
 function Clips { (Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ' }
 $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught before: $(Clips)"
-T 'no network'; Press 'Désactivé'; Start-Sleep -Milliseconds 700; Press 'Installer'; Follow "L'installation n'a pas" 40; Photo 'reseau'
-Block ''; T 'network back'
+T 'no network'; netsh advfirewall set allprofiles state on | Out-Null; New-NetFirewallRule -DisplayName essai -Direction Outbound -Program "$PWD\out\VisxeurAudio.exe" -Action Block | Out-Null
+Press 'Désactivé'; Start-Sleep -Milliseconds 700; Press 'Installer'; Follow "L'installation n'a pas" 40; Photo 'reseau'
+Remove-NetFirewallRule -DisplayName essai; T 'network back'
 $w = Start-Process .\mesure.exe 'watch', '45' -PassThru -NoNewWindow -RedirectStandardOutput watch.txt; Start-Sleep -Milliseconds 600
 Press 'Réessayer'; Follow 'Prêt sur|n.a pas marché|Redémarre' 60; T 'done'; Photo 'fini'
 "sound: $(.\mesure.exe sessions $v.Id)"; .\mesure.exe gain; "sound: $(.\mesure.exe sessions $v.Id)"
+Start-Sleep 5; $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught: $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
 "page: $((Names | Select-Object -Unique) -join ' | ')"
 $w | Wait-Process -Timeout 50; "--- what started and what showed"; Get-Content watch.txt | Where-Object { $_ -notmatch 'mesure|conhost|WmiPrv|cl\.exe|svchost|backgroundTask' }
 T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem $env:TEMP -Filter 'VisxeurEq*' | ForEach-Object Name)"
 
-T 'the sound service restarted by someone else'; Restart-Service audiosrv -Force
-foreach ($i in 1..6) { Start-Sleep 2; "$($i * 2) s: $(.\mesure.exe sessions $v.Id)" }
-Start-Sleep 4; $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught after it: $(Clips)"; $n | Stop-Process -ErrorAction SilentlyContinue; Start-Sleep 1; .\mesure.exe gain
+T 'the sound service restarted by someone else'; Restart-Service audiosrv -Force; $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds
+foreach ($i in 1..7) { Start-Sleep 2; $v.Refresh(); $c = $v.TotalProcessorTime.TotalSeconds; "$($i * 2) s: $(.\mesure.exe sessions $v.Id) $([int](($c - $cpu) * 50)) % of one core"; $cpu = $c }
+Start-Sleep 4; $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "caught after it: $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; $n | Stop-Process -ErrorAction SilentlyContinue; Start-Sleep 1; .\mesure.exe gain
 exit 0
