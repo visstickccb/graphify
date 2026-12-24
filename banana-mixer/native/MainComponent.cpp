@@ -1284,6 +1284,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         grab.key.setToggleState(grabKey > 0, juce::dontSendNotification);
     }
 
+    // The app is locked: it listens to no program. Afterwards the 30 seconds come back as they were set, the music waits for a click
+    void hold(bool on)
+    {
+        if (on) { memory.listenTo({}); music.turn(false); }
+        else grab.turn(grab.on);
+    }
     bool isBound(int keyCode) const { return keyCode > 0 && (keyCode == grabKey || std::find(keys.begin(), keys.end(), keyCode) != keys.end()); }
 
     void trigger(int i)
@@ -1528,7 +1534,7 @@ MainComponent::MainComponent()
             voices(v);
             m.addItem(1, tx("Ouvrir Visxeur Audio"));
             m.addSeparator();
-            m.addSubMenu(tx("Voix"), v);
+            m.addSubMenu(tx("Voix"), v, v.getNumItems() > 0);
             m.addSeparator();
             m.addItem(2, tx("Quitter"));
             juce::Process::makeForegroundProcess();
@@ -1551,6 +1557,7 @@ MainComponent::MainComponent()
     // Voices from the tray, same Premium rule as the Voix tab (locked ones are greyed)
     t->voices = [this](juce::PopupMenu& m)
     {
+        if (barred) return;
         for (int i = 0; i < (int) ui::faces().size(); ++i)
         {
             const bool ok = voicePage->allowed(i);
@@ -1741,19 +1748,50 @@ void MainComponent::applyAccount()
                              : account->displayName() + (account->grade() == "basic" ? juce::String() : tx(" · ") + ui::gradeOf(account->grade()).name));
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
-    accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur") : tx("Créer un compte ou se connecter (Google ou Discord)"));
+    accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur") : tx("Se connecter avec Discord"));
+    gate();
+}
+
+// Visxeur Audio works with a Discord account: until there is one, its sign-in covers the window and nothing of the app runs.
+// Only the bare microphone still reaches Discord, so nobody goes mute in the middle of a call. Offline, the account of the last time still counts
+void MainComponent::gate()
+{
+    const bool now = !account->connected() || (account->known() && account->discordName().isEmpty());
+    if (now == barred.load()) return;
+    barred.store(now);
+    listen.setVisible(!now);
+    boardPage->hold(now);
+    repaint();
+    if (now)
+    {
+        board.stopAll();
+        if (sheet == nullptr) accountMenu();
+        insist();  // signed out from the window itself: the same one stays
+    }
+    else
+    {
+        routePcSound(false);
+        juce::Timer::callAfterDelay(1300, [self = juce::Component::SafePointer<MainComponent>(this)] { if (self != nullptr && !self->barred) self->sheet = nullptr; });  // the time to see who it is
+    }
+}
+
+void MainComponent::insist()
+{
+    sheet->onClose = nullptr;
+    sheet->insist(tx("Visxeur Audio s'utilise avec ton compte Discord. En attendant, ton micro passe tel quel, sans effets."));
 }
 
 // The account window, under the title bar so the app can still be moved while the browser is open
 void MainComponent::accountMenu()
 {
     auto shut = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->sheet = nullptr; }); };
-    if (sheet != nullptr) { shut(); return; }
+    if (sheet != nullptr) { if (!barred) shut(); return; }
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, true, std::vector<S::Perk> {
           { tx("Mixeur, voix Grave, 3 sons à la soundboard"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Voix UHQ, compresseur, 5 sons"), S::booster },
           { tx("Toutes les voix, sons illimités, forum"), S::premium } });
-    sheet->onClose = shut;
+    if (barred) insist();
+    else sheet->onClose = shut;
     addAndMakeVisible(*sheet);
     resized();
     sheet->grabKeyboardFocus();
@@ -1860,6 +1898,7 @@ void MainComponent::watchCable()
 // force: the buttons; otherwise only when the "Automatique" toggle is on.
 void MainComponent::routePcSound(bool force)
 {
+    if (barred) return;
     const auto winName = [](bool input) { return juce::String::fromUTF8(vx::defaultDeviceName(input).c_str()); };
     const auto setup = deviceManager.getAudioDeviceSetup();
 
@@ -2264,6 +2303,16 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
     float* const tR = tL + capacity;
     const bool music = bed.wanted();
     const bool sameDevice = mainIsMonitor.load(std::memory_order_relaxed);
+    if (barred.load(std::memory_order_relaxed))
+    {
+        if (sameDevice) { info.clearActiveBufferRegion(); return; }  // no cable: that would be your own voice in your ears
+        const float* in[2] {};
+        for (int s = 0; s < 2; ++s)
+            if (!mixer.strips[s].mute.load(std::memory_order_relaxed)) in[s] = buf.getReadPointer(s, info.startSample);
+        vx::bareMic(in, 2, buf.getWritePointer(0, info.startSample), buf.getWritePointer(1, info.startSample), info.numSamples);
+        for (int ch = 2; ch < buf.getNumChannels(); ++ch) buf.clear(ch, info.startSample, info.numSamples);
+        return;
+    }
 
     for (int done = 0; done < info.numSamples;)
     {
@@ -2292,7 +2341,7 @@ void MainComponent::paint(juce::Graphics& g)
 {
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
-    g.fillRect(0, 0, kRail, getHeight());
+    if (!barred) g.fillRect(0, 0, kRail, getHeight());
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
 }
@@ -2385,6 +2434,7 @@ void MainComponent::showMuteKey()
 
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
+    if (barred) return false;
     if (muteCapture)
     {
         if (key != juce::KeyPress::escapeKey && (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()))) return true;  // a pad or a voice has it: pick another
@@ -2419,6 +2469,15 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 // 30 frames per second, only for what is on screen
 void MainComponent::timerCallback()
 {
+    if (barred)
+    {
+        if (!toldBarred && ++ticks > 90 && !isShowing())  // started with Windows, straight near the clock
+        {
+            toldBarred = true;
+            tray->showInfoBubble("Visxeur Audio", tx("Connecte ton Discord pour continuer : clique sur l'icône de Visxeur Audio."));
+        }
+        return;
+    }
     watchCable();
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);

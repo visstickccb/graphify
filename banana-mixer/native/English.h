@@ -1088,6 +1088,8 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Tes viewers voient enfin ton filtre : TikTok LIVE Studio, OBS et Discord filment VX Live à la place du jeu.", "Your viewers finally see your filter: TikTok LIVE Studio, OBS and Discord film VX Live instead of the game." },
             { "VX Optic s'utilise avec ton compte Discord : ton grade, tes réglages et le forum te suivent sur tous tes PC.", "VX Optic works with your Discord account: your rank, your settings and the forum follow you on every PC." },
             { "Connecte ton Discord", "Connect your Discord" },
+            { "Visxeur Audio s'utilise avec ton compte Discord. En attendant, ton micro passe tel quel, sans effets.", "Visxeur Audio works with your Discord account. Until then your microphone goes through as it is, without effects." },
+            { "Connecte ton Discord pour continuer : clique sur l'icône de Visxeur Audio.", "Connect your Discord to carry on: click the Visxeur Audio icon." },
             { "Connecte ton Discord pour continuer : clique sur l'icône de VX Optic.", "Connect your Discord to carry on: click the VX Optic icon." },
             { "Vérifier", "Check" },
             { " images par seconde", " pictures a second" },

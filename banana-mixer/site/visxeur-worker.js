@@ -702,7 +702,7 @@ const VX_LOGICIELS = {
     points: [["Voix", "Féminine, Robot, Démon, Autotune… plus de 20, chacune sur sa touche."], ["Attrape ça", "Un pote sort une phrase culte ? Elle devient un son."], ["Réglage magique", "Parle 10 secondes, ton micro se règle tout seul."], ["Musique", "Spotify dans ton micro, qui baisse quand tu parles."], ["Soundboard", "Tes sons sur la touche de ton choix, même en jeu."], ["Antibruit", "Clavier, ventilo et souffle disparaissent."]],
     gratuit: "3 sons, voix Grave, Attrape ça, musique et réglage magique.",
     premium: "Sons illimités, toutes les voix, partage sur le forum.",
-    etapes: ["Lance VisxeurAudio.exe", "Clique sur « Installer VB-CABLE automatiquement », puis redémarre ton PC", "Dans l'onglet Sortie, choisis ton micro et ton casque (point vert = connecté)", "Sur Discord, laisse ton micro sur « Par défaut »"],
+    etapes: ["Lance VisxeurAudio.exe", "Connecte ton compte Discord : l'appli ne s'utilise pas sans", "Clique sur « Installer VB-CABLE automatiquement », puis redémarre ton PC", "Dans l'onglet Sortie, choisis ton micro et ton casque (point vert = connecté)", "Sur Discord, laisse ton micro sur « Par défaut »"],
     lien: "https://github.com/" + VX_DEPOT + "/releases/latest/download/VisxeurAudio.exe",
   },
   // Liens de repli : le script de la page met le vrai fichier de la dernière version

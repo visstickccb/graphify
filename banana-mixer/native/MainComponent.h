@@ -58,6 +58,8 @@ private:
     void createPages();
     void resetSettings();
     void applyAccount();
+    void gate();
+    void insist();
     void accountMenu();
     void askPremium(const juce::String& why);
     void installCable();
@@ -89,6 +91,7 @@ private:
     std::unique_ptr<vx::Account> account;
     std::unique_ptr<vx::Backup> backup;
 
+    std::atomic<bool> barred { false };  // no Discord account: only its sign-in works, and the bare microphone passes (gate)
     std::atomic<bool> mainIsMonitor { false };  // no virtual cable: the output device is the headphones
     double rate = 48000.0;
     int capacity = 0;
@@ -105,7 +108,7 @@ private:
     juce::TimedCallback updateTimer { [this] { checkUpdate(false); } };
     juce::Image logo;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
-    bool toldTray = false;
+    bool toldTray = false, toldBarred = false;
     int muteKey = 0;           // JUCE key code held to mute the mic (0 = none)
     bool muteCapture = false;  // the next key press becomes muteKey
     void showMuteKey();

@@ -283,6 +283,17 @@ inline void holdPeak(std::atomic<float>& a, float v)
 
 // The mix: strips -> pan -> + soundboard -> master gain -> limiter -> output (Discord).
 // Monitor (headphones): the output when "S'écouter" is on, else only the soundboard; plus monitor-only sounds.
+// The microphone as it comes in, as loud as an untouched mixer gives it. in[s] may be null, in[] may alias out
+inline void bareMic(const float* const* in, int numIn, float* outL, float* outR, int n)
+{
+    for (int i = 0; i < n; ++i) {
+        float x = 0.0f;
+        for (int s = 0; s < numIn; ++s)
+            if (in[s] != nullptr) x += in[s][i];
+        outL[i] = outR[i] = std::clamp(x * 0.70710678f, -1.0f, 1.0f);
+    }
+}
+
 struct Mixer {
     Strip strips[kStrips];
     Limiter limiter;

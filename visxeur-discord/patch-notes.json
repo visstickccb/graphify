@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.0.1",
+  "fichier": "v2.0.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0.1\n**🔐 Connexion Discord obligatoire**\n- Comme VX Optic, Visxeur Audio s'utilise maintenant avec ton compte Discord : un clic, et c'est fait\n- Ton grade et tes réglages te suivent sur tous tes PC\n- Pas encore connecté ? Ton micro passe quand même sur Discord, sans les effets"
+  ]
+ },
+ {
   "id": "optic-1.7.0",
   "fichier": "optic-v1.7.0/VXOptic.exe",
   "logo": "logo-optic.png",

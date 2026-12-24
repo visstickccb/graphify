@@ -254,5 +254,23 @@ int main()
         std::fflush(stdout);
         assert(std::abs(dc) < 1e-3 && pk > 0.49 && pk < 0.51);
     }
+    // The locked app: the bare microphone, as loud as through an untouched mixer, in place, and still muted when it was
+    {
+        auto m = std::make_unique<vx::Mixer>();
+        m->prepare(FS);
+        const int n = 48000;
+        std::vector<float> a((size_t) n), b((size_t) n), L((size_t) n), R((size_t) n), mL((size_t) n), mR((size_t) n);
+        for (int i = 0; i < n; ++i) a[(size_t) i] = b[(size_t) i] = (float) (0.3 * std::sin(2 * vx::kPi * 1000.0 * i / FS));
+        const float* in[2] { a.data(), b.data() };
+        m->process(in, 2, L.data(), R.data(), mL.data(), mR.data(), nullptr, nullptr, nullptr, nullptr, n);
+        vx::bareMic(in, 2, a.data(), b.data(), n);
+        float mixed = 0, bare = 0;
+        for (int i = 4800; i < n; ++i) { mixed = std::max(mixed, std::abs(L[(size_t) i])); bare = std::max(bare, std::abs(a[(size_t) i])); }
+        std::printf("bare microphone: %.3f, through the mixer %.3f\n", bare, mixed);
+        assert(std::abs(bare - mixed) < 0.01f && a == b);
+        const float* none[2] { nullptr, nullptr };
+        vx::bareMic(none, 2, a.data(), b.data(), n);
+        assert(*std::max_element(a.begin(), a.end()) == 0.0f);
+    }
     std::puts("dsp ok");
 }
