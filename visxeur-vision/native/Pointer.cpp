@@ -34,10 +34,10 @@ bool setSystemPointer(const juce::String& role, const juce::String& value)
 bool reloadPointers() { return SystemParametersInfoW(SPI_SETCURSORS, 0, nullptr, 0) != 0; }
 
 // What Windows shows right now for a role: its size, its hot spot and its pixels in one line
-static juce::String shownPointer(LPCWSTR role)
+static juce::String shownPointer(LPCTSTR role)
 {
     ICONINFO info {};
-    if (!GetIconInfo(LoadCursorW(nullptr, role), &info)) return "none";
+    if (!GetIconInfo(LoadCursor(nullptr, role), &info)) return "none";
     BITMAP b {};
     GetObjectW(info.hbmColor != nullptr ? info.hbmColor : info.hbmMask, sizeof(b), &b);
     BITMAPINFO bi {};

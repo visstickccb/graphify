@@ -70,7 +70,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         tune.setVisible(which == 3);
         sub.setText(which == 1 ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
                     : which == 2 ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
-                    : which == 3 ? tx("Ta carte graphique un peu plus vite que d'origine, avec retour automatique.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
+                    : which == 3 ? tx("Ta carte un peu plus vite que d'origine.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
     }
 
     // Shown to the Creator and the Staff first: nobody has tried it on a real card yet

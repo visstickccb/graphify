@@ -269,7 +269,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Sur une carte AMD, l'overclocking automatique est dans AMD Software : Performance, puis Réglage.", "On an AMD card, automatic overclocking is in AMD Software: Performance, then Tuning." },
             { "Cette carte est verrouillée par son fabricant. C'est le cas de beaucoup de PC portables.", "This card is locked by its maker. Many laptops are." },
             { "La tension n'est jamais touchée. Sans réponse de ta part, ou si l'écran devient noir, tout revient seul en 22 secondes. Un redémarrage du PC remet aussi la carte d'origine.", "The voltage is never touched. If you do not answer, or the screen goes black, everything comes back by itself within 22 seconds. Restarting the PC also puts the card back to factory." },
-            { "Ta carte graphique un peu plus vite que d'origine, avec retour automatique.", "Your graphics card a little faster than factory, with an automatic way back." },
+            { "Ta carte un peu plus vite que d'origine.", "Your card a little faster than factory." },
             { "Windows demande ton accord pour toucher à la carte. Sans lui, rien n'a changé.", "Windows needs your permission to change the card. Without it, nothing has changed." },
             { "Cette carte est verrouillée par son fabricant : rien n'a changé.", "This card is locked by its maker: nothing has changed." },
             { "Le pilote NVIDIA a refusé, rien n'a changé. Code ", "The NVIDIA driver refused, nothing has changed. Code " },
