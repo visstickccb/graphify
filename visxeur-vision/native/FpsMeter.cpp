@@ -55,7 +55,8 @@ juce::String fpsSelfTest()
     std::thread meter([&] { waits = pictureWaits(juce::String(mi.szDevice), 8.0, stop); });
     timeBeginPeriod(1);
     const auto start = juce::Time::getMillisecondCounterHiRes();
-    double next = start;
+    double next = start, last = 0;
+    std::vector<double> drawn;  // what really happened: a build machine is late too
     for (int i = 0; next < start + 9000.0; ++i)
     {
         MSG m;
@@ -67,16 +68,22 @@ juce::String fpsSelfTest()
         DeleteObject(brush);
         ReleaseDC(h, dc);
         GdiFlush();
+        const auto t = juce::Time::getMillisecondCounterHiRes();
+        if (last > 0) drawn.push_back(t - last);
+        last = t;
         next += i == 100 ? 400.0 : 1000.0 / 30.0;
         while (juce::Time::getMillisecondCounterHiRes() < next) Sleep(1);
     }
     timeEndPeriod(1);
     meter.join();
     DestroyWindow(h);
-    const auto f = fpsOf(waits, currentMode(juce::String(mi.szDevice)).hz);
+    const int hz = juce::jmax(30, currentMode(juce::String(mi.szDevice)).hz);
+    const auto f = fpsOf(waits, hz), real = fpsOf(drawn, hz);
     juce::String report;
-    report << (int) waits.size() << " pictures: " << f.mean << " a second, slowest 1 % " << f.low << ", longest wait " << f.freeze << " ms, screen " << f.hz << " Hz\n";
-    if (f.mean < 26 || f.mean > 32 || f.freeze < 380 || f.freeze > 480 || f.low > 12) report << "FAILED: 30 a second (29 with its freeze of 400 ms) were drawn\n";
+    for (auto& [name, v] : { std::pair { "drawn", real }, std::pair { "counted", f } })
+        report << name << ": " << v.mean << " a second, slowest 1 % " << v.low << ", longest wait " << v.freeze << " ms\n";
+    // A picture is shown at the screen's next refresh, or the one after
+    if (std::abs(f.mean - real.mean) > 2 || std::abs(f.freeze - real.freeze) > 3000 / hz || std::abs(f.low - real.low) > 2) report << "FAILED, on a screen of " << hz << " Hz\n";
     return report;
 }
 }
