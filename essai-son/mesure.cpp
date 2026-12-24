@@ -4,6 +4,8 @@
 #include <audioclient.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <audiopolicy.h>
+#include <aclapi.h>
+#pragma comment(lib, "advapi32.lib")
 #include <tlhelp32.h>
 #include <thread>
 #include <mutex>
@@ -45,8 +47,33 @@ static void watch(double seconds)
         running = all; EnumWindows(look, first); first = false; Sleep(15);
     }
 }
+// For the tests only: an output whose list of effects is gone, and that administrators may only read
+static void privilege(LPCWSTR n) { HANDLE t; OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &t); TOKEN_PRIVILEGES p {}; p.PrivilegeCount = 1; p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED; LookupPrivilegeValueW(nullptr, n, &p.Privileges[0].Luid); AdjustTokenPrivileges(t, FALSE, &p, 0, nullptr, nullptr); CloseHandle(t); }
+static long removeKey(HKEY parent, const std::wstring& name)
+{
+    HKEY h; DWORD d; long r = RegCreateKeyExW(parent, name.c_str(), 0, nullptr, REG_OPTION_BACKUP_RESTORE, KEY_ALL_ACCESS, nullptr, &h, &d);
+    if (r != 0) return r;
+    wchar_t sub[300]; DWORD n = 300;
+    while (RegEnumKeyExW(h, 0, sub, &n, nullptr, nullptr, nullptr, nullptr) == 0) { r = removeKey(h, sub); if (r != 0) return r; n = 300; }
+    r = ((long (NTAPI*)(HANDLE)) (void*) GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtDeleteKey"))(h); RegCloseKey(h); return r;
+}
+static int strip(const std::string& guid)
+{
+    for (auto n : { SE_BACKUP_NAME, SE_RESTORE_NAME, SE_TAKE_OWNERSHIP_NAME }) privilege(std::wstring(n, n + strlen(n)).c_str());
+    const std::wstring out = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render\\" + std::wstring(guid.begin(), guid.end());
+    printf("list removed: %ld\n", removeKey(HKEY_LOCAL_MACHINE, out + L"\\FxProperties"));
+    std::wstring name = L"MACHINE\\" + out; BYTE admins[68], sys[68]; DWORD a = 68, b = 68; CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admins, &a); CreateWellKnownSid(WinLocalSystemSid, nullptr, sys, &b);
+    PACL acl = nullptr, made = nullptr; PSECURITY_DESCRIPTOR sd; EXPLICIT_ACCESSW e {}; e.grfAccessPermissions = KEY_READ; e.grfAccessMode = SET_ACCESS; e.grfInheritance = SUB_CONTAINERS_AND_OBJECTS_INHERIT; BuildTrusteeWithSidW(&e.Trustee, admins);
+    printf("owner %lu", SetNamedSecurityInfoW(name.data(), SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION, admins, nullptr, nullptr, nullptr));
+    printf(", read %lu", GetNamedSecurityInfoW(name.c_str(), SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION, nullptr, nullptr, &acl, nullptr, &sd));
+    printf(", set %lu", SetEntriesInAclW(1, &e, acl, &made));
+    printf(", write %lu", SetNamedSecurityInfoW(name.data(), SE_REGISTRY_KEY, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, made, nullptr));
+    printf(", owner back %lu\n", SetNamedSecurityInfoW(name.data(), SE_REGISTRY_KEY, OWNER_SECURITY_INFORMATION, sys, nullptr, nullptr, nullptr));
+    return 0;
+}
 int main(int argc, char** argv)
 {
+    if (argc > 2 && std::string(argv[1]) == "strip") return strip(argv[2]);
     if (argc > 2 && std::string(argv[1]) == "pitch")  // how loud 440, 880 and 1760 Hz are in the last 2 s of a 16-bit stereo wav
     {
         FILE* f = fopen(argv[2], "rb"); if (!f) { printf("no file\n"); return 1; } fseek(f, 0, SEEK_END); const long all = ftell(f), want = 48000 * 2 * 4; const long from = all > want + 44 ? all - want : 44;
