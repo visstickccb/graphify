@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.8.0",
+  "fichier": "optic-v1.8.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.8\n**🥔 Mode potato : tes jeux au plus léger en un clic**\n- **Rust, FiveM, Fortnite et Roblox** : ombres, effets et textures au minimum, sans fouiller dans les menus (onglet **Performance**, puis **Jeux**)\n- **FOV** 70, 80 ou 90 sur Rust et FiveM, **FPS max** 120, 144 ou 240 sur Roblox\n- Ferme le jeu avant de cliquer. Tu coupes, tes réglages d'avant reviennent\n\n**🚀 Tout optimiser va plus loin**\n- Les navigateurs et les launchers laissent le processeur au jeu pendant que tu joues\n- Les effets de Windows peuvent se couper, utile sur un petit PC\n- **Tout remettre comme avant** corrigé : il ne touche plus à ce que tu avais déjà réglé toi-même dans Windows"
+  ]
+ },
+ {
   "id": "optic-1.7.1",
   "fichier": "optic-v1.7.1/VXOptic.exe",
   "logo": "logo-optic.png",
