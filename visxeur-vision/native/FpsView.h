@@ -34,7 +34,7 @@ inline void drawFps(juce::Graphics& g, juce::Rectangle<float> r, const FpsPair& 
     r.removeFromTop(16.0f * k);
 
     // Three figures, before then after
-    auto facts = r.removeFromBottom((tall ? 330.0f : 74.0f) * k);
+    auto facts = r.removeFromBottom((tall ? 216.0f : 74.0f) * k);
     r.removeFromBottom(18.0f * k);
     const std::tuple<juce::String, int, int, const char*> rows[] {
         { tx("FPS moyens"), p.before.mean, p.after.mean, "" }, { tx("1 % les plus lents"), p.before.low, p.after.low, "" }, { tx("Plus long gel"), p.before.freeze, p.after.freeze, " ms" } };
@@ -140,12 +140,7 @@ struct FpsView : juce::Component
         go.onClick = [this] { if (onTest) onTest(); };
         post.onClick = [this] { if (onPost && !tests.empty()) onPost(fpsPicture(tests[(size_t) shown])); };
         again.onClick = [this] { if (!tests.empty()) tests.erase(tests.begin() + shown); shown = 0; save(); refresh(); };
-        pick.onClick = [this]
-        {
-            juce::PopupMenu m;
-            for (int i = 0; i < (int) tests.size(); ++i) m.addItem(i + 1, tests[(size_t) i].game, true, i == shown);
-            m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(pick).withStandardItemHeight(32), [self = juce::Component::SafePointer<FpsView>(this)](int i) { if (self != nullptr && i > 0) { self->shown = i - 1; self->refresh(); } });
-        };
+        pick.onClick = [this] { otherGame(); };
         addAndMakeVisible(note);
         say(idle);
         refresh();
@@ -226,6 +221,18 @@ struct FpsView : juce::Component
     std::vector<FpsPair> tests;                         // the last one measured first
 
 private:
+    void otherGame()
+    {
+        juce::PopupMenu m;
+        for (int i = 0; i < (int) tests.size(); ++i) m.addItem(i + 1, tests[(size_t) i].game, true, i == shown);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(pick).withStandardItemHeight(32), [self = juce::Component::SafePointer<FpsView>(this)](int i)
+        {
+            if (self == nullptr || i == 0) return;
+            self->shown = i - 1;
+            self->refresh();
+        });
+    }
+
     void refresh()
     {
         const bool some = !tests.empty();
