@@ -112,6 +112,12 @@ int main(int argc, char** argv)
         for (UINT i = 0; i < n; ++i) { IMMDevice* d; c->Item(i, &d); d->GetId(&id); wprintf(L"input: %ls  %ls\n", nameOf(d).c_str(), id); }
         return 0;
     }
+    if (argc > 1 && std::string(argv[1]) == "outputs")
+    {
+        IMMDeviceCollection* o; e->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &o); UINT k; o->GetCount(&k); wprintf(L"by default: %ls\n", nameOf(out).c_str());
+        for (UINT i = 0; i < k; ++i) { IMMDevice* d; o->Item(i, &d); wprintf(L"output: %ls\n", nameOf(d).c_str()); }
+        return 0;
+    }
     if (argc > 3 && std::string(argv[1]) == "note")  // one note for some seconds; like a real program, it starts again when Windows' sound comes back
     {
         if (argc > 4) { freopen(argv[4], "w", stdout); setvbuf(stdout, nullptr, _IONBF, 0); } double f1 = atof(argv[2]); const ULONGLONG stop = GetTickCount64() + (ULONGLONG) (atof(argv[3]) * 1000); long long n2 = 0;

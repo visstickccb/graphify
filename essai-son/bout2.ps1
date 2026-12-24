@@ -49,7 +49,7 @@ Set-Content "$dir\VisxeurAudio.settings" ('<?xml version="1.0" encoding="UTF-8"?
 Start-Process $exe -Credential $cred -LoadUserProfile -WorkingDirectory C:\Visxeur; Start-Sleep 9; $v = Get-Process VisxeurAudio -ErrorAction SilentlyContinue | Select-Object -First 1
 T "the app runs: $($null -ne $v), $(if ($v) { .\mesure.exe rights $v.Id })"; if (-not $v) { exit 0 }
 "users: $((Get-ChildItem C:\Users).Name -join ', ')"; if (-not ((Names) -match 'FFFF')) { "another page: $((Names | Select-Object -Unique -First 12) -join ' | ')"; exit 0 }
-"sound: $(.\mesure.exe sessions $v.Id)"
+"sound: $(.\mesure.exe sessions $v.Id)"; .\mesure.exe outputs; .\mesure.exe names; $id = [regex]::Match((.\mesure.exe names)[0], '\}\.(\{[^}]+\})').Groups[1].Value
 
 Copy-Item mesure.exe C:\Visxeur\note.exe; Start-Process C:\Visxeur\note.exe 'note', '440', '150', 'C:\Visxeur\note.txt' -Credential $cred -WorkingDirectory C:\Visxeur -WindowStyle Hidden; Start-Sleep 5
 function Catch($what) { $v.Refresh(); [K]::SetForegroundWindow($v.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300; [K]::Tap(0x77); Start-Sleep 2; "$what $(Clips)"; .\mesure.exe pitch (Get-ChildItem "$dir\clips" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; "  $((Names | Where-Object { $_ -match 'ttrap|ntend' } | Select-Object -Unique) -join ' | ')"; "  $(.\mesure.exe hear)" }
@@ -64,9 +64,10 @@ Press 'Réessayer'; Follow 'Prêt sur|n.a pas marché|Redémarre' 60; T 'done'; 
 Start-Sleep 5; Catch 'caught once installed:'
 "page: $((Names | Select-Object -Unique) -join ' | ')"
 $w | Wait-Process -Timeout 50; "--- what started and what showed"; Get-Content watch.txt | Where-Object { $_ -notmatch 'mesure|conhost|WmiPrv|cl\.exe|svchost|backgroundTask' }
-T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem "$home2\AppData\Local\Temp" -Filter 'VisxeurEq*' | ForEach-Object Name)"
+'--- its own words'; Get-Content C:\Visxeur\trace.txt -ErrorAction SilentlyContinue; T 'registry'; Registry; "still here: $((Get-Process DeviceSelector, UpdateChecker -ErrorAction SilentlyContinue).Name)"; "left in temp: $(Get-ChildItem "$home2\AppData\Local\Temp" -Filter 'VisxeurEq*' | ForEach-Object Name)"
 
 T 'the sound service restarted by someone else'; Restart-Service audiosrv -Force; $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds
 foreach ($i in 1..7) { Start-Sleep 2; $v.Refresh(); $c = $v.TotalProcessorTime.TotalSeconds; "$($i * 2) s: $(.\mesure.exe sessions $v.Id) $([int](($c - $cpu) * 50)) % of one core"; $cpu = $c }
 Start-Sleep 4; Catch 'caught after it:'; Get-Process note -ErrorAction SilentlyContinue | Stop-Process; '--- the note'; Get-Content C:\Visxeur\note.txt; Start-Sleep 1; .\mesure.exe gain
+'--- its own words'; Get-Content C:\Visxeur\trace.txt -ErrorAction SilentlyContinue | Select-Object -Last 14
 exit 0

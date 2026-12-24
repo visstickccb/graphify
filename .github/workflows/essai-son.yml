@@ -6,7 +6,7 @@ permissions: { contents: read, actions: read }
 jobs:
   essai:
     runs-on: windows-latest
-    strategy: { fail-fast: false, matrix: { essai: [capte] } }
+    strategy: { fail-fast: false, matrix: { essai: [debranche] } }
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4

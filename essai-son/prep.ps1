@@ -17,7 +17,17 @@ foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccess
   New-Item $k -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty $k Value Allow
 }
 cl /nologo /O2 /EHsc /std:c++17 essai-son\mesure.cpp /Fe:mesure.exe | Out-String
-.\mesure.exe rename Casque; Restart-Service audiosrv -Force; Start-Sleep 1
+if ($casque) {
+  # A second sound card, as the headset
+  Invoke-WebRequest https://github.com/duncanthrax/scream/releases/download/4.0/Scream4.0.zip -OutFile cable\scream.zip; Expand-Archive cable\scream.zip cable\scream -Force
+  Get-ChildItem cable\scream -Recurse -Include *.cat, *.sys | ForEach-Object {
+    $c = (Get-AuthenticodeSignature $_.FullName).SignerCertificate
+    if ($c) { $s = New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add($c); $s.Close() }
+  }
+  $inf = Get-ChildItem cable\scream -Recurse -Filter Scream.inf | Where-Object FullName -match 'x64' | Select-Object -First 1; $dev = Get-ChildItem cable\scream -Recurse -Filter 'devcon*' | Where-Object Name -match 'x64|devcon.exe' | Select-Object -First 1
+  "scream: $($inf.FullName) $($dev.FullName)"; & $dev.FullName install $inf.FullName '*Scream' 2>&1 | Out-String
+  Restart-Service audiosrv -Force; Start-Sleep 2; .\mesure.exe outputs
+} else { .\mesure.exe rename Casque; Restart-Service audiosrv -Force; Start-Sleep 1 }
 $names = .\mesure.exe names; $names; $id = [regex]::Match($names[0], '\}\.(\{[^}]+\})').Groups[1].Value; "output $id"
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System | Select-Object EnableLUA, ConsentPromptBehaviorAdmin | Out-String).Trim())"
 function Registry {
