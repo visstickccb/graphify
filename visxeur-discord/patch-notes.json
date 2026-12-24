@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.2.0",
+  "fichier": "v2.2.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2\n**🎮 Le bass boost sur le son du jeu**\n- L'onglet **Égaliseur** a maintenant deux côtés : **Son du jeu** (tout ce que tu entends dans ton casque) et **Ton micro**\n- Chacun a son bouton **Activé / Désactivé** et sa touche, même en pleine partie\n- **FFFF**, **Bass boost**, **Basses à fond** et tes réglages marchent des deux côtés, sans retard\n- Pour le son du jeu, il faut **Equalizer APO**, gratuit : l'appli te montre comment l'installer\n- Tu utilises Peace ? Un bouton le coupe, pour que les deux ne s'ajoutent pas"
+  ]
+ },
+ {
   "id": "audio-2.1.0",
   "fichier": "v2.1.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

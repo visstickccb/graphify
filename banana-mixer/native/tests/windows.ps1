@@ -84,5 +84,4 @@ $style = [W]::GetWindowLongW($h, -20); $seen = [W]::IsWindowVisible($h)
 Start-Sleep 9; $gone = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) -eq [IntPtr]::Zero
 "update notice: visible $seen, at $($r.l),$($r.t) to $($r.r),$($r.b), above all $([bool]($style -band 8)), lets the mouse through $([bool]($style -band 32)), pink $pink, gone after $gone, " + $(if ($seen -and $pink -gt 50 -and $gone) { 'ok' } else { 'WRONG' })
 $v, $a, $b, $web | Where-Object { -not $_.HasExited } | Stop-Process -Force
-if (Test-Path essai-son\bout.ps1) { . .\essai-son\bout.ps1 }
 exit 0
