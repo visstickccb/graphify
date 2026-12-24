@@ -6,72 +6,22 @@
 #include <array>
 #include <atomic>
 #include <cmath>
-#include <complex>
+#include <initializer_list>
 #include <limits>
+#include <utility>
 #include <vector>
 #include "rnnoise.h"
+#include "Voice.h"
 
 namespace vx {
 
 constexpr int kBands = 6;
 constexpr int kStrips = 2;
-constexpr double kPi = 3.14159265358979323846;
 
 struct BandDef { int kind; double hz; };  // kind: 0 low shelf, 1 peak, 2 high shelf
 inline constexpr BandDef kBandDefs[kBands] = { {0, 80.0}, {1, 250.0}, {1, 800.0}, {1, 2500.0}, {1, 6000.0}, {2, 12000.0} };
 
 inline double dbToLin(double db) { return std::pow(10.0, db / 20.0); }
-
-// RBJ cookbook biquad, transposed direct form II (same as scipy sosfilt).
-struct Biquad {
-    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0;
-
-    void set(int kind, double f0, double gainDb, double fs, double q = 1.0)
-    {
-        const double A = std::pow(10.0, gainDb / 40.0);
-        const double w0 = 2.0 * kPi * f0 / fs;
-        const double cw = std::cos(w0), sw = std::sin(w0);
-        double b[3], a[3];
-        if (kind == 3) {  // high-pass (gain ignored)
-            const double al = sw / (2.0 * q);
-            b[0] = (1 + cw) / 2; b[1] = -(1 + cw); b[2] = (1 + cw) / 2;
-            a[0] = 1 + al; a[1] = -2 * cw; a[2] = 1 - al;
-        } else if (kind == 1) {
-            const double al = sw / (2.0 * q);
-            b[0] = 1 + al * A; b[1] = -2 * cw; b[2] = 1 - al * A;
-            a[0] = 1 + al / A; a[1] = -2 * cw; a[2] = 1 - al / A;
-        } else {
-            const double al = sw / 2.0 * std::sqrt(2.0);  // shelf slope S = 1
-            const double sa = 2.0 * std::sqrt(A) * al;
-            if (kind == 0) {
-                b[0] = A * ((A + 1) - (A - 1) * cw + sa); b[1] = 2 * A * ((A - 1) - (A + 1) * cw); b[2] = A * ((A + 1) - (A - 1) * cw - sa);
-                a[0] = (A + 1) + (A - 1) * cw + sa; a[1] = -2 * ((A - 1) + (A + 1) * cw); a[2] = (A + 1) + (A - 1) * cw - sa;
-            } else {
-                b[0] = A * ((A + 1) + (A - 1) * cw + sa); b[1] = -2 * A * ((A - 1) + (A + 1) * cw); b[2] = A * ((A + 1) + (A - 1) * cw - sa);
-                a[0] = (A + 1) - (A - 1) * cw + sa; a[1] = 2 * ((A - 1) - (A + 1) * cw); a[2] = (A + 1) - (A - 1) * cw - sa;
-            }
-        }
-        b0 = b[0] / a[0]; b1 = b[1] / a[0]; b2 = b[2] / a[0];
-        a1 = a[1] / a[0]; a2 = a[2] / a[0];
-    }
-
-    double process(double x)
-    {
-        const double y = b0 * x + z1;
-        z1 = b1 * x - a1 * y + z2;
-        z2 = b2 * x - a2 * y;
-        return y;
-    }
-
-    // Response in dB at one frequency, for drawing the EQ curve
-    double magnitudeDb(double hz, double fs) const
-    {
-        const double w = 2.0 * kPi * hz / fs;
-        const std::complex<double> z = std::polar(1.0, -w), z2 = z * z;
-        const auto h = (b0 + b1 * z + b2 * z2) / (1.0 + a1 * z + a2 * z2);
-        return 20.0 * std::log10(std::abs(h) + 1e-12);
-    }
-};
 
 // One-pole smoother: y = (1-a)x + a*y, like effects.py _pole
 struct Pole {
@@ -121,49 +71,6 @@ struct Gate {
     }
 };
 
-// Delay-line pitch shifter: two taps sweep a 50 ms window half a period apart, Hann crossfade.
-// shortcut: no formant correction, voices sound "chipmunk"/"monster" at large shifts; add PSOLA if that matters.
-struct PitchShift {
-    std::vector<float> buf;
-    int mask = 0, w = 0;
-    double window = 2400.0, phase = 0.0;
-
-    void prepare(double fs)
-    {
-        window = fs * 0.05;
-        int size = 1;
-        while (size < (int) window + 4) size <<= 1;
-        buf.assign((size_t) size, 0.0f);
-        mask = size - 1;
-        w = 0;
-        phase = 0.0;
-    }
-
-    double read(double delay) const
-    {
-        const double p = (double) w - delay;
-        const int i = (int) std::floor(p);
-        const double f = p - i;
-        const float a = buf[(size_t) (i & mask)], b = buf[(size_t) ((i + 1) & mask)];
-        return a + (b - a) * f;
-    }
-
-    double process(double x, double ratio)
-    {
-        buf[(size_t) w] = (float) x;
-        phase += (1.0 - ratio) / window;
-        phase -= std::floor(phase);
-        double y = 0.0;
-        for (double off : { 0.0, 0.5 }) {
-            double p = phase + off;
-            p -= std::floor(p);
-            y += read(1.0 + p * window) * (0.5 - 0.5 * std::cos(2.0 * kPi * p));
-        }
-        w = (w + 1) & mask;
-        return y;
-    }
-};
-
 // RNNoise (Xiph, BSD): a small neural network trained to keep speech and drop everything else (fans, keyboard,
 // street). Works on 480-sample frames at 48 kHz, so the output lags 10 ms. mix blends with the aligned dry signal.
 // shortcut: bypassed when the device does not run at 48 kHz; resample around it if 44.1 kHz devices matter.
@@ -210,13 +117,16 @@ struct Strip {
     std::atomic<bool> mute { false }, holdMute { false }, gateOn { false }, compOn { false }, voiceOn { false };
     std::atomic<float> gateThr { -45.0f }, gateRel { 120.0f };
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
-    std::atomic<float> voiceSemis { 0.0f };
+    std::atomic<float> voiceSemis { 0.0f }, voiceTimbre { 0.0f }, voiceKind { 0.0f };  // voiceKind: place in characters()
     std::atomic<bool> nrOn { false }, uhq { false };  // antibruit; "UHQ" voice = no noise at all + saturated voice
     std::atomic<float> nrAmount { 1.0f };
     std::array<std::atomic<float>, kBands> eq;
     // Intellipan, VOICE mode: x -1..1 = tone tilt (Lo..Hi), y 0..1 = brightness + echo. PAN mode only moves `pan`.
     std::atomic<bool> ipVoice { false };
     std::atomic<float> ipX { 0.0f }, ipY { 0.0f };
+    // For the picture of the voice, only while it is on screen (watched): the note that comes in, the one that goes out (Hz, 0: none), how loud
+    std::atomic<bool> watched { false };
+    std::atomic<float> hzIn { 0.0f }, hzOut { 0.0f }, seen { 0.0f };
 
     Strip()
     {
@@ -224,12 +134,25 @@ struct Strip {
         cachedEq.fill(std::numeric_limits<double>::quiet_NaN());
     }
 
+    // The settings of another one, to replay a sentence through the same chain
+    void like(const Strip& o)
+    {
+        for (auto [a, b] : std::initializer_list<std::pair<std::atomic<float>*, const std::atomic<float>*>> {
+                 { &gainDb, &o.gainDb }, { &gateThr, &o.gateThr }, { &gateRel, &o.gateRel }, { &compThr, &o.compThr }, { &compRatio, &o.compRatio }, { &compMakeup, &o.compMakeup },
+                 { &voiceSemis, &o.voiceSemis }, { &voiceTimbre, &o.voiceTimbre }, { &voiceKind, &o.voiceKind }, { &nrAmount, &o.nrAmount }, { &ipX, &o.ipX }, { &ipY, &o.ipY } })
+            a->store(b->load());
+        for (auto [a, b] : std::initializer_list<std::pair<std::atomic<bool>*, const std::atomic<bool>*>> {
+                 { &gateOn, &o.gateOn }, { &compOn, &o.compOn }, { &voiceOn, &o.voiceOn }, { &nrOn, &o.nrOn }, { &uhq, &o.uhq }, { &ipVoice, &o.ipVoice } })
+            a->store(b->load());
+        for (int i = 0; i < kBands; ++i) eq[(size_t) i].store(o.eq[(size_t) i].load());
+    }
+
     void prepare(double f)
     {
         fs = f;
         gate.prepare(f);
         comp.prepare(f);
-        shifter.prepare(f);
+        voice.prepare(f);
         denoise.prepare(f);
         rumble.set(3, 70.0, 0.0, f, 0.707);  // always on: DC, desk thumps and fan hum never reach the mix
         uhqHp.set(0, 200.0, -9.0, f);          // thin the low end before the drive
@@ -266,10 +189,18 @@ struct Strip {
         cMakeup = compMakeup.load(std::memory_order_relaxed);
         gate.det.setRelease(gateRel.load(std::memory_order_relaxed));
         comp.det.setRelease(120.0);
-        const float semis = voiceSemis.load(std::memory_order_relaxed);
-        useVoice = voiceOn.load(std::memory_order_relaxed) && semis != 0.0f;
-        ratio = std::pow(2.0, semis / 12.0);
-        monsterDrive = useVoice && semis <= -8.0f;  // "Monstre": a bit of grit on top of the drop
+        const int kind = (int) voiceKind.load(std::memory_order_relaxed);
+        const float semis = voiceSemis.load(std::memory_order_relaxed), timbre = voiceTimbre.load(std::memory_order_relaxed);
+        useVoice = voiceOn.load(std::memory_order_relaxed) && (kind != 0 || semis != 0.0f || timbre != 0.0f);
+        if (useVoice) voice.set(kind, semis, timbre);
+        else voice.rest();
+        look = watched.load(std::memory_order_relaxed);
+        if (look) {
+            const bool moves = voice.moves();
+            const double T = voice.shifter.tracker.period;
+            hzIn.store((float) (moves ? voice.shifter.hzIn : T > 0.0 ? fs / T : 0.0), std::memory_order_relaxed);
+            hzOut.store(moves ? (float) voice.shifter.hzOut : hzIn.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        }
         lin = dbToLin(gainDb.load(std::memory_order_relaxed));
         useIp = ipVoice.load(std::memory_order_relaxed);
         if (useIp) {
@@ -296,8 +227,8 @@ struct Strip {
         if (useGate) x *= gate.gain(x, gThr);
         if (useComp) x *= comp.gain(x, cThr, cRatio, cMakeup);
         for (int k = 0; k < nActive; ++k) x = bq[(size_t) active[k]].process(x);
-        if (useVoice) x = shifter.process(x, ratio);
-        if (monsterDrive) x = std::tanh(x * 3.0) * 0.6;
+        if (look && !voice.moves()) voice.shifter.tracker.push(x);
+        if (useVoice) x = voice.process(x);
         if (useUhq) x = uhqTone.process(std::tanh(uhqPresence.process(uhqHp.process(x)) * 24.0) * 0.55);
         if (useIp) {
             x = air.process(tiltHi.process(tiltLo.process(x)));
@@ -311,10 +242,10 @@ struct Strip {
         return x * lin;
     }
 
-    double fs = 48000.0, lin = 1.0, panL = std::sqrt(0.5), panR = std::sqrt(0.5), ratio = 1.0;
+    double fs = 48000.0, lin = 1.0, panL = std::sqrt(0.5), panR = std::sqrt(0.5);
     double gThr = -45.0, cThr = -20.0, cRatio = 3.0, cMakeup = 0.0;
     bool muted = false, useGate = false, useComp = false, useVoice = false, useIp = false;
-    bool useNr = false, useUhq = false, monsterDrive = false;
+    bool useNr = false, useUhq = false, look = false;
     double nrMix = 1.0;
     Denoise denoise;
     Biquad rumble, uhqHp, uhqPresence, uhqTone;
@@ -328,7 +259,7 @@ struct Strip {
     int nActive = 0;
     Gate gate;
     Comp comp;
-    PitchShift shifter;
+    Voice voice;
 };
 
 // Peak limiter: instant attack on the sample peak, 60 ms release, so the output never exceeds the ceiling.
@@ -360,26 +291,36 @@ struct Mixer {
     // Voice and antibruit act on every input: a stereo mic feeds the same voice into both, and an untreated
     // copy in the second one would cover the effect (the "voice changer does nothing" bug).
     std::atomic<bool> voiceOn { false }, uhq { false }, nrOn { false };
-    std::atomic<float> voiceSemis { 0.0f }, nrAmount { 1.0f };
+    std::atomic<float> musicDb { -12.0f };   // another program's music, for Discord only
+    std::atomic<bool> musicDuck { true };    // a quarter of it while someone talks
+    std::atomic<float> voiceSemis { 0.0f }, voiceTimbre { 0.0f }, voiceKind { 0.0f }, nrAmount { 1.0f };
 
     void prepare(double fs)
     {
         for (auto& s : strips) s.prepare(fs);
         limiter.prepare(fs);
+        talk = 0.0;
+        duck = 1.0;
+        talkRel = std::exp(-1.0 / (fs * 0.25));
+        duckDown = 1.0 - std::exp(-1.0 / (fs * 0.05));
+        duckUp = 1.0 - std::exp(-1.0 / (fs * 0.45));
     }
 
     // in[s] may be null (no such input). board/extra may be null. in[] may alias out (processed per sample).
     void process(const float* const* in, int numIn, float* outL, float* outR, float* monL, float* monR,
-                 const float* boardL, const float* boardR, const float* extraL, const float* extraR, int n)
+                 const float* boardL, const float* boardR, const float* extraL, const float* extraR, int n, const float* musicL = nullptr, const float* musicR = nullptr)
     {
         const double mg = dbToLin(masterDb.load(std::memory_order_relaxed));
         const bool lim = limiterOn.load(std::memory_order_relaxed);
         const bool mon = monitorOn.load(std::memory_order_relaxed);
         const double ceil = dbToLin(ceiling.load(std::memory_order_relaxed));
+        const double mus = dbToLin(musicDb.load(std::memory_order_relaxed)), ducked = musicDuck.load(std::memory_order_relaxed) ? 0.25 : 1.0;
         for (auto& s : strips) {
             s.voiceOn.store(voiceOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.uhq.store(uhq.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.voiceSemis.store(voiceSemis.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.voiceTimbre.store(voiceTimbre.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.voiceKind.store(voiceKind.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrOn.store(nrOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrAmount.store(nrAmount.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.beginBlock();
@@ -388,35 +329,54 @@ struct Mixer {
         float stripPk[kStrips] {};
         float mpk = 0.0f;
         for (int i = 0; i < n; ++i) {
-            double L = 0.0, R = 0.0;
+            double L = 0.0, R = 0.0, said = 0.0;
             for (int s = 0; s < kStrips; ++s) {
                 const double x = (s < numIn && in[s] != nullptr) ? (double) in[s][i] : 0.0;
                 const double m = strips[s].process(x);
                 stripPk[s] = std::max(stripPk[s], (float) std::abs(m));
+                said = std::max(said, std::abs(m));
                 L += m * strips[s].panL;
                 R += m * strips[s].panR;
             }
             const double bL = boardL ? boardL[i] : 0.0, bR = boardR ? boardR[i] : 0.0;
             L = (L + bL) * mg;
             R = (R + bR) * mg;
+            double sL = L, sR = R;  // what leaves for Discord: the music on top
+            if (musicL != nullptr) {
+                talk = std::max(said, talk * talkRel);
+                const double to = talk > 0.03 ? ducked : 1.0;
+                duck += (to - duck) * (to < duck ? duckDown : duckUp);
+                sL += musicL[i] * mus * duck;
+                sR += musicR[i] * mus * duck;
+            }
             if (lim) {
-                const double g = limiter.gain(std::max(std::abs(L), std::abs(R)), ceil);
+                const double g = limiter.gain(std::max(std::abs(sL), std::abs(sR)), ceil);
                 L *= g;
                 R *= g;
+                sL *= g;
+                sR *= g;
             }
             L = std::clamp(L, -1.0, 1.0);
             R = std::clamp(R, -1.0, 1.0);
-            mpk = std::max(mpk, (float) std::max(std::abs(L), std::abs(R)));
+            sL = std::clamp(sL, -1.0, 1.0);
+            sR = std::clamp(sR, -1.0, 1.0);
+            mpk = std::max(mpk, (float) std::max(std::abs(sL), std::abs(sR)));
             const double xL = extraL ? extraL[i] : 0.0, xR = extraR ? extraR[i] : 0.0;
             const double mL = (mon ? L : bL * mg) + xL, mR = (mon ? R : bR * mg) + xR;
-            outL[i] = (float) L;
-            outR[i] = (float) R;
+            outL[i] = (float) sL;
+            outR[i] = (float) sR;
             monL[i] = (float) std::clamp(mL, -1.0, 1.0);
             monR[i] = (float) std::clamp(mR, -1.0, 1.0);
         }
-        for (int s = 0; s < kStrips; ++s) holdPeak(strips[s].peak, stripPk[s]);
+        for (int s = 0; s < kStrips; ++s) {
+            holdPeak(strips[s].peak, stripPk[s]);
+            holdPeak(strips[s].seen, stripPk[s]);
+        }
         holdPeak(masterPeak, mpk);
     }
+
+private:
+    double talk = 0.0, duck = 1.0, talkRel = 0.0, duckDown = 0.0, duckUp = 0.0;
 };
 
 } // namespace vx

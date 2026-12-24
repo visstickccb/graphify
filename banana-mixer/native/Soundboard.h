@@ -1,8 +1,10 @@
 #pragma once
 // Soundboard (clips mixed into the Discord output and the headphones) and the headphone output itself.
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "Dsp.h"
 #include "Lang.h"
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -14,10 +16,93 @@ struct Clip {
     std::vector<int16_t> pcm;  // 16-bit, interleaved, mono kept mono: a quarter of the float stereo memory
     int channels = 1, frames = 0;
     double rate = 48000.0;
+    double from = 0.0, to = 0.0;  // the part of the file it is, in seconds (to 0: all of it)
     double seconds() const { return frames / rate; }
     float at(int frame, int ch) const { return pcm[(size_t) (frame * channels + juce::jmin(ch, channels - 1))] * (1.0f / 32767.0f); }
     void put(int frame, int ch, float v) { pcm[(size_t) (frame * channels + ch)] = (int16_t) juce::roundToInt(juce::jlimit(-1.0f, 1.0f, v) * 32767.0f); }
 };
+
+inline bool saveWav(const Clip& c, const juce::File& f)
+{
+    f.getParentDirectory().createDirectory();
+    f.deleteFile();
+    std::unique_ptr<juce::OutputStream> out(f.createOutputStream());
+    if (out == nullptr) return false;
+    std::unique_ptr<juce::AudioFormatWriter> w(juce::WavAudioFormat().createWriterFor(out.get(), c.rate, (unsigned) c.channels, 16, {}, 0));
+    if (w == nullptr) return false;
+    out.release();  // the writer has it now
+    juce::AudioBuffer<float> b(c.channels, c.frames);
+    for (int ch = 0; ch < c.channels; ++ch) for (int i = 0; i < c.frames; ++i) b.setSample(ch, i, c.at(i, ch));
+    return w->writeFromAudioSampleBuffer(b, 0, c.frames);
+}
+
+// A few seconds of the microphone as it comes in, before any effect: the booth and the magic setting work on them
+class Take
+{
+public:
+    void start(double fs, double seconds)  // UI thread
+    {
+        std::vector<float> fresh[2];
+        for (auto& f : fresh) f.assign((size_t) (fs * seconds), 0.0f);
+        const juce::SpinLock::ScopedLockType l(lock);
+        for (int c = 0; c < 2; ++c) std::swap(x[c], fresh[c]);
+        hz = fs;
+        at = 0;
+        on = true;
+    }
+    void stop() { const juce::SpinLock::ScopedLockType l(lock); on = false; }
+
+    void push(const float* const* in, int n)  // audio thread
+    {
+        const juce::SpinLock::ScopedTryLockType l(lock);
+        if (!l.isLocked() || !on) return;
+        const int k = juce::jmin(n, (int) x[0].size() - at);
+        for (int c = 0; c < 2; ++c) std::copy_n(in[c], k, x[c].begin() + at);
+        at += k;
+        if (at >= (int) x[0].size()) on = false;
+    }
+
+    // UI thread. The rest is read once it is done
+    bool done() const { const juce::SpinLock::ScopedLockType l(lock); return !on && at > 0 && at >= (int) x[0].size(); }
+    float progress() const { const juce::SpinLock::ScopedLockType l(lock); return x[0].empty() ? 0.0f : (float) at / (float) x[0].size(); }
+    double rate() const { return hz; }
+    int channel() const { return power(1) > power(0) * 1.05 ? 1 : 0; }  // the input that has the microphone
+    bool both() const { return juce::jmin(power(0), power(1)) > juce::jmax(power(0), power(1)) * 0.1; }  // a stereo microphone
+    const std::vector<float>& voice() const { return x[channel()]; }
+    float loudest() const { float m = 0.0f; for (auto& c : x) for (float v : c) m = juce::jmax(m, std::abs(v)); return m; }
+    float loudness(float from, float width) const  // the highest point of a slice, for the picture (what is not in yet is 0)
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        const int n = (int) x[0].size(), a = (int) (from * (float) n), b = juce::jmin(n, a + (int) (width * (float) n));
+        float m = 0.0f;
+        for (int i = a; i < b; i += 8) m = juce::jmax(m, std::abs(x[0][(size_t) i]), std::abs(x[1][(size_t) i]));
+        return m;
+    }
+
+private:
+    double power(int c) const { double p = 0.0; for (float v : x[c]) p += v * v; return p; }
+    std::vector<float> x[2];
+    double hz = 48000.0;
+    int at = 0;
+    bool on = false;
+    mutable juce::SpinLock lock;
+};
+
+// A recorded sentence through a channel, with "tail" seconds for the last echo. Takes a moment: not on the UI thread
+inline std::shared_ptr<Clip> through(Strip& s, const std::vector<float>& x, double fs, double tail)
+{
+    s.prepare(fs);
+    auto c = std::make_shared<Clip>();
+    c->rate = fs;
+    c->frames = (int) x.size() + (int) (tail * fs);
+    c->pcm.resize((size_t) c->frames);
+    for (int i = 0; i < c->frames; ++i)
+    {
+        if (i % 480 == 0) s.beginBlock();
+        c->put(i, 0, (float) s.process(i < (int) x.size() ? x[(size_t) i] : 0.0f));
+    }
+    return c;
+}
 
 class Soundboard
 {
@@ -34,7 +119,8 @@ public:
     }
 
     // Decodes a file (WAV, MP3, FLAC, OGG, AIFF). Video and AAC go through ffmpeg when it is installed.
-    std::shared_ptr<Clip> decode(const juce::File& f, juce::String& error)
+    // from, to: only that part, in seconds (to 0: up to the end)
+    std::shared_ptr<Clip> decode(const juce::File& f, juce::String& error, double from = 0.0, double to = 0.0)
     {
         std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f));
         if (r == nullptr) {
@@ -42,7 +128,9 @@ public:
                   + vxlang::tx(" (pour MP4/M4A, installe ffmpeg ou convertis en MP3)");
             return nullptr;
         }
-        const auto len = (int) juce::jmin<juce::int64>(r->lengthInSamples, (juce::int64) (r->sampleRate * kMaxSeconds));
+        const bool part = to > from && from >= 0.0;
+        const auto start = part ? juce::jmin(r->lengthInSamples, (juce::int64) (from * r->sampleRate)) : 0;
+        const auto len = (int) juce::jmin<juce::int64>(r->lengthInSamples - start, (juce::int64) (r->sampleRate * juce::jmin(kMaxSeconds, part ? to - from : kMaxSeconds)));
         if (len <= 0) {
             error = vxlang::tx("Fichier vide : ") + f.getFileName();
             return nullptr;
@@ -57,15 +145,24 @@ public:
         juce::AudioBuffer<float> chunk(c->channels, 32768);  // decoded in pieces so a long file never sits in RAM as float
         for (int pos = 0; pos < len; pos += chunk.getNumSamples()) {
             const int k = juce::jmin(chunk.getNumSamples(), len - pos);
-            r->read(&chunk, 0, k, pos, true, c->channels > 1);
+            r->read(&chunk, 0, k, start + pos, true, c->channels > 1);
             for (int ch = 0; ch < c->channels; ++ch)
                 for (int i = 0; i < k; ++i) c->put(pos + i, ch, chunk.getSample(ch, i));
+        }
+        if (part)
+        {
+            c->from = from;
+            c->to = to;
+            const int fade = juce::jmin(len / 2, (int) (c->rate * 0.004));  // no click where it was cut
+            for (int i = 0; i < fade; ++i)
+                for (int ch = 0; ch < c->channels; ++ch)
+                    for (int at : { i, len - 1 - i }) c->put(at, ch, c->at(at, ch) * (float) i / (float) fade);
         }
         return c;
     }
 
     // Copies the file into the clips folder (so it survives a restart), converting video with ffmpeg
-    bool import(const juce::File& src, juce::String& error)
+    bool import(const juce::File& src, juce::String& error, double from = 0.0, double to = 0.0)
     {
         folder().createDirectory();
         const auto ext = src.getFileExtension().toLowerCase();
@@ -84,7 +181,7 @@ public:
             error = vxlang::tx("Copie impossible : ") + src.getFileName();
             return false;
         }
-        auto c = decode(dest, error);
+        auto c = decode(dest, error, from, to);
         if (c == nullptr) {
             dest.deleteFile();
             return false;
@@ -94,14 +191,15 @@ public:
         return true;
     }
 
-    // Loads every clip saved by earlier sessions, oldest first
-    void loadSaved()
+    // Loads every clip saved by earlier sessions, oldest first. cut: the part kept of each
+    void loadSaved(const std::function<std::pair<double, double>(const juce::File&)>& cut)
     {
         auto files = folder().findChildFiles(juce::File::findFiles, false);
         std::sort(files.begin(), files.end(), [](const juce::File& a, const juce::File& b) { return a.getCreationTime() < b.getCreationTime(); });
         for (auto& f : files) {
             juce::String err;
-            if (auto c = decode(f, err)) {
+            const auto [from, to] = cut(f);
+            if (auto c = decode(f, err, from, to)) {
                 const juce::SpinLock::ScopedLockType l(lock);
                 clips.push_back(c);
             }
@@ -110,6 +208,39 @@ public:
 
     int size() const { return (int) clips.size(); }  // UI thread only: clips change on the UI thread
     const Clip& clip(int i) const { return *clips[(size_t) i]; }
+
+    // Another part of its file, under another name. The file keeps everything: it can be cut again
+    bool recut(int i, double from, double to, const juce::String& name, juce::String& error)
+    {
+        auto f = clips[(size_t) i]->file;
+        if (name.isNotEmpty() && name != f.getFileNameWithoutExtension())
+        {
+            const auto dest = folder().getNonexistentChildFile(juce::File::createLegalFileName(name), f.getFileExtension(), false);
+            if (!f.moveFileTo(dest)) { error = vxlang::tx("Impossible de renommer ce son."); return false; }
+            f = dest;
+            clips[(size_t) i]->file = f;
+        }
+        auto c = decode(f, error, from, to);
+        if (c == nullptr) return false;
+        const juce::SpinLock::ScopedLockType l(lock);
+        stopClip(clips[(size_t) i].get());
+        std::swap(clips[(size_t) i], c);  // the old one is freed after the lock
+        return true;
+    }
+
+    // Two short notes in the headphones, going up or down: in a game this app is not on screen
+    void blip(bool up)
+    {
+        auto c = std::make_shared<Clip>();
+        c->frames = 48000 * 13 / 100;
+        c->pcm.resize((size_t) c->frames);
+        for (int i = 0; i < c->frames; ++i)
+        {
+            const double t = i / 48000.0, part = std::fmod(t, 0.065) / 0.065, hz = (t < 0.065) == up ? 660.0 : 990.0;
+            c->put(i, 0, (float) (0.09 * std::sin(2.0 * kPi * hz * t) * std::sin(kPi * part)));
+        }
+        play(c, true);
+    }
 
     void remove(int i)
     {

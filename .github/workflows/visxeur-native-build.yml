@@ -41,6 +41,16 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "voice test: no answer" }
           Get-Content voice-test.txt
           if ($p.ExitCode -ne 0) { throw "voice test failed" }
+      - name: Trial on this Windows, with a virtual sound card
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        run: banana-mixer\native\tests\windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        with:
+          name: shots
+          path: shots/*.png
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: VisxeurAudio-native-exe

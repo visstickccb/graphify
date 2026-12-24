@@ -1,38 +1,106 @@
 // Self-check for Dsp.h, no JUCE needed. RNNoise v0.1.1 (VLAs patched as in CMakeLists.txt) built into R:
 //   gcc -c -O2 -IR/include R/src/*.c && g++ -std=c++17 -O2 -I.. -IR/include dsp_test.cpp *.o -lm && ./a.out
 #include "../Dsp.h"
+#include "../Magic.h"
 #include <cassert>
 #include <cstdio>
+#include <memory>
 #include <vector>
 
 static const double FS = 48000.0;
 
-// Frequency by counting rising zero crossings over the second half of the signal
-static double freqOf(const std::vector<float>& x)
+// A sung "a": pulses at the pitch of the voice, in a mouth that rings at 700, 1200 and 2600 Hz
+static std::vector<float> sung(double hz, double seconds = 1.5)
 {
-    int crossings = 0;
-    const size_t start = x.size() / 2;
-    for (size_t i = start + 1; i < x.size(); ++i)
-        if (x[i - 1] < 0.0f && x[i] >= 0.0f) ++crossings;
-    return crossings * FS / (double) (x.size() - start);
+    vx::Biquad mouth[3];
+    mouth[0].set(1, 700.0, 24.0, FS, 5.0);
+    mouth[1].set(1, 1200.0, 20.0, FS, 6.0);
+    mouth[2].set(1, 2600.0, 18.0, FS, 7.0);
+    std::vector<float> x((size_t) (FS * seconds));
+    double phase = 0.0;
+    for (float& v : x) {
+        phase += hz / FS;
+        double p = 0.0;
+        if (phase >= 1.0) { phase -= 1.0; p = 0.4; }
+        for (auto& m : mouth) p = m.process(p);
+        v = (float) p;
+    }
+    return x;
 }
 
-static std::vector<float> shifted(double semis)
+static std::vector<float> through(std::vector<float> x, const char* who, double semis, double timbre)
 {
-    vx::PitchShift p;
-    p.prepare(FS);
-    std::vector<float> y(48000);
-    for (size_t i = 0; i < y.size(); ++i)
-        y[i] = (float) p.process(std::sin(2 * vx::kPi * 220.0 * i / FS), std::pow(2.0, semis / 12.0));
-    return y;
+    vx::Voice v;
+    v.prepare(FS);
+    for (size_t i = 0; i < x.size(); ++i) {
+        if (i % 480 == 0) v.set(vx::characterOf(who), semis, timbre);
+        x[i] = (float) v.process(x[i]);
+    }
+    return x;
+}
+
+// The pitch (the lag where the sound repeats best) over the last 200 ms
+static double pitchOf(const std::vector<float>& x)
+{
+    const int n = 9600, from = (int) x.size() - n;
+    std::vector<double> alike(1300);
+    double top = 0.0;
+    for (int lag = 60; lag < 1300; ++lag) {
+        double s = 0.0, a = 1e-12, b = 1e-12;
+        for (int i = 0; i < n - 1300; ++i) { const double p = x[from + i], q = x[from + i + lag]; s += p * q; a += p * p; b += q * q; }
+        top = std::max(top, alike[lag] = s / std::sqrt(a * b));
+    }
+    int lag = 60;
+    while (alike[lag] <= top * 0.88) ++lag;
+    return FS / (double) (std::max_element(alike.begin() + lag, alike.begin() + std::min(1300, lag * 5 / 4)) - alike.begin());
+}
+
+// Where the weight of the sound lies, whatever the note: the size of the mouth
+static double mouthOf(const std::vector<float>& x)
+{
+    double sum = 0.0, weight = 0.0;
+    for (double hz = 200.0; hz < 5000.0; hz *= 1.12) {
+        vx::Biquad low, high;
+        low.set(3, hz / 1.06, 0.0, FS, 1.2);
+        high.set(4, hz * 1.06, 0.0, FS, 1.2);
+        double e = 0.0;
+        for (size_t i = x.size() / 2; i < x.size(); ++i) { const double y = high.process(low.process(x[i])); e += y * y; }
+        sum += std::log2(hz) * e;
+        weight += e;
+    }
+    return std::pow(2.0, sum / weight);
 }
 
 int main()
 {
-    const double up = freqOf(shifted(12)), down = freqOf(shifted(-12));
-    std::printf("pitch +12: %.1f Hz, -12: %.1f Hz (from 220)\n", up, down);
-    assert(up > 400 && up < 480);
-    assert(down > 100 && down < 125);
+    std::setvbuf(stdout, nullptr, _IONBF, 0);  // everything printed is seen when an assert stops the run
+    // The voice changer: the note moves as asked and the mouth stays, or the other way round; nothing ever rings out of hand
+    {
+        const auto man = sung(110.0), woman = sung(220.0);
+        for (double semis : { -12.0, -5.0, 4.0, 8.0, 12.0 })
+            for (const auto* x : { &man, &woman }) {
+                const auto y = through(*x, "normal", semis, 0.0);
+                const double off = 12.0 * std::log2(pitchOf(y) / pitchOf(*x)) - semis;
+                std::printf("pitch %+5.1f from %.0f Hz: off by %+.2f, mouth %.0f -> %.0f Hz\n", semis, pitchOf(*x), off, mouthOf(*x), mouthOf(y));
+                assert(std::abs(off) < 0.3);
+            }
+        const auto still = through(man, "normal", 7.0, 0.0), big = through(man, "normal", 0.0, -5.0);
+        std::printf("timbre -5: pitch %.1f, mouth %.0f -> %.0f Hz; pitch +7: mouth %.0f Hz\n", pitchOf(big), mouthOf(man), mouthOf(big), mouthOf(still));
+        assert(std::abs(mouthOf(still) / mouthOf(man) - 1.0) < 0.15);
+        assert(std::abs(pitchOf(big) / 110.0 - 1.0) < 0.02 && mouthOf(big) < mouthOf(man) * 0.92);
+        std::printf("tuned: 225 Hz -> %.1f, 250 Hz -> %.1f\n", pitchOf(through(sung(225.0), "autotune", 0.0, 0.0)), pitchOf(through(sung(250.0), "autotune", 0.0, 0.0)));
+        assert(std::abs(pitchOf(through(man, "robot", 0.0, 0.0)) - 110.0) < 2.0 && std::abs(pitchOf(through(sung(140.0), "robot", 0.0, 0.0)) - 110.0) < 2.0);
+        assert(std::abs(pitchOf(through(sung(225.0), "autotune", 0.0, 0.0)) - 220.0) < 1.5);  // A3
+        auto quiet = man;
+        quiet.resize(quiet.size() + 48000 * 7, 0.0f);
+        for (const auto& c : vx::characters()) {
+            const auto y = through(quiet, c.id, c.semis, c.timbre);
+            float top = 0.0f, tail = 0.0f;
+            for (size_t i = 0; i < y.size(); ++i) { assert(std::isfinite(y[i])); (i < man.size() ? top : tail) = std::max(i < man.size() ? top : tail, std::abs(y[i])); if (i == y.size() - 4800) tail = 0.0f; }
+            if (!(top > 0.01f && top < 1.6f && tail < 0.002f)) std::printf("%s: top %.3f, tail %.5f\n", c.id, top, tail);
+            assert(top > 0.01f && top < 1.6f && tail < 0.002f);  // heard, never huge, and silent again after the last echo
+        }
+    }
 
     vx::Mixer m;
     m.prepare(FS);
@@ -60,6 +128,42 @@ int main()
     std::fflush(stdout);
     assert(pk <= vx::dbToLin(-6.0) + 1e-6);
     assert(monL[n - 1] == outL[n - 1]);  // monitor follows the output when on
+
+    // The magic setting: a weak microphone with a hiss comes out loud and clean, a silent one is refused
+    {
+        std::vector<float> mic(FS * 9);
+        unsigned seed = 7;
+        for (size_t i = 0; i < mic.size(); ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            mic[i] = (float) (((seed >> 8) / 8388608.0 - 1.0) * 0.0012);  // -63 dB
+        }
+        assert(!vx::tune(mic, FS, 3.0, vx::Strip(), true, false).heard);
+        const auto words = sung(130.0, 6.0);
+        for (size_t i = 0; i < words.size() && i + FS * 3 < mic.size(); ++i) if (i % FS < FS * 6 / 10) mic[i + FS * 3] += words[i] * 0.03f;
+        const auto t = vx::tune(mic, FS, 3.0, vx::Strip(), true, false);
+        std::printf("magic: voice %.1f -> %.1f dB, noise %.0f -> %.0f dB below, gate at %.0f\n", t.before, t.after, t.noiseBefore, t.noiseAfter, t.gateThr);
+        assert(t.heard && t.nr && t.gate && t.comp && !t.weak && std::abs(t.after + 19.0) < 1.5 && t.noiseAfter > t.noiseBefore + 10.0);
+    }
+
+    // Music goes to Discord and never to the headphones, which already have it; four times lower while someone talks
+    {
+        auto x = std::make_unique<vx::Mixer>();
+        x->prepare(FS);
+        x->musicDb = 0.0f;
+        std::vector<float> music(n), quiet(n, 0.0f);
+        for (int i = 0; i < n; ++i) { music[i] = (float) (0.2 * std::sin(2 * vx::kPi * 3000.0 * i / FS)); }
+        const float* none[1] = { quiet.data() };
+        const float* talks[1] = { in.data() };
+        auto tone = [&] { double s = 0.0, c = 0.0; for (int i = 0; i < n; ++i) { s += outL[i] * std::sin(2 * vx::kPi * 3000.0 * i / FS); c += outL[i] * std::cos(2 * vx::kPi * 3000.0 * i / FS); } return 2.0 * std::sqrt(s * s + c * c) / n; };
+        for (int r = 0; r < 10; ++r) x->process(none, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n, music.data(), music.data());
+        const double alone = tone();
+        for (float v : monL) assert(v == 0.0f);
+        for (int r = 0; r < 10; ++r) x->process(talks, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n, music.data(), music.data());
+        const double under = tone();
+        for (int r = 0; r < 30; ++r) x->process(none, 1, outL.data(), outR.data(), monL.data(), monR.data(), nullptr, nullptr, nullptr, nullptr, n, music.data(), music.data());
+        std::printf("music: %.3f alone, %.3f under the voice, %.3f after\n", alone, under, tone());
+        assert(std::abs(alone - 0.2) < 0.005 && std::abs(under - 0.05) < 0.01 && std::abs(tone() - 0.2) < 0.01);
+    }
 
     // Muted strip gives silence
     m.strips[0].mute = true;

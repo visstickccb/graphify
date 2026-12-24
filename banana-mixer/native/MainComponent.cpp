@@ -1,5 +1,10 @@
 #include "MainComponent.h"
 #include "Library.h"
+#include "Controls.h"
+#include "VoicePage.h"
+#include "ListenCards.h"
+#include "Scissors.h"
+#include "MagicPage.h"
 #include "BinaryData.h"
 #include "Platform.h"
 #include "Icons.h"
@@ -11,76 +16,6 @@
 
 namespace ui
 {
-
-inline juce::String db1(double v) { return juce::String(v, 1) + " dB"; }
-
-// Rotary knob with name and value underneath, bound to one atomic in the DSP
-struct Knob : juce::Component
-{
-    Knob(const juce::String& label, double lo, double hi, double step, double dflt,
-         std::function<juce::String(double)> f, int dialSize = 66)
-        : fmt(std::move(f)), dial(dialSize)
-    {
-        slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-        slider.setRotaryParameters(juce::degreesToRadians(-135.0f), juce::degreesToRadians(135.0f), true);
-        slider.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-        slider.setRange(lo, hi, step);
-        slider.setDoubleClickReturnValue(true, dflt);
-        slider.setMouseDragSensitivity(160);
-        slider.setLookAndFeel(&theme());
-        slider.setValue(dflt, juce::dontSendNotification);
-        slider.onValueChange = [this]
-        {
-            const double v = slider.getValue();
-            if (target) target->store((float) v);
-            value.setText(fmt(v), juce::dontSendNotification);
-            if (onChange) onChange(v);
-        };
-        styleLabel(name, dial > 80 ? 14.0f : 12.0f, muted, false, juce::Justification::centred);
-        styleLabel(value, dial > 80 ? 17.0f : 13.0f, text, dial > 80, juce::Justification::centred);
-        name.setText(label, juce::dontSendNotification);
-        value.setText(fmt(dflt), juce::dontSendNotification);
-        name.setInterceptsMouseClicks(false, false);
-        value.setInterceptsMouseClicks(false, false);
-        addAndMakeVisible(slider);
-        addAndMakeVisible(name);
-        addAndMakeVisible(value);
-    }
-
-    void bind(std::atomic<float>* t)
-    {
-        target = t;
-        slider.setValue(t->load(), juce::dontSendNotification);
-        value.setText(fmt(slider.getValue()), juce::dontSendNotification);
-    }
-
-    void resized() override
-    {
-        auto r = getLocalBounds();
-        slider.setBounds(r.removeFromTop(dial).withSizeKeepingCentre(dial, dial));
-        name.setBounds(r.removeFromTop(18));
-        value.setBounds(r.removeFromTop(22));
-    }
-
-    juce::Slider slider;
-    juce::Label name, value;
-    std::function<juce::String(double)> fmt;
-    std::function<void(double)> onChange;
-    std::atomic<float>* target = nullptr;
-    int dial;
-};
-
-inline void styleSlider(juce::Slider& s, juce::Slider::SliderStyle style, double lo, double hi, double step,
-                        double value, double dflt, juce::Colour accent)
-{
-    s.setSliderStyle(style);
-    s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    s.setRange(lo, hi, step);
-    s.setDoubleClickReturnValue(true, dflt);
-    s.setColour(juce::Slider::trackColourId, accent);
-    s.setLookAndFeel(&theme());
-    s.setValue(value, juce::dontSendNotification);
-}
 
 // Meter next to a vertical fader, 50 px wide in total (same as the .fader block of the Python page)
 struct Fader : juce::Component
@@ -102,12 +37,6 @@ struct Fader : juce::Component
 
     juce::Slider slider;
     Meter meter;
-};
-
-// Card base: paints the gradient-rim glass, children are laid out by each subclass
-struct Card : juce::Component
-{
-    void paint(juce::Graphics& g) override { paintCard(g, getLocalBounds().toFloat().reduced(0.5f)); }
 };
 
 // ---------------------------------------------------------------- Mixeur
@@ -761,48 +690,6 @@ struct EqCard : Card
     std::atomic<float>* bandTarget[vx::kBands] {};
 };
 
-// Header with a title and an Off/On pill, used by the effect cards and the voice card
-struct PowerHead
-{
-    juce::Label title;
-    Pill power { "Off", Pill::Look::grad };
-    std::atomic<bool>* flag = nullptr;
-    std::function<void(bool)> onToggle;
-
-    void init(juce::Component& owner, const juce::String& t)
-    {
-        styleLabel(title, 13.0f, text, true);
-        title.setText(t.toUpperCase(), juce::dontSendNotification);
-        power.onClick = [this]
-        {
-            const bool on = power.getToggleState();
-            if (flag) flag->store(on);
-            power.setButtonText(on ? "On" : "Off");
-            if (onToggle) onToggle(on);
-        };
-        owner.addAndMakeVisible(title);
-        owner.addAndMakeVisible(power);
-    }
-
-    void bind(std::atomic<bool>& f)
-    {
-        flag = &f;
-        set(f.load());
-    }
-
-    void set(bool on)
-    {
-        power.setToggleState(on, juce::dontSendNotification);
-        power.setButtonText(on ? "On" : "Off");
-    }
-
-    void layout(juce::Rectangle<int> head)
-    {
-        power.setBounds(head.removeFromRight(76).withSizeKeepingCentre(76, 34));
-        title.setBounds(head);
-    }
-};
-
 // Gate and compressor cards: power pill, then knobs bound to the channel's atomics
 struct ModCard : Card
 {
@@ -869,7 +756,7 @@ struct ChannelPicker
 
 struct FxPage : juce::Component
 {
-    explicit FxPage(vx::Mixer& m) : mixer(m), gate(tx("Porte")), comp(tx("Compresseur")), denoise(tx("Antibruit"))
+    FxPage(vx::Mixer& m, vx::Soundboard& board, vx::Take& take, std::function<double()> rate) : mixer(m), gate(tx("Porte")), comp(tx("Compresseur")), denoise(tx("Antibruit"))
     {
         denoise.addKnob(std::make_unique<Knob>(tx("Intensité"), 0.0, 1.0, 0.05, 1.0,
                                                [](double v) { return juce::String((int) std::round(v * 100.0)) + " %"; }));
@@ -898,6 +785,32 @@ struct FxPage : juce::Component
         addAndMakeVisible(gate);
         addAndMakeVisible(comp);
         addChildComponent(compLock);
+        momentary(magicBtn);
+        magicBtn.setToggleState(true, juce::dontSendNotification);
+        magicBtn.setTooltip(tx("Parle 9 secondes : volume, bruit et timbre se règlent tout seuls"));
+        magicBtn.onClick = [this, &board, &take, rate]
+        {
+            magic = std::make_unique<MagicPage>(mixer, board, take, rate(), !compLock.isVisible());
+            juce::Component::SafePointer<FxPage> self(this);
+            magic->onClose = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->magic = nullptr; }); };
+            magic->onKeep = [self](const vx::Tuned& t, int c, bool both)
+            {
+                juce::MessageManager::callAsync([self, t, c, both]  // it closes the page its button is on
+                {
+                    if (self == nullptr) return;
+                    auto& m = self->mixer;
+                    for (int i = 0; i < vx::kStrips; ++i) if (i == c || both) t.apply(m.strips[i]);
+                    m.nrOn.store(t.nr);
+                    m.nrAmount.store(t.nrAmount);
+                    m.limiterOn.store(true);
+                    m.ceiling.store(-1.0f);
+                    if (self->onTuned) self->onTuned();
+                });
+            };
+            addAndMakeVisible(*magic);
+            magic->setBounds(getLocalBounds());
+        };
+        addAndMakeVisible(magicBtn);
         compLock.onClick = [this] { if (onLocked) onLocked(tx("Le compresseur est réservé aux rôles Booster et Premium.")); };
         picker.pick(0);
     }
@@ -915,7 +828,10 @@ struct FxPage : juce::Component
     void resized() override
     {
         auto r = getLocalBounds();
-        picker.layout(r.removeFromTop(36));
+        if (magic != nullptr) magic->setBounds(r);
+        auto top = r.removeFromTop(36);
+        magicBtn.setBounds(top.removeFromRight(180));
+        picker.layout(top);
         r.removeFromTop(16);
         const int leftW = (r.getWidth() - 16) * 17 / 27;
         eq.setBounds(r.removeFromLeft(leftW));
@@ -939,6 +855,9 @@ struct FxPage : juce::Component
         Catcher() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
         void mouseDown(const juce::MouseEvent&) override { if (onClick) onClick(); }
     } compLock;
+    Pill magicBtn { tx("Réglage magique"), Pill::Look::grad };
+    std::unique_ptr<MagicPage> magic;
+    std::function<void()> onTuned;  // every setting may have changed
     std::function<void(const juce::String&)> onLocked;
     int channel = 0;
 };
@@ -955,6 +874,9 @@ struct Pad : juce::Component
         del.setTooltip(tx("Supprimer ce son"));
         del.onClick = [this] { if (onDelete) onDelete(); };
         addAndMakeVisible(del);
+        cut.setTooltip(tx("Couper ou renommer ce son"));
+        cut.onClick = [this] { if (onCut) onCut(); };
+        addAndMakeVisible(cut);
         momentary(key);
         key.setTooltip(tx("Choisir la touche qui joue ce son, même en jeu (Échap = retirer la touche)"));
         key.onClick = [this] { if (onBind) onBind(); };
@@ -976,7 +898,7 @@ struct Pad : juce::Component
         drawIcon(g, locked ? "lock" : playing ? "wave" : "play", chip.reduced(8.0f), playing ? dark : tint.withAlpha(dim), 1.8f, !locked && !playing);
         g.setColour(text.withAlpha(dim));
         g.setFont(font(14.0f, true));
-        g.drawText(name, r.withTrimmedLeft(56.0f).withTrimmedRight(36.0f).withTrimmedTop(12.0f).withHeight(34.0f), juce::Justification::centredLeft, true);
+        g.drawText(name, r.withTrimmedLeft(56.0f).withTrimmedRight(62.0f).withTrimmedTop(12.0f).withHeight(34.0f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
         g.drawText(playing ? tx("Lecture…") : locked ? tx("Premium") : meta,
@@ -992,6 +914,7 @@ struct Pad : juce::Component
     void resized() override
     {
         del.setBounds(getWidth() - 40, 12, 28, 28);
+        cut.setBounds(getWidth() - 67, 12, 28, 28);
         key.setBounds(getWidth() - 96, getHeight() - 40, 80, 26);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
@@ -1001,16 +924,52 @@ struct Pad : juce::Component
     int index;
     juce::String name, meta;
     Pill del, key { "", Pill::Look::chan };
+    struct Cut : juce::Button
+    {
+        Cut() : juce::Button({}) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+        void paintButton(juce::Graphics& g, bool hot, bool) override { drawIcon(g, "cut", getLocalBounds().toFloat().reduced(7.0f), hot ? ui::text : muted, 1.7f); }
+    } cut;
     bool playing = false, over = false, locked = false;
-    std::function<void()> onPlay, onDelete, onBind;
+    std::function<void()> onPlay, onDelete, onBind, onCut;
+};
+
+// The last tile of the soundboard: adds a file
+struct AddTile : juce::Component
+{
+    AddTile() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(6.5f);
+        juce::Path outline, dashed;
+        outline.addRoundedRectangle(r, 16.0f);
+        const float dashes[] { 6.0f, 6.0f };
+        juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
+        g.setColour(isMouseOver() ? cyan : juce::Colours::white.withAlpha(0.18f));
+        g.fillPath(dashed);
+        g.setColour(text);
+        g.setFont(font(14.0f, true));
+        g.drawText(tx("+ Ajouter un son"), r.withTrimmedBottom(r.getHeight() * 0.5f - 2.0f), juce::Justification::centredBottom, true);
+        g.setColour(muted);
+        g.setFont(font(12.0f));
+        g.drawText(tx("MP3, WAV, vidéo… ou glisse-le ici"), r.withTrimmedTop(r.getHeight() * 0.5f + 4.0f).reduced(8.0f, 0.0f), juce::Justification::centredTop, true);
+    }
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    void mouseUp(const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(); }
+    std::function<void()> onClick;
 };
 
 struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 {
-    BoardPage(vx::Soundboard& b, juce::PropertiesFile& p, std::function<double()> rateFn)
-        : board(b), props(p), rate(std::move(rateFn)), importBtn(tx("Importer")), testBtn(tx("Test micro 5 s")), stopBtn(tx("Tout arrêter"))
+    BoardPage(vx::Soundboard& b, vx::Memory& mem, vx::Bed& bed, vx::Mixer& mixer, juce::PropertiesFile& p, std::function<double()> rateFn)
+        : board(b), props(p), rate(std::move(rateFn)), memory(mem), grab(mem, p), music(bed, mixer, p), testBtn(tx("Test micro 5 s")), stopBtn(tx("Tout arrêter"))
     {
-        for (auto* p : { &importBtn, &readyBtn, &testBtn, &stopBtn, &voiceBtn, &sayBtn }) momentary(*p);
+        for (auto* p : { &readyBtn, &testBtn, &stopBtn, &voiceBtn, &sayBtn }) momentary(*p);
+        grabKey = props.getIntValue("grabKey", 0);
+        showGrabKey();
+        grab.key.onClick = [this] { startCapture(kGrab); };
+        grab.now.onClick = [this] { catchIt(true); };
+        addTile.onClick = [this] { choose(); };
         readyBtn.setToggleState(true, juce::dontSendNotification);
         readyBtn.onClick = [this] { openLibrary(); };
         sayBtn.setToggleState(true, juce::dontSendNotification);
@@ -1025,7 +984,6 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             phrase.setColour(id, juce::Colours::transparentBlack);  // the rounded field is drawn by paint
         phrase.onReturnKey = [this] { sayIt(); };
         showVoice();
-        importBtn.onClick = [this] { choose(); };
         testBtn.onClick = [this] { if (board.testStatus() == 0) board.startTest(rate()); };
         testBtn.setTooltip(tx("Enregistre 5 s puis te les fait réécouter dans le casque"));
         stopBtn.onClick = [this] { board.stopAll(); };
@@ -1041,14 +999,13 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             board.gainDb.store((float) vol.getValue());
             volVal.setText(db1(vol.getValue()), juce::dontSendNotification);
         };
-        styleLabel(msg, 13.0f, muted, false, juce::Justification::centredRight);
-        styleLabel(empty, 14.0f, muted);
-        empty.setText(tx("Aucun son pour l'instant. Prends-en dans « Sons prêts », ou glisse un MP3, un WAV ou une vidéo ici."), juce::dontSendNotification);
+        styleLabel(msg, 13.0f, muted);
+        grid.addAndMakeVisible(addTile);
 
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
-        for (auto* c : std::initializer_list<juce::Component*> { &importBtn, &readyBtn, &testBtn, &stopBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view, &empty })
+        for (auto* c : std::initializer_list<juce::Component*> { &grab, &music, &readyBtn, &testBtn, &stopBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view })
             addAndMakeVisible(c);
         rebuild();
     }
@@ -1065,6 +1022,63 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         };
         addAndMakeVisible(*library);
         library->setBounds(getLocalBounds());
+    }
+
+    // The part of a sound a pad plays and its name. Saved per file name, like the keys
+    void openScissors(int i)
+    {
+        scissors = std::make_unique<Scissors>(board, i);
+        juce::Component::SafePointer<BoardPage> self(this);
+        scissors->onClose = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->scissors = nullptr; }); };
+        scissors->onKeep = [self, i](double from, double to, const juce::String& name)
+        {
+            juce::MessageManager::callAsync([self, i, from, to, name]
+            {
+                if (self == nullptr || i >= self->board.size()) return;
+                self->scissors = nullptr;
+                const int key = self->keys[(size_t) i];
+                const auto oldBind = self->bindKey(i), oldCut = cutKey(self->board.clip(i).file);
+                juce::String err;
+                const bool ok = self->board.recut(i, from, to, name, err);
+                self->props.removeValue(oldBind);
+                self->props.removeValue(oldCut);
+                if (key > 0) self->props.setValue(self->bindKey(i), key);
+                const auto& c = self->board.clip(i);
+                if (c.to > c.from) self->props.setValue(cutKey(c.file), juce::String(c.from, 3) + " " + juce::String(c.to, 3));
+                self->props.saveIfNeeded();
+                self->say(ok ? tx("Son enregistré : ") + c.name : err, !ok);
+                self->rebuild();
+            });
+        };
+        addAndMakeVisible(*scissors);
+        scissors->setBounds(getLocalBounds());
+    }
+
+    static juce::String cutKey(const juce::File& f) { return "cut/" + f.getFileName(); }
+    static std::pair<double, double> cutOf(const juce::PropertiesFile& p, const juce::File& f)
+    {
+        const auto v = p.getValue(cutKey(f));
+        return { v.upToFirstOccurrenceOf(" ", false, false).getDoubleValue(), v.fromFirstOccurrenceOf(" ", false, false).getDoubleValue() };
+    }
+
+    // The last thing said becomes a pad. The 30 seconds stay in its file: the scissors can take more of them
+    void catchIt(bool show)
+    {
+        if (!grab.on) return;
+        auto c = memory.take();
+        if (c == nullptr) { say(tx("Rien entendu ces 30 dernières secondes."), true); board.blip(false); return; }
+        const auto [a, b] = vx::lastMoment(c->pcm.data(), c->frames, (int) c->rate);
+        const int before = board.size();
+        add(*c, tx("Attrapé ") + juce::Time::getCurrentTime().formatted(tx("%Hh%M")), a / c->rate, b / c->rate);
+        if (board.size() == before) { board.blip(false); return; }
+        board.blip(true);
+        if (show) openScissors(before);
+    }
+
+    void say(const juce::String& t, bool bad)
+    {
+        msg.setColour(juce::Label::textColourId, bad ? hot : muted);
+        msg.setText(t, juce::dontSendNotification);
     }
 
     // The voice's own name, without its maker: "Hortense"
@@ -1134,7 +1148,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     // shortcut: import (and ffmpeg for video) runs on the UI thread, a long video freezes the window a few seconds
-    void importFiles(const juce::StringArray& paths)
+    void importFiles(const juce::StringArray& paths, double from = 0.0, double to = 0.0)
     {
         int ok = 0;
         juce::String err;
@@ -1146,12 +1160,24 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
                 if (onLocked) onLocked(err);
                 break;
             }
-            if (board.import(juce::File(p), err)) ++ok;
+            if (!board.import(juce::File(p), err, from, to)) continue;
+            ++ok;
+            if (to <= from) continue;
+            props.setValue(cutKey(board.clip(board.size() - 1).file), juce::String(from, 3) + " " + juce::String(to, 3));
+            props.saveIfNeeded();
         }
-        msg.setColour(juce::Label::textColourId, err.isEmpty() ? muted : hot);
-        msg.setText(err.isNotEmpty() ? err : juce::String(ok) + (ok > 1 ? tx(" sons importés") : tx(" son importé")),
-                    juce::dontSendNotification);
+        say(err.isNotEmpty() ? err : juce::String(ok) + (ok > 1 ? tx(" sons importés") : tx(" son importé")), err.isNotEmpty());
         rebuild();
+    }
+
+    // A sound made here (a sentence of the booth, a moment of Discord) becomes a pad, with the limit of the free version
+    void add(const vx::Clip& c, const juce::String& title, double from = 0.0, double to = 0.0)
+    {
+        const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(juce::File::createLegalFileName(title) + ".wav");
+        juce::String err;
+        if (vx::saveWav(c, f)) importFiles({ f.getFullPathName() }, from, to);
+        else say(tx("Impossible d'enregistrer le son sur le disque."), true);
+        f.deleteFile();
     }
 
     bool isInterestedInFileDrag(const juce::StringArray&) override { return true; }
@@ -1177,10 +1203,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             p->locked = limit >= 0 && i >= limit;
             p->onPlay = [this, i] { trigger(i); };
             p->onBind = [this, i] { startCapture(i); };
+            p->onCut = [this, i] { openScissors(i); };
             juce::Component::SafePointer<BoardPage> self(this);
             p->onDelete = [this, i, self]
             {
                 props.removeValue(bindKey(i));
+                props.removeValue(cutKey(board.clip(i).file));
                 board.remove(i);
                 // Rebuild after this click handler returns: it belongs to the pad that rebuild deletes
                 juce::MessageManager::callAsync([self] { if (self != nullptr) self->rebuild(); });
@@ -1188,7 +1216,6 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             grid.addAndMakeVisible(*p);
             pads.push_back(std::move(p));
         }
-        empty.setVisible(pads.empty());
         layoutPads();
     }
 
@@ -1198,16 +1225,29 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     void startCapture(int i)
     {
         if (capturing >= 0 && capturing < (int) pads.size()) pads[(size_t) capturing]->setKey(keys[(size_t) capturing]);
+        showGrabKey();
         capturing = i;
-        pads[(size_t) i]->key.setButtonText(tx("Appuie…"));
+        (i == kGrab ? grab.key : pads[(size_t) i]->key).setButtonText(tx("Appuie…"));
         setWantsKeyboardFocus(true);
         grabKeyboardFocus();
         msg.setColour(juce::Label::textColourId, cyan);
-        msg.setText(tx("Appuie sur la touche pour « ") + board.clip(i).name + tx(" » · Échap pour retirer"), juce::dontSendNotification);
+        msg.setText(tx("Appuie sur la touche pour « ") + (i == kGrab ? grab.title : board.clip(i).name) + tx(" » · Échap pour retirer"), juce::dontSendNotification);
     }
 
     bool keyPressed(const juce::KeyPress& k) override
     {
+        if (capturing == kGrab)
+        {
+            capturing = -1;
+            grabKey = k == juce::KeyPress::escapeKey ? 0 : k.getKeyCode();
+            grabHeld = true;
+            props.setValue("grabKey", grabKey);
+            props.saveIfNeeded();
+            showGrabKey();
+            if (grabKey > 0 && !grab.on) grab.turn(true);
+            say(grabKey > 0 ? tx("Appuie dessus quand un pote sort une dinguerie, même en jeu.") : tx("Touche retirée"), false);
+            return true;
+        }
         if (capturing < 0 || capturing >= (int) pads.size()) return false;
         const int i = std::exchange(capturing, -1);
         const int code = k == juce::KeyPress::escapeKey ? 0 : k.getKeyCode();
@@ -1233,9 +1273,18 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             if (down && !held[i] && !typing) trigger((int) i);
             held[i] = down;
         }
+        if (grabKey <= 0 || capturing == kGrab) return;
+        const bool down = vx::keyDown(grabKey);
+        if (down && !grabHeld && !typing) catchIt(false);
+        grabHeld = down;
+    }
+    void showGrabKey()
+    {
+        grab.key.setButtonText(grabKey > 0 ? tx("Touche : ") + juce::KeyPress(grabKey).getTextDescription().toUpperCase() : tx("+ Touche"));
+        grab.key.setToggleState(grabKey > 0, juce::dontSendNotification);
     }
 
-    bool isBound(int keyCode) const { return keyCode > 0 && std::find(keys.begin(), keys.end(), keyCode) != keys.end(); }
+    bool isBound(int keyCode) const { return keyCode > 0 && (keyCode == grabKey || std::find(keys.begin(), keys.end(), keyCode) != keys.end()); }
 
     void trigger(int i)
     {
@@ -1260,6 +1309,9 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             if (pads[i]->playing != p) { pads[i]->playing = p; pads[i]->repaint(); }
         }
         if (library != nullptr) library->refresh();
+        if (scissors != nullptr) scissors->refresh();
+        grab.refresh();
+        music.refresh();
         const int t = board.testStatus();
         const juce::String label = t == 1 ? tx("● Enregistrement…") : t == 2 ? tx("Écoute du test…") : tx("Test micro 5 s");
         if (testBtn.getButtonText() != label) testBtn.setButtonText(label);
@@ -1267,56 +1319,52 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 
     void paint(juce::Graphics& g) override
     {
-        const auto r = drop.toFloat();
-        paintCard(g, r);
-        juce::Path outline, dashed;
-        outline.addRoundedRectangle(r.reduced(6.0f), 18.0f);
-        const float dashes[] { 6.0f, 6.0f };
-        juce::PathStrokeType(1.5f).createDashedStroke(dashed, outline, dashes, 2);
-        g.setColour(dragOver ? cyan : juce::Colours::white.withAlpha(0.16f));
-        g.fillPath(dashed);
         paintCard(g, speech.toFloat());
         g.setColour(juce::Colours::white.withAlpha(0.05f));
         g.fillRoundedRectangle(phrase.getBounds().toFloat(), 12.0f);
-        auto t = drop.reduced(28, 0).withTrimmedRight(330);
-        g.setColour(text);
-        g.setFont(font(17.0f, true));
-        g.drawText(dragOver ? tx("Lâche pour importer") : tx("Déposer des fichiers audio ou vidéo"),
-                   t.withTrimmedBottom(t.getHeight() / 2), juce::Justification::bottomLeft);
-        g.setColour(muted);
-        g.setFont(font(13.0f));
-        g.drawText(tx("MP3, WAV, FLAC, OGG… gardés après redémarrage · MP4 / vidéo via ffmpeg"),
-                   t.withTrimmedTop(t.getHeight() / 2 + 4), juce::Justification::topLeft);
+    }
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        if (!dragOver) return;
+        const auto r = getLocalBounds().toFloat().reduced(2.0f);
+        g.setColour(dark.withAlpha(0.86f));
+        g.fillRoundedRectangle(r, 18.0f);
+        g.setColour(cyan);
+        g.drawRoundedRectangle(r, 18.0f, 2.0f);
+        g.setFont(font(24.0f, true));
+        g.drawText(tx("Lâche pour importer"), r, juce::Justification::centred, false);
     }
 
     void resized() override
     {
         auto r = getLocalBounds();
         if (library != nullptr) library->setBounds(r);
-        drop = r.removeFromTop(84);
-        importBtn.setBounds(drop.getRight() - 164, drop.getCentreY() - 20, 140, 40);
-        readyBtn.setBounds(importBtn.getBounds().translated(-146, 0));
+        if (scissors != nullptr) scissors->setBounds(r);
+        auto cards = r.removeFromTop(118);
+        grab.setBounds(cards.removeFromLeft((cards.getWidth() - 12) / 2));
+        cards.removeFromLeft(12);
+        music.setBounds(cards);
         r.removeFromTop(12);
-        speech = r.removeFromTop(64);
-        auto s = speech.reduced(16, 12);
+        speech = r.removeFromTop(62);
+        auto s = speech.reduced(16, 11);
         sayBtn.setBounds(s.removeFromRight(110).expanded(3, 0));
         s.removeFromRight(8);
         voiceBtn.setBounds(s.removeFromRight(150).expanded(3, 0));
         s.removeFromRight(8);
         phrase.setBounds(s);
-        r.removeFromTop(14);
-        auto bar = r.removeFromTop(38);
-        stopBtn.setBounds(bar.removeFromRight(140));
-        bar.removeFromRight(8);
-        testBtn.setBounds(bar.removeFromRight(180));
-        volLabel.setBounds(bar.removeFromLeft(60));
-        vol.setBounds(bar.removeFromLeft(220));
-        bar.removeFromLeft(10);
-        volVal.setBounds(bar.removeFromLeft(80));
-        msg.setBounds(bar.withTrimmedRight(12));
         r.removeFromTop(12);
+        auto bar = r.removeFromTop(38);
+        readyBtn.setBounds(bar.removeFromLeft(140));
+        bar.removeFromLeft(4);
+        testBtn.setBounds(bar.removeFromLeft(160));
+        bar.removeFromLeft(4);
+        stopBtn.setBounds(bar.removeFromLeft(130));
+        volVal.setBounds(bar.removeFromRight(64));
+        bar.removeFromRight(6);
+        vol.setBounds(bar.removeFromRight(juce::jmin(220, bar.getWidth() - 74)));
+        volLabel.setBounds(bar.removeFromRight(58));
+        msg.setBounds(r.removeFromTop(24).withTrimmedLeft(4));
         view.setBounds(r);
-        empty.setBounds(r.removeFromTop(30).withTrimmedLeft(4));
         layoutPads();
     }
 
@@ -1327,7 +1375,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         const int pw = w / cols, ph = 110;
         for (size_t i = 0; i < pads.size(); ++i)
             pads[i]->setBounds((int) (i % (size_t) cols) * pw, (int) (i / (size_t) cols) * ph, pw, ph);
-        grid.setSize(w, (int) ((pads.size() + (size_t) cols - 1) / (size_t) cols) * ph);
+        addTile.setBounds((int) (pads.size() % (size_t) cols) * pw, (int) (pads.size() / (size_t) cols) * ph, pw, ph);
+        grid.setSize(w, (int) (pads.size() / (size_t) cols + 1) * ph);
     }
 
     vx::Soundboard& board;
@@ -1335,165 +1384,29 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     std::function<double()> rate;
     std::vector<int> keys;
     std::vector<bool> held;
-    int capturing = -1;
-    Pill importBtn, readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
+    static constexpr int kGrab = 1 << 20;  // "capturing": a pad, the grab key, or -1
+    int capturing = -1, grabKey = 0;
+    bool grabHeld = true;
+    vx::Memory& memory;
+    GrabCard grab;
+    MusicCard music;
+    AddTile addTile;
+    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;
     std::string speaker;
     bool saying = false;
     juce::Rectangle<int> speech;
     std::unique_ptr<Library> library;
-    juce::Label volLabel, volVal, msg, empty;
+    std::unique_ptr<Scissors> scissors;
+    juce::Label volLabel, volVal, msg;
     juce::Slider vol;
-    juce::Viewport view;
+    Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<Pad>> pads;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> drop;
     bool dragOver = false;
     int limit = -1;
-    std::function<void(const juce::String&)> onLocked;
-};
-
-// ---------------------------------------------------------------- Voix
-
-// A voice: icon over its name
-struct VoiceTile : Pill
-{
-    VoiceTile(const juce::String& label, const juce::String& i, juce::Colour c) : Pill(label, Look::chan), icon(i), colour(c) {}
-    void paintButton(juce::Graphics& g, bool over, bool) override
-    {
-        auto r = getLocalBounds().toFloat().reduced(3.0f);
-        const bool on = getToggleState();
-        g.setColour(on ? cyan : juce::Colours::white.withAlpha(over ? 0.08f : 0.045f));
-        g.fillRoundedRectangle(r, 14.0f);
-        drawIcon(g, icon, r.withTrimmedBottom(28.0f).withSizeKeepingCentre(26.0f, 26.0f), on ? dark : colour);
-        g.setColour(on ? dark : ui::text);
-        g.setFont(font(13.0f, true));
-        g.drawText(getButtonText(), r.removeFromBottom(34.0f), juce::Justification::centredTop, false);
-    }
-    const juce::String icon;
-    const juce::Colour colour;
-};
-
-struct VoicePage : juce::Component
-{
-    struct Preset { const char* label; int semis; bool uhq; const char* icon; juce::uint32 colour; };
-    static constexpr int kFreeSemis = -5;  // "Grave", the only voice in the free version
-
-    explicit VoicePage(vx::Mixer& m)
-        : mixer(m), knob(tx("Hauteur"), -12.0, 12.0, 1.0, 0.0, [](double v)
-          {
-              const int s = (int) std::round(v);
-              return s == 0 ? tx("Hauteur normale") : (s > 0 ? "+" : "") + juce::String(s) + tx(" demi-tons");
-          }, 132)
-    {
-        addAndMakeVisible(panel);
-        head.init(panel, tx("Modificateur de voix"));
-        head.bind(m.voiceOn);
-        head.onToggle = [this](bool) { sync(); };
-        panel.addAndMakeVisible(knob);
-        knob.bind(&m.voiceSemis);
-        static const Preset list[] { { "Normal", 0, false, "mic", 0xffc3c8d2 }, { "Grave", kFreeSemis, false, "down", 0xff6fd0ff }, { "Monstre", -10, false, "flame", 0xffff7f5c },
-                                     { "Aigu", 5, false, "up", 0xff3fe0a5 }, { "Chipmunk", 9, false, "spark", 0xfff0c27a }, { "UHQ", 0, true, "star", 0xffb3a1ff } };
-        for (auto& pr : list)
-        {
-            auto p = std::make_unique<VoiceTile>(tx(pr.label), pr.icon, juce::Colour(pr.colour));
-            const Preset preset = pr;
-            p->onClick = [this, preset] { choose(preset); };
-            if (preset.uhq) p->setTooltip(tx("Voix saturée façon micro UHQ, tous les bruits autour coupés"));
-            panel.addAndMakeVisible(*p);
-            presets.push_back({ std::move(p), preset });
-        }
-        knob.onChange = [this](double) { mixer.uhq.store(false); sync(); };
-        styleLabel(note, 13.0f, muted, false, juce::Justification::centred);
-        note.setText(tx("S'applique en direct à ton micro, partout (Discord, jeux…) et dans le casque avec « S'écouter ». "
-                       "UHQ : voix saturée, bruits coupés."),
-                     juce::dontSendNotification);
-        panel.addAndMakeVisible(note);
-        styleLabel(free, 13.0f, juce::Colour(0xffffb545), true, juce::Justification::centred);
-        free.setText(tx("Version gratuite : voix Grave uniquement · les autres voix, UHQ et le réglage fin sont Premium"), juce::dontSendNotification);
-        panel.addChildComponent(free);
-        sync();
-    }
-
-    bool allowed(const Preset& p) const { return premium || (booster && p.uhq) || (!p.uhq && (p.semis == 0 || p.semis == kFreeSemis)); }
-
-    void choose(const Preset& p)
-    {
-        if (!allowed(p))
-        {
-            sync();
-            if (onLocked) onLocked(booster ? tx("Cette voix est réservée au Premium. En Booster : voix Grave et UHQ.")
-                                           : tx("Cette voix est réservée au Premium. En gratuit : voix Grave."));
-            return;
-        }
-        knob.slider.setValue(p.semis, juce::sendNotificationSync);
-        mixer.uhq.store(p.uhq);
-        const bool on = p.uhq || p.semis != 0;  // picking a voice switches the effect on, "Normal" switches it off
-        mixer.voiceOn.store(on);
-        head.set(on);
-        sync();
-    }
-
-    void sync()
-    {
-        const int v = (int) std::round(knob.slider.getValue());
-        const bool uhq = mixer.uhq.load(), on = mixer.voiceOn.load();
-        for (auto& [pill, pr] : presets)
-        {
-            const bool active = pr.uhq ? (uhq && on) : (!uhq && pr.semis == v && (on || pr.semis == 0));
-            pill->setToggleState(active, juce::dontSendNotification);
-            pill->setAlpha(allowed(pr) ? 1.0f : 0.45f);
-        }
-    }
-
-    // Free: knob locked, only Normal and Grave (the caller already clamped the stored values)
-    void setPremium(bool p, bool b = false)
-    {
-        premium = p;
-        booster = b && !p;
-        free.setText(booster ? tx("Booster : voix Grave et UHQ · les autres voix et le réglage fin sont Premium")
-                             : tx("Version gratuite : voix Grave uniquement · les autres voix, UHQ et le réglage fin sont Premium"),
-                     juce::dontSendNotification);
-        knob.setEnabled(p);
-        knob.setAlpha(p ? 1.0f : 0.6f);
-        knob.bind(&mixer.voiceSemis);
-        head.set(mixer.voiceOn.load());
-        free.setVisible(!p);
-        sync();
-    }
-
-    void resized() override
-    {
-        auto p = getLocalBounds().withSizeKeepingCentre(juce::jmin(820, getWidth()), juce::jmin(478, getHeight()));
-        panel.setBounds(p.withY(4));
-        auto r = panel.getLocalBounds().reduced(28, 24);
-        head.layout(r.removeFromTop(34));
-        r.removeFromTop(16);
-        knob.setBounds(r.removeFromTop(176).withSizeKeepingCentre(220, 176));
-        r.removeFromTop(18);
-        auto row = r.removeFromTop(96);
-        const int pw = 112, total = pw * (int) presets.size() + 8 * ((int) presets.size() - 1);
-        row = row.withSizeKeepingCentre(total, 96);
-        for (auto& pr : presets)
-        {
-            pr.first->setBounds(row.removeFromLeft(pw));
-            row.removeFromLeft(8);
-        }
-        r.removeFromTop(16);
-        note.setBounds(r.removeFromTop(44));
-        r.removeFromTop(6);
-        free.setBounds(r.removeFromTop(20));
-    }
-
-    vx::Mixer& mixer;
-    Card panel;
-    PowerHead head;
-    Knob knob;
-    std::vector<std::pair<std::unique_ptr<Pill>, Preset>> presets;
-    juce::Label note, free;
-    bool premium = true, booster = false;
     std::function<void(const juce::String&)> onLocked;
 };
 
@@ -1552,7 +1465,7 @@ MainComponent::MainComponent()
     loadSettings();  // before the pages exist: they read their initial values from the mixer
     currentTab = juce::jlimit(0, 5, props->getIntValue("tab", 0));
     pcAuto = props->getBoolValue("pcAuto", true);
-    board.loadSaved();
+    board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
     ui::styleLabel(brand, 14.0f, ui::muted, true);
@@ -1638,16 +1551,15 @@ MainComponent::MainComponent()
     // Voices from the tray, same Premium rule as the Voix tab (locked ones are greyed)
     t->voices = [this](juce::PopupMenu& m)
     {
-        for (int i = 0; i < (int) voicePage->presets.size(); ++i)
+        for (int i = 0; i < (int) ui::faces().size(); ++i)
         {
-            auto& [pill, pr] = voicePage->presets[(size_t) i];
-            const bool ok = voicePage->allowed(pr);
-            m.addItem(100 + i, tx(pr.label) + (ok ? "" : "  (Premium)"), ok, pill->getToggleState());
+            const bool ok = voicePage->allowed(i);
+            m.addItem(100 + i, tx(ui::faces()[(size_t) i].name) + (ok ? "" : "  (Premium)"), ok, voicePage->active(i));
         }
     };
     t->pickVoice = [this](int i)
     {
-        if (i < (int) voicePage->presets.size()) voicePage->choose(voicePage->presets[(size_t) i].second);
+        if (i < (int) ui::faces().size()) voicePage->choose(i);
     };
     tray = std::move(t);
     {
@@ -1722,10 +1634,13 @@ MainComponent::MainComponent()
 void MainComponent::createPages()
 {
     mixPage = std::make_unique<ui::MixPage>(mixer);
-    fxPage = std::make_unique<ui::FxPage>(mixer);
+    fxPage = std::make_unique<ui::FxPage>(mixer, board, take, [this] { return rate; });
+    fxPage->onTuned = [this] { saveSettings(); createPages(); };
     outPage = std::make_unique<ui::OutPage>();
-    boardPage = std::make_unique<ui::BoardPage>(board, *props, [this] { return rate; });
-    voicePage = std::make_unique<ui::VoicePage>(mixer);
+    boardPage = std::make_unique<ui::BoardPage>(board, memory, bed, mixer, *props, [this] { return rate; });
+    voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *props, [this] { return rate; });
+    voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code); };
+    voicePage->onKeep = [this](std::shared_ptr<vx::Clip> c, const juce::String& name) { boardPage->add(*c, name); selectTab(3); };
     forumPage = std::make_unique<ui::ForumPage>();
     addChildComponent(*forumPage);
     forumPage->onReload = [this] { forumRefresh(); };
@@ -1808,9 +1723,14 @@ void MainComponent::applyAccount()
     const bool premium = account->premium(), booster = account->booster();
     if (!premium)  // free: clamp what Premium allowed before (saved settings, expired role)
     {
-        const float v = mixer.voiceSemis.load();
-        if (v != 0.0f && v != (float) ui::VoicePage::kFreeSemis) mixer.voiceSemis.store((float) ui::VoicePage::kFreeSemis);
-        if (!booster) mixer.uhq.store(false);  // Booster keeps UHQ
+        const int uhq = vx::characterOf("uhq"), kind = (int) mixer.voiceKind.load();
+        const bool plain = kind == 0 && mixer.voiceSemis.load() == 0.0f && mixer.voiceTimbre.load() == 0.0f;
+        const int kept = plain ? 0 : kind == uhq && booster ? uhq : ui::VoicePage::kFree;  // Booster keeps UHQ
+        const auto& c = vx::characters()[(size_t) kept];
+        mixer.voiceKind.store((float) kept);
+        mixer.voiceSemis.store(c.semis);
+        mixer.voiceTimbre.store(c.timbre);
+        mixer.uhq.store(kept == uhq);
     }
     fxPage->setCompressorAllowed(premium || booster);
     boardPage->setLimit(premium ? -1 : booster ? 5 : 3);
@@ -1973,6 +1893,7 @@ void MainComponent::routePcSound(bool force)
 static juce::Range<float> configRange(const juce::String& key)
 {
     if (key == "masterDb" || key == "boardDb") return { -60.0f, 6.0f };
+    if (key == "musicDb") return { -40.0f, 6.0f };
     if (key == "ceiling") return { -12.0f, 0.0f };
     const auto k = key.containsChar('.') ? key.fromFirstOccurrenceOf(".", false, false) : key;
     if (k == "gain") return { -60.0f, 12.0f };
@@ -1983,8 +1904,20 @@ static juce::Range<float> configRange(const juce::String& key)
     if (k == "compThr") return { -40.0f, 0.0f };
     if (k == "compRatio") return { 1.0f, 20.0f };
     if (k == "compMakeup") return { 0.0f, 24.0f };
-    if (k == "voiceSemis" || k.startsWith("eq")) return { -12.0f, 12.0f };
+    if (k == "voiceSemis" || k == "voiceTimbre" || k.startsWith("eq")) return { -12.0f, 12.0f };
+    if (k == "voiceKind") return { 0.0f, (float) (vx::characters().size() - 1) };
     return {};
+}
+
+// Settings from before the characters: the pitch alone said which voice it was, and the timbre followed it
+static void adoptOldVoice(vx::Mixer& m)
+{
+    const float semis = m.voiceSemis.load();
+    const int kind = m.uhq.load() ? vx::characterOf("uhq") : semis == -5.0f ? 1 : semis == -10.0f ? 2 : semis == 5.0f ? 3 : semis == 9.0f ? 4 : 0;
+    const auto& c = vx::characters()[(size_t) kind];
+    m.voiceKind.store((float) kind);
+    m.voiceSemis.store(kind == 0 ? semis : c.semis);
+    m.voiceTimbre.store(kind == 0 ? semis : c.timbre);
 }
 
 static bool sharedBool(const juce::String& key) { return key != "monitor" && !key.endsWith(".mute"); }
@@ -2008,6 +1941,7 @@ void MainComponent::applyConfig(const juce::var& r)
     }
     for (auto& [k, a] : boolParams(mixer))
         if (sharedBool(k) && r[juce::Identifier(k)].isBool()) a->store((bool) r[juce::Identifier(k)]);
+    if (!r.hasProperty("voiceKind")) adoptOldVoice(mixer);
     saveSettings();
     createPages();
 }
@@ -2071,9 +2005,14 @@ void MainComponent::forumShareSound()
                juce::int64 total = 0;
                for (int i = 0; i < board.size(); ++i)
                {
-                   const auto& f = board.clip(i).file;
+                   const auto& clip = board.clip(i);
+                   auto f = clip.file;
                    juce::MemoryBlock mb;
-                   if (!f.loadFileAsData(mb)) { dialog("Forum", tx("Un son est introuvable sur ton PC : ") + f.getFileName(), { "OK" }); return; }
+                   const bool part = clip.to > clip.from;  // only what the pad plays leaves this PC, not the rest of its file
+                   if (part) { f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(clip.name + ".wav"); vx::saveWav(clip, f); }
+                   const bool read = f.loadFileAsData(mb);
+                   if (part) f.deleteFile();
+                   if (!read) { dialog("Forum", tx("Un son est introuvable sur ton PC : ") + f.getFileName(), { "OK" }); return; }
                    total += (juce::int64) mb.getSize();
                    if (total > 8 * 1024 * 1024) { dialog("Forum", tx("Soundboard trop lourde (8 Mo au total). Retire un son ou raccourcis-les."), { "OK" }); return; }
                    auto* o = new juce::DynamicObject();
@@ -2199,7 +2138,7 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
 {
     std::vector<std::pair<juce::String, std::atomic<float>*>> v {
         { "masterDb", &mixer.masterDb }, { "ceiling", &mixer.ceiling }, { "boardDb", &boardDb },
-        { "voiceSemis", &mixer.voiceSemis }, { "nrAmount", &mixer.nrAmount } };
+        { "voiceSemis", &mixer.voiceSemis }, { "voiceTimbre", &mixer.voiceTimbre }, { "voiceKind", &mixer.voiceKind }, { "nrAmount", &mixer.nrAmount }, { "musicDb", &mixer.musicDb } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2217,7 +2156,7 @@ std::vector<std::pair<juce::String, std::atomic<float>*>> MainComponent::floatPa
 std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolParams(vx::Mixer& mixer)
 {
     std::vector<std::pair<juce::String, std::atomic<bool>*>> v { { "limiter", &mixer.limiterOn }, { "monitor", &mixer.monitorOn },
-        { "voice", &mixer.voiceOn }, { "uhq", &mixer.uhq }, { "nr", &mixer.nrOn } };
+        { "voice", &mixer.voiceOn }, { "uhq", &mixer.uhq }, { "nr", &mixer.nrOn }, { "musicDuck", &mixer.musicDuck } };
     for (int i = 0; i < vx::kStrips; ++i)
     {
         auto& s = mixer.strips[i];
@@ -2233,9 +2172,10 @@ std::vector<std::pair<juce::String, std::atomic<bool>*>> MainComponent::boolPara
 void MainComponent::loadSettings()
 {
     for (auto& [k, a] : floatParams(mixer, board.gainDb))
-        if (props->containsKey(k)) a->store((float) props->getDoubleValue(k));
+        if (props->containsKey(k)) a->store(configRange(k).isEmpty() ? (float) props->getDoubleValue(k) : configRange(k).clipValue((float) props->getDoubleValue(k)));
     for (auto& [k, a] : boolParams(mixer))
         if (props->containsKey(k)) a->store(props->getBoolValue(k));
+    if (props->containsKey("voiceSemis") && !props->containsKey("voiceKind")) adoptOldVoice(mixer);
 }
 
 void MainComponent::saveSettings()
@@ -2300,7 +2240,7 @@ void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate
 {
     rate = sampleRate;
     capacity = juce::jmax(512, samplesPerBlockExpected);
-    scratch.assign((size_t) capacity * 6, 0.0f);
+    scratch.assign((size_t) capacity * 8, 0.0f);
     mixer.prepare(sampleRate);
 }
 
@@ -2320,6 +2260,9 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
     float* const xR = xL + capacity;
     float* const mL = xR + capacity;
     float* const mR = mL + capacity;
+    float* const tL = mR + capacity;
+    float* const tR = tL + capacity;
+    const bool music = bed.wanted();
     const bool sameDevice = mainIsMonitor.load(std::memory_order_relaxed);
 
     for (int done = 0; done < info.numSamples;)
@@ -2328,8 +2271,10 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         float* outL = buf.getWritePointer(0, info.startSample + done);
         float* outR = buf.getWritePointer(1, info.startSample + done);
         const float* in[2] { outL, outR };  // input samples arrive in the same buffer, read before written
+        take.push(in, n);
         board.render(bL, bR, xL, xR, n, rate);
-        mixer.process(in, 2, outL, outR, mL, mR, bL, bR, xL, xR, n);
+        if (music) bed.render(tL, tR, n, rate);
+        mixer.process(in, 2, outL, outR, mL, mR, bL, bR, xL, xR, n, music ? tL : nullptr, music ? tR : nullptr);
         board.capture(outL, outR, n);
         if (sameDevice)
         {
@@ -2442,14 +2387,14 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
     if (muteCapture)
     {
-        if (key != juce::KeyPress::escapeKey && boardPage->isBound(key.getKeyCode())) return true;  // a pad has it: pick another
+        if (key != juce::KeyPress::escapeKey && (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()))) return true;  // a pad or a voice has it: pick another
         muteKey = key == juce::KeyPress::escapeKey ? 0 : key.getKeyCode();
         muteCapture = false;
         props->setValue("muteKey", muteKey);
         showMuteKey();
         return true;
     }
-    if (boardPage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
+    if (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
@@ -2477,13 +2422,18 @@ void MainComponent::timerCallback()
     watchCable();
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);
+    voicePage->pollKeys(typing);
+    for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
     mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey));
     ++ticks;
+    if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
     if (currentTab == 0) mixPage->refresh();
+    if (currentTab == 1 && fxPage->magic != nullptr) fxPage->magic->refresh();
     if (currentTab == 3) boardPage->refresh();
+    if (currentTab == 4) voicePage->refresh();
     if (currentTab == 2 && ticks % 15 == 0) deviceStatus();
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }

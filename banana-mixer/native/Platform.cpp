@@ -1,5 +1,12 @@
 #include "Platform.h"
+#include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <set>
+#include <thread>
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -9,7 +16,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <audioclient.h>
+#include <audiopolicy.h>
 #include <mmdeviceapi.h>
+#include <tlhelp32.h>
 #include <sapi.h>
 
 namespace {
@@ -185,8 +195,170 @@ bool vx::speak(const std::string& text, const std::string& speakerId, std::vecto
     return !pcm.empty() && SUCCEEDED(memory->Read(pcm.data(), (ULONG) (pcm.size() * 2), &got)) && got == pcm.size() * 2;
 }
 
+// ---------------------------------------------------------------- The sound of one program
+
+namespace
+{
+struct Process { DWORD parent; std::string exe; };
+std::map<DWORD, Process> processes()
+{
+    std::map<DWORD, Process> all;
+    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return all;
+    PROCESSENTRY32W e {};
+    e.dwSize = sizeof e;
+    for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e)) all[e.th32ProcessID] = { e.th32ParentProcessID, utf8(e.szExeFile) };
+    CloseHandle(snap);
+    return all;
+}
+
+// audioclientactivationparams.h, which not every Windows kit has: AUDIOCLIENT_ACTIVATION_PARAMS
+struct LoopbackOf { DWORD type = 1, pid = 0, mode = 0; };  // type 1: process loopback; mode 0: that program and what it started, 1: everything else
+
+struct Activated final : IActivateAudioInterfaceCompletionHandler, IAgileObject
+{
+    std::atomic<ULONG> refs { 1 };
+    const HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    virtual ~Activated() { CloseHandle(done); }
+    HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation*) override { SetEvent(done); return S_OK; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (id == __uuidof(IUnknown) || id == __uuidof(IActivateAudioInterfaceCompletionHandler)) *out = static_cast<IActivateAudioInterfaceCompletionHandler*>(this);
+        else if (id == __uuidof(IAgileObject)) *out = static_cast<IAgileObject*>(this);
+        else { *out = nullptr; return E_NOINTERFACE; }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override { const ULONG left = --refs; if (left == 0) delete this; return left; }
+};
+}
+
+std::vector<std::string> vx::soundPrograms()
+{
+    Com com;
+    std::set<std::string> found;
+    const auto all = processes();
+    Ptr<IMMDeviceEnumerator> devices { enumerator() };
+    Ptr<IMMDeviceCollection> outputs;
+    UINT n = 0;
+    if (devices.p == nullptr || FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &outputs.p)) || FAILED(outputs->GetCount(&n))) return {};
+    for (UINT d = 0; d < n; ++d)
+    {
+        Ptr<IMMDevice> device;
+        Ptr<IAudioSessionManager2> manager;
+        Ptr<IAudioSessionEnumerator> sessions;
+        int count = 0;
+        if (FAILED(outputs->Item(d, &device.p)) || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**) &manager.p))
+            || FAILED(manager->GetSessionEnumerator(&sessions.p)) || FAILED(sessions->GetCount(&count))) continue;
+        for (int s = 0; s < count; ++s)
+        {
+            Ptr<IAudioSessionControl> one;
+            Ptr<IAudioSessionControl2> more;
+            AudioSessionState state = AudioSessionStateExpired;
+            DWORD pid = 0;
+            if (FAILED(sessions->GetSession(s, &one.p)) || FAILED(one->GetState(&state)) || state == AudioSessionStateExpired
+                || FAILED(one->QueryInterface(__uuidof(IAudioSessionControl2), (void**) &more.p)) || more->IsSystemSoundsSession() == S_OK
+                || FAILED(more->GetProcessId(&pid)) || pid == 0 || pid == GetCurrentProcessId()) continue;
+            if (const auto it = all.find(pid); it != all.end()) found.insert(it->second.exe);
+        }
+    }
+    return { found.begin(), found.end() };
+}
+
+uint32_t vx::findProgram(const std::string& exe)
+{
+    const auto all = processes();
+    for (auto& [pid, p] : all)
+    {
+        if (_stricmp(p.exe.c_str(), exe.c_str()) != 0) continue;
+        const auto parent = all.find(p.parent);  // Discord and the browsers are ten processes: the one that started the others
+        if (parent == all.end() || _stricmp(parent->second.exe.c_str(), exe.c_str()) != 0) return pid;
+    }
+    return 0;
+}
+
+struct vx::Loopback::Impl
+{
+    std::atomic<State> state { State::starting };
+    const HANDLE quit = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    std::thread thread;
+
+    Impl(uint32_t pid, Heard heard) : thread([this, pid, heard = std::move(heard)] { if (!run(pid, heard)) state = State::refused; }) {}
+    ~Impl() { SetEvent(quit); thread.join(); CloseHandle(quit); }
+
+    bool run(uint32_t pid, const Heard& heard)
+    {
+        struct Mta { Mta() { CoInitializeEx(nullptr, COINIT_MULTITHREADED); } ~Mta() { CoUninitialize(); } } com;
+        using Activate = HRESULT(STDAPICALLTYPE*)(LPCWSTR, REFIID, PROPVARIANT*, IActivateAudioInterfaceCompletionHandler*, IActivateAudioInterfaceAsyncOperation**);
+        const auto activate = (Activate) (void*) GetProcAddress(LoadLibraryW(L"mmdevapi.dll"), "ActivateAudioInterfaceAsync");
+        if (activate == nullptr) return false;
+
+        LoopbackOf of;
+        of.pid = pid != 0 ? pid : GetCurrentProcessId();
+        of.mode = pid != 0 ? 0 : 1;
+        PROPVARIANT v {};
+        v.vt = VT_BLOB;
+        v.blob.cbSize = sizeof of;
+        v.blob.pBlobData = (BYTE*) &of;
+        Ptr<Activated> waiter { new Activated };
+        Ptr<IActivateAudioInterfaceAsyncOperation> operation;
+        Ptr<IUnknown> made;
+        Ptr<IAudioClient> client;
+        Ptr<IAudioCaptureClient> capture;
+        HRESULT result = E_FAIL;
+        if (FAILED(activate(L"VAD\\Process_Loopback", __uuidof(IAudioClient), &v, waiter.p, &operation.p))) return false;
+        const HANDLE either[] { quit, waiter->done };
+        if (WaitForMultipleObjects(2, either, FALSE, 5000) != WAIT_OBJECT_0 + 1) return false;
+        if (FAILED(operation->GetActivateResult(&result, &made.p)) || FAILED(result) || made.p == nullptr
+            || FAILED(made->QueryInterface(__uuidof(IAudioClient), (void**) &client.p))) return false;
+
+        const WAVEFORMATEX format { WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0 };
+        const DWORD flags = 0x00020000 | 0x00040000 | 0x80000000 | 0x08000000;  // loopback, event, converted to our format, with the good resampler
+        const HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        struct Close { HANDLE h; ~Close() { CloseHandle(h); } } close { ready };
+        if (FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 200000, 0, &format, nullptr)) || FAILED(client->SetEventHandle(ready))
+            || FAILED(client->GetService(__uuidof(IAudioCaptureClient), (void**) &capture.p)) || FAILED(client->Start())) return false;
+        state = State::on;
+        const std::vector<float> silence(48000 * 2);
+        const HANDLE next[] { quit, ready };
+        while (WaitForMultipleObjects(2, next, FALSE, 1000) != WAIT_OBJECT_0)
+        {
+            UINT32 frames = 0;
+            while (SUCCEEDED(capture->GetNextPacketSize(&frames)) && frames > 0)
+            {
+                BYTE* data = nullptr;
+                DWORD about = 0;
+                if (FAILED(capture->GetBuffer(&data, &frames, &about, nullptr, nullptr))) break;
+                heard((about & AUDCLNT_BUFFERFLAGS_SILENT) != 0 ? silence.data() : (const float*) data, (int) std::min<UINT32>(frames, 48000));
+                capture->ReleaseBuffer(frames);
+            }
+        }
+        client->Stop();
+        return true;
+    }
+};
+
 #else
-// On Linux, for testing the interface only: one voice, that hums
+// On Linux, for testing the interface only: the program is whatever plays into the test sound server's "appli" output
+std::vector<std::string> vx::soundPrograms() { return { "chrome.exe", "Discord.exe", "Spotify.exe" }; }
+uint32_t vx::findProgram(const std::string& exe) { return exe == "chrome.exe" ? 0 : 1; }
+struct vx::Loopback::Impl
+{
+    std::atomic<State> state { State::on };
+    std::atomic<bool> quit { false };
+    std::thread thread;
+    Impl(uint32_t, Heard heard) : thread([this, heard = std::move(heard)]
+    {
+        FILE* f = popen("exec parec -d appli.monitor --format=float32le --rate=48000 --channels=2 --raw --latency-msec=20", "r");
+        std::vector<float> x(960);
+        while (f != nullptr && !quit && fread(x.data(), 4, x.size(), f) == x.size()) heard(x.data(), (int) x.size() / 2);
+        if (f != nullptr) pclose(f);
+    }) {}
+    ~Impl() { quit = true; thread.join(); }
+};
+
+// One voice, that hums
 std::vector<vx::Speaker> vx::speakers() { return { { "hortense", "Microsoft Hortense Desktop - French" }, { "zira", "Microsoft Zira Desktop - English (United States)" } }; }
 bool vx::speak(const std::string& text, const std::string&, std::vector<int16_t>& pcm)
 {
@@ -199,3 +371,9 @@ bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 bool vx::animationsOff() { return false; }
 bool vx::keyDown(int) { return false; }
 #endif
+
+vx::Loopback::Loopback() = default;
+vx::Loopback::~Loopback() = default;
+void vx::Loopback::start(uint32_t pid, Heard heard) { stop(); impl = std::make_unique<Impl>(pid, std::move(heard)); }
+void vx::Loopback::stop() { impl = nullptr; }
+vx::Loopback::State vx::Loopback::state() const { return impl == nullptr ? State::off : impl->state.load(); }

@@ -29,6 +29,33 @@ public:
             quit();
             return;
         }
+        if (commandLine.contains("--sound-test"))  // the build machine: two programs play 440 and 1000 Hz, each one is heard alone, then both
+        {
+            juce::StringArray lines { "programs:" };
+            for (auto& p : vx::soundPrograms()) lines.add("  " + juce::String::fromUTF8(p.c_str()));
+            bool ok = true;
+            for (const char* who : { "NoteA.exe", "NoteB.exe", "*" })
+            {
+                vx::Memory memory;
+                memory.listenTo(who);
+                juce::Thread::sleep(3000);
+                const auto state = (int) memory.state();
+                const auto c = memory.take();
+                const auto note = [&](double hz)
+                {
+                    double s = 0.0, k = 0.0;
+                    for (int i = 0; c != nullptr && i < c->frames; ++i) { s += c->at(i, 0) * std::sin(2.0 * vx::kPi * hz * i / c->rate); k += c->at(i, 0) * std::cos(2.0 * vx::kPi * hz * i / c->rate); }
+                    return c == nullptr ? 0.0 : 2.0 * std::sqrt(s * s + k * k) / c->frames;
+                };
+                const double a = note(440.0), b = note(1000.0);
+                ok = ok && (who[0] == '*' ? a > 0.05 && b > 0.05 : who[4] == 'A' ? a > 0.05 && b < a / 30.0 : b > 0.05 && a < b / 30.0);
+                lines.add(juce::String(who) + ": state " + juce::String(state) + ", " + juce::String(c == nullptr ? 0.0 : c->seconds(), 2) + " s, 440 Hz " + juce::String(a, 4) + ", 1000 Hz " + juce::String(b, 4));
+            }
+            juce::File::getCurrentWorkingDirectory().getChildFile("sound-test.txt").replaceWithText(lines.joinIntoString("\n"));
+            setApplicationReturnValue(ok ? 0 : 1);
+            quit();
+            return;
+        }
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Au démarrage"): straight to the tray icon
         if (commandLine.contains("--minimized")) window->setVisible(false);

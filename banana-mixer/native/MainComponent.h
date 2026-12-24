@@ -3,6 +3,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "Dsp.h"
 #include "Soundboard.h"
+#include "Listen.h"
 #include "Account.h"
 #include "AccountSheet.h"
 #include "Backup.h"
@@ -81,6 +82,9 @@ private:
     vx::Mixer mixer;
     vx::Soundboard board;
     vx::MonitorOut monitor;
+    vx::Take take;
+    vx::Memory memory;  // the last 30 seconds of Discord
+    vx::Bed bed;        // the music sent into the microphone
     std::unique_ptr<juce::PropertiesFile> props;
     std::unique_ptr<vx::Account> account;
     std::unique_ptr<vx::Backup> backup;
