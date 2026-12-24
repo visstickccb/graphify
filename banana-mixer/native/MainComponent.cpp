@@ -2365,16 +2365,6 @@ bool MainComponent::there(const juce::String& device, bool input) const
     return type != nullptr && device.isNotEmpty() && type->getDeviceNames(input).contains(device);
 }
 
-// TEMPO
-static void tempo(const juce::String& t)
-{
-   #if JUCE_WINDOWS
-    juce::File("C:\\Visxeur\\trace.txt").appendText(juce::Time::getCurrentTime().toString(false, true, true, true) + "." + juce::String(juce::Time::getCurrentTime().getMilliseconds()) + "  " + t + "\n");
-   #else
-    std::cerr << "TEMPO " << t << std::endl;
-   #endif
-}
-
 // All that plays or listens, made again
 void MainComponent::reopenSound()
 {
@@ -2383,9 +2373,7 @@ void MainComponent::reopenSound()
     for (auto& mic : { chosen.inputDeviceName, juce::String() })  // rather without the microphone than no sound at all: watchSound() brings it back
     {
         setup.inputDeviceName = mic;
-        const auto why = deviceManager.setAudioDeviceSetup(setup, false);  // TEMPO
-        tempo("  open '" + mic + "' + '" + setup.outputDeviceName + "': " + (why.isEmpty() ? juce::String("ok") : why));
-        if (why.isEmpty()) break;
+        if (deviceManager.setAudioDeviceSetup(setup, false).isEmpty()) break;
     }
     openMonitor();
     memory.again();
@@ -2408,9 +2396,6 @@ void MainComponent::watchSound()
     const bool out = there(chosen.outputDeviceName, false), mic = there(chosen.inputDeviceName, true);
     const bool main = (dead && (out || mic)) || (otherOut && out) || (otherMic && mic);
     lost = main || (noPhones && there(monitorDevice, false)) ? lost + 1 : 0;
-    tempo("speed " + juce::String(speed, 2) + " lost " + juce::String(lost) + " device " + (dev == nullptr ? juce::String("none") : dev->getName() + " in " + dev->getActiveInputChannels().toString(2) + " out " + dev->getActiveOutputChannels().toString(2))
-          + " | now '" + open.inputDeviceName + "' '" + open.outputDeviceName + "' | mic there " + juce::String((int) mic) + " out there " + juce::String((int) out) + " | headphones " + (mainIsMonitor.load() ? "same" : monitor.isOpen() ? "open" : "closed")
-          + " | hears " + juce::String((int) memory.state()));
     if (lost <= 0 || !juce::isPowerOfTwo(lost)) return;
     if (main) reopenSound();
     else openMonitor();

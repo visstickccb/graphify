@@ -1,10 +1,18 @@
 [
  {
+  "id": "audio-2.2.1",
+  "fichier": "v2.2.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.1\n**⚡ Le bass boost du jeu s'installe tout seul**\n- Active **Son du jeu** : l'appli télécharge, installe et règle **Equalizer APO** (gratuit) elle-même\n- Tu acceptes juste la fenêtre de Windows, une seule fois\n- Casque changé ? Un clic sur **L'activer** et c'est reparti"
+  ]
+ },
+ {
   "id": "audio-2.2.0",
   "fichier": "v2.2.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",
   "textes": [
-   "## Visxeur Audio 2.2\n**🎮 Le bass boost sur le son du jeu**\n- L'onglet **Égaliseur** a maintenant deux côtés : **Son du jeu** (tout ce que tu entends dans ton casque) et **Ton micro**\n- Chacun a son bouton **Activé / Désactivé** et sa touche, même en pleine partie\n- **FFFF**, **Bass boost**, **Basses à fond** et tes réglages marchent des deux côtés, sans retard\n- Pour le son du jeu, il faut **Equalizer APO**, gratuit : l'appli te montre comment l'installer\n- Tu utilises Peace ? Un bouton le coupe, pour que les deux ne s'ajoutent pas"
+   "## Visxeur Audio 2.2\n**🎮 Le bass boost sur le son du jeu**\n- L'onglet **Égaliseur** a maintenant deux côtés : **Son du jeu** (tout ce que tu entends dans ton casque) et **Ton micro**\n- Chacun a son bouton **Activé / Désactivé** et sa touche, même en pleine partie\n- **FFFF**, **Bass boost**, **Basses à fond** et tes réglages marchent des deux côtés, sans retard\n- Tu utilises Peace ? Un bouton le coupe, pour que les deux ne s'ajoutent pas"
   ]
  },
  {

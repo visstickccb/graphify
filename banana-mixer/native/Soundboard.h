@@ -394,16 +394,17 @@ private:
 };
 
 // Second output device for the headphones. The main callback pushes samples into a FIFO, this device pulls them.
-class MonitorOut : public juce::AudioIODeviceCallback
+class MonitorOut : public juce::AudioIODeviceCallback, private juce::ChangeListener
 {
 public:
-    MonitorOut() { fifo.setTotalSize(kSize); buf.setSize(2, kSize); tmp.setSize(2, kSize); }
-    ~MonitorOut() override { close(); }
+    MonitorOut() { fifo.setTotalSize(kSize); buf.setSize(2, kSize); tmp.setSize(2, kSize); dm.addChangeListener(this); }
+    ~MonitorOut() override { dm.removeChangeListener(this); close(); }
 
     // Opens the device at the main device's rate so the pitch matches. Returns an error message or "".
     juce::String open(const juce::String& typeName, const juce::String& deviceName, double rate)
     {
         close();
+        device = deviceName;
         auto err = dm.initialise(0, 2, nullptr, false);
         if (err.isNotEmpty()) return err;
         dm.setCurrentAudioDeviceType(typeName, true);
@@ -426,7 +427,7 @@ public:
         running = false;
     }
 
-    bool isOpen() const { return running; }
+    bool isOpen() const { auto* dev = dm.getCurrentAudioDevice(); return running && dev != nullptr && dev->isPlaying(); }
 
     // Main audio thread
     void push(const float* L, const float* R, int n)
@@ -479,8 +480,14 @@ public:
     void audioDeviceStopped() override {}
 
 private:
+    // Headphones unplugged: the manager goes on with another output by itself, maybe the cable, and your friends would hear you twice
+    void changeListenerCallback(juce::ChangeBroadcaster*) override
+    {
+        if (running && dm.getAudioDeviceSetup().outputDeviceName != device) close();
+    }
     static constexpr int kSize = 16384;
     juce::AudioDeviceManager dm;
+    juce::String device;
     juce::AbstractFifo fifo { kSize };
     juce::AudioBuffer<float> buf, tmp;
     bool running = false;
