@@ -12,6 +12,7 @@
 #include "Flags.h"
 #include "Glass.h"
 #include "Forum.h"
+#include "Skins.h"
 
 namespace ui
 {
@@ -46,6 +47,8 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
 
+    std::unique_ptr<juce::Component> leaving;  // the window as it was before a change of look (ui::remake)
+
 private:
     void timerCallback() override;
     void selectTab(int index);
@@ -59,6 +62,7 @@ private:
     static std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams(vx::Mixer&, std::atomic<float>& boardDb);
     static std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams(vx::Mixer&);
     void createPages();
+    void reskin();
     void resetSettings();
     void applyAccount();
     void gate();
@@ -114,6 +118,9 @@ private:
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
     ui::Flags flags { [this](bool english) { speak(english); } };
+    ui::HeadButton skinBtn { "palette", ui::tx("Changer de thème") }, helpBtn { "help", ui::tx("À quoi sert cette page ?") };
+    std::unique_ptr<ui::Rain> rain;      // "Terminal" only
+    std::unique_ptr<ui::Prompt> prompt;
     ui::Pill accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad };
     ui::Pill updateBtn { juce::String::fromUTF8("↻"), ui::Pill::Look::grad };
     juce::String updateUrl, updateVersion;  // set when GitHub has a newer release

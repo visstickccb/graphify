@@ -116,3 +116,23 @@ Start-Sleep 3  # the settings are written a few seconds after the last change
 Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|wheel|hotkeys|vision|met)"' | ForEach-Object { $_.Line.Trim() } | Add-Content screens-test.txt
 Get-Content screens-test.txt
 Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+
+# "Terminal", with the real Consolas: its start, every page, the explanations and the themes
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$w = [Math]::Min(1320, $area.Width); $h = [Math]::Min(840, $area.Height)
+$left = $area.X + ($area.Width - $w) / 2; $top = $area.Y + ($area.Height - $h) / 2
+New-Item -ItemType Directory -Force "$env:APPDATA\Visxeur" | Out-Null
+"terminal" | Set-Content "$env:APPDATA\Visxeur\theme.txt"
+$app = Start-Process $Exe -PassThru
+Start-Sleep 1
+Shot "t-depart"
+Start-Sleep 4
+$step = [Math]::Min(74, [Math]::Floor(($h - 154) / 10))
+0..9 | ForEach-Object { Click ($left + 48) ($top + 72 + $_ * $step + 20); Shot "t-page$_" }
+Click ($left + $w - 598) ($top + 29)
+Shot "t-aide"
+Key 0x1B $true; Key 0x1B $false
+Click ($left + $w - 554) ($top + 29)
+Shot "t-themes"
+Stop-Process -Id $app.Id -ErrorAction SilentlyContinue
+Remove-Item "$env:APPDATA\Visxeur\theme.txt"

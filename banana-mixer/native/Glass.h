@@ -113,8 +113,9 @@ struct GlassDialog : juce::Component
         g.fillAll(juce::Colours::black.withAlpha(0.45f));
         const auto r = panel();
 #ifdef VX_OPTIC_PALETTE
-        g.setColour(juce::Colour(0xff1d2026));
-        g.fillRoundedRectangle(r, 18.0f);
+        g.setColour(raised);
+        g.fillRoundedRectangle(r, corner(18.0f));
+        if (code) { g.setColour(cyan.withAlpha(0.35f)); g.drawRoundedRectangle(r, 5.0f, 1.0f); }
         return;
 #endif
         const float rad = 30.0f;

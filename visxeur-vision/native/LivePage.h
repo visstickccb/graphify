@@ -190,7 +190,7 @@ private:
         {
             const auto p = juce::Rectangle<float>(x0 + (float) i * (w + 34.0f), y, w, h);
             juce::Path screen;
-            screen.addRoundedRectangle(p, 16.0f);
+            screen.addRoundedRectangle(p, corner(16.0f));
             {
                 juce::Graphics::ScopedSaveState s(g);
                 g.reduceClipRegion(screen);

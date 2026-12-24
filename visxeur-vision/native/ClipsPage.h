@@ -46,7 +46,7 @@ struct ClipTile : juce::Component
     {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
         g.setColour(juce::Colours::white.withAlpha(over ? 0.09f : 0.04f));
-        g.fillRoundedRectangle(r, 12.0f);
+        g.fillRoundedRectangle(r, corner(12.0f));
         auto pic = r.removeFromTop(r.getHeight() - 46.0f).reduced(6.0f);
         juce::Path clip;
         clip.addRoundedRectangle(pic, 8.0f);

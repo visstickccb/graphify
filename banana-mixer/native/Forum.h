@@ -154,7 +154,7 @@ struct ForumItem : juce::Component
             const auto pic = juce::Rectangle<float>(r.getX() + 8.0f, r.getY() + 8.0f, (r.getHeight() - 16.0f) * 16.0f / 9.0f, r.getHeight() - 16.0f);
             t.setLeft(pic.getRight() + 18.0f);
             juce::Path p;
-            p.addRoundedRectangle(pic, 10.0f);
+            p.addRoundedRectangle(pic, corner(10.0f));
             juce::Graphics::ScopedSaveState s(g);
             g.reduceClipRegion(p);
             g.setColour(juce::Colours::black.withAlpha(0.45f));

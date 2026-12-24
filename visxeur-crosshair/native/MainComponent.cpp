@@ -6,8 +6,11 @@ namespace ui
 // This app's look: sliders fill from their neutral value to the thumb with the brand gradient, value box on the right
 struct VisionLook : Theme
 {
-    VisionLook()
+    VisionLook() { dress(); }
+
+    void dress()
     {
+        Theme::dress();
         setColour(juce::Slider::textBoxTextColourId, text);
         setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::white.withAlpha(0.05f));
         setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::white.withAlpha(0.12f));
@@ -39,7 +42,11 @@ struct VisionLook : Theme
     void drawCallOutBoxBackground(juce::CallOutBox&, juce::Graphics& g, const juce::Path& path, juce::Image&) override
     {
         const auto b = path.getBounds();
+#ifdef VX_OPTIC_PALETTE
+        g.setColour(raised);
+#else
         g.setColour(juce::Colour(0xf20b0b11));
+#endif
         g.fillPath(path);
         g.setGradientFill(juce::ColourGradient(magenta.withAlpha(0.6f), b.getTopLeft(), cyan.withAlpha(0.35f), b.getBottomRight(), false));
         g.strokePath(path, juce::PathStrokeType(1.0f));

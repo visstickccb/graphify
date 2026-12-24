@@ -258,7 +258,7 @@ struct Preview : juce::Component
         if (g.getClipBounds().intersects(hero()))
         {
             juce::Path shape;
-            shape.addRoundedRectangle(r, 16.0f);
+            shape.addRoundedRectangle(r, corner(16.0f));
             juce::Graphics::ScopedSaveState ss(g);
             g.reduceClipRegion(hero());
             drawIn(g, shape, scene, r);
@@ -299,7 +299,7 @@ struct Preview : juce::Component
             const auto t = tile(i).toFloat();
             const bool on = i == selected;
             g.setColour(on ? text : juce::Colours::white.withAlpha(i == hover ? 0.12f : 0.05f));
-            g.fillRoundedRectangle(t, 17.0f);
+            g.fillRoundedRectangle(t, corner(17.0f));
             g.setColour(on ? dark : i == hover ? text : muted);
             g.setFont(font(12.5f, true));
             g.drawText(chip(i), t.reduced(12.0f, 0.0f), juce::Justification::centred, true);

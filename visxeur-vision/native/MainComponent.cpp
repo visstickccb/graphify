@@ -13,14 +13,18 @@
 #include "LookPage.h"
 #include "WeekPage.h"
 #include "Games.h"
+#include "Explain.h"
 
 namespace ui
 {
 // This app's look: full-width sliders under their name, their track showing what they do to the picture
 struct VisionLook : Theme
 {
-    VisionLook()
+    VisionLook() { dress(); }
+
+    void dress()
     {
+        Theme::dress();
         setColour(juce::Slider::textBoxTextColourId, text);
         setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::white.withAlpha(0.05f));
         setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::white.withAlpha(0.12f));
@@ -29,9 +33,6 @@ struct VisionLook : Theme
         setColour(juce::TextEditor::highlightColourId, magenta.withAlpha(0.35f));
         setColour(juce::CaretComponent::caretColourId, cyan);
         setColour(juce::ScrollBar::thumbColourId, juce::Colours::white.withAlpha(0.16f));
-        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xff1d2026));
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, magenta.withAlpha(0.35f));
-        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xff1d2026));
     }
 
     juce::Slider::SliderLayout getSliderLayout(juce::Slider& s) override
@@ -47,7 +48,7 @@ struct VisionLook : Theme
     {
         using C = juce::Colour;
         auto two = [&](C a, C b) { return juce::ColourGradient(a, t.getX(), 0, b, t.getRight(), 0, false); };
-        const C low(0xff2a2d34);
+        const C low = raised.interpolatedWith(text, 0.06f);
         switch (id)
         {
             case vv::hue: { auto g = two(C(0xffff4d4d), C(0xffff4d4d)); for (int i = 1; i < 6; ++i) g.addColour(i / 6.0, C::fromHSV((float) i / 6.0f, 0.7f, 1.0f, 1.0f)); return g; }
@@ -84,19 +85,6 @@ struct VisionLook : Theme
         g.fillRect(zero - 0.5f, track.getY() - 4.0f, 1.0f, 12.0f);
         g.setColour(s.isEnabled() ? text : juce::Colour(0xff4a4e57));
         g.fillEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
-    }
-
-    void drawCallOutBoxBackground(juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path, juce::Image& kept) override  // kept: emptied by the box when it moves
-    {
-        if (kept.isNull())
-        {
-            auto low = path;
-            low.applyTransform(juce::AffineTransform::translation(0.0f, 6.0f));
-            kept = shadeOf(low, box.getLocalBounds(), juce::Colours::black.withAlpha(0.5f), 18);
-        }
-        drawShade(g, kept, {});
-        g.setColour(juce::Colour(0xff1d2026));
-        g.fillPath(path);
     }
 
     juce::Label* createSliderTextBox(juce::Slider& s) override
@@ -192,7 +180,7 @@ struct Row : juce::Component
         slider.setDoubleClickReturnValue(true, p.def);
         slider.setValue(p.def, juce::dontSendNotification);
         if (id == vv::hue) slider.setTextValueSuffix(tx("°"));
-        slider.setTooltip(tx("Double-clic : valeur neutre"));
+        slider.setTooltip(id < 0 ? tx("Double-clic : valeur neutre") : helpOf(id) + "\n" + tx("Double-clic : valeur neutre"));
         slider.onValueChange = [this, onChange] { onChange(id, (float) slider.getValue()); };
         // Scrolling the page or passing over a slider must not move it: the wheel only works on the row picked
         // with a click, and a click on the track does not jump to the mouse (only a drag moves the value)
@@ -238,7 +226,7 @@ struct Row : juce::Component
     {
         if (current != this) return;
         g.setColour(juce::Colours::white.withAlpha(0.07f));
-        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 1.0f), 12.0f);
+        g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(0.0f, 1.0f), corner(12.0f));
     }
 
     void resized() override
@@ -561,8 +549,8 @@ struct ProfileRow : juce::Button
         auto r = getLocalBounds().toFloat().reduced(1.0f);
         const float on = feel.on, over = feel.over * (1.0f - on), size = 30.0f * (1.0f + 0.16f * feel.over);
         const auto c = markOf(getButtonText()).colour;
-        g.setColour(cardTop.interpolatedWith(juce::Colour(0xff262a32), over).interpolatedWith(c, on));
-        g.fillRoundedRectangle(r, 16.0f);
+        g.setColour(cardTop.interpolatedWith(raised.brighter(0.05f), over).interpolatedWith(skin->accent != 0 ? cyan : c, on));
+        g.fillRoundedRectangle(r, corner(16.0f));
         if (locked) drawIcon(g, "lock", { r.getRight() - 24.0f, r.getY() + 9.0f, 15.0f, 15.0f }, muted.interpolatedWith(dark, on), 1.4f);
         drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(size, size).translated(0.0f, -2.0f * feel.over), c.interpolatedWith(dark, on));
         g.setColour(ui::text.withAlpha(0.85f).interpolatedWith(dark, on));
@@ -645,7 +633,7 @@ struct ProfilesPanel : juce::Component
         {
             const auto r = getLocalBounds().toFloat().reduced(1.0f);
             g.setColour(juce::Colours::white.withAlpha(over ? 0.1f : 0.05f));
-            g.fillRoundedRectangle(r, 16.0f);
+            g.fillRoundedRectangle(r, corner(16.0f));
             drawIcon(g, "plus", r.withSizeKeepingCentre(24.0f, 24.0f), over ? ui::text : muted);
         }
     } add;
@@ -683,7 +671,7 @@ struct UndoButton : juce::Button
         const auto r = getLocalBounds().toFloat().reduced(1.0f);
         g.addTransform(feel.press(0.06f));
         g.setColour(juce::Colours::white.withAlpha(0.06f + 0.06f * feel.over));
-        g.fillRoundedRectangle(r, 14.0f);
+        g.fillRoundedRectangle(r, corner(14.0f));
         drawIcon(g, "undo", r.withSizeKeepingCentre(20.0f, 20.0f), muted.interpolatedWith(ui::text, feel.over));
     }
     Feel feel { *this };
@@ -755,6 +743,8 @@ MainComponent::MainComponent()
     : display(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurVision").getChildFile("ramps.txt"))
 {
     setOpaque(true);
+    ui::wear();
+    ui::look().dress();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::look());
     ui::still = vv::animationsOff();
 
@@ -952,6 +942,14 @@ MainComponent::MainComponent()
         && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [](auto& k) { return k.second.containsIgnoreCase("F9"); })) keysPage->keys["wheel"] = "F9";
     props->setValue("wheelKey", true);
     readKeys();
+    if (ui::code)
+    {
+        rain = std::make_unique<ui::Rain>();
+        addAndMakeVisible(*rain);  // under the entries
+        prompt = std::make_unique<ui::Prompt>("VX:\\");
+        addAndMakeVisible(*prompt);
+        brand.setVisible(false);
+    }
     const std::tuple<const char*, juce::String, int> bar[] {
         { "sliders", tx("Filtre"), 0 }, { "cross", tx("Réticule"), 5 }, { "pointer", tx("Curseur"), 9 }, { "clip", "Clips", 6 }, { "live", "Live", 8 }, { "stretch", tx("Résolution"), 3 }, { "gauge", "Performance", 4 },
         { "bolt", "Macros", 7 }, { "keys", tx("Raccourcis"), 2 }, { "chat", "Forum", 1 }, { "star", tx("Votre avis\ncompte"), -1 } };
@@ -961,6 +959,8 @@ MainComponent::MainComponent()
         nav.back()->tab = index;
         nav.back()->getProperties().set("chime", (int) nav.size() - 1);
         nav.back()->onClick = [this, i = index] { if (i < 0) reviewPanel(); else selectTab(i); };
+        if (index >= 0) nav.back()->setTooltip(tx(ui::explained(index).what));
+        if (ui::code) nav.back()->setBufferedToImage(true);  // the rain falls behind: they are not drawn again for it
         addAndMakeVisible(*nav.back());
     }
     nav.back()->tint = juce::Colour(0xffffc94d);
@@ -991,7 +991,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(accountBtn);
     for (auto& c : editor->cards) c->onLocked = [this] { askPremium(tx("Les sections Visibilité, Tonalité et Balance des blancs sont réservées au Premium.")); };
     applyAccount();
-    selectTab(0);
+    selectTab(std::exchange(backTo, 0));
     pageIn = std::make_unique<ui::PageIn>();
     addChildComponent(*pageIn);
     sounds = std::make_unique<ui::Sounds>();
@@ -1008,6 +1008,12 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible(*soundBtn);
     addAndMakeVisible(flags);
+    skinBtn = std::make_unique<ui::HeadButton>("palette", tx("Changer de thème"));
+    skinBtn->onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this] { reskin(); }), skinBtn->getBounds(), this); };
+    addAndMakeVisible(*skinBtn);
+    helpBtn = std::make_unique<ui::HeadButton>("help", tx("À quoi sert cette page ?"));
+    helpBtn->onClick = [this] { explain(); };
+    addAndMakeVisible(*helpBtn);
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -1098,7 +1104,7 @@ void MainComponent::select(const juce::String& name)
     editor->show(values);
     editor->strength.row.slider.setValue(strengthOf(name) * 100.0f, juce::dontSendNotification);
     // The whole window takes the colour of the profile
-    tintTo = ui::markOf(name).colour;
+    tintTo = ui::skin->accent != 0 ? ui::cyan : ui::markOf(name).colour;  // a theme with its own colour keeps it
     tintFrom = ui::cyan;
     tintSince = juce::Time::getMillisecondCounterHiRes();
     if (ui::still || !isShowing()) tintSince = 0;
@@ -1113,6 +1119,7 @@ void MainComponent::select(const juce::String& name)
                 juce::dontSendNotification);
     if (allowed() != values)
         sub.setText(tx("Certains réglages de ce profil sont Premium : ils ne s'appliquent pas avec ton grade"), juce::dontSendNotification);
+    type("profil ", "profile ", "\"" + tx(selected) + "\"");
     apply();
     save();
 }
@@ -1120,7 +1127,7 @@ void MainComponent::select(const juce::String& name)
 bool MainComponent::retint()
 {
     const float t = (float) (juce::Time::getMillisecondCounterHiRes() - tintSince) / 260.0f;
-    ui::magenta = ui::cyan = t >= 1.0f ? tintTo : tintFrom.interpolatedWith(tintTo, ui::easeOut(t));
+    if (ui::skin->accent == 0) ui::magenta = ui::cyan = t >= 1.0f ? tintTo : tintFrom.interpolatedWith(tintTo, ui::easeOut(t));
     ui::look().setColour(juce::CaretComponent::caretColourId, ui::cyan);
     repaint();
     return t < 1.0f;
@@ -1447,9 +1454,10 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::themes, tx("Six thèmes"), tx("Change toute l'appli d'un clic. Terminal te met dans un vrai écran de code, vert sur noir."), tx("Choisir le mien"), [this] { skinBtn->triggerClick(); } },
+            { ui::NewsPage::help, tx("Tout est expliqué"), tx("Le « ? » en haut raconte chaque page en trois étapes. Laisse ta souris sur un curseur : il dit ce qu'il fait."), tx("Voir un exemple"), [this] { selectTab(0); explain(); } },
             { ui::NewsPage::pointer, tx("Curseur"), tx("Ta souris à ta façon dans tout Windows : six formes, ta couleur, ta taille. Sans perdre un seul FPS."), tx("Choisir le mien"), [this] { selectTab(9); } },
-            { ui::NewsPage::fps, "Test FPS", tx("Lance le test, change tes réglages, relance-le : tes vrais FPS avant et après, avec la courbe et une image à poster."), tx("Tester mes FPS"), [this] { selectTab(4); performancePage->show(2); } },
-            { ui::NewsPage::potato, tx("Mode potato"), tx("Rust, FiveM, Fortnite et Roblox au plus léger en un clic, et ton FOV. Tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(1); } } }
+            { ui::NewsPage::fps, "Test FPS", tx("Lance le test, change tes réglages, relance-le : tes vrais FPS avant et après, avec la courbe et une image à poster."), tx("Tester mes FPS"), [this] { selectTab(4); performancePage->show(2); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1539,6 +1547,7 @@ void MainComponent::setActive(bool on)
     power.setButtonText(on ? tx("Arrêter le filtre") : tx("Activer le filtre"));
     power.setToggleState(!on, juce::dontSendNotification);
     showPreview();
+    type(on ? "filtre --on" : "filtre --off", on ? "filter --on" : "filter --off");
 }
 
 // Windows refuses ramps far from neutral unless GdiIcmGammaRange is raised (asked once per launch)
@@ -2317,6 +2326,13 @@ void MainComponent::selectTab(int index)
     undoBtn->setVisible(index == 0 && !past.empty());
     forumPage->setVisible(index == 1);
     if (index == 1) forumRefresh();
+    type("cd ", "cd ", tx(ui::explained(index).title).toLowerCase());
+    if (helpBtn != nullptr)
+        if (const auto met_ = props->getValue("explained"), page = "/" + juce::String(index) + "/"; other && !met_.contains(page))  // the first time on a page, the "?" beats once
+        {
+            props->setValue("explained", met_ + page);
+            helpBtn->call();
+        }
     if (other && pageIn != nullptr) pageIn->play(*this, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader));
 }
 
@@ -2524,6 +2540,8 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
     if (!barred) g.fillRect(0, 0, kRail, getHeight());
+    if (ui::code) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 76), 0.11f);
+    g.setOpacity(1.0f);
     const int size = juce::roundToInt(38.0f * g.getInternalContext().getPhysicalPixelScaleFactor());
     if (mark.getWidth() != size) mark = juce::NativeImageType().convert(logo.rescaled(size, size, juce::Graphics::highResamplingQuality));
     g.drawImage(mark, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
@@ -2542,6 +2560,8 @@ void MainComponent::resized()
     for (int i = 0; i < n; ++i) nav[(size_t) i]->setBounds(4, 72 + i * step, kRail - 8, juce::jmin(60, step));
     nav.back()->setBounds(4, h - 80, kRail - 8, 72);
     brand.setBounds(kRail + 24, 0, 140, kHeader);
+    if (rain != nullptr) rain->setBounds(0, 60, kRail, h - 60);
+    if (boot != nullptr) boot->setBounds(getLocalBounds());
     closeBtn.setBounds(w - 46, 0, 46, 34);
     maxBtn.setBounds(w - 92, 0, 46, 34);
     minBtn.setBounds(w - 138, 0, 46, 34);
@@ -2550,6 +2570,9 @@ void MainComponent::resized()
     updateBtn.setBounds(accountBtn.getX() - 6 - news_, 9, news_, 40);
     if (soundBtn != nullptr) soundBtn->setBounds(updateBtn.getX() - 4 - 44, 9, 44, 40);
     flags.setBounds(updateBtn.getX() - 4 - 44 - 6 - 68, 9, 68, 40);
+    if (skinBtn != nullptr) skinBtn->setBounds(flags.getX() - 4 - 44, 9, 44, 40);
+    if (helpBtn != nullptr) helpBtn->setBounds(flags.getX() - 4 - 88, 9, 44, 40);
+    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, flags.getX() - 100 - kRail - 24, kHeader);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(), (juce::Component*) pointerPage.get(),
@@ -2758,7 +2781,26 @@ void MainComponent::speak(bool english)
 {
     vxlang::save(english);
     props->setValue("resumeOn", active);
+    backTo = tab;
     ui::remake(*this, [english] { vxlang::english() = english; });
+}
+
+void MainComponent::reskin()
+{
+    props->setValue("resumeOn", active);
+    backTo = tab;
+    ui::remake(*this, [] {});
+}
+
+void MainComponent::explain()
+{
+    juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(ui::explained(tab)), helpBtn->getBounds(), this);
+}
+
+// "Terminal": what was just done, as a command at the top
+void MainComponent::type(const char* french, const char* english, const juce::String& what)
+{
+    if (prompt != nullptr) prompt->say((vxlang::english() ? english : french) + what);
 }
 
 // ---------------------------------------------------------------- Tray icon (the filter stays on with the window closed)
@@ -2790,7 +2832,24 @@ void MainComponent::windowShown(bool on)
             tips->setOpaque(false);  // its corners are round
         }
         shots->refit();
+        if (news != nullptr) news->resized();
         if (tab == 6) clipsPage->refresh();
+        if (rain != nullptr) rain->play();
+        if (prompt != nullptr) prompt->play();
+        if (ui::code && !std::exchange(ui::booted, true) && !ui::still && !barred && news == nullptr && !newsDue)
+        {
+            ui::Boot::Lines said;
+            auto called = vv::monitorNames();
+            for (auto& m : vv::monitors()) said.push_back({ called[m.device].isNotEmpty() ? called[m.device] : tx("Écran"), juce::String(m.width) + " x " + juce::String(m.height) });
+            said.push_back({ tx("Profil"), tx(selected) });
+            said.push_back({ tx("Filtre"), active ? tx("actif") : tx("prêt") });
+            said.push_back({ tx("Raccourcis"), juce::String(keysPage->keys.size()) });
+            said.push_back({ tx("Compte"), ui::gradeOf(account->grade()).name });
+            boot = std::make_unique<ui::Boot>("VX OPTIC " + juce::JUCEApplication::getInstance()->getApplicationVersion(), said);
+            addAndMakeVisible(*boot);
+            boot->setBounds(getLocalBounds());
+            boot->play();
+        }
         return;
     }
     juce::MessageManager::callAsync([self = juce::Component::SafePointer<MainComponent>(this), draw]  // once Windows has really hidden it
@@ -2798,6 +2857,7 @@ void MainComponent::windowShown(bool on)
         if (self == nullptr || self->isShowing()) return;
         self->tips.reset();
         self->shots->forget();
+        if (self->news != nullptr) self->news->forget();
         self->clipsPage->forget();
         self->livePage->forget();
         self->scenes = {};

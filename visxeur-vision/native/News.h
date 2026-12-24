@@ -2,13 +2,14 @@
 #include "ClipsPage.h"
 #include "SightPage.h"
 #include "PointerPage.h"
+#include "Skins.h"
 
 namespace ui
 {
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -34,6 +35,15 @@ struct NewsPage : juce::Component
         addAndMakeVisible(done);
         setWantsKeyboardFocus(true);
         move.start();
+    }
+
+    // The window is hidden: its pictures are made again when it is back (resized)
+    void forget()
+    {
+        eyes = video = game = whole = air = {};
+        rough = liked = nightPicture = {};
+        cards_ = {};
+        marks.clear();
     }
 
     std::function<void()> onClose;
@@ -106,34 +116,45 @@ private:
 
     juce::Rectangle<float> phone(juce::Rectangle<float> a) const { const float h = a.getHeight() - 28.0f; return a.withSizeKeepingCentre(h * 9.0f / 16.0f, h); }
 
-    void build()
+    bool has(Art k) const { return std::any_of(items.begin(), items.end(), [k](auto& i) { return i.art == k; }); }
+    void build()  // only what this page shows
     {
-        const auto rust = juce::ImageFileFormat::loadFrom(BinaryData::rust_jour_jpg, (size_t) BinaryData::rust_jour_jpgSize).convertedToFormat(juce::Image::RGB);
+        const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
+        const bool whole_ = has(strength_) || has(potato) || has(update);
+        juce::Image rust;
+        if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
         auto pair = [&](int w, int h, float across)
         {
             const auto evening = nightfall(part(rust, w, h, across), 0.72f);
             return std::pair { evening, filtered(evening, vv::seen(vv::defaults(), vv::need(lightOf(evening)), strength)) };
         };
         const auto a = arts[0];  // all the same size
-        eyes = pair(a.getWidth(), a.getHeight(), 0.62f);
         const auto p = phone(a.toFloat()).toNearestInt();
-        video = pair(p.getWidth(), p.getHeight() / 2, 0.7f);
-        air.first = part(rust, p.getWidth(), p.getHeight(), 0.6f);
-        air.second = filtered(air.first, vv::presetValues(vv::presets[4]));
         const auto &warm = vv::presets[2], &vivid = vv::presets[4];
         auto with = [](const juce::Image& i, const vv::Preset& p) { return filtered(i, vv::presetValues(p)); };
-        const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
-        const auto tunnel = load(BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize);
-        const int w = a.getWidth() - 32, h = a.getHeight() / 2 - 22;
-        liked = with(with(part(rust, w, h, 1.0f), warm), warm);
-        game.first = part(rust, w, h, 0.15f);
-        game.second = with(with(game.first, warm), warm);
-        whole.first = part(rust, a.getWidth(), a.getHeight(), 0.6f);
-        whole.second = with(whole.first, vivid);
-        rough = whole.first.rescaled(juce::jmax(1, a.getWidth() / 12), juce::jmax(1, a.getHeight() / 12));
-        for (size_t i = 0; i < cards_.size(); ++i)
+        if (has(vision)) eyes = pair(a.getWidth(), a.getHeight(), 0.62f);
+        if (has(reel))
         {
-            const auto scene = part(i == 1 ? tunnel : rust, 104, 64, 0.5f);
+            video = pair(p.getWidth(), p.getHeight() / 2, 0.7f);
+            if (marks.empty()) for (int i = 0; i <= 12; ++i) marks.push_back(reelMark((float) i / 12.0f));
+        }
+        if (has(live)) air = { part(rust, p.getWidth(), p.getHeight(), 0.6f), with(part(rust, p.getWidth(), p.getHeight(), 0.6f), vivid) };
+        if (has(look))
+        {
+            const int w = a.getWidth() - 32, h = a.getHeight() / 2 - 22;
+            liked = with(with(part(rust, w, h, 1.0f), warm), warm);
+            game.first = part(rust, w, h, 0.15f);
+            game.second = with(with(game.first, warm), warm);
+        }
+        if (whole_)
+        {
+            whole.first = part(rust, a.getWidth(), a.getHeight(), 0.6f);
+            whole.second = with(whole.first, vivid);
+            rough = whole.first.rescaled(juce::jmax(1, a.getWidth() / 12), juce::jmax(1, a.getHeight() / 12));
+        }
+        for (size_t i = 0; has(forum) && i < cards_.size(); ++i)
+        {
+            const auto scene = part(i == 1 ? load(BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize) : rust, 104, 64, 0.5f);
             cards_[i] = scene.createCopy();
             juce::Graphics g(cards_[i]);
             g.drawImage(with(scene, i == 0 ? vivid : i == 1 ? vv::presets[7] : vv::presets[3]), 52, 0, 52, 64, 52, 0, 52, 64);
@@ -144,6 +165,7 @@ private:
     }
     void hide()
     {
+        if (!has(test)) return;
         night = NightScene::make(juce::jmax(1, arts[1].getWidth()), juce::jmax(1, arts[1].getHeight()), dice, 0.2f, 0.8f);
         nightPicture = night.darkened(0.42f, dice);
         hidden = now();
@@ -366,6 +388,46 @@ private:
             const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.55f;
             l.draw(g, juce::Rectangle<float>(side, side).withCentre(a.getCentre() + juce::Point<float>((float) std::cos(t * 0.9) * a.getWidth() * 0.2f, (float) std::sin(t * 1.3) * a.getHeight() * 0.14f)));
         }
+        else if (i == themes)  // each one spreads over the one before
+        {
+            const double turnOf = now() / 1.7;
+            const int n = (int) std::size(skins), at = (int) turnOf % n;
+            const float k = (a.getWidth() - 56.0f) / 148.0f, in = ease((turnOf - std::floor(turnOf)) / 0.45);
+            const auto box = juce::Rectangle<float>(148.0f, 92.0f).withPosition(0.0f, 0.0f);
+            {
+                juce::Graphics::ScopedSaveState s(g);
+                g.addTransform(juce::AffineTransform::scale(k).translated(a.getCentreX() - 74.0f * k, a.getCentreY() - 46.0f * k - 14.0f));
+                drawSkin(g, box, skins[(at + n - 1) % n]);
+                juce::Path spread;
+                spread.addEllipse(juce::Rectangle<float>(360.0f * in, 360.0f * in).withCentre(box.getTopRight()));
+                g.reduceClipRegion(spread);
+                drawSkin(g, box, skins[at]);
+            }
+            const auto c = juce::Colour(skins[at].accent != 0 ? skins[at].accent : (juce::uint32) VX_ACCENT);
+            badge(g, { a.getCentreX(), a.getBottom() - 26.0f }, tx(skins[at].name), c, 1.0f);
+        }
+        else if (i == help)  // the "?", then its three steps
+        {
+            const float in = ease((t - 0.2) / 0.4) * out;
+            const auto mark = juce::Rectangle<float>(54.0f, 54.0f).withCentre({ a.getCentreX(), a.getY() + 52.0f });
+            drawIcon(g, "help", mark.expanded(4.0f * in), cyan.withAlpha(0.35f + 0.65f * in), 2.4f);
+            for (int k = 0; k < 3; ++k)
+            {
+                const float up = ease((t - 0.7 - 0.45 * k) / 0.4) * out;
+                auto row = juce::Rectangle<float>(a.getWidth() - 72.0f, 26.0f).withPosition(a.getX() + 36.0f + 14.0f * (1.0f - up), a.getY() + 104.0f + 38.0f * (float) k);
+                const auto dot = row.removeFromLeft(26.0f);
+                g.setColour(cyan.withAlpha(up));
+                g.fillEllipse(dot);
+                g.setColour(dark.withAlpha(up));
+                g.setFont(font(14.0f, true));
+                g.drawText(juce::String(k + 1), dot, juce::Justification::centred, false);
+                row.removeFromLeft(12.0f);
+                g.setColour(text.withAlpha(0.7f * up));
+                g.fillRoundedRectangle(row.withHeight(8.0f).withWidth(row.getWidth() * (k == 1 ? 0.95f : 0.75f)).translated(0.0f, 4.0f), 4.0f);
+                g.setColour(text.withAlpha(0.25f * up));
+                g.fillRoundedRectangle(row.withHeight(6.0f).withWidth(row.getWidth() * (k == 1 ? 0.5f : 0.6f)).translated(0.0f, 17.0f), 3.0f);
+            }
+        }
         else if (i == update)  // over the game, the line that says so
         {
             g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
@@ -415,7 +477,7 @@ private:
     juce::Image rough;                    // whole.first in big squares
     juce::Image liked;                    // the one whose look is copied
     std::array<juce::Image, 3> cards_;    // forum profiles
-    std::vector<juce::Image> marks = [] { std::vector<juce::Image> m; for (int i = 0; i <= 12; ++i) m.push_back(reelMark((float) i / 12.0f)); return m; }();
+    std::vector<juce::Image> marks;       // the words of the vertical video, coming in
     NightScene night;
     juce::Image nightPicture;
     juce::Random dice;

@@ -4,6 +4,7 @@
 #include "Display.h"
 #include "Theme.h"
 #include "Flags.h"
+#include "Skins.h"
 #include "Glass.h"
 #include "Forum.h"
 #include "Account.h"
@@ -52,6 +53,7 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    void parentHierarchyChanged() override { if (isShowing()) windowShown(true); }  // made again in an open window (ui::remake)
     void mouseDown(const juce::MouseEvent&) override;
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
@@ -61,6 +63,7 @@ public:
     void fileDragExit(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
     void windowShown(bool on);  // on the screen, or in the tray or the taskbar
+    std::unique_ptr<juce::Component> leaving;  // the window as it was before a change of look (ui::remake)
 
 private:
     void timerCallback() override;
@@ -77,6 +80,7 @@ private:
     void setVision(bool on);
     void openSight();
     void openNews(bool newcomer);
+    void reskin();
     void openGuide();
     float reach() const;
     void showPreview();
@@ -224,9 +228,16 @@ private:
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     std::unique_ptr<juce::Button> soundBtn, undoBtn;
     ui::Flags flags { [this](bool english) { speak(english); } };
+    std::unique_ptr<ui::HeadButton> skinBtn, helpBtn;
+    std::unique_ptr<ui::Rain> rain;            // the "Terminal" theme only, as the two below
+    std::unique_ptr<ui::Prompt> prompt;
+    std::unique_ptr<ui::Boot> boot;
+    void type(const char* french, const char* english, const juce::String& what = {});
+    void explain();
     std::unique_ptr<ui::Sounds> sounds;
     std::unique_ptr<ui::PageIn> pageIn;
     int tab = 0;
+    static inline int backTo = 0;  // the page to open when the window is made again
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::KeysPage> keysPage;
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
@@ -293,7 +304,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.10";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.11";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

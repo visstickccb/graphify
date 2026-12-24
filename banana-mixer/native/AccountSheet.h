@@ -102,7 +102,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         juce::Path shape;
         shape.addRoundedRectangle(p, 22.0f);
         boxShadow(g, p, 22.0f, 0.6f, 46, 18);
-        g.setColour(juce::Colour(0xff17191e));
+        g.setColour(cardTop);
         g.fillPath(shape);
         {
             juce::Graphics::ScopedSaveState s(g);

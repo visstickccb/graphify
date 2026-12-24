@@ -9,14 +9,43 @@ namespace ui
 #ifndef VX_ACCENT
 #define VX_ACCENT 0xff8ea6ff
 #endif
-inline const juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff969ca8 },
-    hot { 0xffff6b6b }, dark { 0xff101114 }, violet { 0xffb44cff }, cardTop { 0xff17191e };
+// The themes. accent 0: the app's own (in VX Optic, the colour of the chosen profile). code: a terminal, not only colours
+struct Skin { const char* id; const char* name; juce::uint32 bg, card, raised, text, muted, dark, accent, second; bool code; };
+inline const Skin skins[] {
+    { "nuit",     "Nuit",     0xff0e0f12, 0xff17191e, 0xff1d2026, 0xfff4f5f7, 0xff969ca8, 0xff101114, 0, 0, false },
+    { "terminal", "Terminal", 0xff010302, 0xff06100a, 0xff0a1a10, 0xffd9ffe6, 0xff62b383, 0xff02120a, 0xff2bff88, 0xff2bff88, true },
+    { "neon",     "Néon",     0xff0a0613, 0xff150d25, 0xff1f1437, 0xfff7f1ff, 0xffa898c8, 0xff12061f, 0xff3fe3ff, 0xffff4fd8, false },
+    { "ocean",    "Océan",    0xff06111a, 0xff0c1d2a, 0xff13293a, 0xffeff9fd, 0xff8cadc0, 0xff031019, 0xff38d6c8, 0xff4a9dff, false },
+    { "braise",   "Braise",   0xff110907, 0xff1e110e, 0xff2a1814, 0xfffff4ef, 0xffbf9a8e, 0xff1c0a05, 0xffff9a4d, 0xffff5d4d, false },
+    { "sakura",   "Sakura",   0xff130b10, 0xff20131b, 0xff2c1b26, 0xfffff3f8, 0xffc3a0b3, 0xff1d0a14, 0xffffa3cb, 0xffff7ab0, false },
+};
+inline const Skin* skin = &skins[0];
+inline juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff969ca8 }, dark { 0xff101114 }, cardTop { 0xff17191e }, raised { 0xff1d2026 };
+inline const juce::Colour hot { 0xffff6b6b }, violet { 0xffb44cff };
 inline juce::Colour magenta { VX_ACCENT }, cyan { VX_ACCENT };  // VX Optic: follows the chosen profile
+inline bool code = false;
+
+// The same for both apps, like the language. Read before a window is made: its parts keep the colours they are born with
+inline juce::File skinFile() { return vxlang::file().getSiblingFile("theme.txt"); }
+inline void wear()
+{
+    skin = &skins[0];
+    const auto id = skinFile().loadFileAsString().trim();
+    for (auto& s : skins) if (id == s.id) skin = &s;
+    using C = juce::Colour;
+    bg = C(skin->bg), cardTop = C(skin->card), raised = C(skin->raised), text = C(skin->text), muted = C(skin->muted), dark = C(skin->dark);
+    cyan = C(skin->accent != 0 ? skin->accent : (juce::uint32) VX_ACCENT);
+    magenta = C(skin->accent != 0 ? skin->second : (juce::uint32) VX_ACCENT);
+    code = skin->code;
+}
 #else
 inline const juce::Colour bg { 0xff000000 }, text { 0xfff2f3f7 }, muted { 0xff8b8fa0 },
     magenta { 0xffff4fd8 }, cyan { 0xff4fd8ff }, hot { 0xffff5d6c }, dark { 0xff05050a }, violet { 0xffb44cff },
     cardTop { 0xd1121218 }, cardBottom { 0xdb06060a };
+inline constexpr bool code = false;
 #endif
+
+inline float corner(float usual) { return code ? juce::jmin(usual, 5.0f) : usual; }  // how round a box is
 
 using vxlang::tx;
 using vxlang::raw;
@@ -163,7 +192,8 @@ private:
 
 inline juce::Font font(float size, bool bold = false)
 {
-    return juce::Font(juce::FontOptions().withName("Segoe UI").withHeight(size).withStyle(bold ? "Bold" : "Regular"));
+    // Consolas is wider: a little smaller, the same words fit in the same places
+    return juce::Font(juce::FontOptions().withName(code ? "Consolas" : "Segoe UI").withHeight(code ? size * 0.88f : size).withStyle(bold ? "Bold" : "Regular"));
 }
 
 // Soft neon glow behind a shape, like box-shadow: var(--glow)
@@ -227,7 +257,8 @@ inline void paintCard(juce::Graphics& g, juce::Rectangle<float> r)
 {
 #ifdef VX_OPTIC_PALETTE
     g.setColour(cardTop);
-    g.fillRoundedRectangle(r, 16.0f);
+    g.fillRoundedRectangle(r, corner(16.0f));
+    if (code) { g.setColour(cyan.withAlpha(0.22f)); g.drawRoundedRectangle(r, corner(16.0f), 1.0f); }
 #else
     g.setGradientFill(juce::ColourGradient(cardTop, r.getX(), r.getY(),
                                            cardBottom, r.getX(), r.getBottom(), false));
@@ -272,7 +303,7 @@ public:
         g.addTransform(feel.press());
         auto r = getLocalBounds().toFloat().reduced(3.0f);  // room for the glow
 #ifdef VX_OPTIC_PALETTE
-        const float rad = 10.0f;
+        const float rad = code ? 4.0f : 10.0f;
 #else
         const float rad = r.getHeight() * 0.5f;
 #endif
@@ -367,18 +398,25 @@ private:
 class Theme : public juce::LookAndFeel_V4
 {
 public:
-    Theme()
+    Theme() { dress(); }
+
+    void dress()
     {
         setColour(juce::ComboBox::backgroundColourId, juce::Colour(0x0dffffff));
         setColour(juce::ComboBox::outlineColourId, juce::Colour(0x24ffffff));
         setColour(juce::ComboBox::textColourId, ui::text);
         setColour(juce::ComboBox::arrowColourId, cyan);
         setColour(juce::ComboBox::focusedOutlineColourId, cyan);
-        setColour(juce::PopupMenu::backgroundColourId, juce::Colour(0xf00c0c12));
+#ifdef VX_OPTIC_PALETTE
+        const auto menu = raised;
+#else
+        const juce::Colour menu(0xf00c0c12);
+#endif
+        setColour(juce::PopupMenu::backgroundColourId, menu);
         setColour(juce::PopupMenu::textColourId, ui::text);
-        setColour(juce::PopupMenu::highlightedBackgroundColourId, juce::Colour(0x40ff4fd8));
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, magenta.withAlpha(0.3f));
         setColour(juce::PopupMenu::highlightedTextColourId, ui::text);
-        setColour(juce::TooltipWindow::backgroundColourId, juce::Colour(0xf00c0c12));
+        setColour(juce::TooltipWindow::backgroundColourId, menu);
         setColour(juce::TooltipWindow::textColourId, ui::text);
     }
 
@@ -408,6 +446,22 @@ public:
         g.drawRoundedRectangle(r, 10.0f, 1.0f);
         helpText(said).draw(g, r.reduced(12.5f, 8.5f));
     }
+
+#ifdef VX_OPTIC_PALETTE
+    void drawCallOutBoxBackground(juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path, juce::Image& kept) override  // kept: emptied by the box when it moves
+    {
+        if (kept.isNull())
+        {
+            auto low = path;
+            low.applyTransform(juce::AffineTransform::translation(0.0f, 6.0f));
+            kept = shadeOf(low, box.getLocalBounds(), juce::Colours::black.withAlpha(0.5f), 18);
+        }
+        drawShade(g, kept, {});
+        g.setColour(raised);
+        g.fillPath(path);
+        if (code) { g.setColour(cyan.withAlpha(0.35f)); g.strokePath(path, juce::PathStrokeType(1.0f)); }
+    }
+#endif
 
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override
     {

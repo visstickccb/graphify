@@ -49,6 +49,8 @@ inline const juce::Path& iconPath(const juce::String& id)
         { "cut", "M6 5A2.5 2.5 0 1 1 6 10A2.5 2.5 0 1 1 6 5M6 14A2.5 2.5 0 1 1 6 19A2.5 2.5 0 1 1 6 14M8 8.8L20 17M8 15.2L20 7" },
         { "note", "M9 17.5V5.5L19 3.5V15.5M6.5 15A2.5 2.5 0 1 1 6.5 20A2.5 2.5 0 1 1 6.5 15M16.5 13A2.5 2.5 0 1 1 16.5 18A2.5 2.5 0 1 1 16.5 13" },
         { "pointer", "M6 3.5L19 11L12.8 12.6L9.6 18.5Z" },
+        { "palette", "M12 3.5A8.5 8.5 0 1 0 12 20.5C13.4 20.5 13.9 19.3 13.4 18.2C12.8 16.9 13.7 15.5 15.1 15.5H17.3A3.2 3.2 0 0 0 20.5 12.3A8.6 8.6 0 0 0 12 3.5ZM7.5 12V12.1M9.4 8V8.1M14.4 8V8.1" },
+        { "help", "M12 3.5A8.5 8.5 0 1 1 12 20.5A8.5 8.5 0 1 1 12 3.5M9.4 9.7A2.6 2.6 0 1 1 13.3 11.9C12.4 12.4 12 12.9 12 13.8M12 16.6V16.7" },
         { "bolt", "M13 3L5 13.5H11L10 21L19 10H13Z" },
     };
     auto it = cache.find(id);
@@ -100,9 +102,9 @@ struct NavButton : juce::Button
         const auto pill = r.removeFromTop(juce::jmin(38.0f, r.getHeight() - 15.0f)).withSizeKeepingCentre(56.0f, 34.0f);
         const float on = feel.on, over = feel.over;
         g.setColour(juce::Colours::white.withAlpha(0.06f * over * (1.0f - on)));
-        g.fillRoundedRectangle(pill, 17.0f);
+        g.fillRoundedRectangle(pill, corner(17.0f));
         g.setColour(cyan.withAlpha(0.18f * on));
-        g.fillRoundedRectangle(pill.withSizeKeepingCentre(34.0f + 22.0f * on, 34.0f), 17.0f);
+        g.fillRoundedRectangle(pill.withSizeKeepingCentre(34.0f + 22.0f * on, 34.0f), corner(17.0f));
         const float size = 22.0f * (1.0f + 0.12f * over - 0.16f * feel.down);
         const auto resting = muted.interpolatedWith(ui::text, juce::jmax(on, over));
         drawIcon(g, icon, pill.withSizeKeepingCentre(size, size), tint.isTransparent() ? resting.interpolatedWith(cyan, on) : tint);

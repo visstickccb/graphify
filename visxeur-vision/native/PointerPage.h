@@ -231,8 +231,8 @@ private:
             auto r = getLocalBounds().toFloat().reduced(1.0f);
             const bool on = page.look.shape == shape;
             g.setColour(on ? cyan.withAlpha(0.16f) : juce::Colours::white.withAlpha(0.05f + 0.04f * feel.over));
-            g.fillRoundedRectangle(r, 14.0f);
-            if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, 14.0f, 1.5f); }
+            g.fillRoundedRectangle(r, corner(14.0f));
+            if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, corner(14.0f), 1.5f); }
             g.setColour(on ? ui::text : muted);
             g.setFont(font(12.0f, true));
             if (r.getHeight() > 60.0f) g.drawText(getButtonText(), r.removeFromBottom(24.0f), juce::Justification::centredTop, false);  // the smallest window keeps the drawing alone
@@ -279,7 +279,7 @@ private:
             auto r = getLocalBounds();
             auto low = r.removeFromBottom(r.getHeight() * 2 / 5);
             juce::Path round;
-            round.addRoundedRectangle(getLocalBounds().toFloat(), 14.0f);
+            round.addRoundedRectangle(getLocalBounds().toFloat(), corner(14.0f));
             g.reduceClipRegion(round);
             if (game.isNull())
             {

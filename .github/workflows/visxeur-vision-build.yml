@@ -164,15 +164,19 @@ jobs:
         shell: pwsh
         run: Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
       # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core.
-      # Then without an account: the sign-in page covers everything, and its shadow, drawn again at each picture, once froze it for a second
+      # Then in the theme that moves the most, "Terminal". Then without an account: the sign-in page covers everything, and its shadow, drawn again at each picture, once froze it for a second
       - name: Fluid test
         shell: pwsh
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
           New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
-          foreach ($run in "all-cores", "one-core", "signed-out") {
+          Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
+          foreach ($run in "all-cores", "one-core", "terminal", "signed-out") {
             $token = if ($run -eq "signed-out") { "" } else { '<VALUE name="vxToken" val="build"/>' }
-            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.10`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.11`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            $theme = "$env:APPDATA\Visxeur\theme.txt"
+            if ($run -eq "terminal") { New-Item -ItemType Directory -Force (Split-Path $theme) | Out-Null; "terminal" | Set-Content $theme } else { Remove-Item $theme -ErrorAction SilentlyContinue }
+            [M]::SetCursorPos(500, 420) | Out-Null  # over the window: "Terminal" only moves under the mouse
             $p = Start-Process $exe.FullName "--fluid-test" -PassThru
             if ($run -eq "one-core") { $p.ProcessorAffinity = 1 }
             if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }

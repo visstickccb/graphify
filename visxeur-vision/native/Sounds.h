@@ -109,6 +109,16 @@ struct PageIn : juce::Component
     {
         const float t = easeOut((float) (juce::Time::getMillisecondCounterHiRes() - since) / kTime);
         g.fillAll(bg);
+        if (code)  // drawn from the top down, as on an old screen
+        {
+            const int y = juce::roundToInt((float) getHeight() * t);
+            g.setColour(cyan.withAlpha(0.8f * (1.0f - t)));
+            g.fillRect(0, y, getWidth(), 2);
+            g.reduceClipRegion(0, 0, getWidth(), y);
+            g.setOpacity(1.0f);
+            g.drawImage(picture, getLocalBounds().toFloat());
+            return;
+        }
         g.setOpacity(0.4f + 0.6f * t);  // never down to black: that would flash
         g.drawImage(picture, getLocalBounds().toFloat().translated(0.0f, 22.0f * (1.0f - t)));
     }

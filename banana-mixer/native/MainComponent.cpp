@@ -1475,6 +1475,33 @@ void setAutostart(bool on)
 }
 
 constexpr int kHeader = 56, kRail = 92;
+
+const ui::Explained& explained(int tab)
+{
+    static const ui::Explained all[] {
+        { 0, "Mixeur", "Règle le volume de tout ce que Discord entend : ta voix, tes sons, ta musique.",
+          { "Monte ou baisse un curseur.", "« Muet » fait taire une voie. Tu peux donner une touche à ton micro pour le couper en jeu.", "« S'écouter », en haut, te fait entendre ta voix dans ton casque." },
+          "Si ça passe dans le rouge, baisse un peu : ta voix reste propre." },
+        { 1, "Effets", "Nettoie ta voix : moins de bruit de clavier, de ventilateur et de souffle.",
+          { "Clique sur « Réglage magique ».", "Tais-toi, puis parle : 9 secondes suffisent.", "Écoute avant et après, puis garde les réglages si ça te plaît." },
+          "Tu peux tout affiner ensuite, un bouton à la fois." },
+        { 6, "Égaliseur", "Change le son du jeu dans ton casque, et ta voix pour Discord. Chacun a son réglage.",
+          { "Choisis « Son du jeu » ou « Ton micro ».", "Clique sur un réglage tout prêt, comme Bass boost.", "Bouge un curseur : à gauche les basses, à droite les aigus." },
+          "« Désactivé » te rend le son normal tout de suite." },
+        { 4, "Voix", "Change ta voix en direct : Discord et tes jeux entendent le personnage.",
+          { "Clique sur une voix.", "Écoute-toi dans la cabine d'essai.", "Donne-lui une touche pour l'allumer en jeu." },
+          "« Normal » te rend ta vraie voix." },
+        { 3, "Soundboard", "Joue des sons dans ton micro : tes amis les entendent.",
+          { "Prends un son dans « Sons prêts », ou ajoute un fichier.", "Donne-lui une touche.", "Appuie dessus, même en jeu." },
+          "« Attrape ça » récupère les 30 dernières secondes de Discord." },
+        { 2, "Sortie", "Dit à Visxeur quel micro et quel casque utiliser.",
+          { "Choisis ton vrai micro et ton casque.", "Installe VB-CABLE d'un clic s'il manque.", "Dans Discord, prends « CABLE Output » comme micro." },
+          "Tout est marqué « connecté » ? C'est bon, tu peux parler." },
+        { 5, "Forum", "Les réglages et les soundboards de la communauté.",
+          { "Regarde les récents ou les populaires.", "Clique sur « Installer » : c'est chez toi.", "« Config » et « Soundboard » partagent les tiens." },
+          "Publier et installer demande le Premium. Regarder et aimer, non." } };
+    return ui::explainedIn(all, tab);
+}
 } // namespace
 
 // ---------------------------------------------------------------- MainComponent
@@ -1486,6 +1513,8 @@ MainComponent::MainComponent()
     setOpaque(true);
     setWantsKeyboardFocus(true);
     ui::still = vx::animationsOff();
+    ui::wear();
+    ui::theme().dress();
     juce::LookAndFeel::setDefaultLookAndFeel(&ui::theme());  // dialogs and menus in the app's colours
 
     juce::PropertiesFile::Options opts;
@@ -1511,6 +1540,18 @@ MainComponent::MainComponent()
     listen.onClick = [this] { mixer.monitorOn.store(listen.getToggleState()); };
     addAndMakeVisible(listen);
     addAndMakeVisible(flags);
+    skinBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this] { reskin(); }), skinBtn.getBounds(), this); };
+    helpBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(explained(currentTab)), helpBtn.getBounds(), this); };
+    addAndMakeVisible(skinBtn);
+    addAndMakeVisible(helpBtn);
+    if (ui::code)
+    {
+        brand.setVisible(false);
+        rain = std::make_unique<ui::Rain>();
+        addAndMakeVisible(*rain);  // under the entries
+        prompt = std::make_unique<ui::Prompt>("VX:\\audio");
+        addAndMakeVisible(*prompt);
+    }
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
@@ -2499,6 +2540,8 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
     if (!barred) g.fillRect(0, 0, kRail, getHeight());
+    if (ui::code && !barred) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 66), 0.11f);
+    g.setOpacity(1.0f);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
 }
@@ -2517,6 +2560,10 @@ void MainComponent::resized()
     updateBtn.setBounds(accountBtn.getX() - 6 - news, 9, news, 40);
     listen.setBounds(updateBtn.getX() - 6 - 136, 9, 136, 40);
     flags.setBounds(listen.getX() - 12 - 68, 9, 68, 40);
+    skinBtn.setBounds(flags.getX() - 4 - 44, 9, 44, 40);
+    helpBtn.setBounds(flags.getX() - 4 - 88, 9, 44, 40);
+    if (rain != nullptr) rain->setBounds(0, 60, kRail, getHeight() - 60);
+    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, helpBtn.getX() - 8 - kRail - 24, kHeader);
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     forumPage->setBounds(body);
     heading.setBounds(body.removeFromTop(36));
@@ -2548,6 +2595,7 @@ void MainComponent::selectTab(int index)
     forumPage->setVisible(index == 5);
     if (index == 5) forumRefresh();
     if (index == 2) deviceStatus();
+    if (prompt != nullptr) prompt->say("cd " + tx(titles[index][0]).toLowerCase());
 }
 
 void MainComponent::toggleMaximise()
@@ -2636,6 +2684,7 @@ void MainComponent::timerCallback()
     {
         tips = isShowing() ? std::make_unique<juce::TooltipWindow>(this, 600) : nullptr;
         if (tips != nullptr) tips->setOpaque(false);  // its corners are round
+        if (rain != nullptr) { rain->play(); prompt->play(); }
     }
     if (barred)
     {
@@ -2805,6 +2854,13 @@ void MainComponent::speak(bool english)
 {
     vxlang::save(english);
     ui::remake(*this, [english] { vxlang::english() = english; });
+}
+
+void MainComponent::reskin()
+{
+    saveSettings();
+    props->setValue("tab", currentTab);
+    ui::remake(*this, [] {});
 }
 
 // Sortie tab: is each chosen device actually there and running?

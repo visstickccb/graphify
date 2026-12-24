@@ -51,9 +51,9 @@ struct ScreenMap : juce::Component
             const bool on = lit && lit(list[i].device), over = (int) i == hover;
             const auto line = on ? cyan : juce::Colours::white.withAlpha(over ? 0.35f : 0.16f);
             g.setColour(on ? cyan.withAlpha(over ? 0.24f : 0.16f) : juce::Colours::white.withAlpha(over ? 0.07f : 0.03f));
-            g.fillRoundedRectangle(r, 8.0f);
+            g.fillRoundedRectangle(r, corner(8.0f));
             g.setColour(line);
-            g.drawRoundedRectangle(r, 8.0f, on ? 2.0f : 1.2f);
+            g.drawRoundedRectangle(r, corner(8.0f), on ? 2.0f : 1.2f);
             g.fillRect(r.getCentreX() - 3.0f, r.getBottom(), 6.0f, 7.0f);
             g.fillRoundedRectangle(r.getCentreX() - 18.0f, r.getBottom() + 7.0f, 36.0f, 3.0f, 1.5f);
             g.setColour(on ? text : muted);
@@ -195,8 +195,8 @@ struct RatioButton : juce::Button
         auto r = getLocalBounds().toFloat().reduced(1.0f);
         const bool on = getToggleState();
         g.setColour(on ? cyan.withAlpha(0.16f) : juce::Colours::white.withAlpha(over ? 0.08f : 0.04f));
-        g.fillRoundedRectangle(r, 12.0f);
-        if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, 12.0f, 2.0f); }
+        g.fillRoundedRectangle(r, corner(12.0f));
+        if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, corner(12.0f), 2.0f); }
         const float h = juce::jmin(26.0f, 58.0f / ratio);
         g.setColour(on ? cyan : muted);
         g.drawRoundedRectangle(r.removeFromTop(50.0f).withTrimmedTop(8.0f).withSizeKeepingCentre(h * ratio, h), 3.0f, 2.0f);
@@ -219,8 +219,8 @@ struct ModeButton : juce::Button
         const auto r = getLocalBounds().toFloat().reduced(1.0f);
         const bool on = getToggleState();
         g.setColour(on ? cyan.withAlpha(0.16f) : juce::Colours::white.withAlpha(over ? 0.09f : 0.04f));
-        g.fillRoundedRectangle(r, 12.0f);
-        if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, 12.0f, 2.0f); }
+        g.fillRoundedRectangle(r, corner(12.0f));
+        if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, corner(12.0f), 2.0f); }
         const auto t = r.reduced(16.0f, 11.0f);
         g.setColour(ui::text);
         g.setFont(font(16.0f, true));

@@ -3,16 +3,54 @@
 
 namespace ui
 {
-// The window made again in place, for other settings (Backup) or the other language
+// The window as it was before a change of look: it leaves by a hole that grows from the mouse
+struct Leaving : juce::Component
+{
+    Leaving(juce::Image was, juce::Point<float> at) : picture(std::move(was)), from(at) { setInterceptsMouseClicks(false, false); move.start(); }
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        float far = 0.0f;
+        for (auto c : { r.getTopLeft(), r.getTopRight(), r.getBottomLeft(), r.getBottomRight() }) far = juce::jmax(far, c.getDistanceFrom(from));
+        far *= t * t * (3.0f - 2.0f * t);
+        juce::Path rest;
+        rest.setUsingNonZeroWinding(false);
+        rest.addRectangle(r);
+        rest.addEllipse(juce::Rectangle<float>(far * 2.0f, far * 2.0f).withCentre(from));
+        g.reduceClipRegion(rest);
+        g.drawImage(picture, r);
+    }
+    juce::Image picture;
+    const juce::Point<float> from;
+    float t = 0.0f;
+    Motion move { *this, [this](float s)
+    {
+        t += s / 0.5f;
+        if (t < 1.0f) { repaint(); return true; }
+        setVisible(false);
+        picture = {};
+        return false;
+    } };
+};
+
+// The window made again in place, for other settings (Backup), the other language or another theme
 template <class Main> void remake(Main& now, std::function<void()> between)
 {
     const juce::Component::SafePointer<juce::DocumentWindow> window(now.template findParentComponentOfClass<juce::DocumentWindow>());
     juce::MessageManager::callAsync([w = window, between]
     {
         if (w == nullptr) return;
+        const auto mouse = w->getMouseXYRelative().toFloat();
+        juce::Image was;
+        if (w->isVisible() && !w->isMinimised() && !still) was = w->createComponentSnapshot(w->getLocalBounds(), true, (float) w->getPeer()->getPlatformScaleFactor());
         w->clearContentComponent();
         between();
-        w->setContentOwned(new Main(), false);
+        auto* fresh = new Main();
+        w->setContentOwned(fresh, false);
+        if (was.isNull()) return;
+        fresh->leaving = std::make_unique<Leaving>(was, mouse);
+        fresh->leaving->setBounds(fresh->getLocalBounds());
+        fresh->addAndMakeVisible(*fresh->leaving);
     });
 }
 
