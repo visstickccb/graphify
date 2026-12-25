@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - "visxeur-vision/native/**"
-      - "visxeur-crosshair/native/**"
       - "banana-mixer/native/Theme.h"
       - "banana-mixer/native/Glass.h"
       - "banana-mixer/native/Forum.h"
@@ -38,6 +37,9 @@ jobs:
       - name: Filter test
         shell: cmd
         run: cl /nologo /std:c++17 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\filter_test.cpp /Fe:filter_test.exe && filter_test.exe
+      - name: Crosshair test
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\crosshair_test.cpp /Fe:crosshair_test.exe && crosshair_test.exe
       - name: Live test, compiled
         shell: cmd
         run: cl /nologo /std:c++20 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\live_test.cpp /Fe:live_test.exe d3d11.lib dxgi.lib windowsapp.lib user32.lib gdi32.lib magnification.lib

@@ -6,6 +6,7 @@
 #include "ClipsPage.h"
 #include "LivePage.h"
 #include "PointerPage.h"
+#include "CrossPage.h"
 #include "MacrosPage.h"
 #include "KeysPage.h"
 #include "News.h"
@@ -534,117 +535,6 @@ struct Editor : juce::Component
 
 // ---------------------------------------------------------------- Profiles
 
-// Profile tile: its icon in its own colour. Click selects it, right-click opens its menu
-struct ProfileRow : juce::Button
-{
-    explicit ProfileRow(const juce::String& name) : juce::Button(name) {}
-    std::function<void(bool menu)> onPick;
-    bool locked = false;
-    Feel feel { *this };
-    void buttonStateChanged() override { feel.changed(); }
-
-    void paintButton(juce::Graphics& g, bool, bool) override
-    {
-        g.addTransform(feel.press(0.05f));
-        auto r = getLocalBounds().toFloat().reduced(1.0f);
-        const float on = feel.on, over = feel.over * (1.0f - on), size = 30.0f * (1.0f + 0.16f * feel.over);
-        const auto c = markOf(getButtonText()).colour;
-        g.setColour(cardTop.interpolatedWith(raised.brighter(0.05f), over).interpolatedWith(skin->accent != 0 ? cyan : c, on));
-        g.fillRoundedRectangle(r, corner(16.0f));
-        if (locked) drawIcon(g, "lock", { r.getRight() - 24.0f, r.getY() + 9.0f, 15.0f, 15.0f }, muted.interpolatedWith(dark, on), 1.4f);
-        drawMark(g, getButtonText(), r.removeFromTop(58.0f).withTrimmedTop(14.0f).withSizeKeepingCentre(size, size).translated(0.0f, -2.0f * feel.over), c.interpolatedWith(dark, on));
-        g.setColour(ui::text.withAlpha(0.85f).interpolatedWith(dark, on));
-        g.setFont(font(12.0f, true));
-        g.drawFittedText(tx(getButtonText()), r.reduced(6.0f, 0.0f).withTrimmedBottom(5.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
-    }
-
-    void clicked(const juce::ModifierKeys& m) override { if (onPick) onPick(m.isPopupMenu()); }
-};
-
-struct ProfilesPanel : juce::Component
-{
-    static constexpr int kTile = 104, kGap = 8, kHeight = 100;
-
-    ProfilesPanel()
-    {
-        add.setTooltip(tx("Nouveau profil, ou importer un profil"));
-        addAndMakeVisible(add);
-        list.setViewedComponent(&content, false);
-        list.setScrollBarsShown(false, true, false, true);
-        list.setScrollBarThickness(6);
-        addAndMakeVisible(list);
-    }
-
-    void setNames(const juce::StringArray& names, const juce::String& selected)
-    {
-        if (names != shown)
-        {
-            shown = names;
-            rows.clear();
-            for (auto& n : names)
-            {
-                rows.push_back(std::make_unique<ProfileRow>(n));
-                auto& row = *rows.back();
-                row.getProperties().set("chime", (int) rows.size() - 1);
-                row.locked = !premium && vv::premiumPreset(n.toStdString());
-                row.setTooltip(n + tx("  ·  clic droit : exporter, supprimer, lier à un jeu"));
-                row.onPick = [this, n](bool menu) { if (menu) { if (onMenu) onMenu(n); } else if (onSelect) onSelect(n); };
-                content.addAndMakeVisible(row);
-            }
-            resized();
-        }
-        for (auto& row : rows)
-        {
-            const bool on = row->getButtonText() == selected, fresh = on && !row->getToggleState();
-            row->setToggleState(on, juce::dontSendNotification);
-            if (fresh) bringIntoView(*row);
-        }
-    }
-
-    void bringIntoView(const ProfileRow& row)
-    {
-        if (list.getWidth() > 0)  // 0: not laid out yet, resized() does it
-            list.setViewPosition(juce::jlimit(juce::jmax(0, row.getRight() - list.getWidth()), juce::jmax(0, row.getX()), list.getViewPositionX()), 0);
-    }
-
-    // Tiles stretch to fill the row, and scroll sideways once they no longer fit
-    void resized() override
-    {
-        auto r = getLocalBounds();
-        add.setBounds(r.removeFromRight(56).withHeight(kHeight));
-        r.removeFromRight(kGap);
-        list.setBounds(r);
-        const int n = juce::jmax(1, (int) rows.size()), w = juce::jlimit(kTile, 150, (r.getWidth() + kGap) / n - kGap);
-        for (int i = 0; i < (int) rows.size(); ++i) rows[(size_t) i]->setBounds(i * (w + kGap), 0, w, kHeight);
-        content.setSize(n * (w + kGap) - kGap, kHeight);
-        for (auto& row : rows) if (row->getToggleState()) bringIntoView(*row);
-    }
-
-    void setPremium(bool p)
-    {
-        premium = p;
-        for (auto& row : rows) { row->locked = !premium && vv::premiumPreset(row->getButtonText().toStdString()); row->repaint(); }
-    }
-
-    struct AddButton : juce::Button
-    {
-        AddButton() : juce::Button(tx("Nouveau profil")) {}
-        void paintButton(juce::Graphics& g, bool over, bool) override
-        {
-            const auto r = getLocalBounds().toFloat().reduced(1.0f);
-            g.setColour(juce::Colours::white.withAlpha(over ? 0.1f : 0.05f));
-            g.fillRoundedRectangle(r, corner(16.0f));
-            drawIcon(g, "plus", r.withSizeKeepingCentre(24.0f, 24.0f), over ? ui::text : muted);
-        }
-    } add;
-    Scroller list;
-    juce::Component content;
-    std::vector<std::unique_ptr<ProfileRow>> rows;
-    bool premium = false;
-    juce::StringArray shown;
-    std::function<void(const juce::String&)> onSelect, onMenu;
-};
-
 // Turns the little sounds on or off
 struct SoundButton : juce::Button
 {
@@ -813,7 +703,8 @@ MainComponent::MainComponent()
     closeBtn.onClick = [this] { hideToTray(); };
     for (auto* b : { &minBtn, &maxBtn, &closeBtn }) addAndMakeVisible(b);
 
-    profiles = std::make_unique<ui::ProfilesPanel>();
+    profiles = std::make_unique<ui::ProfilesPanel>(ui::CardLook { ui::drawMark, [](const juce::String& n) { return ui::markOf(n).colour; },
+        [this](const juce::String& n) { return !account->premium() && vv::premiumPreset(n.toStdString()); } }, tx("Nouveau profil, ou importer un profil"));
     profiles->onSelect = [this](const juce::String& n)
     {
         if (vv::premiumPreset(n.toStdString()) && !account->premium())
@@ -869,13 +760,13 @@ MainComponent::MainComponent()
     addAndMakeVisible(*shots);
 
     forumPage = std::make_unique<ui::ForumPage>(false, true);
-    forumPage->onShare = [this](bool) { if (forumPage->clips) selectTab(6); else forumShare(); };
+    forumPage->onShare = [this](bool) { if (forumPage->kind == ui::ForumPage::clips) selectTab(6); else forumShare(); };
     forumPage->image = [this](const juce::String& p, std::function<void(juce::Image)> done) { account->image(p, done); };
     forumPage->onReload = [this] { forumRefresh(); };
     forumPage->draw = [this](const juce::var& settings) { return thumbnail(settings); };
     forumPage->onInstall = [this](int id, juce::String t, bool)
     {
-        if (forumPage->clips) juce::URL(vx::Account::link("/visxeur/clip/" + juce::String(id))).launchInDefaultBrowser();
+        if (forumPage->kind == ui::ForumPage::clips) juce::URL(vx::Account::link("/visxeur/clip/" + juce::String(id))).launchInDefaultBrowser();
         else forumInstall(id, t);
     };
     forumPage->onDelete = [this](int id, juce::String t) { forumDelete(id, t); };
@@ -971,8 +862,13 @@ MainComponent::MainComponent()
     account->sendCrash("optic");
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
-    cross = CrossPage::create(*account, ui::still);
-    addChildComponent(cross->component());
+    cross = std::make_unique<ui::CrossPage>(*account);
+    cross->dialog = [this](auto& title, auto& message, auto& buttons, auto done, auto& fields) { dialog(title, message, buttons, std::move(done), fields); };
+    cross->onPremium = [this](const juce::String& why) { askPremium(why); };
+    cross->onRename = [this](const juce::String& from, const juce::String& to) { renameDeed("x:" + from, "x:" + to); save(); };
+    addChildComponent(*cross);
+    for (auto& [id, key] : cross->takeKeys())  // the ones it had of its own, unless one here has that key
+        if (keysPage->keys.count(id) == 0 && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [k = key](auto& o) { return o.second == k; })) keysPage->keys[id] = key;
     static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength", "pointerLook" };
     auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
     backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
@@ -1455,10 +1351,9 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
-            { ui::NewsPage::themes, tx("Six thèmes"), tx("Change toute l'appli d'un clic. Terminal te met dans un vrai écran de code, vert sur noir."), tx("Choisir le mien"), [this] { skinBtn->triggerClick(); } },
-            { ui::NewsPage::help, tx("Tout est expliqué"), tx("Le « ? » en haut raconte chaque page en trois étapes. Laisse ta souris sur un curseur : il dit ce qu'il fait."), tx("Voir un exemple"), [this] { selectTab(0); explain(); } },
-            { ui::NewsPage::pointer, tx("Curseur"), tx("Ta souris à ta façon dans tout Windows : six formes, ta couleur, ta taille. Sans perdre un seul FPS."), tx("Choisir le mien"), [this] { selectTab(9); } },
-            { ui::NewsPage::fps, "Test FPS", tx("Lance le test, change tes réglages, relance-le : tes vrais FPS avant et après, avec la courbe et une image à poster."), tx("Tester mes FPS"), [this] { selectTab(4); performancePage->show(2); } } }
+            { ui::NewsPage::cross, tx("Réticule tout neuf"), tx("Ton viseur en grand sur une vraie partie, et à sa vraie taille. Clique dans l'image : il s'ouvre comme quand tu tires."), tx("Faire le mien"), [this] { selectTab(5); } },
+            { ui::NewsPage::code, tx("Valorant et CS2"), tx("Colle le code de ton réticule : tu as le même dans tous tes autres jeux."), tx("Coller mon code"), [this] { selectTab(5); cross->askCode(); } },
+            { ui::NewsPage::potato, tx("Mode potato"), tx("CS2, GTA V et Minecraft arrivent : des réglages plus légers en un clic, et tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(1); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1970,16 +1865,22 @@ void MainComponent::renameProfile(const juce::String& name)
         u->first = to;
         for (auto& g : games) if (g.second == name) g.second = to;
         if (auto s = strengths.extract(name)) { s.key() = to; strengths.insert(std::move(s)); }
-        for (auto& s : slices) if (s == "p:" + name) s = "p:" + to;
-        auto& keys = keysPage->keys;
-        if (const auto k = keys.find("p:" + name); k != keys.end()) { keys["p:" + to] = k->second; keys.erase(k); }
-        readKeys();
+        renameDeed("p:" + name, "p:" + to);
         for (auto* list : { &past, &future }) for (auto& s : *list) if (s.profile == name) s.profile = to;
         if (previous == name) previous = to;
         if (beforeGame == name) beforeGame = to;
         if (selected == name) selected = to;
         select(selected);
     }, { { tx("Nom"), name } });
+}
+
+// The keys and the wheel follow a new name
+void MainComponent::renameDeed(const juce::String& from, const juce::String& to)
+{
+    for (auto& s : slices) if (s == from) s = to;
+    auto& keys = keysPage->keys;
+    if (const auto k = keys.find(from); k != keys.end()) { keys[to] = k->second; keys.erase(k); }
+    readKeys();
 }
 
 void MainComponent::exportProfile(const juce::String& name)
@@ -2315,7 +2216,7 @@ void MainComponent::selectTab(int index)
     if (ui::code) repaint();
     performancePage->setVisible(index == 4);
     if (index == 4) performancePage->refresh();
-    cross->component().setVisible(index == 5);
+    cross->setVisible(index == 5);
     clipsPage->setVisible(index == 6);
     if (index == 6) { clipsPage->refresh(); updateRecorder(); }
     pointerPage->setVisible(index == 9);
@@ -2356,7 +2257,7 @@ void MainComponent::applyAccount()
     if (sheet != nullptr) sheet->perks.back().text = premiumPerk();
     for (auto& c : editor->cards) c->setLocked(!premium);
     vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
-    profiles->setPremium(premium);
+    profiles->refresh();
     performancePage->allowTuning(account->grade() == "ceo" || account->grade() == "staff");
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
@@ -2439,10 +2340,11 @@ void MainComponent::askPremium(const juce::String& why)
 void MainComponent::forumRefresh()
 {
     juce::Component::SafePointer<MainComponent> self(this);
-    const bool clips = forumPage->clips;
-    account->call(juce::String("/visxeur/api/forum?app=") + (clips ? "clip&" : "vision&") + forumPage->query(), {}, [self, clips](int st, juce::var r)
+    const auto kind = forumPage->kind;
+    static constexpr const char* apps[] { "vision", "cross", "clip" };
+    account->call(juce::String("/visxeur/api/forum?app=") + apps[kind] + "&" + forumPage->query(), {}, [self, kind](int st, juce::var r)
     {
-        if (self == nullptr || self->forumPage->clips != clips) return;  // the other list was picked meanwhile
+        if (self == nullptr || self->forumPage->kind != kind) return;  // the other list was picked meanwhile
         if (st != 200) { self->forumPage->setStatus(apiError(st, r)); return; }
         self->forumPage->setItems(r["configs"]);
         self->forumPage->setPremium(self->account->premium());
@@ -2453,8 +2355,8 @@ void MainComponent::forumRefresh()
 juce::Image MainComponent::thumbnail(const juce::var& settings)
 {
     constexpr int w = 270, h = 152;
-    const bool known = settings.isObject();
-    const auto v = known ? fromVar(settings) : vv::defaults();
+    const bool known = settings.isObject(), aim = forumPage->kind == ui::ForumPage::crosshairs;
+    const auto v = known && !aim ? fromVar(settings) : vv::defaults();
     const bool opens = vv::ramp(v)[1][40] > 1.4f * 40.0f / 255.0f;  // made for the dark: shown in the dark
     auto& scene = scenes[opens];
     if (scene.isNull()) scene = ui::Preview::crop(ui::Preview::load(shots->shots[opens ? 2 : 1], 640), w, h);
@@ -2466,6 +2368,7 @@ juce::Image MainComponent::thumbnail(const juce::var& settings)
         ui::drawIcon(g, "lock", out.getBounds().toFloat().withSizeKeepingCentre(48.0f, 48.0f), ui::text, 2.0f);
         return out;
     }
+    if (aim) { ui::CrossPage::drawShared(g, settings, out.getBounds().toFloat()); return out; }
     g.drawImage(ui::filtered(scene, v), w / 2, 0, w / 2, h, w / 2, 0, w / 2, h);
     g.setColour(juce::Colours::white);
     g.fillRect(w / 2 - 1, 0, 3, h);
@@ -2474,27 +2377,29 @@ juce::Image MainComponent::thumbnail(const juce::var& settings)
 
 void MainComponent::forumShare()
 {
-    if (!account->premium()) { askPremium(tx("Partager un profil sur le forum est réservé au Premium.")); return; }
-    dialog(tx("Partager mon profil"),
-           tx("Les réglages actuels (profil « ") + tx(selected) + tx(" ») partent sur le forum, visibles par tout le monde."),
+    const bool aim = forumPage->kind == ui::ForumPage::crosshairs;
+    if (!account->premium()) { askPremium(aim ? tx("Partager un réticule sur le forum est réservé au Premium.") : tx("Partager un profil sur le forum est réservé au Premium.")); return; }
+    const auto name = aim ? cross->current() : selected;
+    dialog(aim ? tx("Partager mon réticule") : tx("Partager mon profil"),
+           (aim ? tx("Ton réticule « ") : tx("Les réglages actuels (profil « ")) + tx(name) + (aim ? tx(" » part sur le forum, visible par tout le monde.") : tx(" ») partent sur le forum, visibles par tout le monde.")),
            { tx("Publier"), tx("Annuler") },
-           [this](int r, const juce::StringArray& v)
+           [this, aim](int r, const juce::StringArray& v)
            {
                if (r != 1) return;
-               if (v[0].isEmpty()) { dialog("Forum", tx("Donne un titre à ton profil."), { "OK" }); return; }
+               if (v[0].isEmpty()) { dialog("Forum", tx("Donne-lui un titre."), { "OK" }); return; }
                auto* o = new juce::DynamicObject();
-               o->setProperty("type", "vision");
+               o->setProperty("type", aim ? "cross" : "vision");
                o->setProperty("titre", v[0]);
-               o->setProperty("reglages", toVar(vv::faded(values, strengthOf(selected))));
+               o->setProperty("reglages", aim ? cross->look() : toVar(vv::faded(values, strengthOf(selected))));
                juce::Component::SafePointer<MainComponent> self(this);
                account->call("/visxeur/api/forum", juce::var(o), [self](int st, juce::var res)
                {
                    if (self == nullptr) return;
-                   self->dialog("Forum", st == 200 ? tx("Ton profil est en ligne dans le forum.") : apiError(st, res), { "OK" });
+                   self->dialog("Forum", st == 200 ? tx("C'est en ligne dans le forum.") : apiError(st, res), { "OK" });
                    self->forumRefresh();
                });
            },
-           { { tx("Titre"), selected == customName() ? juce::String() : tx(selected) } });
+           { { tx("Titre"), name == customName() ? juce::String() : tx(name) } });
 }
 
 // Installing adds the profile to the list on the left: nothing the user made is replaced
@@ -2506,9 +2411,17 @@ void MainComponent::forumInstall(int id, const juce::String& title, const juce::
     account->call("/visxeur/api/forum/" + juce::String(id), {}, [self, title, exe](int st, juce::var res)
     {
         if (self == nullptr) return;
-        if (st != 200 || res["type"].toString() != "vision" || !res["reglages"].isObject())
+        const bool aim = res["type"].toString() == "cross";
+        if (st != 200 || (res["type"].toString() != "vision" && !aim) || !res["reglages"].isObject())
         {
             self->dialog("Forum", st != 200 ? apiError(st, res) : tx("Ce n'est pas un profil VX Optic."), { "OK" });
+            return;
+        }
+        if (aim)
+        {
+            const auto got = self->cross->adopt(title, res["reglages"]);
+            self->forumRefresh();
+            self->dialog("Forum", tx("« ") + got + tx(" » est ajouté à tes réticules, et sélectionné."), { "OK" });
             return;
         }
         const auto name = self->adopt(title, res["reglages"]);
@@ -2583,7 +2496,7 @@ void MainComponent::resized()
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(), (juce::Component*) pointerPage.get(),
-                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) livePage.get(), (juce::Component*) macrosPage.get(), &cross->component() }) page->setBounds(body);
+                                   (juce::Component*) performancePage.get(), (juce::Component*) clipsPage.get(), (juce::Component*) livePage.get(), (juce::Component*) macrosPage.get(), (juce::Component*) cross.get() }) page->setBounds(body);
     auto head = body.removeFromTop(60);
     power.setBounds(head.removeFromRight(176).withSizeKeepingCentre(176, 50));
     screensBtn.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
@@ -3100,6 +3013,12 @@ std::vector<ui::Deed> MainComponent::deeds() const
         const bool locked = vv::premiumPreset(n.toStdString()) && !account->premium(), on = active && selected == n;
         all.push_back({ "p:" + n, tx(n), locked ? tx("Réservé au Premium") : on ? tx("Déjà en place") : tx("Mettre ce profil"), {}, ui::markOf(n).colour, on, locked });
     }
+    if (cross != nullptr)
+        for (auto& n : cross->names())
+        {
+            const bool on = aims && cross->current() == n;
+            all.push_back({ "x:" + n, tx(n), on ? tx("Déjà en place") : tx("Mettre ce réticule"), "cross", cross->colourOf(n), on });
+        }
     return all;
 }
 
@@ -3128,6 +3047,7 @@ void MainComponent::sliceMenu(int slice)
 {
     juce::PopupMenu m;
     const auto all = deeds();
+    juce::PopupMenu aims;
     for (int i = 0; i < (int) all.size(); ++i)
     {
         const auto& d = all[(size_t) i];
@@ -3137,8 +3057,9 @@ void MainComponent::sliceMenu(int slice)
             juce::Graphics g(icon);
             ui::drawDeed(g, d, icon.getBounds().toFloat().reduced(2.0f), d.colour);
         }
-        m.addItem(i + 1, d.name, slices[slice] != d.id, false, icon);
+        (d.id.startsWith("x:") ? aims : m).addItem(i + 1, d.name, slices[slice] != d.id, false, icon);
     }
+    m.addSubMenu(tx("Réticules"), aims);
     m.addSeparator();
     m.addItem(1000, tx("Laisser vide"));
     m.showMenuAsync(juce::PopupMenu::Options().withMousePosition().withStandardItemHeight(32).withMinimumWidth(210), [this, all, slice](int r)
@@ -3221,6 +3142,14 @@ void MainComponent::act(const juce::String& id)
         else tell(id, tx("Clips arrêtés : active-les dans VX Optic"));
     }
     else if (id == "fps") askFps();
+    else if (id.startsWith("x:"))
+    {
+        const auto name = id.substring(2);
+        if (!cross->names().contains(name)) return;  // deleted
+        cross->select(name);
+        cross->setActive(true);
+        tell(id, tx(name));
+    }
     else if (const auto name = id.substring(2); names().contains(name))
     {
         const auto d = deedOf(id);

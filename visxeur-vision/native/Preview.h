@@ -61,12 +61,13 @@ struct Preview : juce::Component
     struct Shot { juce::File file; juce::String name; const char* data = nullptr; int size = 0; };  // the app's own ones have no file
     static constexpr int kChips = 46;  // the row of scene names under the picture
 
-    Preview()
+    static std::vector<Shot> scenes()
     {
-        shots = { { {}, tx("Nuit"), BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize },
+        return { { {}, tx("Nuit"), BinaryData::rust_nuit_jpg, BinaryData::rust_nuit_jpgSize },
                   { {}, tx("Plein jour"), BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize },
                   { {}, "Tunnel", BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize } };
     }
+    Preview() { shots = scenes(); }
 
     void add(const juce::File& f) { shots.push_back({ f, f.getFileNameWithoutExtension() }); }
 

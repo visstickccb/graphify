@@ -376,6 +376,8 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   const cro = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "cross", titre: "Point rouge", reglages: { shape: 1, hue: 0 } } });
   assert.equal(cro.status, 200);
   assert.deepEqual((await call("GET", "/visxeur/api/forum?app=cross")).data.configs.map((x) => [x.id, x.type]), [[cro.data.id, "cross"]]);
+  assert.ok(!("reglages" in (await call("GET", "/visxeur/api/forum?app=cross")).data.configs[0]));  // son dessin : seulement pour qui peut l'installer
+  assert.equal((await call("GET", "/visxeur/api/forum?app=cross", { bearer: ceoTok })).data.configs[0].reglages.shape, 1);
   assert.ok(!(await call("GET", "/visxeur/api/forum?app=vision")).data.configs.some((x) => x.type === "cross"));
   assert.ok(!(await call("GET", "/visxeur/api/forum")).data.configs.some((x) => x.type === "cross"));
   // VX Core styles: a forum of their own, kept out of the three others

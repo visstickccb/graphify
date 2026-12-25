@@ -535,7 +535,7 @@ async function vxForum(env, request, m, p) {
     const q = new URL(request.url).searchParams, app = q.get("app");
     const types = app === "vision" ? ["vision", "vision"] : app === "cross" ? ["cross", "cross"] : app === "core" ? ["core", "core"] : app === "clip" ? ["clip", "clip"] : ["config", "soundboard"];  // one forum per app
     const ordre = q.get("tri") === "populaires" ? "likes DESC, f.installs DESC, f.id DESC" : "f.id DESC";  // never user text in the SQL
-    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, f.officiel, CASE WHEN f.type = 'vision' THEN f.reglages END AS reglages, k.duree, c.nom, c.discord_nom, " +
+    const r = await env.DB.prepare("SELECT f.id, f.titre, f.micro, f.casque, f.cree, f.installs, f.compte_id, f.type, f.officiel, CASE WHEN f.type IN ('vision', 'cross') THEN f.reglages END AS reglages, k.duree, c.nom, c.discord_nom, " +
       "(SELECT COUNT(*) FROM vx_sons s WHERE s.config_id = f.id AND s.morceau = 0) AS nb_sons, " +
       "(SELECT COUNT(*) FROM vx_likes l WHERE l.config_id = f.id) AS likes, " +
       "EXISTS (SELECT 1 FROM vx_likes l WHERE l.config_id = f.id AND l.compte_id = ?) AS aime, " +

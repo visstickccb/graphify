@@ -115,6 +115,42 @@ struct ClipTile : juce::Component
     std::function<void()> onReel, onEdit;
 };
 
+// No clip yet: the places they will take, what to do, and the button to begin
+struct NoClips : juce::Component
+{
+    NoClips() { momentary(begin); begin.setToggleState(true, juce::dontSendNotification); addAndMakeVisible(begin); }
+    void show(bool recording) { ready = recording; begin.setVisible(!ready); repaint(); }
+
+    void paint(juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const int cols = juce::jmax(1, getWidth() / 230);
+        const float w = (r.getWidth() - 10.0f * (float) (cols - 1)) / (float) cols, h = w * 9.0f / 16.0f;
+        for (int i = 0; (float) (i / cols) * (h + 56.0f) < r.getHeight(); ++i)
+        {
+            const float y = (float) (i / cols) * (h + 56.0f);
+            g.setColour(juce::Colours::white.withAlpha(juce::jmax(0.0f, 0.045f * (1.0f - y / r.getHeight()))));
+            g.fillRoundedRectangle((float) (i % cols) * (w + 10.0f), y, w, h, corner(12.0f));
+        }
+        auto c = r.withSizeKeepingCentre(juce::jmin(360.0f, r.getWidth()), 210.0f);
+        const auto disc = c.removeFromTop(64.0f).withSizeKeepingCentre(64.0f, 64.0f);
+        g.setColour(raised);
+        g.fillEllipse(disc);
+        drawIcon(g, "clip", disc.reduced(18.0f), cyan);
+        g.setColour(text);
+        g.setFont(font(18.0f, true));
+        g.drawText(tx("Tes clips apparaîtront ici."), c.removeFromTop(46.0f), juce::Justification::centredBottom, false);
+        g.setColour(muted);
+        g.setFont(font(13.5f));
+        g.drawFittedText(ready ? tx("Joue normalement. Une belle action ? Appuie sur ta touche de clip : les dernières secondes arrivent ici.")
+                               : tx("Allume l'enregistrement, joue, et garde tes meilleurs moments d'une seule touche."), c.removeFromTop(48.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
+    }
+    void resized() override { begin.setBounds(getLocalBounds().withSizeKeepingCentre(230, 46).translated(0, 84)); }
+
+    Pill begin { tx("Activer les clips"), Pill::Look::grad };
+    bool ready = false;
+};
+
 // "Clips" tab: the recorder and its settings on the left, the saved clips on the right
 struct ClipsPage : juce::Component
 {
@@ -132,8 +168,7 @@ struct ClipsPage : juce::Component
         hint({});
         styleLabel(state, 13.0f, muted, false, juce::Justification::topLeft);
         state.setMinimumHorizontalScale(1.0f);
-        styleLabel(none, 14.0f, muted, false, juce::Justification::centred);
-        none.setText(tx("Tes clips apparaîtront ici."), juce::dontSendNotification);
+        none.begin.onClick = [this] { on.triggerClick(); };
         on.setToggleState(props.getBoolValue("clipOn", false), juce::dontSendNotification);
         on.onClick = [this] { changed(); };
         gameOnly.detail = tx("Rien n'est capturé sur le bureau");
@@ -232,6 +267,7 @@ struct ClipsPage : juce::Component
         quality.set(s.height > 720 ? 1 : 0);
         rate.set(s.fps > 30 ? 1 : 0);
         automatic.set(s.ear);
+        none.show(on.getToggleState());
         heard.setText(s.ear == 0 ? tx("Le clip se sauve tout seul quand tu cries ou quand ça tire fort.")
                                  : tx("Écoute le jeu et ton micro : un gros bruit, un cri, et c'est sauvé. Garde les ") + juce::String(kKept) + tx(" derniers ; renomme un clip pour le garder toujours."), juce::dontSendNotification);
         screens.repaint();
@@ -390,7 +426,8 @@ struct ClipsPage : juce::Component
 
 private:
     juce::PropertiesFile& props;
-    juce::Label heading, sub, state, none, heard;
+    juce::Label heading, sub, state, heard;
+    NoClips none;
     Choice automatic { tx("Clip auto"), { tx("Non"), tx("Peu"), "Normal", tx("Souvent") }, [this](int i) { s.ear = i; changed(); resized(); } };
     Choice length { tx("Durée"), { "15 s", "30 s", "1 min", "2 min" }, [this](int i) { s.seconds = juce::Array<int> { 15, 30, 60, 120 }[i]; changed(); } };
     Choice quality { tx("Qualité"), { "720p", "1080p" }, [this](int i) { s.height = i ? 1080 : 720; changed(); } };

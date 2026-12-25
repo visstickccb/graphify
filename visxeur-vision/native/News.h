@@ -2,6 +2,7 @@
 #include "ClipsPage.h"
 #include "SightPage.h"
 #include "PointerPage.h"
+#include "CrossPage.h"
 #include "Skins.h"
 
 namespace ui
@@ -9,7 +10,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -120,7 +121,7 @@ private:
     void build()  // only what this page shows
     {
         const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
-        const bool whole_ = has(strength_) || has(potato) || has(update);
+        const bool whole_ = has(strength_) || has(potato) || has(update) || has(cross);
         juce::Image rust;
         if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
         auto pair = [&](int w, int h, float across)
@@ -387,6 +388,35 @@ private:
             l.colour = juce::Colour(inks[(size_t) turnOf % std::size(inks)]);
             const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.55f;
             l.draw(g, juce::Rectangle<float>(side, side).withCentre(a.getCentre() + juce::Point<float>((float) std::cos(t * 0.9) * a.getWidth() * 0.2f, (float) std::sin(t * 1.3) * a.getHeight() * 0.14f)));
+        }
+        else if (i == cross)  // over the game: one after the other, and each one opens when it fires
+        {
+            g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
+            const double t = now() / 1.5;
+            auto v = aim::presetValues(aim::presets[(size_t) t % aim::presets.size()]);
+            v[aim::gap] += 5.0f * (float) std::pow(std::sin((t - std::floor(t)) * juce::MathConstants<double>::pi), 4.0);
+            const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.7f;
+            const auto img = aim::render(v, 3.0f);
+            g.drawImage(img, juce::Rectangle<float>((float) img.getWidth(), (float) img.getHeight()).withCentre(a.getCentre()).getIntersection(a.withSizeKeepingCentre(side * 2.0f, side * 2.0f)), juce::RectanglePlacement::centred);
+        }
+        else if (i == code)  // it is typed, then it is there
+        {
+            static const juce::String typed = "0;P;c;5;h;0;d;1;0l;5;0o;3";
+            const double t = std::fmod(now(), 4.2);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2b3040), a.getTopLeft(), juce::Colour(0xff14161c), a.getBottomRight(), false));
+            g.fillRect(a);
+            const float in = ease((t - 1.9) / 0.35);
+            const auto line = a.withSizeKeepingCentre(a.getWidth() - 40.0f, 40.0f).translated(0.0f, -in * a.getHeight() * 0.3f);
+            g.setColour(juce::Colours::black.withAlpha(0.35f));
+            g.fillRoundedRectangle(line, 8.0f);
+            g.setColour(in > 0.0f ? cyan : juce::Colours::white);
+            g.setFont(juce::Font(juce::FontOptions("Consolas", 15.0f, juce::Font::plain)));
+            g.drawText(typed.substring(0, (int) (t / 1.7 * typed.length())), line.reduced(12.0f, 0.0f), juce::Justification::centredLeft, false);
+            if (in <= 0.0f) return;
+            aim::Values v {};
+            aim::fromValorant(typed.toStdString(), v);
+            const auto img = aim::render(v, 5.0f * in);
+            g.drawImage(img, juce::Rectangle<float>((float) img.getWidth(), (float) img.getHeight()).withCentre(a.getCentre().translated(0.0f, a.getHeight() * 0.12f)), juce::RectanglePlacement::centred);
         }
         else if (i == themes)  // each one spreads over the one before
         {

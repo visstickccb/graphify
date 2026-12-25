@@ -12,13 +12,13 @@
 #include "Backup.h"
 #include "Clips.h"
 #include "Live.h"
-#include "CrossPage.h"
 #include "Wheel.h"
 
 namespace ui
 {
 struct Editor;
 struct ProfilesPanel;
+struct CrossPage;
 struct Preview;
 struct FilterCard;
 struct VisionCard;
@@ -138,6 +138,7 @@ private:
     void insist();
     void accountMenu();
     void askPremium(const juce::String& why);
+    void renameDeed(const juce::String& from, const juce::String& to);
     void forumRefresh();
     void forumShare();
     void forumInstall(int id, const juce::String& title, const juce::String& exe = {});
@@ -247,7 +248,7 @@ private:
     vv::LiveWindow live;
     std::unique_ptr<ui::LivePage> livePage;
     std::unique_ptr<ui::MacrosPage> macrosPage;
-    std::unique_ptr<CrossPage> cross;
+    std::unique_ptr<ui::CrossPage> cross;
     std::unique_ptr<vx::Backup> backup;  // after the two above: it reads both
     vv::Recorder recorder;
     vv::Eye eye { recorder };
@@ -304,7 +305,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.11";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.13";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

@@ -1,5 +1,6 @@
 #pragma once
 #include "BinaryData.h"
+#include "Cards.h"
 #include "ClipEditor.h"
 #include "Pointer.h"
 
@@ -122,14 +123,17 @@ struct PointerPage : juce::Component, private juce::Timer
         note.setMinimumHorizontalScale(1.0f);
         momentary(put);
         put.onClick = [this] { said = place(!placed()) ? juce::String() : tx("Windows a refusé ce curseur."); show(); };
+        static constexpr const char* names[] { "Anneau et point", "Anneau", "Point", "Croix", "Flèche", "Losange" };
         for (int i = 0; i < vv::PointerLook::kShapes; ++i)
         {
-            shapes.push_back(std::make_unique<Tile>(*this, i));
+            shapes.push_back(std::make_unique<Tile>(tx(names[i]), [this, i](auto& g, auto r) { drawShape(g, r, i); }));
+            shapes.back()->onClick = [this, i] { look.shape = i; changed(); };
             addAndMakeVisible(*shapes.back());
         }
         for (auto c : { 0xffffffff, 0xff7fd0ff, 0xff3fe0a5, 0xffd7ff3e, 0xffffc857, 0xffff7f3f, 0xffff4d5e, 0xffff7ad9, 0xffa78bff, 0xff14161a })
         {
-            inks.push_back(std::make_unique<Ink>(*this, juce::Colour((juce::uint32) c)));
+            inks.push_back(std::make_unique<Ink>(juce::Colour((juce::uint32) c)));
+            inks.back()->onClick = [this, k = inks.back()->colour] { look.colour = k; changed(); };
             addAndMakeVisible(*inks.back());
         }
         const std::tuple<Slide*, int, int, int, const char*> slides[] { { &size, 6, 30, 17, " px" }, { &line, 4, 40, 10, " %" }, { &edge, 0, 3, 0, " px" }, { &hue, 0, 360, 200, "" } };
@@ -141,6 +145,7 @@ struct PointerPage : juce::Component, private juce::Timer
             addAndMakeVisible(*s);
         }
         hue.slider.setTextValueSuffix(tx("°"));
+        hue.slider.getProperties().set("id", vv::hue);  // its track shows the colours
         hue.slider.setDoubleClickReturnValue(false, 0);
         size.slider.onValueChange = [this] { look.size = (int) size.slider.getValue(); changed(); };
         line.slider.onValueChange = [this] { look.line = (int) line.slider.getValue(); changed(); };
@@ -209,8 +214,7 @@ struct PointerPage : juce::Component, private juce::Timer
             for (int i = 0; i < 3; ++i, t.removeFromLeft(8)) shapes[(size_t) (row * 3 + i)]->setBounds(t.removeFromLeft(w));
         }
         c.removeFromTop(gap - 8 + 4);
-        auto dots = c.removeFromTop(30);
-        for (int i = 0; i < (int) inks.size(); ++i) inks[(size_t) i]->setBounds(dots.getX() + i * (dots.getWidth() - 30) / ((int) inks.size() - 1), dots.getY(), 30, 30);
+        spread(inks, c.removeFromTop(30), 30);
         c.removeFromTop(gap);
         for (auto* s : { &hue, &size, &line, &edge }) s->setBounds(c.removeFromTop(40));
         c.removeFromTop(gap);
@@ -222,51 +226,16 @@ struct PointerPage : juce::Component, private juce::Timer
 private:
     friend juce::String vv::pointerSelfTest();
 
-    struct Tile : juce::Button
+    void drawShape(juce::Graphics& g, juce::Rectangle<float> r, int shape) const
     {
-        Tile(PointerPage& p, int i) : juce::Button(tx(names[i])), page(p), shape(i) { onClick = [this] { page.look.shape = shape; page.changed(); }; setTooltip(getButtonText()); }
-        void buttonStateChanged() override { feel.changed(); }
-        void paintButton(juce::Graphics& g, bool, bool) override
-        {
-            auto r = getLocalBounds().toFloat().reduced(1.0f);
-            const bool on = page.look.shape == shape;
-            g.setColour(on ? cyan.withAlpha(0.16f) : juce::Colours::white.withAlpha(0.05f + 0.04f * feel.over));
-            g.fillRoundedRectangle(r, corner(14.0f));
-            if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, corner(14.0f), 1.5f); }
-            g.setColour(on ? ui::text : muted);
-            g.setFont(font(12.0f, true));
-            if (r.getHeight() > 60.0f) g.drawText(getButtonText(), r.removeFromBottom(24.0f), juce::Justification::centredTop, false);  // the smallest window keeps the drawing alone
-            auto l = page.look;
-            l.shape = shape;
-            l.size = shape == vv::PointerLook::arrow ? 17 : shape == vv::PointerLook::dot ? 12 : 20;
-            const float s = juce::jmin(r.getWidth(), r.getHeight()) * 1.35f;  // the pointer takes the middle of its square only
-            auto box = juce::Rectangle<float>(s, s).withCentre(r.getCentre());
-            if (shape == vv::PointerLook::arrow) box.translate(s * 0.26f, s * 0.14f);
-            l.draw(g, box);
-        }
-        static constexpr const char* names[] { "Anneau et point", "Anneau", "Point", "Croix", "Flèche", "Losange" };
-        PointerPage& page;
-        const int shape;
-        Feel feel { *this };
-    };
-
-    struct Ink : juce::Button
-    {
-        Ink(PointerPage& p, juce::Colour c) : juce::Button(juce::String()), page(p), colour(c) { onClick = [this] { page.look.colour = colour; page.changed(); }; }
-        void buttonStateChanged() override { feel.changed(); }
-        void paintButton(juce::Graphics& g, bool, bool) override
-        {
-            const auto r = getLocalBounds().toFloat();
-            g.setColour(colour);
-            g.fillEllipse(r.withSizeKeepingCentre(20.0f + 2.0f * feel.over, 20.0f + 2.0f * feel.over));
-            const bool on = page.look.colour == colour;
-            g.setColour(on ? cyan : juce::Colours::white.withAlpha(0.18f));
-            g.drawEllipse(r.withSizeKeepingCentre(on ? 27.0f : 21.0f, on ? 27.0f : 21.0f), on ? 2.0f : 1.0f);
-        }
-        PointerPage& page;
-        const juce::Colour colour;
-        Feel feel { *this };
-    };
+        auto l = look;
+        l.shape = shape;
+        l.size = shape == vv::PointerLook::arrow ? 17 : shape == vv::PointerLook::dot ? 12 : 20;
+        const float s = juce::jmin(r.getWidth(), r.getHeight()) * 1.35f;  // the pointer takes the middle of its square only
+        auto box = juce::Rectangle<float>(s, s).withCentre(r.getCentre());
+        if (shape == vv::PointerLook::arrow) box.translate(s * 0.26f, s * 0.14f);
+        l.draw(g, box);
+    }
 
     // Moves with the mouse as the real one would, over a light page, a dark one and a game; drawn large underneath
     struct Try : juce::Component
@@ -337,6 +306,8 @@ private:
         edge.slider.setValue(look.edge, juce::dontSendNotification);
         if (look.colour.getSaturation() > 0.05f) hue.slider.setValue(juce::roundToInt(look.colour.getHue() * 360.0f), juce::dontSendNotification);
         links.setToggleState(look.links, juce::dontSendNotification);
+        for (int i = 0; i < (int) shapes.size(); ++i) shapes[(size_t) i]->setToggleState(i == look.shape, juce::dontSendNotification);
+        for (auto& i : inks) i->setToggleState(i->colour == look.colour, juce::dontSendNotification);
         const bool stroked = look.shape <= vv::PointerLook::ring || look.shape == vv::PointerLook::cross;
         line.setEnabled(stroked);
         line.setAlpha(stroked ? 1.0f : 0.35f);

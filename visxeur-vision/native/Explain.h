@@ -12,7 +12,7 @@ inline const Explained& explained(int tab)
           { "Choisis un profil en haut : Rust nuit, Vif, Jeu…", "Clique sur « Activer le filtre ». Ton écran change tout de suite.", "Envie d'ajuster ? Bouge un curseur à droite. Ctrl + Z revient en arrière." },
           "Vision auto s'occupe de tout : plus de lumière dans le noir, rien en plein jour." },
         { 5, "Réticule", "Affiche un viseur au centre de ton écran, par-dessus le jeu.",
-          { "Choisis un modèle, ou fais le tien.", "Règle sa taille, son épaisseur et sa couleur.", "Clique sur « Afficher le réticule »." },
+          { "Choisis un modèle, ou colle ton code Valorant ou CS2.", "Règle sa taille, son épaisseur et sa couleur.", "Clique sur « Afficher le réticule »." },
           "Tu ne le vois pas en jeu ? Mets le jeu en « fenêtré sans bordure »." },
         { 9, "Curseur", "Change ta flèche de souris partout dans Windows.",
           { "Choisis une forme.", "Règle sa taille, sa couleur et son contour.", "Clique sur « Mettre ce curseur »." },
@@ -36,7 +36,7 @@ inline const Explained& explained(int tab)
           { "Clique sur une action.", "Appuie sur la touche que tu veux. Échap la retire.", "En jeu, garde la touche de la roue enfoncée, pousse la souris, relâche." },
           "Clique sur une part de la roue pour changer ce qu'elle fait." },
         { 1, "Forum", "Les profils et les clips de la communauté.",
-          { "Choisis « Profils » ou « Clips ».", "Un profil te plaît ? Clique sur « Installer ».", "Mets un cœur à ceux que tu aimes." },
+          { "Choisis « Profils », « Réticules » ou « Clips ».", "Un profil te plaît ? Clique sur « Installer ».", "Mets un cœur à ceux que tu aimes." },
           "Les profils officiels sont gratuits pour tout le monde." } };
     return explainedIn(all, tab);
 }

@@ -2,11 +2,11 @@
 import re, pathlib
 
 root = pathlib.Path(__file__).resolve().parents[3]
-files = [f for d in ("banana-mixer", "visxeur-vision", "visxeur-crosshair") for f in (root / d / "native").glob("*.[ch]*") if f.name != "English.h"]
+files = [f for d in ("banana-mixer", "visxeur-vision") for f in (root / d / "native").glob("*.[ch]*") if f.name != "English.h"]
 literal = r'"((?:[^"\\]|\\.)*)"'
 english = dict(re.findall(r'^\s*\{ ' + literal + ', ' + literal + r' \},$', (root / "banana-mixer/native/English.h").read_text(encoding="utf8"), re.M))
 # The same in both languages, or saved and not shown (the quick wheel's list)
-same = {"Français", "Premium", "Version ", "Visxeur Audio ", "VX Optic ", "VX Cross ", "Volume", "Windows", "Terminal", "Sakura", "Macros", "Performance", "Forum", "Clips", "Live", "Config", "Soundboard", "Soundboard   ·   ", "   ·   PREMIUM", "  ·  auto",
+same = {"Français", "Premium", "Version ", "Visxeur Audio ", "VX Optic ", "Volume", "Windows", "Terminal", "Sakura", "Macros", "Performance", "Forum", "Clips", "Live", "Config", "Soundboard", "Soundboard   ·   ", "   ·   PREMIUM", "  ·  auto",
         "Rust © Facepunch Studios", r"vision\np:Rust nuit\np:Vif\np:Jeu\ntoggle\nlast\nclip\ncross"}
 
 missing = []
