@@ -16,6 +16,8 @@
 #include "Fps.h"
 #include "Pointer.h"
 #include "Overclock.h"
+#include "Ping.h"
+#include "../../../banana-mixer/native/Match.h"
 #include <memory>
 #include <random>
 #include <sstream>
@@ -662,6 +664,32 @@ int main()
         }
         assert((steamLibraries("\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Jeux\"\n") == std::vector<std::string> { "C:\\Program Files (x86)\\Steam", "D:\\Jeux" }));
         assert(steamLibraries("\"path\" \"C:").empty());
+    }
+
+    // The connection: the usual time, not the worst; what is lost; and whose fault it is
+    {
+        const auto p = pingOf({ 20, 21, 20, -1, 22, 180, 20, 21 });
+        assert(p.ms == 21 && p.lost == 13 && p.shake > 40);
+        assert(pingOf({}).ms == -1 && pingOf({ -1, -1 }).ms == -1 && pingOf({ 12.4f }).ms == 12);
+        const Ping none, quick { 2, 1, 0 }, slowBox { 40, 20, 0 }, near { 18, 2, 0 }, rough { 18, 30, 0 }, lossy { 18, 2, 8 }, away { 95, 3, 0 };
+        assert(verdictOf(Way::wifi, quick, none) == Verdict::offline);
+        assert(verdictOf(Way::wifi, slowBox, rough) == Verdict::wifi && verdictOf(Way::cable, slowBox, rough) == Verdict::box);
+        assert(verdictOf(Way::wifi, quick, rough) == Verdict::line && verdictOf(Way::cable, none, lossy) == Verdict::line);
+        assert(verdictOf(Way::cable, quick, away) == Verdict::far && verdictOf(Way::vpn, none, away) == Verdict::vpn);
+        assert(verdictOf(Way::cable, none, near) == Verdict::good && verdictOf(Way::vpn, none, near) == Verdict::good);
+    }
+
+    // The search: the start of a name first, then inside it, then a slip of the finger, then its other words
+    {
+        using W = std::vector<std::string>;
+        const W saturation { "saturation" }, clip { "sauver", "le", "clip" }, network { "test", "reseau" }, none {};
+        auto on = [](const W& typed, const W& name, const W& others = {}) { return ui::match(typed, name, others); };
+        assert(on({ "satu" }, saturation) == 0 && on({}, saturation) == 0);
+        assert(on({ "satu" }, saturation) < on({ "ration" }, saturation) && on({ "ration" }, saturation) < on({ "staur" }, saturation));
+        assert(on({ "resaeu" }, network) > 0 && on({ "cilp" }, clip) > 0 && on({ "seraue" }, network) < 0 && on({ "cil" }, clip) < 0);
+        assert(on({ "clip", "sauv" }, clip) >= 0 && on({ "clip", "zzz" }, clip) < 0);  // every word, in any order
+        assert(on({ "ping" }, network, { "ping", "lag" }) > on({ "rese" }, network) && on({ "xy" }, network) < 0);
+        assert(ui::slips("saturaton", "saturation") == 1 && ui::slips("abc", "abcdef") == 0);
     }
 
     std::puts("filter ok");

@@ -29,12 +29,11 @@ public:
         prem = props.getBoolValue("vxPremium", false);
         ceoFlag = props.getBoolValue("vxCeo", false);  // last known state, so Premium still works offline
         boosterFlag = props.getBoolValue("vxBooster", false);
-        staffFlag = props.getBoolValue("vxStaff", false);
-        streamerFlag = props.getBoolValue("vxStreamer", false);
+        rang = props.getValue("vxRang");
         colourMax = props.getIntValue("vxColours", 150);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
-       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic (no Discord), free, booster, premium, streamer, staff or ceo
+       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic (no Discord), free, booster, premium, streamer, investor, staff, cocreator or ceo
         if (const auto fake = juce::SystemStats::getEnvironmentVariable("VX_FAKE_ACCOUNT", {}); fake.isNotEmpty())
         {
             loggingIn = fake == "wait";
@@ -43,10 +42,9 @@ public:
             token = loggingIn ? "" : "fake";
             name = "Visstick";
             discord = fake == "basic" ? "" : "visstick";
-            prem = fake == "premium" || fake == "staff" || fake == "streamer";
-            staffFlag = fake == "staff";
-            streamerFlag = fake == "streamer";
-            colourMax = streamerFlag ? 120 : 150;
+            rang = fake;
+            prem = juce::StringArray { "premium", "streamer", "investor", "staff", "cocreator" }.contains(fake);
+            colourMax = fake == "streamer" ? 120 : 150;
             ceoFlag = fake == "ceo";
             boosterFlag = fake == "booster";
             answered = true;
@@ -71,12 +69,13 @@ public:
     // The 2 h trial ends on time even offline (prem is only the site's last answer)
     bool premium() const { return connected() && (ceoFlag || (prem && (trialEnd == 0 || juce::Time::currentTimeMillis() < trialEnd))); }
     bool ceo() const { return connected() && ceoFlag; }
-    // As the site says it: "ceo" (Creator), "staff", "streamer", "premium", "booster" or "basic", for ui::gradeOf
-    juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : streamerFlag ? "streamer" : "premium") : booster() ? "booster" : "basic"; }
+    // As the site says it: "ceo" (Creator), "cocreator", "staff", "investor", "streamer", "premium", "booster" or "basic", for ui::gradeOf
+    juce::String grade() const { return ceo() ? "ceo" : premium() ? (rang.isEmpty() ? "premium" : rang) : booster() ? "booster" : "basic"; }
+    bool team() const { return ceo() || grade() == "cocreator" || grade() == "staff"; }  // who tries things first
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
-    // What is kept for some grades. 0: everyone, 1: Boosters and Premium, 2: Premium (Streamer, Staff and Creator have it all)
+    // What is kept for some grades. 0: everyone, 1: Boosters and Premium, 2: Premium (every grade above has it all)
     bool opens(int tier) const { return tier == 0 || premium() || (tier == 1 && booster()); }
-    // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 150 Premium, Staff and Creator, 120 Streamer
+    // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 120 Streamer, 150 the others
     float colours() const { return premium() ? (float) colourMax : booster() ? 62.0f : 50.0f; }
     bool busy() const { return loggingIn; }
     bool known() const { return answered; }            // the site has answered since the app started
@@ -136,7 +135,8 @@ public:
         pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
         setToken({});
         name = discord = {};
-        prem = ceoFlag = boosterFlag = staffFlag = streamerFlag = false;
+        prem = ceoFlag = boosterFlag = false;
+        rang = {};
         trialEnd = 0;
         save();
         changed();
@@ -167,8 +167,7 @@ public:
                 a.prem = (bool) r["premium"];
                 a.ceoFlag = (bool) r["ceo"];
                 a.boosterFlag = (bool) r["booster"];
-                a.staffFlag = (bool) r["staff"];
-                a.streamerFlag = (bool) r["streamer"];
+                a.rang = r["rang"].toString();
                 a.answered = true;
                 a.colourMax = juce::jlimit(50, 150, (int) r["couleurs"]);
                 a.trialEnd = r["essai_fin"].isVoid() ? 0 : (juce::int64) r["essai_fin"];
@@ -271,8 +270,8 @@ private:
     }
     juce::String state() const
     {
-        juce::StringArray s { name, discord, invite, juce::String(colourMax), juce::String(trialEnd) };
-        for (const bool b : { answered, prem, ceoFlag, boosterFlag, staffFlag, streamerFlag }) s.add(b ? "1" : "0");
+        juce::StringArray s { name, discord, invite, rang, juce::String(colourMax), juce::String(trialEnd) };
+        for (const bool b : { answered, prem, ceoFlag, boosterFlag }) s.add(b ? "1" : "0");
         return s.joinIntoString("\n");
     }
 
@@ -307,8 +306,7 @@ private:
         props.setValue("vxPremium", prem);
         props.setValue("vxCeo", ceoFlag);
         props.setValue("vxBooster", boosterFlag);
-        props.setValue("vxStaff", staffFlag);
-        props.setValue("vxStreamer", streamerFlag);
+        props.setValue("vxRang", rang);
         props.setValue("vxColours", colourMax);
         props.setValue("vxTrialEnd", trialEnd);
         props.setValue("vxInvite", invite);
@@ -319,8 +317,8 @@ private:
 
     juce::PropertiesFile& props;
     JUCE_DECLARE_WEAK_REFERENCEABLE(Account)  // before `self`, which points at it
-    juce::String token, name, discord, invite, deviceCode, deviceLink;
-    bool prem = false, ceoFlag = false, boosterFlag = false, staffFlag = false, streamerFlag = false, loggingIn = false, answered = false, googleOn = false, away = false;
+    juce::String token, name, discord, invite, deviceCode, deviceLink, rang;
+    bool prem = false, ceoFlag = false, boosterFlag = false, loggingIn = false, answered = false, googleOn = false, away = false;
     juce::uint32 asked = 0;  // when the site was last asked for the grade
     int colourMax = 150;
     juce::int64 deviceEnd = 0;

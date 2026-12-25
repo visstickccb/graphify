@@ -29,11 +29,11 @@ inline void drawCrown(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour 
     g.fillRect(x, y + h * 0.9f, w, h * 0.1f);
 }
 
-// Author in the colour of their grade: Creator and Staff say so before the name, Premium has a crown, Basic stays grey
+// Author in the colour of their grade: Creator, Staff, Streamer… say so before the name, Premium has a crown, Basic stays grey
 inline void drawAuthor(juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& rank)
 {
     const auto grade = gradeOf(rank);
-    if (rank == "ceo" || rank == "staff" || rank == "streamer")
+    if (grade.said)
     {
         const auto t = grade.name + "  " + name;
         g.setColour(grade.colour);

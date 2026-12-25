@@ -55,13 +55,15 @@ using vxlang::raw;
 using vxlang::comma;
 
 // The grades and their colour, the same on the site and on the Discord server. "ceo" is the site's word for Creator
-struct Grade { juce::String name; juce::Colour colour; };
+struct Grade { juce::String name; juce::Colour colour; bool said = false; };  // said: written before the name of who has it
 inline Grade gradeOf(const juce::String& id)
 {
     using C = juce::Colour;
-    if (id == "ceo") return { "Creator", C(0xffff4d5e) };
-    if (id == "staff") return { "Staff", C(0xff7fd0ff) };
-    if (id == "streamer") return { "Streamer", C(0xffff8a3d) };
+    if (id == "ceo") return { "Creator", C(0xffff4d5e), true };
+    if (id == "cocreator") return { "Co-Creator", C(0xff6f7dff), true };
+    if (id == "staff") return { "Staff", C(0xff7fd0ff), true };
+    if (id == "investor") return { tx("Investisseur"), C(0xff2bff5b), true };
+    if (id == "streamer") return { "Streamer", C(0xffff8a3d), true };
     if (id == "premium") return { "Premium", C(0xffffc857) };
     if (id == "booster") return { "Booster", violet };
     return { "Basic", C(0xff5b616d) };

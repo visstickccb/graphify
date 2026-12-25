@@ -348,5 +348,17 @@ int main()
         assert(peaceIsOn(peace, "Filter 1: ON PK Fc 10 Hz Gain 12 dB Q 1") && !peaceIsOn(peace, "Filter 1: OFF PK Fc 10 Hz") && !peaceIsOn(cut, "Filter 1: ON PK") && !peaceIsOn(line, "Filter 1: ON PK"));
         std::puts("equalizer files ok");
     }
+    {
+        // A quiet sound, a loud one and one with a long silence end up as loud; nothing is turned up past the top
+        auto level = [](double amp, double hz, double silence) { vx::Loudness l(FS); for (int i = 0; i < (int) FS; ++i) l.add(i < FS * silence ? 0.0 : amp * std::sin(2.0 * vx::kPi * hz * i / FS)); return (double) l.gain(); };
+        assert(std::abs(level(0.1, 1000.0, 0.0) * 0.1 - level(0.8, 1000.0, 0.0) * 0.8) < 0.01);
+        assert(std::abs(level(0.1, 1000.0, 0.0) - level(0.1, 1000.0, 0.7)) < 0.15);
+        assert(level(0.8, 50.0, 0.0) > level(0.8, 1000.0, 0.0) * 1.5);  // bass
+        assert(level(0.0, 1000.0, 0.0) == 1.0 && level(0.001, 1000.0, 0.0) == 1.0 && vx::Loudness(FS).gain() == 1.0f);
+        vx::Loudness click(FS);
+        for (int i = 0; i < (int) FS; ++i) click.add(i % 4800 == 0 ? 0.9 : 0.02 * std::sin(i * 0.1));
+        assert(click.gain() * 0.9 < 0.98 && click.gain() >= 1.0f);
+        std::puts("loudness ok");
+    }
     std::puts("dsp ok");
 }

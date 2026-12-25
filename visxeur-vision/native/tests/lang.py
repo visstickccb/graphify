@@ -7,7 +7,7 @@ literal = r'"((?:[^"\\]|\\.)*)"'
 english = dict(re.findall(r'^\s*\{ ' + literal + ', ' + literal + r' \},$', (root / "banana-mixer/native/English.h").read_text(encoding="utf8"), re.M))
 # The same in both languages, or saved and not shown (the quick wheel's list)
 same = {"Français", "Premium", "Version ", "Visxeur Audio ", "VX Optic ", "Volume", "Windows", "Terminal", "Sakura", "Macros", "Performance", "Forum", "Clips", "Live", "Config", "Soundboard", "Soundboard   ·   ", "   ·   PREMIUM", "  ·  auto",
-        "Rust © Facepunch Studios", r"vision\np:Rust nuit\np:Vif\np:Jeu\ntoggle\nlast\nclip\ncross"}
+        "Rust © Facepunch Studios", "àâäéèêëîïôöùûüç’", r"vision\np:Rust nuit\np:Vif\np:Jeu\ntoggle\nlast\nclip\ncross"}
 
 missing = []
 for f in files:

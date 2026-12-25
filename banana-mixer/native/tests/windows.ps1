@@ -14,7 +14,7 @@ Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound card: $($_.Name) $($
 
 $src = 'using System;using System.IO;using System.Media;class N{static void Main(string[] a){int hz=int.Parse(a[0]),n=48000*2;var m=new MemoryStream();var w=new BinaryWriter(m);
 w.Write(0x46464952);w.Write(36+n*2);w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(48000);w.Write(96000);w.Write((short)2);w.Write((short)16);w.Write(0x61746164);w.Write(n*2);
-for(int i=0;i<n;i++)w.Write((short)(8000*Math.Sin(2*Math.PI*hz*i/48000.0)));m.Position=0;var p=new SoundPlayer(m);p.PlayLooping();System.Threading.Thread.Sleep(90000);}}'
+for(int i=0;i<n;i++)w.Write((short)(8000*Math.Sin(2*Math.PI*hz*i/48000.0)));m.Position=0;var p=new SoundPlayer(m);p.PlayLooping();System.Threading.Thread.Sleep(150000);}}'
 Set-Content note.cs $src
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /out:NoteA.exe note.cs; & $csc /nologo /out:NoteB.exe note.cs
@@ -31,9 +31,10 @@ $dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | O
 New-Item -ItemType Directory -Force apo | Out-Null; Set-Content apo\config.txt 'Include: peace.txt'
 New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | Out-Null; Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO ConfigPath "$PWD\apo"
 function Game($n) { $f = @(Select-String apo\visxeur.txt -Pattern '^Filter').Count; $c = (Get-Content apo\config.txt) -join ' / '; "$f filters, $c, " + $(if ($f -eq $n -and $c -eq 'Include: visxeur.txt / Include: peace.txt') { 'ok' } else { 'WRONG' }) }
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="muteKey" val="65651"/><VALUE name="muteMode" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
 Add-Type 'using System;using System.Runtime.InteropServices;public class E{[DllImport("user32.dll")]static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);public static void End(IntPtr h){IntPtr r;SendMessageTimeoutW(h,0x11,IntPtr.Zero,IntPtr.Zero,0,5000,out r);}}'
 Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);keybd_event(k,0,2,UIntPtr.Zero);}}'
+Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowW(string c,string n);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr h,int i);}'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
 Start-Sleep 9
 [K]::Tap(0x77); Start-Sleep 3
@@ -45,6 +46,10 @@ Start-Sleep 12
 Select-String "$dir\VisxeurAudio.settings" -Pattern 'voiceKind|voiceOn|"voice"|"boost"|cut/' | ForEach-Object { $_.Line.Trim() }
 if ($v.HasExited) { "the app has stopped: $($v.ExitCode)" }
 [K]::Tap(0x74); Start-Sleep 1; "game off: $(Game 0)"; [K]::Tap(0x74); Start-Sleep 1; "game on again: $(Game 10)"
+# F4 closes the microphone, then opens it: a bubble says so each time, and goes by itself
+function Bubble { $h = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value); $h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h) }
+$none = Bubble; [K]::Tap(0x73); Start-Sleep -Milliseconds 700; $shut = Bubble; Start-Sleep 5; $gone = Bubble; [K]::Tap(0x73); Start-Sleep -Milliseconds 700; $open = Bubble
+"mic key: before $none, closed $shut, later $gone, open again $open, " + $(if ($shut -and $open -and -not $none -and -not $gone) { 'ok' } else { 'WRONG' }); Start-Sleep 4
 [E]::End($v.MainWindowHandle); "Windows shuts down: closed $($v.WaitForExit(20000)), $(Game 0)"
 if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 
@@ -67,7 +72,6 @@ $latin = [Text.Encoding]::GetEncoding(28591); $exe = $latin.GetString([IO.File]:
 $from = 'https://api.github.com/repos/visstickccb/graphify/releases/latest'; $to = 'http://127.0.0.1:8798/latest?'.PadRight($from.Length, 'x')
 "address found: $($exe.Contains($from))"
 [IO.File]::WriteAllBytes("$PWD\maj\VisxeurAudio.exe", $latin.GetBytes($exe.Replace($from, $to)))
-Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowW(string c,string n);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr h,int i);}'
 Add-Type -AssemblyName System.Drawing
 # The connection comes after the app, as when Windows starts: it asks again by itself
 $v = Start-Process maj\VisxeurAudio.exe '--minimized' -PassThru; Start-Sleep 6

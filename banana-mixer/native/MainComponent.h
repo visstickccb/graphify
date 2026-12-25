@@ -119,7 +119,7 @@ private:
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };
     ui::Flags flags { [this](bool english) { speak(english); } };
-    ui::HeadButton skinBtn { "palette", ui::tx("Changer de thème") }, helpBtn { "help", ui::tx("À quoi sert cette page ?") };
+    ui::HeadButton skinBtn { "palette", ui::tx("Changer de thème") }, helpBtn { "help", ui::tx("À quoi sert cette page ?") }, findBtn { "search", ui::tx("Chercher (Ctrl + K)") };
     std::unique_ptr<ui::Rain> rain;      // "Terminal" only
     std::unique_ptr<ui::Prompt> prompt;
     ui::Pill accountBtn { ui::tx("Se connecter"), ui::Pill::Look::grad };
@@ -132,7 +132,17 @@ private:
     juce::Image logo;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
     bool toldTray = false, toldBarred = false;
-    int muteKey = 0;           // JUCE key code held to mute the mic (0 = none)
+    int muteKey = 0;           // JUCE key code of the microphone (0 = none)
+    enum MicKey { holdToMute, pressToMute, holdToTalk };
+    int muteMode = holdToMute;
+    bool quiet = false, micDown = false;  // pressToMute: closed by the key now
+    juce::uint32 spoke = 0;               // holdToTalk: when the key was last down
+    int talked = 0;                       // speaking into a closed microphone: for how long, -1 once it was said
+    std::array<std::atomic<float>, 2> heard {};  // the loudest of each input since the last look
+    void micKey(bool typing);
+    void micMenu();
+    void setMicKey(int code, int mode);
+    void find();  // "Chercher", Ctrl + K
     bool muteCapture = false;  // the next key press becomes muteKey
     void showMuteKey();
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },

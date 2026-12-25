@@ -64,6 +64,13 @@ juce::String pcSelfTest()
         }
     }
     dir.deleteRecursively();
+    {
+        std::array<std::vector<float>, 3> got;  // the box (some networks never answer for it), then two cities
+        vv::ping({ "", "dynamodb.us-east-1.amazonaws.com", "dynamodb.eu-west-3.amazonaws.com" }, 443, [&got](size_t which, float ms) { got[which].push_back(ms); }, false);
+        juce::String line;
+        for (auto& g : got) { const auto p = vv::pingOf(g); line << p.ms << " ms (" << (int) g.size() << " asked, moves " << p.shake << ", lost " << p.lost << " %)  "; }
+        say("network, way " + juce::String((int) vv::wayOut()), (vv::pingOf(got[1]).ms < 1 || vv::pingOf(got[2]).ms < 1 ? "FAILED " : "ok ") + line);
+    }
     vv::calmBackground(true);  // the workflow looks at a browser's priority meanwhile
     juce::Thread::sleep(3000);
     vv::calmBackground(false);

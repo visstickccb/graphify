@@ -153,6 +153,35 @@ struct Boost {
     }
 };
 
+// How much to turn a sound up or down so that all of them are as loud: only its loud parts say it (not its silences), and its deep bass counts less, as for the ear
+class Loudness {
+public:
+    explicit Loudness(double fs) : size(std::max(1, (int) (fs * 0.05))), k(1.0 - std::exp(-2.0 * kPi * 120.0 / fs)) {}
+    void add(double x)
+    {
+        peak = std::max(peak, std::abs(x));
+        low += (x - low) * k;
+        sum += (x - low) * (x - low);
+        if (++n == size) { parts.push_back(sum / size); sum = 0.0; n = 0; }
+    }
+    float gain()
+    {
+        if (parts.empty() && n > 0) parts.push_back(sum / n);
+        auto mean = [this](double above) { double t = 0.0; int c = 0; for (double p : parts) if (p > above) { t += p; ++c; } return c > 0 ? t / c : 0.0; };
+        const double loud = mean(mean(1e-5) * 0.1);
+        if (loud < 1e-5) return 1.0f;
+        const double g = std::clamp(0.2 / std::sqrt(loud), 0.25, 4.0);  // -14 dB, within 12 dB of the file
+        return (float) (g > 1.0 ? std::clamp(0.97 / peak, 1.0, g) : g);  // never turned up into distortion
+    }
+
+private:
+    const int size;
+    const double k;
+    double low = 0.0, sum = 0.0, peak = 1e-9;
+    int n = 0;
+    std::vector<double> parts;
+};
+
 // One input channel: gate, compressor, EQ, voice, big equalizer, gain. Pan and mixing happen in Mixer.
 struct Strip {
     std::atomic<float> gainDb { 0.0f }, pan { 0.0f }, peak { 0.0f };

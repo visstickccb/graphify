@@ -129,6 +129,7 @@ private:
     void importProfile();
     juce::String adopt(const juce::String& name, const juce::var& settings);
     void shareMenu();
+    void share(int which);
     void makeCode();
     void useCode();
     void makePoster();
@@ -234,7 +235,7 @@ private:
         updateBtn { juce::String::fromUTF8("\u21bb"), ui::Pill::Look::grad };
     std::unique_ptr<juce::Button> soundBtn, undoBtn;
     ui::Flags flags { [this](bool english) { speak(english); } };
-    std::unique_ptr<ui::HeadButton> skinBtn, helpBtn;
+    std::unique_ptr<ui::HeadButton> skinBtn, helpBtn, findBtn;
     std::unique_ptr<ui::Rain> rain;            // the "Terminal" theme only, as the two below
     std::unique_ptr<ui::Prompt> prompt;
     std::unique_ptr<ui::Boot> boot;
@@ -277,6 +278,8 @@ private:
     void readKeys();
     void refreshKeyActions();
     std::vector<ui::Deed> deeds() const;
+    void find();               // "Chercher", Ctrl + K
+    void reveal(int param);    // a slider, wherever it is folded or scrolled
     ui::Deed deedOf(const juce::String& id) const;
     std::vector<ui::Deed> wheelDeeds() const;
     void act(const juce::String& id);
@@ -315,7 +318,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.14";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.15";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

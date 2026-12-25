@@ -301,7 +301,7 @@ private:
         auto r = content.toFloat();
         r.removeFromTop(8.0f);
         const auto left = account.trialLeft() / 60000;
-        const auto label = account.grade() == "ceo" || account.grade() == "staff" || account.grade() == "streamer" ? grade.name + tx(", tout est ouvert") : left > 0 && rank == premium ? tx("Premium offert : encore ") + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
+        const auto label = grade.said ? grade.name + tx(", tout est ouvert") : left > 0 && rank == premium ? tx("Premium offert : encore ") + (left >= 60 ? juce::String(left / 60) + " h " + juce::String(left % 60).paddedLeft('0', 2) : juce::String(juce::jmax((juce::int64) 1, left)) + " min")
                          : grade.name;
         auto pillBox = r.removeFromTop(30.0f);
         pillBox = pillBox.withWidth(juce::GlyphArrangement::getStringWidth(font(13.5f, true), label) + 30.0f);

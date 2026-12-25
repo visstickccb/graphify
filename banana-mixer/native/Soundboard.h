@@ -17,6 +17,7 @@ struct Clip {
     int channels = 1, frames = 0;
     double rate = 48000.0;
     double from = 0.0, to = 0.0;  // the part of the file it is, in seconds (to 0: all of it)
+    float level = 1.0f;  // what makes it as loud as the others (Loudness)
     double seconds() const { return frames / rate; }
     float at(int frame, int ch) const { return pcm[(size_t) (frame * channels + juce::jmin(ch, channels - 1))] * (1.0f / 32767.0f); }
     void put(int frame, int ch, float v) { pcm[(size_t) (frame * channels + ch)] = (int16_t) juce::roundToInt(juce::jlimit(-1.0f, 1.0f, v) * 32767.0f); }
@@ -112,6 +113,7 @@ public:
     Soundboard() { formats.registerBasicFormats(); }
 
     std::atomic<float> gainDb { 0.0f };
+    std::atomic<bool> even { true };  // every pad as loud as the others
 
     static juce::File folder()
     {
@@ -158,6 +160,9 @@ public:
                 for (int ch = 0; ch < c->channels; ++ch)
                     for (int at : { i, len - 1 - i }) c->put(at, ch, c->at(at, ch) * (float) i / (float) fade);
         }
+        Loudness loud(c->rate);
+        for (int i = 0; i < len; ++i) loud.add(0.5 * (c->at(i, 0) + c->at(i, 1)));
+        c->level = loud.gain();
         return c;
     }
 
@@ -341,7 +346,7 @@ public:
             const int len = a.frames;
             float* dl = v.monitorOnly ? extraL : boardL;
             float* dr = v.monitorOnly ? extraR : boardR;
-            const float vg = v.monitorOnly ? 1.0f : g;
+            const float vg = v.monitorOnly ? 1.0f : even.load(std::memory_order_relaxed) ? g * a.level : g;
             for (int i = 0; i < n; ++i) {
                 const int k = (int) v.pos;
                 if (k + 1 >= len) { v.clip = nullptr; break; }

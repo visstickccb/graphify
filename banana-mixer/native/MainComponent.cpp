@@ -9,6 +9,7 @@
 #include "BinaryData.h"
 #include "Platform.h"
 #include "Icons.h"
+#include "Finder.h"
 #include <algorithm>
 #include <functional>
 #include <utility>
@@ -62,10 +63,10 @@ struct StripView : Card
         muteBtn.onClick = [this] { strip.mute.store(muteBtn.getToggleState()); };
         muteBtn.setTooltip(tx("Raccourci : M (canal 1)"));
 
-        // Mic only: a key held anywhere (even in a game) mutes it, released it speaks again
+        // Mic only: a key that works anywhere, even in a game. Lit while it keeps the microphone closed
         ui::momentary(keyBtn);
         keyBtn.setWantsKeyboardFocus(false);
-        keyBtn.setTooltip(tx("Touche à maintenir pour couper le micro. Clique, puis appuie sur une touche (Échap pour l'enlever)."));
+        keyBtn.setTooltip(tx("Une touche pour ton micro, même en jeu : maintenir pour couper, appuyer pour couper, ou maintenir pour parler"));
         keyBtn.onClick = [this] { if (onKey) onKey(); };
 
         for (auto* c : std::initializer_list<juce::Component*> { &name, &fader, &db, &muteBtn })
@@ -79,6 +80,7 @@ struct StripView : Card
         fader.meter.setPeak(strip.peak.exchange(0.0f));
         const bool m = strip.mute.load();
         if (muteBtn.getToggleState() != m) muteBtn.setToggleState(m, juce::dontSendNotification);
+        if (keyBtn.isVisible() && keyBtn.getToggleState() != strip.holdMute.load()) keyBtn.setToggleState(!keyBtn.getToggleState(), juce::dontSendNotification);
     }
 
     void resized() override
@@ -99,7 +101,7 @@ struct StripView : Card
     vx::Strip& strip;
     juce::Label name, db;
     Fader fader;
-    Pill muteBtn, keyBtn { "", Pill::Look::plain };
+    Pill muteBtn, keyBtn { "", Pill::Look::hot };
     std::function<void()> onKey;
 };
 
@@ -1014,6 +1016,10 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         testBtn.setTooltip(tx("Enregistre 5 s puis te les fait réécouter dans le casque"));
         stopBtn.onClick = [this] { board.stopAll(); };
         stopBtn.setTooltip(tx("Raccourci : Espace"));
+        board.even.store(props.getBoolValue("boardEven", true));
+        evenBtn.setToggleState(board.even.load(), juce::dontSendNotification);
+        evenBtn.setTooltip(tx("Les sons trop forts baissent, les trop faibles montent. Éteint, chacun garde le volume de son fichier"));
+        evenBtn.onClick = [this] { board.even.store(evenBtn.getToggleState()); props.setValue("boardEven", evenBtn.getToggleState()); };
 
         styleLabel(volLabel, 13.0f, muted);
         volLabel.setText(tx("Volume"), juce::dontSendNotification);
@@ -1031,7 +1037,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
-        for (auto* c : std::initializer_list<juce::Component*> { &grab, &music, &readyBtn, &testBtn, &stopBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view })
+        for (auto* c : std::initializer_list<juce::Component*> { &grab, &music, &readyBtn, &testBtn, &stopBtn, &evenBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view })
             addAndMakeVisible(c);
         rebuild();
     }
@@ -1391,6 +1397,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         testBtn.setBounds(bar.removeFromLeft(160));
         bar.removeFromLeft(4);
         stopBtn.setBounds(bar.removeFromLeft(130));
+        bar.removeFromLeft(4);
+        evenBtn.setBounds(bar.removeFromLeft(140));
         volVal.setBounds(bar.removeFromRight(64));
         bar.removeFromRight(6);
         vol.setBounds(bar.removeFromRight(juce::jmin(220, bar.getWidth() - 74)));
@@ -1423,7 +1431,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     GrabCard grab;
     MusicCard music;
     AddTile addTile;
-    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
+    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;
     std::string speaker;
@@ -1543,6 +1551,8 @@ MainComponent::MainComponent()
     helpBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(explained(currentTab)), helpBtn.getBounds(), this); };
     addAndMakeVisible(skinBtn);
     addAndMakeVisible(helpBtn);
+    findBtn.onClick = [this] { find(); };
+    addAndMakeVisible(findBtn);
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
@@ -1550,7 +1560,7 @@ MainComponent::MainComponent()
     account->onChange = [this] { applyAccount(); };
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     // The mixer's values and the mute key; not what belongs to this PC (devices, sounds, keys of the sounds)
-    juce::StringArray kept { "muteKey", "boostKey", "boostSets", "gameKey", "gameEq" };
+    juce::StringArray kept { "muteKey", "muteMode", "boardEven", "boostKey", "boostSets", "gameKey", "gameEq" };
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) kept.add(k);
     for (auto& [k, a] : boolParams(mixer)) if (sharedBool(k)) kept.add(k);
     backup = std::make_unique<vx::Backup>(*account, "audio", std::vector<vx::Backup::Source> { { props.get(), [kept](const juce::String& k) { return kept.contains(k); } } });
@@ -1732,7 +1742,8 @@ void MainComponent::createPages()
     forumPage->onError = [this](const juce::String& m) { dialog("Forum", m, { "OK" }); };
     addChildComponent(*mixPage);
     muteKey = props->getIntValue("muteKey", 0);
-    mixPage->strips[0]->onKey = [this] { muteCapture = !muteCapture; showMuteKey(); grabKeyboardFocus(); };
+    muteMode = juce::jlimit(0, 2, props->getIntValue("muteMode", holdToMute));
+    mixPage->strips[0]->onKey = [this] { if (muteCapture) { muteCapture = false; showMuteKey(); } else micMenu(); };
     showMuteKey();
     addChildComponent(*fxPage);
     addChildComponent(*outPage);
@@ -2510,6 +2521,11 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         float* outR = buf.getWritePointer(1, info.startSample + done);
         const float* in[2] { outL, outR };  // input samples arrive in the same buffer, read before written
         take.push(in, n);
+        for (size_t s = 0; s < heard.size(); ++s)
+        {
+            const auto r = juce::FloatVectorOperations::findMinAndMax(in[s], n);
+            heard[s].store(juce::jmax(heard[s].load(std::memory_order_relaxed), -r.getStart(), r.getEnd()), std::memory_order_relaxed);
+        }
         board.render(bL, bR, xL, xR, n, rate);
         if (music) bed.render(tL, tR, n, rate);
         mixer.process(in, 2, outL, outR, mL, mR, bL, bR, xL, xR, n, music ? tL : nullptr, music ? tR : nullptr);
@@ -2554,7 +2570,9 @@ void MainComponent::resized()
     skinBtn.setBounds(flags.getX() - 4 - 44, 9, 44, 40);
     helpBtn.setBounds(flags.getX() - 4 - 88, 9, 44, 40);
     if (rain != nullptr) rain->setBounds(0, 60, kRail, getHeight() - 60);
-    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, helpBtn.getX() - 8 - kRail - 24, kHeader);
+    findBtn.setBounds(flags.getX() - 4 - 132, 9, 44, 40);
+    findBtn.setVisible(findBtn.getX() >= brand.getRight());  // a small window with an update to say: the keyboard still opens it
+    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, findBtn.getX() - 8 - kRail - 24, kHeader);
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     forumPage->setBounds(body);
     heading.setBounds(body.removeFromTop(36));
@@ -2624,24 +2642,121 @@ void MainComponent::mouseDoubleClick(const juce::MouseEvent& e)
     if (e.y < kHeader) toggleMaximise();
 }
 
-// Alt+1..7 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
+// Ctrl+K search, Alt+1..7 tabs, Space stop sounds, F listen, M mute input 1. Soundboard keys are polled in timerCallback.
 void MainComponent::showMuteKey()
 {
     mixPage->strips[0]->keyBtn.setButtonText(muteCapture ? tx("Appuie sur une touche…")
-                                             : muteKey > 0 ? tx("Couper : ") + juce::KeyPress(muteKey).getTextDescription().toUpperCase()
-                                                           : tx("+ Touche pour couper"));
+                                             : muteKey > 0 ? (muteMode == holdToTalk ? tx("Parler : ") : muteMode == pressToMute ? tx("Micro : ") : tx("Couper : ")) + juce::KeyPress(muteKey).getTextDescription().toUpperCase()
+                                                           : tx("+ Touche du micro"));
+}
+
+void MainComponent::setMicKey(int code, int mode)
+{
+    quiet = false;
+    props->setValue("muteKey", muteKey = code);
+    props->setValue("muteMode", muteMode = mode);
+    showMuteKey();
+}
+
+void MainComponent::micMenu()
+{
+    juce::PopupMenu m;
+    m.addItem(1, tx("Maintenir la touche pour couper"), true, muteKey > 0 && muteMode == holdToMute);
+    m.addItem(2, tx("Appuyer pour couper, puis pour rouvrir"), true, muteKey > 0 && muteMode == pressToMute);
+    m.addItem(3, tx("Maintenir la touche pour parler"), true, muteKey > 0 && muteMode == holdToTalk);
+    if (muteKey > 0)
+    {
+        m.addSeparator();
+        m.addItem(4, tx("Changer de touche"));
+        m.addItem(5, tx("Enlever la touche"));
+    }
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(mixPage->strips[0]->keyBtn).withStandardItemHeight(34), [self = juce::Component::SafePointer<MainComponent>(this)](int r)
+    {
+        if (self == nullptr || r == 0) return;
+        if (r == 5) return self->setMicKey(0, holdToMute);
+        if (r <= 3) self->setMicKey(self->muteKey, r - 1);
+        if (r <= 3 && self->muteKey > 0) return;
+        self->muteCapture = true;
+        self->showMuteKey();
+        self->grabKeyboardFocus();
+    });
+}
+
+// 30 times a second, in a game too. It closes both inputs: some microphones come in on the two
+void MainComponent::micKey(bool typing)
+{
+    const bool down = muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey);
+    const auto now = juce::Time::getMillisecondCounter();
+    if (down) spoke = now;
+    if (muteMode == pressToMute && down && !micDown)
+    {
+        quiet = !quiet;
+        board.blip(!quiet);
+        bubble.say(quiet ? ui::hot : juce::Colour(0xff5ee6a8), [icon = quiet ? "mute" : "mic"](auto& g, auto box) { ui::drawIcon(g, icon, box, ui::dark); }, quiet ? tx("Micro coupé") : tx("Micro ouvert"));
+    }
+    micDown = down;
+    const bool cut = muteKey > 0 && !muteCapture && (muteMode == holdToMute ? down : muteMode == pressToMute ? quiet : now - spoke > 250);  // the last word is not cut
+    for (auto& s : mixer.strips) s.holdMute.store(cut);
+
+    // Speaking into a microphone closed and forgotten: said once each time
+    bool closed = false, loud = false, open = false;
+    for (size_t i = 0; i < heard.size(); ++i)
+    {
+        const float peak = heard[i].exchange(0.0f);
+        const bool shut = quiet || mixer.strips[i].mute.load();
+        closed = closed || shut;
+        if (shut) loud = loud || peak > 0.03f;
+        else open = open || peak > 0.003f;
+    }
+    if (!closed) { talked = 0; return; }
+    if (talked < 0) return;
+    talked = loud && !open ? talked + 1 : juce::jmax(0, talked - 1);
+    if (talked < 45) return;
+    talked = -1;
+    bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mute", box, ui::dark); }, tx("Tu parles, mais ton micro est coupé"), 3500);
+}
+
+// ---------------------------------------------------------------- "Chercher": everything the app has, by its name
+
+void MainComponent::find()
+{
+    if (barred || sheet != nullptr || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return;
+    std::vector<ui::Found> all;
+    auto add = [&](const juce::String& name, const juce::String& where, const juce::String& words, const char* icon, std::function<void()> go) { all.push_back({ name, where, words, icon, {}, std::move(go) }); };
+    for (auto& b : nav) add(tx(explained(b->tab).title), tx("Page"), tx(explained(b->tab).what), b->icon.toRawUTF8(), [this, t = b->tab] { selectTab(t); });
+    for (int i = 0; i < (int) ui::faces().size(); ++i)
+    {
+        const auto& f = ui::faces()[(size_t) i];
+        const bool on = voicePage->active(i), locked = !voicePage->allowed(i);
+        all.push_back({ tx(f.name), on ? tx("Déjà en place") : locked ? tx("Voix (Premium)") : tx("Mettre cette voix"), tx("voix personnage"), {}, juce::Colour(f.colour), [this, i] { if (!voicePage->active(i)) voicePage->choose(i); } });
+    }
+    for (int i = 0; i < board.size(); ++i)
+        add(board.clip(i).name, tx("Jouer ce son"), tx("son soundboard"), "play", [this, file = board.clip(i).file] { for (int k = 0; k < board.size(); ++k) if (board.clip(k).file == file) boardPage->trigger(k); });
+    add(tx("Réglage magique"), tx("Effets"), tx("micro bruit volume automatique"), "spark", [this] { selectTab(1); fxPage->magicBtn.triggerClick(); });
+    add(tx("Touche du micro"), tx("Mixeur"), tx("couper muet push to talk parler"), "mic", [this] { selectTab(0); micMenu(); });
+    add(tx("S'écouter"), tx("Appli"), tx("retour casque entendre ma voix"), "head", [this] { listen.triggerClick(); });
+    add(tx("Volume du casque"), tx("Sortie"), tx("son écoute périphérique"), "head", [this] { selectTab(2); });
+    add(tx("Micro et casque utilisés"), tx("Sortie"), tx("périphérique entrée sortie câble"), "mic", [this] { selectTab(2); });
+    add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
+    add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
+    add(tx("Attrape ça"), "Soundboard", tx("discord ami enregistrer dernières secondes"), "clip", [this] { selectTab(3); });
+    add(tx("Bass boost"), tx("Égaliseur"), tx("basses jeu casque"), "bass", [this] { selectTab(6); });
+    add(tx("Changer de thème"), tx("Appli"), tx("couleurs apparence terminal"), "palette", [this] { skinBtn.triggerClick(); });
+    add(tx("Mon compte"), tx("Appli"), tx("discord premium déconnexion grade"), "lock", [this] { accountMenu(); });
+    add(tx("Rechercher une mise à jour"), tx("Appli"), "version update", "down", [this] { updateBtn.triggerClick(); });
+    new ui::Finder(*this, std::move(all));
 }
 
 bool MainComponent::keyPressed(const juce::KeyPress& key)
 {
     if (barred) return false;
+    if (!muteCapture && key == juce::KeyPress('k', juce::ModifierKeys::commandModifier, 0)) { find(); return true; }
     if (muteCapture)
     {
         if (key != juce::KeyPress::escapeKey && (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || eqPage->isBound(key.getKeyCode()))) return true;  // a pad or a voice has it: pick another
-        muteKey = key == juce::KeyPress::escapeKey ? 0 : key.getKeyCode();
         muteCapture = false;
-        props->setValue("muteKey", muteKey);
-        showMuteKey();
+        micDown = true;  // the press that chooses it does not count as one
+        setMicKey(key == juce::KeyPress::escapeKey ? 0 : key.getKeyCode(), muteMode);
         return true;
     }
     if (boardPage->isBound(key.getKeyCode()) || voicePage->isBound(key.getKeyCode()) || eqPage->isBound(key.getKeyCode()) || (muteKey > 0 && key.getKeyCode() == muteKey)) return true;  // the poll handles it: do not also run a shortcut
@@ -2694,7 +2809,7 @@ void MainComponent::timerCallback()
     voicePage->pollKeys(typing);
     eqPage->pollKeys(typing);
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
-    mixer.strips[0].holdMute.store(muteKey > 0 && !muteCapture && !typing && vx::keyDown(muteKey));
+    micKey(typing);
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back

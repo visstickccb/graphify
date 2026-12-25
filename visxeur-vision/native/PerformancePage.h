@@ -1,6 +1,7 @@
 #pragma once
 #include "ClipsPage.h"
 #include "FpsView.h"
+#include "PingView.h"
 #include "GamesView.h"
 #include "TuneView.h"
 
@@ -55,30 +56,33 @@ struct PerformancePage : juce::Component, private juce::Timer
         addChildComponent(amd);
         addChildComponent(games);  // last: over the rest
         addChildComponent(fps);
+        addChildComponent(net);
         addChildComponent(tune);
         side.setInterceptsMouseClicks(false, true);
         side.pills.back()->setVisible(false);
-        show(0);
+        show(pc);
     }
 
-    // The PC's side, the games' or the test
+    enum Side { pc, itsGames, itsFps, itsNet, itsTune };
     void show(int which)
     {
         side.set(which);
-        games.setVisible(which == 1);
-        fps.setVisible(which == 2);
-        tune.setVisible(which == 3);
-        sub.setText(which == 1 ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
-                    : which == 2 ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
-                    : which == 3 ? tx("Ta carte un peu plus vite que d'origine.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
+        games.setVisible(which == itsGames);
+        fps.setVisible(which == itsFps);
+        net.setVisible(which == itsNet);
+        tune.setVisible(which == itsTune);
+        sub.setText(which == itsGames ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
+                    : which == itsFps ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
+                    : which == itsNet ? tx("Ton ping, et d'où viennent les coupures.")
+                    : which == itsTune ? tx("Ta carte un peu plus vite que d'origine.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
     }
 
-    // Shown to the Creator and the Staff first: nobody has tried it on a real card yet
+    // Shown to the Creator, the Co-Creator and the Staff first (Account::team): nobody has tried it on a real card yet
     void allowTuning(bool on)
     {
         if (side.pills.back()->isVisible() == on) return;
         side.pills.back()->setVisible(on);
-        if (!on && tune.isVisible()) show(0);
+        if (!on && tune.isVisible()) show(pc);
         resized();
     }
 
@@ -273,7 +277,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         auto r = getLocalBounds();
         auto head = r.removeFromTop(58);
         week.setBounds(head.removeFromRight(170).withSizeKeepingCentre(170, 50));
-        const int tabs = 4 * 96, seen = side.pills.back()->isVisible() ? tabs : tabs - 96;
+        const int tabs = 5 * 90, seen = side.pills.back()->isVisible() ? tabs : tabs - 90;
         const auto at = head.removeFromRight(seen).withSizeKeepingCentre(seen, 40);
         side.setBounds(at.getX() - 74, at.getY(), 74 + tabs, at.getHeight());  // 74: a Choice's title, empty here
         heading.setBounds(head.removeFromTop(36));
@@ -281,6 +285,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         r.removeFromTop(16);
         games.setBounds(r);
         fps.setBounds(r);
+        net.setBounds(r);
         tune.setBounds(r);
         tiles = r.removeFromTop(86);
         faster.setBounds(tiles.withTrimmedLeft(tiles.getWidth() - 160).withHeight(28).translated(-12, 10));  // in the screen's tile
@@ -311,6 +316,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     std::function<void(const juce::String&, vv::Mode)> onFaster;
     Pill week { tx("Ta semaine de jeu") };
     FpsView fps { props };
+    PingView net { props };
     TuneView tune;
 
 private:
@@ -320,7 +326,7 @@ private:
     std::array<std::unique_ptr<Switch>, kCalm + 1> win;
     std::array<bool, kCalm + 1> refusedHere {};
     std::array<std::unique_ptr<Switch>, 4> rows;
-    Choice side { {}, { "PC", tx("Jeux"), "Test FPS", "Overclock" }, [this](int i) { show(i); } };
+    Choice side { {}, { "PC", tx("Jeux"), tx("Test FPS"), tx("Réseau"), "Overclock" }, [this](int i) { show(i); } };
     GamesView games { props };
     const juce::Array<int> limits { 0, 60, 120, 144, 240 };
     Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };

@@ -10,7 +10,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -306,6 +306,61 @@ private:
                 const float up = ease((t - 0.25 - 0.13 * k) / 0.5) * out, h = juce::jmax(5.0f, high * tall[k] * up);
                 g.setColour(k == 4 ? cyan : cyan.withAlpha(0.4f));
                 g.fillRoundedRectangle(a.getX() + 24.0f + (float) k * (w + gap), base - h, w, h, juce::jmin(7.0f, h * 0.5f));
+            }
+        }
+        else if (i == finder)  // a word typed, and what it finds
+        {
+            const juce::String word = "satu";
+            const int typed = juce::jlimit(0, word.length(), (int) ((t - 0.5) / 0.22));
+            const float found = ease((t - 1.5) / 0.3) * out;
+            auto box = a.withSizeKeepingCentre(a.getWidth() - 32.0f, 172.0f);
+            g.setColour(raised);
+            g.fillRoundedRectangle(box, 14.0f);
+            auto field = box.removeFromTop(48.0f).reduced(14.0f, 0.0f);
+            drawIcon(g, "search", field.removeFromLeft(20.0f).withSizeKeepingCentre(18.0f, 18.0f), cyan, 1.9f);
+            g.setColour(text.withAlpha(out));
+            g.setFont(font(16.0f, true));
+            g.drawText(word.substring(0, typed), field.withTrimmedLeft(12.0f), juce::Justification::centredLeft, false);
+            g.setColour(juce::Colours::white.withAlpha(0.08f));
+            g.fillRect(box.withHeight(1.0f));
+            box = box.withTrimmedTop(8.0f).reduced(8.0f, 0.0f);
+            const std::pair<const char*, juce::Colour> rows[] { { "sliders", cyan }, { "film", muted }, { "sun", muted } };
+            for (int k = 0; k < 3; ++k)
+            {
+                auto r = box.removeFromTop(37.0f).reduced(0.0f, 1.0f);
+                const float in = juce::jlimit(0.0f, 1.0f, found * 2.0f - 0.35f * (float) k);
+                if (k == 0) { g.setColour(cyan.withAlpha(0.16f * in)); g.fillRoundedRectangle(r, 9.0f); }
+                r = r.reduced(10.0f, 0.0f);
+                drawIcon(g, rows[k].first, r.removeFromLeft(18.0f).withSizeKeepingCentre(16.0f, 16.0f), rows[k].second.withAlpha(in), 1.7f);
+                r = r.withTrimmedLeft(12.0f);
+                g.setColour(text.withAlpha(in * (k == 0 ? 1.0f : 0.25f)));
+                if (k == 0) { g.setFont(font(14.0f, true)); g.drawText("Saturation", r, juce::Justification::centredLeft, false); }
+                else g.fillRoundedRectangle(r.withWidth(r.getWidth() * (k == 1 ? 0.6f : 0.42f)).withSizeKeepingCentre(r.getWidth() * (k == 1 ? 0.6f : 0.42f), 8.0f), 4.0f);
+            }
+        }
+        else if (i == net)  // the answers of three cities, one after the other
+        {
+            static constexpr std::pair<const char*, int> cities[] { { "Paris", 14 }, { "Londres", 22 }, { "Virginie", 96 } };
+            auto r = a.reduced(22.0f, 18.0f);
+            const float h = r.getHeight() / 3.0f;
+            for (int k = 0; k < 3; ++k)
+            {
+                auto line = r.removeFromTop(h);
+                auto words = line.removeFromTop(26.0f);
+                g.setFont(font(15.0f, true));
+                g.setColour(text);
+                g.drawText(tx(cities[k].first), words, juce::Justification::centredLeft, false);
+                const float in = ease((t - 0.4 - 0.35 * k) / 1.4) * out;
+                g.setColour(k == 0 ? cyan : muted);
+                g.drawText(juce::String(juce::roundToInt(in * (float) cities[k].second)) + " ms", words, juce::Justification::centredRight, false);
+                line = line.removeFromTop(juce::jmin(26.0f, line.getHeight() - 8.0f));
+                const float w = line.getWidth() / 24.0f;
+                for (int n = 0; n < 24; ++n)
+                {
+                    const float tall = line.getHeight() * juce::jmin(1.0f, std::sqrt((float) (cities[k].second + (n * 7 + k * 5) % 6) / 110.0f)) * ease(in * 24.0 - n);
+                    g.setColour(cyan.withAlpha(tall > 0.0f ? (k == 0 ? 0.9f : 0.45f) : 0.12f));
+                    g.fillRoundedRectangle(line.getX() + w * (float) n, line.getBottom() - juce::jmax(2.0f, tall), w - 2.0f, juce::jmax(2.0f, tall), 1.0f);
+                }
             }
         }
         else if (i == fps)  // two runs of a game: before, then after

@@ -15,6 +15,7 @@
 #include "WeekPage.h"
 #include "Games.h"
 #include "Explain.h"
+#include "Finder.h"
 
 namespace ui
 {
@@ -918,6 +919,9 @@ MainComponent::MainComponent()
     helpBtn = std::make_unique<ui::HeadButton>("help", tx("À quoi sert cette page ?"));
     helpBtn->onClick = [this] { explain(); };
     addAndMakeVisible(*helpBtn);
+    findBtn = std::make_unique<ui::HeadButton>("search", tx("Chercher (Ctrl + K)"));
+    findBtn->onClick = [this] { find(); };
+    addAndMakeVisible(*findBtn);
 
     // Leftover of the last in-app update (Windows lets a running exe be renamed, not deleted)
     const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
@@ -1128,6 +1132,7 @@ void MainComponent::undo(bool back)
 bool MainComponent::keyPressed(const juce::KeyPress& k)
 {
     using M = juce::ModifierKeys;
+    if (k == juce::KeyPress('k', M::commandModifier, 0)) { find(); return true; }
     if (tab != 0 || sheet != nullptr || sight != nullptr || guide != nullptr || news != nullptr || look != nullptr || week != nullptr) return false;
     if (k == juce::KeyPress('z', M::commandModifier, 0)) { undo(); return true; }
     if (k == juce::KeyPress('y', M::commandModifier, 0) || k == juce::KeyPress('z', M::commandModifier | M::shiftModifier, 0)) { undo(false); return true; }
@@ -1364,9 +1369,9 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
-            { ui::NewsPage::screen, tx("Étiré automatique"), tx("Premium : lie ta résolution à un jeu. Tu le lances, l'écran s'étire. Tu le fermes, il revient comme avant."), tx("Choisir mon jeu"), [this] { selectTab(3); } },
-            { ui::NewsPage::themes, tx("Galaxie et Or"), tx("Deux nouveaux thèmes : Galaxie pour les Boosters, Or pour le Premium."), tx("Voir les thèmes"), [this] { skinBtn->triggerClick(); } },
-            { ui::NewsPage::pointer, tx("Étoile et Éclair"), tx("Deux nouveaux curseurs, et des clips de 3 minutes : l'Étoile et les longs clips pour les Boosters, tout pour le Premium."), tx("Voir les curseurs"), [this] { selectTab(9); } } }
+            { ui::NewsPage::finder, tx("Tout trouver"), tx("Appuie sur Ctrl + K et écris ce que tu cherches : un réglage, un profil, une page. Entrée, et tu y es."), tx("Essayer"), [this] { find(); } },
+            { ui::NewsPage::net, tx("Test réseau"), tx("Ça lague ? En six secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet, et quelle région choisir."), tx("Tester ma connexion"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsNet); } },
+            { ui::NewsPage::screen, tx("Étiré automatique"), tx("Premium : lie ta résolution à un jeu. Tu le lances, l'écran s'étire. Tu le fermes, il revient comme avant."), tx("Choisir mon jeu"), [this] { selectTab(3); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -2013,19 +2018,21 @@ void MainComponent::shareMenu()
     m.addItem(4, tx("Publier sur le forum  (Premium)"));
     m.addSeparator();
     m.addItem(5, tx("J'ai un code…"));
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shareBtn).withStandardItemHeight(36), [this](int r)
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shareBtn).withStandardItemHeight(36), [this](int r) { share(r); });
+}
+
+void MainComponent::share(int r)
+{
+    if (r >= 1 && r <= 3 && effective() == vv::defaults() && !(r == 2 && vision->on.getToggleState()))
     {
-        if (r >= 1 && r <= 3 && effective() == vv::defaults() && !(r == 2 && vision->on.getToggleState()))
-        {
-            dialog(tx("Partager"), tx("Tes réglages sont au neutre : choisis d'abord un profil, ou bouge un réglage."), { "OK" });
-            return;
-        }
-        if (r == 1) makeCode();
-        if (r == 2) makePoster();
-        if (r == 3) exportObs();
-        if (r == 4) forumShare();
-        if (r == 5) useCode();
-    });
+        dialog(tx("Partager"), tx("Tes réglages sont au neutre : choisis d'abord un profil, ou bouge un réglage."), { "OK" });
+        return;
+    }
+    if (r == 1) makeCode();
+    if (r == 2) makePoster();
+    if (r == 3) exportObs();
+    if (r == 4) forumShare();
+    if (r == 5) useCode();
 }
 
 void MainComponent::makeCode()
@@ -2352,7 +2359,7 @@ void MainComponent::applyAccount()
             ui::pickSkin(ui::skins[0]);
             self->reskin();
         });
-    performancePage->allowTuning(account->grade() == "ceo" || account->grade() == "staff");
+    performancePage->allowTuning(account->team());
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
                                                : tx("Se connecter avec Discord"));
@@ -2589,7 +2596,12 @@ void MainComponent::resized()
     flags.setBounds(updateBtn.getX() - 4 - 44 - 6 - 68, 9, 68, 40);
     if (skinBtn != nullptr) skinBtn->setBounds(flags.getX() - 4 - 44, 9, 44, 40);
     if (helpBtn != nullptr) helpBtn->setBounds(flags.getX() - 4 - 88, 9, 44, 40);
-    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, flags.getX() - 100 - kRail - 24, kHeader);
+    if (findBtn != nullptr)
+    {
+        findBtn->setBounds(flags.getX() - 4 - 132, 9, 44, 40);
+        findBtn->setVisible(findBtn->getX() >= brand.getRight());  // a small window with an update to say: the keyboard still opens it
+    }
+    if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, flags.getX() - 144 - kRail - 24, kHeader);
 
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     for (juce::Component* page : { (juce::Component*) forumPage.get(), (juce::Component*) keysPage.get(), (juce::Component*) resolutionPage.get(), (juce::Component*) pointerPage.get(),
@@ -2813,6 +2825,62 @@ void MainComponent::reskin()
 void MainComponent::explain()
 {
     juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(ui::explained(tab)), helpBtn->getBounds(), this);
+}
+
+// ---------------------------------------------------------------- "Chercher": everything the app has, by its name
+
+void MainComponent::find()
+{
+    if (barred || sheet != nullptr || sight != nullptr || guide != nullptr || news != nullptr || look != nullptr || week != nullptr || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return;
+    std::vector<ui::Found> all;
+    auto add = [&](const juce::String& name, const juce::String& where, const juce::String& words, const char* icon, std::function<void()> go) { all.push_back({ name, where, words, icon, {}, std::move(go) }); };
+    for (auto& b : nav)
+        if (b->tab >= 0) add(tx(ui::explained(b->tab).title), tx("Page"), tx(ui::explained(b->tab).what), b->icon.toRawUTF8(), [this, t = b->tab] { selectTab(t); });
+    using P = ui::PerformancePage;
+    auto side = [this](int which) { return [this, which] { selectTab(4); performancePage->show(which); }; };
+    add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
+    add(tx("Mode potato"), "Performance", tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", side(P::itsGames));
+    add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
+    add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));
+    if (account->team()) add("Overclock", "Performance", tx("carte graphique MHz nvidia amd"), "flame", side(P::itsTune));
+    for (auto& o : vv::windowsOptions) add(tx(o.label), "Performance", tx(o.detail), "gauge", side(P::pc));
+    for (auto& d : deeds())
+        if (d.id != "wheel" && d.id != "compare" && d.id != "fps")
+            all.push_back({ d.name, d.hint, d.id.startsWith("p:") ? tx("profil") : d.id.startsWith("x:") ? tx("réticule viseur") : tx("activer arrêter"), d.id.startsWith("x:") ? "cross" : "", d.colour, [this, id = d.id] { act(id); } });
+    for (auto& s : vv::sections)
+        for (int i = s.first; i < s.end; ++i) add(tx(vv::params[(size_t) i].label), tx(s.title), ui::helpOf(i), "sliders", [this, i] { reveal(i); });
+    add(tx("Intensité du profil"), tx("Filtre"), tx("force plus doux"), "sliders", [this] { reveal(-1); });
+    add(tx("Mode daltonien"), tx("Filtre"), tx("couleurs protanopie deutéranopie tritanopie"), "half", [this] { reveal(vv::count); });
+    add(tx("Copier le look d'une image…"), tx("Filtre"), tx("photo capture"), "picture", [this] { openLook(); });
+    add(tx("Régler pour mes yeux"), tx("Filtre"), tx("test de vision nuit sombre"), "moon", [this] { selectTab(0); openSight(); });
+    add(tx("Me régler avec 3 questions"), tx("Filtre"), tx("guide aide débuter"), "spark", [this] { openGuide(); });
+    add(tx("J'ai un code…"), tx("Filtre"), tx("profil importer"), "note", [this] { share(5); });
+    add(tx("Créer un code à donner"), tx("Partager"), tx("profil ami"), "note", [this] { share(1); });
+    add(tx("Image avant / après"), tx("Partager"), tx("photo poster"), "picture", [this] { share(2); });
+    add(tx("Filtre pour OBS (live et vidéo)"), tx("Partager"), "lut cube stream", "live", [this] { share(3); });
+    add(tx("Ta semaine de jeu"), "Performance", tx("temps heures statistiques"), "star", [this] { openWeek(); });
+    add(tx("Changer de thème"), tx("Appli"), tx("couleurs apparence terminal"), "palette", [this] { skinBtn->triggerClick(); });
+    add(tx("Mon compte"), tx("Appli"), tx("discord premium déconnexion grade"), "lock", [this] { accountMenu(); });
+    add(tx("Rechercher une mise à jour"), tx("Appli"), "version update", "down", [this] { updateBtn.triggerClick(); });
+    add(tx("Nouveautés"), tx("Appli"), "version", "spark", [this] { openNews(false); });
+    add(tx("Votre avis compte"), tx("Appli"), tx("note étoiles idée problème"), "star", [this] { reviewPanel(); });
+    new ui::Finder(*this, std::move(all));
+}
+
+void MainComponent::reveal(int param)
+{
+    selectTab(0);
+    int y = param < 0 ? 0 : editor->blind.getY();
+    for (auto& c : editor->cards)
+        for (auto& r : c->rows)
+        {
+            if (r->id != param) continue;
+            if (c->locked) { c->onLocked(); return; }
+            if (c->folded) { c->folded = false; c->step(1.0f); }
+            y = c->getY() + r->getY() - 60;
+            r->pick();
+        }
+    editorView.setViewPosition(0, y);
 }
 
 // "Terminal": what was just done, as a command at the top
@@ -3107,7 +3175,7 @@ std::vector<ui::Deed> MainComponent::deeds() const
         { "less", tx("Plus doux"), tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %", "down", juce::Colour(0xffb3a1ff) },
         { "last", tx("Profil précédent"), tx(names().contains(previous) ? previous : customName()), "back", juce::Colour(0xff7fd0ff) },
         { "clip", tx("Sauver le clip"), tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
-        { "fps", "Test FPS", fpsQuit != nullptr ? tx("Arrêter") : tx("20 secondes"), "gauge", juce::Colour(0xff5fd0c5), fpsQuit != nullptr },
+        { "fps", tx("Test FPS"), fpsQuit != nullptr ? tx("Arrêter") : tx("20 secondes"), "gauge", juce::Colour(0xff5fd0c5), fpsQuit != nullptr },
         { "cross", tx("Réticule"), aims ? tx("Cacher") : tx("Afficher"), "cross", juce::Colour(0xff5ee6a8), aims } };
     for (auto& n : names())
     {

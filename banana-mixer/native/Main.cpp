@@ -102,6 +102,8 @@ private:
             getContentComponent()->grabKeyboardFocus();
         }
 
+        bool keyPressed(const juce::KeyPress& k) override { return getContentComponent()->keyPressed(k); }  // nothing clicked yet: the shortcuts work all the same
+
         void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
     };
 
