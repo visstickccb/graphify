@@ -20,6 +20,7 @@ public:
         return site;
     }
     static constexpr const char* defaultInvite = "https://discord.gg/G4hnhakaYt";
+    static juce::String address() { return juce::String(defaultInvite).fromFirstOccurrenceOf("://", false, false); }  // as written on a picture
 
     explicit Account(juce::PropertiesFile& p) : props(p)
     {

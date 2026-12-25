@@ -1,4 +1,5 @@
 #pragma once
+#include "Account.h"
 #include "Icons.h"
 #include "Auto.h"
 #include "Sounds.h"
@@ -102,10 +103,11 @@ struct Preview : juce::Component
         g.setColour(text);
         g.setFont(font(18.0f, true));
         g.drawText("VX OPTIC", mark.withTrimmedLeft(52.0f), juce::Justification::centredLeft, false);
+        g.setColour(juce::Colours::white.withAlpha(0.8f));
+        g.setFont(font(13.0f));
+        g.drawText(vx::Account::address(), juce::Rectangle<float>(w, h).reduced(28.0f, 20.0f), juce::Justification::bottomLeft, false);
         if (!ownPicture())
         {
-            g.setColour(juce::Colours::white.withAlpha(0.8f));
-            g.setFont(font(13.0f));
             g.drawText(tx("Rust © Facepunch Studios"), juce::Rectangle<float>(w, h).reduced(28.0f, 20.0f), juce::Justification::bottomRight, false);
         }
         return img;

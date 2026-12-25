@@ -1,4 +1,5 @@
 #pragma once
+#include "Account.h"
 #include "Glass.h"
 #include "Icons.h"
 #include "Sounds.h"
@@ -100,6 +101,18 @@ inline void drawWeek(juce::Graphics& g, juce::Rectangle<float> r, const Week& we
     }
 }
 
+// The bottom of every vertical picture: the app's name and where to get it
+inline void signPicture(juce::Graphics& g)
+{
+    drawEye(g, { 90.0f, 1700.0f, 84.0f, 84.0f }, 0.7f, cyan);
+    g.setColour(text);
+    g.setFont(font(40.0f, true));
+    g.drawText("VX OPTIC", 196, 1692, 500, 56, juce::Justification::centredLeft, false);
+    g.setColour(muted);
+    g.setFont(font(28.0f));
+    g.drawText(tx("Gratuit") + juce::String::fromUTF8(" · ") + vx::Account::address(), 196, 1744, 794, 44, juce::Justification::centredLeft, false);
+}
+
 // The same, as a vertical picture for a story or TikTok
 inline juce::Image weekPicture(const Week& week)
 {
@@ -111,10 +124,7 @@ inline juce::Image weekPicture(const Week& week)
     g.setFont(font(84.0f, true));
     g.drawText(tx("Ma semaine de jeu"), 90, 200, 900, 100, juce::Justification::centredLeft, false);
     drawWeek(g, { 90.0f, 360.0f, 900.0f, 1290.0f }, week, 2.1f, 1.0f, true);
-    drawEye(g, { 90.0f, 1700.0f, 84.0f, 84.0f }, 0.7f, cyan);
-    g.setColour(text);
-    g.setFont(font(40.0f, true));
-    g.drawText("VX OPTIC", 196, 1700, 500, 84, juce::Justification::centredLeft, false);
+    signPicture(g);
     return out;
 }
 

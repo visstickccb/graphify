@@ -506,6 +506,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Jeu", "Game" },
             { "Chaud", "Warm" },
             { "Froid", "Cold" },
+            { "Gratuit", "Free" },
             { "Vif", "Vivid" },
             { "Désaturé", "Muted" },
             { "Mode nuit", "Night mode" },

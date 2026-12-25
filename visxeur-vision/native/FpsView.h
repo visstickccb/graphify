@@ -115,10 +115,7 @@ inline juce::Image fpsPicture(const FpsPair& p)
     g.setFont(font(84.0f, true));
     g.drawText(tx("Mes FPS, prouvés"), 90, 200, 900, 100, juce::Justification::centredLeft, false);
     drawFps(g, { 90.0f, 360.0f, 900.0f, 1270.0f }, p, 1.9f, 1.0f, true);
-    drawEye(g, { 90.0f, 1700.0f, 84.0f, 84.0f }, 0.7f, cyan);
-    g.setColour(text);
-    g.setFont(font(40.0f, true));
-    g.drawText("VX OPTIC", 196, 1700, 500, 84, juce::Justification::centredLeft, false);
+    signPicture(g);
     return out;
 }
 
