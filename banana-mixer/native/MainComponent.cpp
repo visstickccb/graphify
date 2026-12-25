@@ -2734,11 +2734,12 @@ void MainComponent::checkUpdate(bool manual)
         if (auto* assets = r["assets"].getArray())
             for (auto& a : *assets)
                 if (a["name"].toString().endsWithIgnoreCase(".exe")) url = a["browser_download_url"].toString();
-        juce::MessageManager::callAsync([self, manual, tag, url]
+        juce::MessageManager::callAsync([self, manual, tag, url, offline = st == 0]
         {
             if (self == nullptr) return;
             auto& m = *self;
             m.updateBusy = false;
+            m.updateTimer.startTimer(offline ? 30 * 1000 : 60 * 60 * 1000);  // started with Windows, before the connection: ask again soon
             if (tag.isEmpty() && !manual) return m.showUpdate();  // no connection: what was known still holds
             const auto mine = juce::JUCEApplication::getInstance()->getApplicationVersion();
             const bool newer = url.isNotEmpty() && versionKey(tag) > versionKey(mine);

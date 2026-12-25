@@ -63,15 +63,16 @@ if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 # A newer version while the app is only near the clock: the line at the top of the screen. This copy asks a stand-in for GitHub
 $new = '{"tag_name":"v9.9.9","assets":[{"name":"VisxeurAudio.exe","browser_download_url":"https://github.com/visstickccb/graphify/releases/download/v9.9.9/VisxeurAudio.exe"}]}'
 New-Item -ItemType Directory -Force web, maj | Out-Null; [IO.File]::WriteAllText("$PWD\web\latest", $new)
-$web = Start-Process python '-m', 'http.server', '8798', '--bind', '127.0.0.1', '--directory', 'web' -PassThru -WindowStyle Hidden
 $latin = [Text.Encoding]::GetEncoding(28591); $exe = $latin.GetString([IO.File]::ReadAllBytes("$PWD\out\VisxeurAudio.exe"))
 $from = 'https://api.github.com/repos/visstickccb/graphify/releases/latest'; $to = 'http://127.0.0.1:8798/latest?'.PadRight($from.Length, 'x')
 "address found: $($exe.Contains($from))"
 [IO.File]::WriteAllBytes("$PWD\maj\VisxeurAudio.exe", $latin.GetBytes($exe.Replace($from, $to)))
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowW(string c,string n);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr h,int i);}'
 Add-Type -AssemblyName System.Drawing
-$v = Start-Process maj\VisxeurAudio.exe '--minimized' -PassThru
-$h = [IntPtr]::Zero; for ($i = 0; $i -lt 100 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $h = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) }
+# The connection comes after the app, as when Windows starts: it asks again by itself
+$v = Start-Process maj\VisxeurAudio.exe '--minimized' -PassThru; Start-Sleep 6
+$web = Start-Process python '-m', 'http.server', '8798', '--bind', '127.0.0.1', '--directory', 'web' -PassThru -WindowStyle Hidden
+$h = [IntPtr]::Zero; for ($i = 0; $i -lt 300 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 200; $h = [W]::FindWindowW('VisxeurOverlay', [NullString]::Value) }
 Start-Sleep 1; $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 $pink = 0
 if ($r.r -gt $r.l) {
