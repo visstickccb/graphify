@@ -72,7 +72,7 @@ struct LivePage : juce::Component, private juce::Timer
     void visibilityChanged() override
     {
         if (isVisible()) startTimer(1000);
-        else { stopTimer(); forget(); }
+        else { stopTimer(); mirror(); forget(); }
     }
 
     void resized() override
@@ -88,6 +88,9 @@ struct LivePage : juce::Component, private juce::Timer
         phones = r.removeFromRight(juce::jmin(r.getWidth() * 11 / 20, juce::roundToInt((float) r.getHeight() * 1.3f)));
         r.removeFromRight(14);
         panel = r;
+        auto p = phones.reduced(20, 16).withTrimmedBottom(30);
+        const int wide = juce::jmin(p.getWidth(), p.getHeight() * 16 / 9);
+        seen = p.withSizeKeepingCentre(wide, wide * 9 / 16);
 
         auto c = panel.reduced(22, 18);
         state.setBounds(c.removeFromTop(44));
@@ -112,7 +115,7 @@ struct LivePage : juce::Component, private juce::Timer
     void paint(juce::Graphics& g) override
     {
         for (auto& r : { panel, phones, guide }) paintCard(g, r.toFloat());
-        paintPhones(g);
+        if (wasOn) paintMirror(g); else paintPhones(g);
         const auto lines = help();
         auto r = steps.toFloat();
         const float gap = 18.0f, w = (r.getWidth() - 2.0f * gap) / 3.0f;
@@ -145,20 +148,64 @@ private:
         return { tx("Clique sur « Ouvrir VX Live » en haut."), tx("Dans TikTok LIVE Studio : ajoute une source, « Capture de fenêtre », puis choisis « VX Live »."), tx("Retire la capture du jeu : VX Live la remplace, avec ton filtre.") };
     }
 
-    void timerCallback() override { if (isShowing()) show(); }
+    void timerCallback() override
+    {
+        if (isShowing() && (getTimerInterval() == 1000 || ++ticks % 10 == 0)) show();
+        mirror();
+        const int next = wasOn && isShowing() ? 100 : 1000;  // often only while there is a picture to keep in its place
+        if (next != getTimerInterval()) startTimer(next);
+    }
+
+    // The window as viewers get it, over `seen`. Windows draws it above everything of ours: gone as soon as a menu or a panel comes over it
+    void mirror()
+    {
+        auto* top = getTopLevelComponent();
+        auto* peer = getPeer();
+        const auto r = top->getLocalArea(this, seen);
+        bool clear = wasOn && isShowing() && !window.refused();
+        for (auto p : { r.getCentre(), r.getTopLeft(), r.getTopRight().translated(-1, 0), r.getBottomLeft().translated(0, -1), r.getBottomRight().translated(-1, -1) })
+            clear = clear && top->getComponentAt(p) == this;
+        window.mirror(peer != nullptr ? peer->getNativeHandle() : nullptr, clear ? (r.toDouble() * peer->getPlatformScaleFactor()).toNearestInt() : juce::Rectangle<int>());
+    }
+
+    void paintMirror(juce::Graphics& g)
+    {
+        g.setColour(juce::Colours::black);
+        g.fillRect(seen);
+        g.setFont(font(13.5f));
+        g.setColour(juce::Colours::white.withAlpha(0.6f));
+        g.drawText(tx("L'image arrive…"), seen, juce::Justification::centred, false);
+        g.setColour(cyan);
+        g.drawRect(seen.expanded(2), 2);
+        g.setColour(text);
+        g.setFont(font(13.0f, true));
+        g.drawText(tx("Ce que voient tes viewers, en direct"), seen.withY(seen.getBottom() + 8).withHeight(22), juce::Justification::centred, false);
+    }
+
+    // Why Windows refuses, and what to do about it
+    static juce::String reason(long answer)
+    {
+        switch ((juce::uint32) answer)
+        {
+            case 0x887a0004: return tx("Mauvaise carte graphique. Windows, Écran, Graphiques : mets VX Optic en « Économie d'énergie », puis relance-le.");  // DXGI_ERROR_UNSUPPORTED
+            case 0x887a0022: return tx("Trop de logiciels copient déjà cet écran. Ferme Medal, un partage Discord ou un autre enregistreur.");              // DXGI_ERROR_NOT_CURRENTLY_AVAILABLE
+            default: return tx("Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.") + " (" + juce::String::toHexString((int) answer) + ")";
+        }
+    }
 
     void show()
     {
         const bool on = window.isOpen();
+        if (on != wasOn) { wasOn = on; repaint(phones); }
         open.setButtonText(on ? tx("Fermer VX Live") : tx("Ouvrir VX Live"));
         open.setToggleState(!on, juce::dontSendNotification);
         size.set(height() > 720 ? 1 : 0);
         rate.set(fps() > 30 ? 1 : 0);
         const int now = window.pictures();
-        const bool bad = failed || (on && window.refused());
+        const bool bad = failed || (on && window.refused() != 0);
         state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);
         state.setText(failed ? tx("Windows a refusé d'ouvrir la fenêtre. Réessaie.")
-                      : bad ? tx("Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.")
+                      : bad ? reason(window.refused())
                       : on && !filtering() ? tx("Ouverte, mais le filtre est arrêté : tes viewers voient le jeu normal.")
                       : on ? tx("Ouverte. Choisis « VX Live » dans ton logiciel de live.") + (before > 0 && now > before ? "\n" + juce::String(now - before) + tx(" images par seconde") : juce::String())
                       : tx("Fermée : rien ne tourne, rien n'est capturé."), juce::dontSendNotification);
@@ -221,8 +268,8 @@ private:
     ScreenMap screens;
     vv::Values look = vv::defaults();
     std::array<juce::Image, 2> pictures;
-    juce::Rectangle<int> panel, phones, guide, steps;
-    int app = 0, before = 0;  // before: pictures at the last second
-    bool failed = false;
+    juce::Rectangle<int> panel, phones, guide, steps, seen;
+    int app = 0, before = 0, ticks = 0;  // before: pictures at the last second
+    bool failed = false, wasOn = false;
 };
 }

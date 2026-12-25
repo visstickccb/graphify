@@ -69,6 +69,19 @@ void lowFootprint(bool on)
         f(GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &eco, sizeof(eco));
 }
 
+// Windows only lets the screen be copied (VX Live, clips, FPS test) by a program on the card that drives it: the small one, which also leaves the
+// big one to the game. A card the player chose in Windows' settings stays
+void useScreenCard()
+{
+    const wchar_t* const list = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
+    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName();
+    wchar_t now[256] {};
+    DWORD size = sizeof(now);
+    if (RegGetValueW(HKEY_CURRENT_USER, list, me.toWideCharPointer(), RRF_RT_REG_SZ, nullptr, now, &size) == ERROR_SUCCESS && wcsstr(now, L"GpuPreference=") != nullptr) return;
+    const auto next = juce::String(now) + "GpuPreference=1;";
+    RegSetKeyValueW(HKEY_CURRENT_USER, list, me.toWideCharPointer(), REG_SZ, next.toWideCharPointer(), (DWORD) ((size_t) (next.length() + 1) * sizeof(wchar_t)));
+}
+
 juce::StringArray runningPrograms()
 {
     juce::StringArray out;
@@ -752,6 +765,7 @@ std::vector<DriverValue> nvidiaRead(const std::vector<uint32_t>& ids)
 bool nvidiaWrite(uint32_t id, const uint32_t* v) { if (v != nullptr) fakePanel[id] = *v; else fakePanel.erase(id); return true; }
 Panel amdScaling(bool&, bool) { return Panel::missing; }
 void lowFootprint(bool) {}
+void useScreenCard() {}
 void trimMemory() {}
 // The function keys, while our window has the keyboard
 bool keyHeld(int vk) { return vk >= 0x70 && vk < 0x7c && juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::F1Key + vk - 0x70); }

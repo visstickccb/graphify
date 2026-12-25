@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 1.11.0)
+project(VisxeurVision VERSION 1.11.1)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -28,7 +28,7 @@ target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juc
 
 if(WIN32)
     # Media Foundation is missing on the "N" editions of Windows: loaded on first use, so the app still starts there
-    target_link_libraries(VisxeurVision PRIVATE d3d11 dxgi d3dcompiler winmm mfplat mfreadwrite mfuuid delayimp)
+    target_link_libraries(VisxeurVision PRIVATE d3d11 dxgi dwmapi d3dcompiler winmm mfplat mfreadwrite mfuuid delayimp)
     target_link_options(VisxeurVision PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:d3dcompiler_47.dll)
 endif()
 

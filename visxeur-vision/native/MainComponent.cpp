@@ -1892,7 +1892,12 @@ void MainComponent::reviewPanel()
         o->setProperty("note", stars);
         o->setProperty("texte", words);
         o->setProperty("version", juce::JUCEApplication::getInstance()->getApplicationVersion());
-        account->call("/visxeur/api/avis", juce::var(o), [p](int st, juce::var r) { if (p != nullptr) p->done(st == 200 ? juce::String() : apiError(st, r)); });
+        account->call("/visxeur/api/avis", juce::var(o), [p, self = juce::Component::SafePointer<MainComponent>(this)](int st, juce::var r)
+        {
+            const bool gift = st == 200 && r.hasProperty("premium_fin");
+            if (gift && self != nullptr) self->account->refresh();
+            if (p != nullptr) p->done(st == 200 ? juce::String() : apiError(st, r), gift);
+        });
     };
     juce::CallOutBox::launchAsynchronously(std::move(panel), nav.back()->getBounds(), this);
 }

@@ -85,6 +85,7 @@ public:
             quit();
             return;
         }
+        vv::useScreenCard();
         // Started by Windows at login ("Application automatique"): filter on, straight to the tray icon
         window = std::make_unique<MainWindow>(getApplicationName(), !commandLine.contains("--minimized"));
         if (commandLine.contains("--fluid-test")) dynamic_cast<MainComponent*>(window->getContentComponent())->playAlone();

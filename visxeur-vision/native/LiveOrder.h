@@ -12,7 +12,7 @@ inline const wchar_t* const kLiveTitle = L"VX Live";
 struct LiveOrder
 {
     volatile long change, quit, shown;  // change: one more each time the look is new
-    volatile long drawn, trouble;       // written by the window: pictures so far, and 1 while Windows refuses the screen
+    volatile long drawn, trouble;       // written by the window: pictures so far, and Windows' answer while it refuses the screen
     unsigned long parent;               // the app's process: the window goes with it
     int width, height, fps;
     wchar_t device[32];

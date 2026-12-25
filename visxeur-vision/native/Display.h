@@ -25,6 +25,7 @@ bool setScaling(const juce::String& device, int s);
 
 // Low priority and Windows' efficiency mode for this process, so it never takes CPU time from a game. Off while the player uses the window
 void lowFootprint(bool on);
+void useScreenCard();  // on a PC with two graphics cards
 
 // Lower-case exe names of the programs running now (one snapshot, a few ms)
 juce::StringArray runningPrograms();

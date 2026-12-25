@@ -419,7 +419,7 @@ struct ReviewPanel : juce::Component
 
     void say(const juce::String& s, juce::Colour c) { note.setColour(juce::Label::textColourId, c); note.setText(s, juce::dontSendNotification); }
 
-    void done(const juce::String& error)
+    void done(const juce::String& error, bool gift = false)
     {
         if (error.isNotEmpty())
         {
@@ -431,7 +431,7 @@ struct ReviewPanel : juce::Component
         sent = true;
         send.setButtonText(tx("Merci !"));
         words.setEnabled(false);
-        say(tx("Ton avis est publié dans #avis-appli."), cyan);
+        say(gift ? tx("Cadeau : ton Premium est activé !") : tx("Ton avis est publié dans #avis-appli."), cyan);
     }
 
     juce::Rectangle<float> star(int i) const { return { 20.0f + (float) i * 50.0f, 52.0f, 44.0f, 44.0f }; }

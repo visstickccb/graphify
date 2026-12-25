@@ -215,6 +215,52 @@ int main(int, char** argv)
     pump(300);
     check("after it moved", night);
 
+    // A game in true ("exclusive") full screen: Windows may stop drawing every other window then. Said, not judged: this machine has no graphics card
+    {
+        look(none);
+        const HWND f = CreateWindowExW(0, c.lpszClassName, L"", WS_POPUP | WS_VISIBLE, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, c.hInstance, nullptr);
+        DXGI_SWAP_CHAIN_DESC d {};
+        d.BufferDesc.Width = (UINT) GetSystemMetrics(SM_CXSCREEN);
+        d.BufferDesc.Height = (UINT) GetSystemMetrics(SM_CYSCREEN);
+        d.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        d.BufferCount = 2;
+        d.OutputWindow = f;
+        d.Windowed = TRUE;
+        d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        d.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+        winrt::com_ptr<IDXGISwapChain> chain;
+        winrt::com_ptr<ID3D11Device> card;
+        winrt::com_ptr<ID3D11DeviceContext> context;
+        HRESULT hr = E_FAIL;
+        for (const auto kind : { D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP })
+            if (FAILED(hr)) hr = D3D11CreateDeviceAndSwapChain(nullptr, kind, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &d, chain.put(), card.put(), nullptr, context.put());
+        ShowWindow(g, SW_HIDE);
+        SetForegroundWindow(f);
+        const HRESULT full = SUCCEEDED(hr) ? chain->SetFullscreenState(TRUE, nullptr) : hr;
+        if (SUCCEEDED(full)) chain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, d.Flags);
+        const long before = o.drawn;
+        int seen = 0;
+        const auto end = FAILED(full) ? Shot() : filmed(live, 0, 4000, [&](int i)
+        {
+            winrt::com_ptr<ID3D11Texture2D> back;
+            winrt::com_ptr<ID3D11RenderTargetView> target;
+            if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(back.put()))) || FAILED(card->CreateRenderTargetView(back.get(), nullptr, target.put()))) return;
+            const float colour[4] { (float) (i % 100) / 100.0f, 0.2f, 0.8f, 1.0f };
+            context->ClearRenderTargetView(target.get(), colour);
+            if (SUCCEEDED(chain->Present(1, 0))) ++seen;
+        });
+        BOOL still = FALSE;
+        if (chain != nullptr) { chain->GetFullscreenState(&still, nullptr); chain->SetFullscreenState(FALSE, nullptr); }
+        std::printf("true full screen: %08x, kept %d, %d shown by the game, %ld drawn by VX Live, %d filmed, last %06x, trouble %08lx\n", (unsigned) full, still, seen, (long) o.drawn - before, came, end.at(0.5f, 0.5f), (unsigned long) o.trouble);
+        DestroyWindow(f);
+        ShowWindow(g, SW_SHOWNA);
+        redraw(g);
+        pump(1500);
+        check("after full screen", none);
+    }
+
     // Windows' colour effect (hue, colour blindness, no NVIDIA/AMD): is it in the copied picture already?
     left_ = RGB(60, 110, 40);
     MagInitialize();

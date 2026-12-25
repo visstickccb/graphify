@@ -1,5 +1,5 @@
 #pragma once
-#include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
 #include "LiveOrder.h"
 
 namespace vv
@@ -17,11 +17,13 @@ public:
     void show(bool visible);   // else it stays at the edge of the screen: it is filmed all the same
     void look(const Values& v);  // what the screen has now; costs nothing when it did not change
     int pictures() const;      // drawn since it is open
-    bool refused() const;      // Windows does not let this screen be copied
+    long refused() const;      // Windows' answer while it does not let this screen be copied, else 0
+    void mirror(void* appWindow, juce::Rectangle<int> place);  // what viewers get, drawn by Windows itself over this part of the app: it costs the app nothing. Empty: hidden
 
 private:
     LiveOrder* order = nullptr;
-    void *memory = nullptr, *process = nullptr;
+    void *memory = nullptr, *process = nullptr, *thumbnail = nullptr;
+    juce::Rectangle<int> mirrored;
     Values last = defaults();
     bool visible = false;
 };

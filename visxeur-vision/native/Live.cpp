@@ -4,6 +4,7 @@
 #if JUCE_WINDOWS
 #include "ScreenCopy.h"
 #include <d3dcompiler.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 
 namespace vv
@@ -42,6 +43,7 @@ bool LiveWindow::open(const juce::String& device, int height, int fps)
 
 void LiveWindow::close()
 {
+    mirror(nullptr, {});
     if (order != nullptr) { order->quit = 1; UnmapViewOfFile(order); }  // the window sees it at its next picture and keeps its own view until then
     if (process != nullptr) { WaitForSingleObject(process, 1000); CloseHandle(process); }
     if (memory != nullptr) CloseHandle(memory);
@@ -52,7 +54,30 @@ void LiveWindow::close()
 bool LiveWindow::isOpen() const { return process != nullptr && WaitForSingleObject(process, 0) == WAIT_TIMEOUT; }
 void LiveWindow::show(bool v) { visible = v; if (order != nullptr) order->shown = v; }
 int LiveWindow::pictures() const { return order != nullptr ? (int) order->drawn : 0; }
-bool LiveWindow::refused() const { return order != nullptr && order->trouble != 0; }
+long LiveWindow::refused() const { return order != nullptr ? order->trouble : 0; }
+
+void LiveWindow::mirror(void* app, juce::Rectangle<int> place)
+{
+    const HWND filmed = app != nullptr && isOpen() ? FindWindowW(kLiveClass, kLiveTitle) : nullptr;
+    if (filmed == nullptr)
+    {
+        if (thumbnail != nullptr) DwmUnregisterThumbnail(thumbnail);
+        thumbnail = nullptr;
+        return;
+    }
+    if (thumbnail == nullptr)
+    {
+        if (place.isEmpty() || FAILED(DwmRegisterThumbnail((HWND) app, filmed, &thumbnail))) { thumbnail = nullptr; return; }
+        mirrored = {};
+    }
+    else if (place == mirrored) return;
+    mirrored = place;
+    DWM_THUMBNAIL_PROPERTIES p {};
+    p.dwFlags = DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION;
+    p.fVisible = !place.isEmpty();
+    p.rcDestination = { place.getX(), place.getY(), place.getRight(), place.getBottom() };
+    DwmUpdateThumbnailProperties(thumbnail, &p);
+}
 
 void LiveWindow::look(const Values& v)
 {
@@ -346,7 +371,13 @@ int liveWindow()
             {
                 stage.reset();  // the old one leaves the window first
                 stage = std::make_unique<Stage>();
-                if (!stage->build(window, juce::String(o->device), o->width, o->height)) { stage.reset(); o->trouble = 1; retry = t + 1000.0; continue; }
+                if (!stage->build(window, juce::String(o->device), o->width, o->height)) 
+                {
+                    o->trouble = FAILED(stage->why) ? stage->why : E_FAIL;
+                    stage.reset();
+                    retry = t + 1000.0;
+                    continue;
+                }
                 change = o->change - 1;
             }
             o->trouble = 0;
@@ -380,7 +411,8 @@ void LiveWindow::close() { process = nullptr; }
 bool LiveWindow::isOpen() const { return process != nullptr; }
 void LiveWindow::show(bool v) { visible = v; }
 int LiveWindow::pictures() const { return process != nullptr ? (int) (juce::Time::getMillisecondCounter() * 60 / 1000) : 0; }
-bool LiveWindow::refused() const { return false; }
+long LiveWindow::refused() const { return 0; }
+void LiveWindow::mirror(void*, juce::Rectangle<int>) {}
 void LiveWindow::look(const Values& v) { last = v; }
 int liveWindow() { return 1; }
 }

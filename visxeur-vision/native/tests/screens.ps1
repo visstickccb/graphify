@@ -129,6 +129,17 @@ Shot "t-depart"
 Start-Sleep 4
 $step = [Math]::Min(74, [Math]::Floor(($h - 154) / 10))
 0..9 | ForEach-Object { Click ($left + 48) ($top + 72 + $_ * $step + 20); Shot "t-page$_" }
+# "VX Live" open: its picture, live, in the page; gone under a panel
+Click ($left + 48) ($top + 72 + 4 * $step + 20)
+Click ($left + $w - 130) ($top + 95)
+Start-Sleep 3
+Shot "t-live"
+Click ($left + $w - 598) ($top + 29)
+Shot "t-live-aide"
+Key 0x1B $true; Key 0x1B $false
+Start-Sleep 1
+Click ($left + $w - 130) ($top + 95)
+Shot "t-live-ferme"
 Click ($left + $w - 598) ($top + 29)
 Shot "t-aide"
 Key 0x1B $true; Key 0x1B $false

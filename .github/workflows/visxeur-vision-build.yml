@@ -197,6 +197,10 @@ jobs:
               if ($line -notmatch '^settle' -and $line -match '([0-9.]+) ms of processor' -and [double] $Matches[1] -gt 900) { throw "$run is drawn at a price no PC should pay: $line" }
             }
           }
+          # A PC with two graphics cards: the app must have asked for the one that drives the screen, else Windows refuses the copy of it
+          $card = (Get-ItemProperty "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -ErrorAction SilentlyContinue).($exe.FullName)
+          "graphics card asked for: $card"
+          if ($card -notmatch "GpuPreference=1;") { throw "the app did not ask for the screen's own graphics card" }
       - name: Pictures over a game
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}
         continue-on-error: true

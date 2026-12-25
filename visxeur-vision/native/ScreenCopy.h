@@ -23,6 +23,7 @@ struct ScreenCopy
     ComPtr<IDXGIOutputDuplication> copy;
     UINT vendor = 0;
     int w = 0, h = 0;
+    HRESULT why = S_OK;  // Windows' last answer to duplicate()
 
     // The graphics card and the output that drive this monitor; "" when all is well
     juce::String find(const juce::String& name, UINT flags = 0)
@@ -53,7 +54,8 @@ struct ScreenCopy
     bool duplicate()
     {
         copy.Reset();
-        if (output == nullptr || FAILED(output->DuplicateOutput(device.Get(), &copy))) return false;
+        why = output == nullptr ? E_POINTER : output->DuplicateOutput(device.Get(), &copy);
+        if (FAILED(why)) return false;
         DXGI_OUTDUPL_DESC d {};
         copy->GetDesc(&d);
         w = (int) d.ModeDesc.Width;

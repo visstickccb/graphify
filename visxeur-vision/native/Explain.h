@@ -22,7 +22,7 @@ inline const Explained& explained(int tab)
           "Clip auto le fait pour toi quand tu cries ou quand ça tire fort." },
         { 8, "Live", "Montre ton filtre à tes viewers. Sans ça, un logiciel de live filme le jeu sans tes couleurs.",
           { "Clique sur « Ouvrir VX Live ».", "Dans ton logiciel de live, ajoute une « Capture de fenêtre » et choisis « VX Live ».", "Retire l'ancienne capture du jeu. C'est tout." },
-          "Ça marche avec TikTok LIVE Studio, OBS et Discord." },
+          "L'image se fige en live ? Mets ton jeu en « plein écran fenêtré »." },
         { 3, "Résolution", "Change la vraie résolution de ton écran, pour jouer en étiré par exemple.",
           { "Choisis ton écran.", "Clique sur une résolution : 4/3, 16/10, 16/9…", "Confirme. Sans réponse, tout revient comme avant." },
           "« Revenir à la normale » remet ton écran comme au départ." },
