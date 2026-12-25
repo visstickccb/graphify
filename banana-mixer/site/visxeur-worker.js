@@ -36,6 +36,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_appareils (code TEXT PRIMARY KEY, compte_id INTEGER, jeton TEXT, expire INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_visites (jour TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (jour, type))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_defis (jour TEXT, jeu TEXT, score INTEGER, n INTEGER DEFAULT 0, PRIMARY KEY (jour, jeu, score))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avis (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, app TEXT, version TEXT, note INTEGER, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
@@ -241,9 +242,10 @@ async function visxeur(env, request, url) {
   if (request.method === "POST" && url.pathname === "/visxeur/telecharger/clic") {
     if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
     const d = await request.json().catch(() => ({}));
-    await vxCompter(env, d.app === "optic" || d.app === "cross" ? d.app : "audio");
+    await vxCompter(env, ["optic", "cross", "envoi"].includes(d.app) ? d.app : "audio");  // envoi : le lien de la page, envoyé d'un téléphone vers le PC
     return json({ ok: true });
   }
+  if (/^\/visxeur\/defi(\/score)?$/.test(url.pathname)) return vxDefi(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -636,7 +638,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -697,6 +699,7 @@ async function vxCompter(env, type) {
 }
 // Logos et captures : dans le dépôt, figés à une version publiée
 const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/v2.0.0/banana-mixer/site/images/";
+const VX_APERCU = "https://raw.githubusercontent.com/" + VX_DEPOT + "/75b084d9b26f6221d1a236a81faf48a6030050f5/banana-mixer/site/images/apercu.jpg";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -722,6 +725,9 @@ const VX_LOGICIELS = {
     lien: "https://github.com/" + VX_DEPOT + "/releases",
   },
 };
+// L'image et le texte qui s'affichent quand on colle le lien sur Discord, WhatsApp, X…
+const vxApercu = (titre, texte, adresse) => [["og:type", "website"], ["og:site_name", "Visxeur"], ["og:title", titre], ["og:description", texte], ["og:url", adresse], ["og:image", VX_APERCU], ["og:image:width", "1200"], ["og:image:height", "630"]]
+  .map(x => '<meta property="' + x[0] + '" content="' + vxEsc(x[1]) + '">').join("") + '<meta name="description" content="' + vxEsc(texte) + '"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0b0c0f"><link rel="icon" href="' + VX_IMAGES + 'logo-optic.webp">';
 const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function vxTelecharger(env) {
@@ -736,12 +742,12 @@ function vxTelecharger(env) {
     "<details><summary>Installation</summary><ol>" + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
     "<p>Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
   return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title><meta name=\"description\" content=\"Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.\">" +
-    '<meta name="theme-color" content="#0e0f12"><link rel="icon" href="' + VX_IMAGES + 'logo-audio.webp">' +
+    "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title>" + vxApercu("Le son et l'image, réglés pour jouer", "Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", env.URL_BOT + "/visxeur/telecharger") +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
+    '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : 5 nuits, 6 secondes chacune. Sans rien installer.</span></a>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
     '<p class="pied">Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
     "<script>" + VX_JS_DL + "</script></body></html>";
@@ -763,7 +769,8 @@ h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .capture{display:block;width:100%;height:auto;border-radius:14px;background:var(--fond)}
 .bas{display:grid;grid-template-columns:5fr 6fr;gap:48px;margin:32px 0 28px}
 .texte{margin:0 0 22px;font-size:18px}
-.telecharger{display:inline-block;padding:14px 30px;border-radius:12px;background:var(--a);color:#101114;font-weight:700;text-decoration:none}
+.defi{display:block;margin:-20px 0 32px;padding:22px 28px;border-radius:20px;background:#8ea6ff;color:#101114;text-decoration:none}.defi b{display:block;font-size:22px;letter-spacing:-.02em}.defi:hover{filter:brightness(1.06)}
+.telecharger{display:inline-block;border:0;font:inherit;cursor:pointer;padding:14px 30px;border-radius:12px;background:var(--a);color:#101114;font-weight:700;text-decoration:none}
 .telecharger:hover{filter:brightness(1.1)}a:focus-visible,summary:focus-visible{outline:2px solid var(--t);outline-offset:3px}
 small{display:block;margin-top:10px;font-size:13px;color:var(--d)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-weight:600}dd{margin:2px 0 0;color:var(--d);font-size:15px}
@@ -778,9 +785,19 @@ details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;col
 const VX_JS_DL = `
 "use strict";
 var DEPOT = "${VX_DEPOT}";
+// Un téléphone ne peut rien installer : le bouton y envoie le lien vers le PC
+var TELEPHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 document.querySelectorAll(".telecharger").forEach(function (a) {
-  a.addEventListener("click", function () {
-    fetch("/visxeur/telecharger/clic", { method: "POST", keepalive: true, headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: JSON.stringify({ app: a.id.replace("dl-", "") }) }).catch(function () {});
+  if (TELEPHONE) { a.textContent = "M'envoyer le lien pour mon PC"; document.getElementById(a.id.replace("dl-", "v-")).textContent = "Pour Windows 10 et 11 : ouvre le lien sur ton PC"; }
+  a.addEventListener("click", function (ev) {
+    if (TELEPHONE) {
+      ev.preventDefault();
+      var lien = location.origin + "/visxeur/telecharger";
+      if (navigator.share) navigator.share({ text: "À ouvrir sur mon PC :", url: lien }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(lien).then(function () { a.textContent = "Lien copié"; }, function () { prompt("Copie ce lien :", lien); });
+      else prompt("Copie ce lien :", lien);
+    }
+    fetch("/visxeur/telecharger/clic", { method: "POST", keepalive: true, headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: JSON.stringify({ app: TELEPHONE ? "envoi" : a.id.replace("dl-", "") }) }).catch(function () {});
   });
 });
 // Dernière version : lue chez GitHub par le navigateur du visiteur (sans clé). Sans réponse, les liens de repli restent valables.
@@ -800,6 +817,7 @@ fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=100").then(f
   [["audio", "v", "VisxeurAudio.exe"], ["optic", "optic-v", "VXOptic.exe"]].forEach(function (x) {
     var d = dernier(x[1], x[2]);
     if (!d) return;
+    if (TELEPHONE) return;
     document.getElementById("dl-" + x[0]).href = d.url;
     document.getElementById("v-" + x[0]).textContent = "Version " + d.version + " · Windows 10 et 11";
   });

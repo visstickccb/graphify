@@ -2,7 +2,7 @@
 function blocTiktok() {
   var bloc = $("#bloc-tiktok");
   bloc.innerHTML = '<div class="bloc-tete"><h3>TikTok</h3></div><p id="tt-etat" style="margin:0 0 12px;color:var(--doux);font-size:14px">Chargement…</p>' +
-    '<form id="form-tiktok" novalidate><div class="champ"><label for="tt-lien">Envoyer un TikTok toi-même</label><input id="tt-lien" type="url" inputmode="url" maxlength="300" placeholder="Colle le lien de la vidéo"></div>' +
+    '<p style="margin:0 0 16px"><a class="btn btn-nacre" href="/visxeur/defi?video" target="_blank" rel="noopener">Créer une vidéo « Trouve le joueur »</a></p><form id="form-tiktok" novalidate><div class="champ"><label for="tt-lien">Envoyer un TikTok toi-même</label><input id="tt-lien" type="url" inputmode="url" maxlength="300" placeholder="Colle le lien de la vidéo"></div>' +
     '<div class="pied-form" style="margin-top:12px"><button class="btn" type="submit" id="tt-envoyer">Envoyer dans #content-média</button></div></form>';
   api("/api/tiktok").then(function (d) {
     if (!$("#tt-etat")) return;

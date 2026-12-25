@@ -19,7 +19,7 @@ const patches = [
   { old: '  if (p === "/api/communaute" && m === "GET")', count: 1, mode: "before", add: '  if (p === "/api/visxeur" && m === "GET") return json(await vxPanel(env));\n' },
   { old: '    const url = new URL(request.url);\n    if (url.pathname.startsWith("/api/"))', count: 1, mode: "replace",
     add: '    const url = new URL(request.url);\n    if (url.pathname === "/visxeur" || url.pathname.startsWith("/visxeur/")) return visxeur(env, request, url).catch(err => json({ erreur: "Erreur : " + texte(err && err.message || err, 200) }, 500));\n    if (url.pathname.startsWith("/api/"))' },
-  { old: "export default {", count: 1, mode: "before", add: readFileSync("visxeur-worker.js", "utf8") + "\n" },
+  { old: "export default {", count: 1, mode: "before", add: readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" },
 ];
 console.log(`async () => {
   const name = "visstick-communaute";

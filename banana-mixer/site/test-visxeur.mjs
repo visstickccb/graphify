@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -372,6 +372,25 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal(jours30.length, 30);
   assert.ok(today.vue >= 2 && today.optic === 1 && today.audio === 1);  // 2 views: the one above and the Chrome one; the bot did not count
   console.log("visits ok");
+  // Daily challenge: public page, a score counted once a day per player, a forged or absurd one refused
+  const page = async (chemin, ua = "Mozilla/5.0 Chrome/120") => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": ua } }), u); return [r, await r.text()]; };
+  const [rd, hd] = await page("/visxeur/defi?contre=742");
+  assert.equal(rd.status, 200);
+  assert.ok(hd.includes("J'ai fait 742 sur 1000".replace("'", "&#39;")) && hd.includes('"contre":742') && !hd.includes("vx_comptes"));
+  new Function(hd.slice(hd.indexOf("<script>") + 8, hd.lastIndexOf("</script>")));  // the page's code can be read by a browser
+  for (const x of ["1001", "-1", "a", "<b>", "99999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
+  await page("/visxeur/defi", "Discordbot/2.0");
+  const score = (body, header = true) => call("POST", "/visxeur/defi/score", { body, header });
+  assert.equal((await score({ jeu: "oeil", score: 500, premier: true }, false)).status, 403);
+  for (const b of [{ jeu: "oeil", score: 1001 }, { jeu: "oeil", score: -1 }, { jeu: "oeil", score: 1.5 }, { jeu: "oeil", score: "9" }, { jeu: "x", score: 1 }]) assert.equal((await score(b)).status, 400);
+  assert.deepEqual((await score({ jeu: "oeil", score: 500, premier: true })).data, { joueurs: 1, battus: 0 });
+  assert.deepEqual((await score({ jeu: "oeil", score: 700, premier: true })).data, { joueurs: 2, battus: 1 });
+  assert.deepEqual((await score({ jeu: "oeil", score: 700 })).data, { joueurs: 2, battus: 1 });  // seen again: not counted twice
+  assert.deepEqual((await score({ jeu: "oreille", score: 80, premier: true })).data, { joueurs: 1, battus: 0 });
+  await call("POST", "/visxeur/telecharger/clic", { body: { app: "envoi" } });
+  const auj = (await mod.vxPanel(env)).visites.at(-1);
+  assert.deepEqual([auj.defi, auj.envoi, auj.audio], [6, 1, 1]);
+  console.log("daily challenge ok");
   // Panel "Application": forum figures split per app
   const cro = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "cross", titre: "Point rouge", reglages: { shape: 1, hue: 0 } } });
   assert.equal(cro.status, 200);
