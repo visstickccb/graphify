@@ -771,7 +771,11 @@ void trimMemory() {}
 bool keyHeld(int vk) { return vk >= 0x70 && vk < 0x7c && juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::F1Key + vk - 0x70); }
 bool keyPressed(int vk) { return keyHeld(vk); }
 // shortcut: on Linux builds the "running" programs come from VXOPTIC_FAKE_RUNNING (comma list), for testing only
-juce::StringArray runningPrograms() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {}), ",", ""); }
+juce::StringArray runningPrograms()  // a list, or the file that holds it: a game can then start and stop
+{
+    const auto said = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {});
+    return juce::StringArray::fromTokens(said.startsWith("/") ? juce::File(said).loadFileAsString().trim() : said, ",", "");
+}
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const std::map<juce::String, Values>& w)
 {

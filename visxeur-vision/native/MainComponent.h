@@ -105,6 +105,11 @@ private:
     void showScreens();
     void monitorMenu();
     void changeMode(const juce::String& device, vv::Mode m, bool forGood = false);
+    void goBack(const juce::String& device, vv::Mode before);
+    void gameModes(const juce::String& device);  // the button "Automatique dans un jeu"
+    void gameMode(const juce::String& exe);
+    void saveGameModes();
+    void showGameModes();
     void modeChanged();
     void scale(const juce::String& device);
     void reviewPanel();
@@ -137,7 +142,7 @@ private:
     void gate();
     void insist();
     void accountMenu();
-    void askPremium(const juce::String& why);
+    void askPremium(const juce::String& why, int tier = 2);
     void renameDeed(const juce::String& from, const juce::String& to);
     void forumRefresh();
     void forumShare();
@@ -286,6 +291,11 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::unique_ptr<juce::SystemTrayIconComponent> tray;
     bool toldTray = false;
+    struct GameMode { juce::String device; vv::Mode mode; };
+    std::map<juce::String, GameMode> modes;      // game exe (lower case) -> the resolution it is played in, Premium. Of this PC only: its screens have their names
+    juce::String modeOn;                         // the game whose resolution is on
+    GameMode modeNow;
+    vv::Mode modeBefore;
     std::map<juce::String, juce::String> games;  // game exe (lower case) -> profile, Premium
     juce::String gameOn, beforeGame;               // game whose profile is on, and the profile it replaced
     bool beforeOn = false;
@@ -305,7 +315,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.13";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.14";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

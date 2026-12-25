@@ -69,7 +69,7 @@ private:
     void gate();
     void insist();
     void accountMenu();
-    void askPremium(const juce::String& why);
+    void askPremium(const juce::String& why, int tier = 2);
     void installCable();
     void watchCable();
     void installApo(bool on);

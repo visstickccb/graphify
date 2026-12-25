@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 1.13.0)
+project(VisxeurVision VERSION 1.14.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -8,6 +8,14 @@ FetchContent_Declare(juce
     GIT_TAG 8.0.4
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(juce)
+
+# AMD's headers for the overclocking page, pinned to one commit (nothing of it is built or linked)
+if(WIN32)
+    FetchContent_Declare(adlx
+        GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/ADLX.git
+        GIT_TAG 58f816d5e2d362cdd8ab6962bda0d16d0705d79f)
+    FetchContent_MakeAvailable(adlx)
+endif()
 
 # Theme.h and Glass.h come from Visxeur Audio, so both apps share one look
 set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
@@ -27,6 +35,7 @@ target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juc
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
 if(WIN32)
+    target_include_directories(VisxeurVision PRIVATE ${adlx_SOURCE_DIR})
     # Media Foundation is missing on the "N" editions of Windows: loaded on first use, so the app still starts there
     target_link_libraries(VisxeurVision PRIVATE d3d11 dxgi dwmapi d3dcompiler winmm mfplat mfreadwrite mfuuid delayimp)
     target_link_options(VisxeurVision PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:d3dcompiler_47.dll)

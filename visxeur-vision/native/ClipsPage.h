@@ -156,7 +156,7 @@ struct ClipsPage : juce::Component
 {
     explicit ClipsPage(juce::PropertiesFile& p) : props(p)
     {
-        s.seconds = juce::jlimit(15, 120, props.getIntValue("clipSeconds", 30));
+        s.seconds = juce::jlimit(15, kLongest, props.getIntValue("clipSeconds", 30));
         s.height = props.getIntValue("clipHeight", 1080) > 720 ? 1080 : 720;
         s.fps = props.getIntValue("clipFps", 60) > 30 ? 60 : 30;
         s.mic = props.getBoolValue("clipMic", false);
@@ -168,6 +168,7 @@ struct ClipsPage : juce::Component
         hint({});
         styleLabel(state, 13.0f, muted, false, juce::Justification::topLeft);
         state.setMinimumHorizontalScale(1.0f);
+        length.onKept = [this] { onLongest(); };
         none.begin.onClick = [this] { on.triggerClick(); };
         on.setToggleState(props.getBoolValue("clipOn", false), juce::dontSendNotification);
         on.onClick = [this] { changed(); };
@@ -236,7 +237,13 @@ struct ClipsPage : juce::Component
 
     static juce::File dir() { return juce::File::getSpecialLocation(juce::File::userMoviesDirectory).getChildFile("VX Optic"); }
     static constexpr const char* kAuto = "Auto ";
-    static constexpr int kKept = 20;
+    static constexpr int kKept = 20, kLongest = 180;  // the longest clip is kept for Boosters and Premium
+    // may: this account gets it. sure: the site said so, not only what is remembered
+    void allowLongest(bool may, bool sure)
+    {
+        length.keep(4, !may);
+        if (!may && sure && s.seconds > 120) { s.seconds = 120; changed(); }
+    }
     // The clips that saved themselves would fill the disk: the oldest go to the bin, unless the user gave them a name
     static void tidy()
     {
@@ -263,7 +270,7 @@ struct ClipsPage : juce::Component
 
     void show()
     {
-        length.set(juce::Array<int> { 15, 30, 60, 120 }.indexOf(s.seconds));
+        length.set(juce::Array<int> { 15, 30, 60, 120, kLongest }.indexOf(s.seconds));
         quality.set(s.height > 720 ? 1 : 0);
         rate.set(s.fps > 30 ? 1 : 0);
         automatic.set(s.ear);
@@ -420,7 +427,7 @@ struct ClipsPage : juce::Component
     juce::String device;
     Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
     Pill save { tx("Sauver le clip"), Pill::Look::grad };
-    std::function<void()> onChange, onSave;
+    std::function<void()> onChange, onSave, onLongest;
     std::function<void(const juce::File&)> onRename, onShare, onEdit;
     std::function<void(const juce::File&, bool vertical)> onReel;
 
@@ -429,7 +436,7 @@ private:
     juce::Label heading, sub, state, heard;
     NoClips none;
     Choice automatic { tx("Clip auto"), { tx("Non"), tx("Peu"), "Normal", tx("Souvent") }, [this](int i) { s.ear = i; changed(); resized(); } };
-    Choice length { tx("Durée"), { "15 s", "30 s", "1 min", "2 min" }, [this](int i) { s.seconds = juce::Array<int> { 15, 30, 60, 120 }[i]; changed(); } };
+    Choice length { tx("Durée"), { "15 s", "30 s", "1 min", "2 min", "3 min" }, [this](int i) { s.seconds = juce::Array<int> { 15, 30, 60, 120, kLongest }[i]; changed(); } };
     Choice quality { tx("Qualité"), { "720p", "1080p" }, [this](int i) { s.height = i ? 1080 : 720; changed(); } };
     Choice rate { tx("Images"), { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
     ScreenMap screens;

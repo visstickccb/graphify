@@ -49,10 +49,23 @@ int main()
         assert(w.numStates == 1 && w.numClocks == 2 && w.states[0].id == 0 && w.states[0].clocks[0].domain == 0 && w.states[0].clocks[0].delta.value == kCoreMost * 1000);
         assert(w.states[0].clocks[1].domain == 4 && w.states[0].clocks[1].delta.value == 0 && w.numVoltages == 0);
         assert(tuned(t, 60, 300) && !tuned(t, 120, 300) && !tuned(t, 45, 800));
+        assert(wantedTune(t, -100, -300, true).states[0].clocks[0].delta.value == -100000 && wantedTune(t, -5000, 0, true).states[0].clocks[0].delta.value == -1000000);  // given back as it was
         p.states[1].clocks[0].editable = p.states[1].clocks[1].editable = 0;  // a locked laptop
         CardTune locked;
         readTune(p, locked);
         assert(locked.coreMax == 0 && locked.memoryMax == 0 && wantedTune(locked, 100, 100).numClocks == 0);
+        // AMD: a clock (RX 6000) or an offset (RX 9000), the same MHz added
+        CardTune a;
+        a.amd = true;
+        const AmdClock clock { 2561, 2561, 500, 2800, 5 }, shift { -150, 0, -500, 1000, 5 }, stuck { 2000, 2000, 2000, 2000, 0 };
+        readAmd(clock, kCoreMost, a.core, a.coreMax, a.coreMin);
+        assert(a.core == 0 && a.coreMax == 239 && a.coreMin == -2061);
+        assert(amdValue(clock, 0) == 2561 && amdValue(clock, 62) == 2621 && amdValue(clock, coreFor(a, 9999, false)) == 2796 && amdValue(clock, 9999) == 2800);
+        readAmd(shift, kCoreMost, a.core, a.coreMax, a.coreMin);
+        assert(a.core == -150 && a.coreMax == kCoreMost && amdValue(shift, coreFor(a, 60, false)) == 60);
+        assert(amdValue(shift, coreFor(a, -150, false)) == 0 && amdValue(shift, coreFor(a, -150, true)) == -150);  // slower than the factory: only to give it back
+        readAmd(stuck, kMemoryMost, a.memory, a.memoryMax, a.memoryMin);
+        assert(a.memoryMax == 0 && amdValue(stuck, 100) == 2000);
     }
     // The mouse pointer's file: two sizes of a ring's corner, white and see-through
     {

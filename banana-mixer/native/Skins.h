@@ -321,15 +321,24 @@ struct SkinCard : juce::Button
         g.drawRoundedRectangle(r, round, used ? 2.0f : 1.0f);
         g.setColour(used ? ui::text : muted.interpolatedWith(ui::text, feel.over));
         g.setFont(font(13.5f, true));
-        g.drawText(getButtonText(), label, juce::Justification::centred, false);
+        if (its.tier == 0) { g.drawText(getButtonText(), label, juce::Justification::centred, false); return; }
+        // Kept for a grade: in its colour, with a padlock for the others
+        const auto grade = gradeFor(its.tier);
+        const float w = juce::GlyphArrangement::getStringWidth(font(13.5f, true), getButtonText());
+        auto line = label.withSizeKeepingCentre(w + 22.0f, label.getHeight());
+        drawIcon(g, locked ? "lock" : "check", line.removeFromLeft(15.0f).withSizeKeepingCentre(15.0f, 15.0f), grade.colour, 1.8f);
+        g.setColour(grade.colour);
+        g.drawText(getButtonText(), line, juce::Justification::centredRight, false);
     }
     const Skin& its;
+    bool locked = false;
     Feel feel { *this };
 };
 
 struct SkinPicker : juce::Component
 {
-    explicit SkinPicker(std::function<void()> worn)
+    // opens: does this account get that tier? ask: tells it how to
+    SkinPicker(const std::function<bool(int tier)>& opens, std::function<void(const Skin&)> ask, std::function<void()> worn)
     {
         styleLabel(title, 16.0f, ui::text, true);
         title.setText(tx("Ton thème"), juce::dontSendNotification);
@@ -337,25 +346,26 @@ struct SkinPicker : juce::Component
         for (auto& s : skins)
         {
             auto& c = *cards.emplace_back(std::make_unique<SkinCard>(s));
-            c.onClick = [this, &s, worn]
+            c.locked = !opens(s.tier);
+            c.onClick = [this, &s, worn, ask, locked = c.locked]
             {
                 if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
                 if (skin == &s) return;
-                skinFile().getParentDirectory().createDirectory();
-                skinFile().replaceWithText(s.id);
+                if (locked) return ask(s);
+                pickSkin(s);
                 booted = false;
                 worn();
             };
             addAndMakeVisible(c);
         }
-        setSize(3 * kW + 24, 34 + 2 * kH + 14);
+        setSize(kCols * kW + 24, 34 + ((int) cards.size() + kCols - 1) / kCols * kH + 14);
     }
     void resized() override
     {
         title.setBounds(14, 6, 300, 26);
-        for (int i = 0; i < (int) cards.size(); ++i) cards[(size_t) i]->setBounds(12 + i % 3 * kW, 36 + i / 3 * kH, kW, kH);
+        for (int i = 0; i < (int) cards.size(); ++i) cards[(size_t) i]->setBounds(12 + i % kCols * kW, 36 + i / kCols * kH, kW, kH);
     }
-    static constexpr int kW = 148, kH = 120;
+    static constexpr int kW = 148, kH = 120, kCols = 4;
     juce::Label title;
     std::vector<std::unique_ptr<SkinCard>> cards;
 };

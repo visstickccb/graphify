@@ -10,7 +10,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -397,7 +397,7 @@ private:
             g.fillRect(a);
             static const juce::uint32 inks[] { 0xffffffff, 0xff7fd0ff, 0xff3fe0a5, 0xffffc857, 0xffff7ad9 };
             vv::PointerLook l;
-            l.shape = turnOf % vv::PointerLook::kShapes;
+            l.shape = turnOf % 2 == 0 ? vv::PointerLook::star : vv::PointerLook::bolt;
             l.size = 20;
             l.colour = juce::Colour(inks[(size_t) turnOf % std::size(inks)]);
             const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.55f;
@@ -432,16 +432,30 @@ private:
             const auto img = aim::render(v, 5.0f * in);
             g.drawImage(img, juce::Rectangle<float>((float) img.getWidth(), (float) img.getHeight()).withCentre(a.getCentre().translated(0.0f, a.getHeight() * 0.12f)), juce::RectanglePlacement::centred);
         }
+        else if (i == screen)  // the game starts, the screen narrows; it ends, the screen is back
+        {
+            const double turnOf = std::fmod(now(), 5.0);
+            const float in = ease((turnOf - 0.8) / 0.5) * (1.0f - ease((turnOf - 3.6) / 0.5)), high = juce::jmin(a.getHeight() * 0.52f, a.getWidth() * 0.4f);
+            const auto box = juce::Rectangle<float>(high * (16.0f / 9.0f + in * (4.0f / 3.0f - 16.0f / 9.0f)), high).withCentre(a.getCentre().translated(0.0f, -12.0f));
+            g.setColour(cyan.withAlpha(0.14f));
+            g.fillRoundedRectangle(box, 10.0f);
+            g.setColour(cyan);
+            g.drawRoundedRectangle(box, 10.0f, 2.5f);
+            g.fillRoundedRectangle(juce::Rectangle<float>(high * 0.5f, 5.0f).withCentre({ box.getCentreX(), box.getBottom() + 16.0f }), 2.5f);
+            g.setColour(text);
+            g.setFont(font(21.0f, true));
+            g.drawText(in > 0.5f ? tx("1280 × 960") : tx("1920 × 1080"), box, juce::Justification::centred, false);
+        }
         else if (i == themes)  // each one spreads over the one before
         {
             const double turnOf = now() / 1.7;
-            const int n = (int) std::size(skins), at = (int) turnOf % n;
+            const int n = (int) std::size(skins), at = n - 1 - (int) turnOf % 2;  // the two latest
             const float k = (a.getWidth() - 56.0f) / 148.0f, in = ease((turnOf - std::floor(turnOf)) / 0.45);
             const auto box = juce::Rectangle<float>(148.0f, 92.0f).withPosition(0.0f, 0.0f);
             {
                 juce::Graphics::ScopedSaveState s(g);
                 g.addTransform(juce::AffineTransform::scale(k).translated(a.getCentreX() - 74.0f * k, a.getCentreY() - 46.0f * k - 14.0f));
-                drawSkin(g, box, skins[(at + n - 1) % n]);
+                drawSkin(g, box, skins[2 * n - 3 - at]);
                 juce::Path spread;
                 spread.addEllipse(juce::Rectangle<float>(360.0f * in, 360.0f * in).withCentre(box.getTopRight()));
                 g.reduceClipRegion(spread);

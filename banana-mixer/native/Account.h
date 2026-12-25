@@ -34,7 +34,7 @@ public:
         colourMax = props.getIntValue("vxColours", 150);
         trialEnd = props.getValue("vxTrialEnd").getLargeIntValue();
         invite = props.getValue("vxInvite", defaultInvite);
-       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic, booster, premium, streamer, staff or ceo
+       #if JUCE_LINUX  // screenshots of the account window on the build here: wait, basic (no Discord), free, booster, premium, streamer, staff or ceo
         if (const auto fake = juce::SystemStats::getEnvironmentVariable("VX_FAKE_ACCOUNT", {}); fake.isNotEmpty())
         {
             loggingIn = fake == "wait";
@@ -74,6 +74,8 @@ public:
     // As the site says it: "ceo" (Creator), "staff", "streamer", "premium", "booster" or "basic", for ui::gradeOf
     juce::String grade() const { return ceo() ? "ceo" : premium() ? (staffFlag ? "staff" : streamerFlag ? "streamer" : "premium") : booster() ? "booster" : "basic"; }
     bool booster() const { return connected() && boosterFlag && !premium(); }  // the site already sends booster=false for Premium
+    // What is kept for some grades. 0: everyone, 1: Boosters and Premium, 2: Premium (Streamer, Staff and Creator have it all)
+    bool opens(int tier) const { return tier == 0 || premium() || (tier == 1 && booster()); }
     // How far saturation and vibrance go in VX Optic. With Premium open, the site says: 150 Premium, Staff and Creator, 120 Streamer
     float colours() const { return premium() ? (float) colourMax : booster() ? 62.0f : 50.0f; }
     bool busy() const { return loggingIn; }

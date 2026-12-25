@@ -157,6 +157,7 @@ struct CrossEditor : juce::Component
         for (int i = 0; i < (int) tiles.size(); ++i)
         {
             tiles[(size_t) i]->locked = !allowed(i);
+            tiles[(size_t) i]->tier = aim::shapeTier(i);
             tiles[(size_t) i]->setToggleState(i == s, juce::dontSendNotification);
             tiles[(size_t) i]->repaint();
         }
@@ -281,7 +282,7 @@ struct CrossPage : juce::Component, private juce::Timer
     // ---- What the window uses
 
     std::function<void(const juce::String& title, const juce::String& message, const juce::StringArray& buttons, Answer done, const std::vector<std::pair<juce::String, juce::String>>& fields)> dialog;
-    std::function<void(const juce::String& why)> onPremium;
+    std::function<void(const juce::String& why, int tier)> onPremium;
     std::function<void(const juce::String& from, const juce::String& to)> onRename;
 
     juce::PropertiesFile& settings() { save(); return *props; }
@@ -450,14 +451,10 @@ private:
     }
 
     // 0: everyone, 1: Booster or Premium, 2: Premium
-    bool allowed(int shape) const
-    {
-        const int tier = aim::shapeTier(shape);
-        return tier == 0 || account.premium() || (tier == 1 && account.booster());
-    }
+    bool allowed(int shape) const { return account.opens(aim::shapeTier(shape)); }
     void askFor(int shape)
     {
-        onPremium(aim::shapeTier(shape) == 1 ? tx("Les formes Carré et Losange sont réservées aux Boosters et au Premium.") : tx("Ton image comme réticule est réservée au Premium."));
+        onPremium(aim::shapeTier(shape) == 1 ? tx("Les formes Carré et Losange sont réservées aux Boosters et au Premium.") : tx("Ton image comme réticule est réservée au Premium."), aim::shapeTier(shape));
     }
 
     // What is drawn: a shape this account cannot use (from a code, the forum or a file) shows as the cross
@@ -707,7 +704,7 @@ private:
 
     void linkGame(const juce::String& name)
     {
-        if (!account.premium()) { onPremium(tx("Lier un réticule à un jeu est réservé au Premium.")); return; }
+        if (!account.premium()) { onPremium(tx("Lier un réticule à un jeu est réservé au Premium."), 2); return; }
         chooser = std::make_unique<juce::FileChooser>(tx("Choisis le programme du jeu"), juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory), "*.exe");
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, name](const juce::FileChooser& fc)
         {

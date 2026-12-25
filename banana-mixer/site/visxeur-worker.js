@@ -711,7 +711,7 @@ const VX_LOGICIELS = {
     texte: "Vois mieux dans le noir, change tout sans quitter la partie, garde tes meilleurs moments.",
     points: [["Vision auto", "Le filtre suit la lumière du jeu, de jour comme de nuit."], ["Live", "Tes viewers voient ton filtre, sur TikTok, OBS et Discord."], ["Roue rapide", "Une touche en pleine partie pour changer de filtre."], ["Clips", "Ta dernière action enregistrée, prête pour TikTok."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
     gratuit: "Vision auto jusqu'à 50 %, roue rapide, réticule, clips, résolution et performance.",
-    premium: "Saturation et vibrance jusqu'à 150, Vision auto au maximum, visibilité, tonalité, Mode nuit et Rust nuit.",
+    premium: "Saturation et vibrance jusqu'à 150, Vision auto au maximum, visibilité, tonalité, Mode nuit et Rust nuit. Résolution étirée automatique par jeu, thème Or et curseur Éclair.",
     etapes: ["Lance VXOptic.exe", "Connecte ton compte Discord : l'appli ne s'utilise pas sans", "Active « Vision auto », ou choisis un profil", "En jeu, garde F9 enfoncé et pousse la souris pour changer de filtre"],
     note: "Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.",
     lien: "https://github.com/" + VX_DEPOT + "/releases",
@@ -1424,7 +1424,7 @@ async function boosts(env, membres) {
   MEMOIRE.boosts = vus;
   const salon = avant && !(await coupe(env, "boosts")) && await salonId(env, "discussion"); // premier passage : ceux qui boostent déjà sont seulement notés
   if (salon) for (const id in dates) if (avant[id] !== dates[id]) await discord(env, "POST", "/channels/" + salon + "/messages", { content: "<@" + id + ">", allowed_mentions: { users: [id] },
-    embeds: [{ color: 0xB44CFF, title: "💜 Merci pour le boost !", description: "Tu passes **Booster**. Dans les applis, ça t'ouvre :\n\n**VX Optic**\n- Saturation et vibrance jusqu'à 62\n- Formes Carré et Losange pour le réticule\n\n**Visxeur Audio**\n- 5 sons dans la soundboard\n- Voix UHQ\n- Compresseur" }],
+    embeds: [{ color: 0xB44CFF, title: "💜 Merci pour le boost !", description: "Tu passes **Booster**. Dans les applis, ça t'ouvre :\n\n**VX Optic**\n- Saturation et vibrance jusqu'à 62\n- Clips de 3 minutes\n- Thème Galaxie et curseur Étoile\n- Formes Carré et Losange pour le réticule\n\n**Visxeur Audio**\n- 5 sons dans la soundboard\n- Voix UHQ\n- Compresseur\n- Thème Galaxie" }],
     components: [{ type: 1, components: [{ type: 2, style: 5, url: env.URL_BOT + "/visxeur", label: "Activer mon grade" }] }] });
 }
 

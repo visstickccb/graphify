@@ -130,7 +130,7 @@ struct Tile : juce::Button
         g.setColour(on ? cyan.withAlpha(0.16f) : juce::Colours::white.withAlpha(0.05f + 0.04f * feel.over));
         g.fillRoundedRectangle(r, corner(14.0f));
         if (on) { g.setColour(cyan); g.drawRoundedRectangle(r, corner(14.0f), 1.5f); }
-        if (locked) drawIcon(g, "lock", { r.getRight() - 20.0f, r.getY() + 7.0f, 13.0f, 13.0f }, muted, 1.4f);
+        if (locked) drawIcon(g, "lock", { r.getRight() - 20.0f, r.getY() + 7.0f, 13.0f, 13.0f }, gradeFor(tier).colour.brighter(0.2f), 1.5f);
         g.setColour(on ? ui::text : muted);
         g.setFont(font(12.0f, true));
         if (r.getHeight() > 60.0f) g.drawText(getButtonText(), r.removeFromBottom(24.0f), juce::Justification::centredTop, false);  // the smallest window keeps the drawing alone
@@ -138,6 +138,7 @@ struct Tile : juce::Button
     }
     const std::function<void(juce::Graphics&, juce::Rectangle<float>)> draw;
     bool locked = false;
+    int tier = 2;  // who has the key
     Feel feel { *this };
 };
 

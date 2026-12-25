@@ -14,6 +14,12 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+// AMD's own library, headers only (MIT, see LICENCES.txt): its part of the driver is loaded at run time like the others
+#include "SDK/Include/ADLX.h"
+#include "SDK/Include/IGPUManualGFXTuning.h"
+#include "SDK/Include/IGPUManualVRAMTuning.h"
+#include "SDK/Include/IGPUTuning.h"
+#include "SDK/Include/IPerformanceMonitoring.h"
 
 namespace vv
 {
@@ -319,9 +325,110 @@ struct Amd
     }
 };
 
+// AMD's clocks (ADLX): RX 5000 and later. An older card says its name and stays as it is
+struct AmdTuning
+{
+    adlx::IADLXSystem* system = nullptr;
+    adlx::IADLXGPUTuningServicesPtr tuning;
+    adlx::IADLXPerformanceMonitoringServicesPtr watch;
+
+    AmdTuning()
+    {
+        ADLXInitialize_Fn init = nullptr;
+        ADLXQueryFullVersion_Fn version = nullptr;
+        const auto dll = LoadLibraryExW(ADLX_DLL_NAMEW, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        load(dll, ADLX_INIT_FUNCTION_NAME, init);
+        load(dll, ADLX_QUERY_FULL_VERSION_FUNCTION_NAME, version);
+        adlx_uint64 theirs = 0;
+        if (init == nullptr || version == nullptr || ADLX_FAILED(version(&theirs))) return;
+        // An older driver may refuse a library newer than itself; what is used here is in every version
+        if (ADLX_FAILED(init(juce::jmin(theirs, (adlx_uint64) ADLX_FULL_VERSION), &system)) || system == nullptr) { system = nullptr; return; }
+        system->GetGPUTuningServices(&tuning);
+        system->GetPerformanceMonitoringServices(&watch);
+    }
+
+    struct Card
+    {
+        adlx::IADLXGPUPtr gpu;
+        adlx::IADLXManualGraphicsTuning2Ptr core;
+        adlx::IADLXManualVRAMTuning2Ptr memory;
+        AmdClock coreClock, memoryClock;
+        CardTune says;
+    };
+
+    void read(Card& c)
+    {
+        adlx_bool can = false, own = false;
+        adlx::IADLXInterfacePtr any;
+        tuning->IsAtFactory(c.gpu, &own);
+        // The factory's number: as the driver says it, or the present one while nothing has been changed
+        auto number = [&](AmdClock& k, const ADLX_IntRange& r, bool said) { k.lo = r.minValue; k.hi = r.maxValue; k.step = r.step; if (!said) k.factory = k.now; return said || own; };
+        ADLX_IntRange range {};
+        if (ADLX_SUCCEEDED(tuning->IsSupportedManualGFXTuning(c.gpu, &can)) && can && ADLX_SUCCEEDED(tuning->GetManualGFXTuning(c.gpu, &any)))
+            if (c.core = adlx::IADLXManualGraphicsTuning2Ptr(any); c.core != nullptr && ADLX_SUCCEEDED(c.core->GetGPUMaxFrequencyRange(&range)) && ADLX_SUCCEEDED(c.core->GetGPUMaxFrequency(&c.coreClock.now)))
+            {
+                const adlx::IADLXManualGraphicsTuning2_1Ptr more(any);
+                if (number(c.coreClock, range, more != nullptr && ADLX_SUCCEEDED(more->GetGPUMaxFrequencyDefault(&c.coreClock.factory))))
+                    readAmd(c.coreClock, kCoreMost, c.says.core, c.says.coreMax, c.says.coreMin);
+            }
+        any.Release();
+        can = false;
+        if (ADLX_SUCCEEDED(tuning->IsSupportedManualVRAMTuning(c.gpu, &can)) && can && ADLX_SUCCEEDED(tuning->GetManualVRAMTuning(c.gpu, &any)))
+            if (c.memory = adlx::IADLXManualVRAMTuning2Ptr(any); c.memory != nullptr && ADLX_SUCCEEDED(c.memory->GetMaxVRAMFrequencyRange(&range)) && ADLX_SUCCEEDED(c.memory->GetMaxVRAMFrequency(&c.memoryClock.now)))
+            {
+                const adlx::IADLXManualVRAMTuning2_1Ptr more(any);
+                if (number(c.memoryClock, range, more != nullptr && ADLX_SUCCEEDED(more->GetMaxVRAMFrequencyDefault(&c.memoryClock.factory))))
+                    readAmd(c.memoryClock, kMemoryMost, c.says.memory, c.says.memoryMax, c.says.memoryMin);
+            }
+        const char* name = nullptr;
+        c.says.found = c.says.amd = true;
+        if (ADLX_SUCCEEDED(c.gpu->Name(&name)) && name != nullptr) juce::String::fromUTF8(name).copyToUTF8(c.says.name, sizeof(c.says.name));
+        adlx::IADLXGPUMetricsPtr m;
+        if (watch == nullptr || ADLX_FAILED(watch->GetCurrentGPUMetrics(c.gpu, &m)) || m == nullptr) return;
+        adlx_double heat = 0, busy = 0;
+        m->GPUTemperature(&heat);
+        m->GPUUsage(&busy);
+        m->GPUClockSpeed(&c.says.coreNow);
+        m->GPUVRAMClockSpeed(&c.says.memoryNow);
+        c.says.heat = juce::roundToInt(heat);
+        c.says.load = juce::roundToInt(busy);
+    }
+
+    // The first card that can be tuned, else the first one
+    Card find()
+    {
+        Card best;
+        adlx::IADLXGPUListPtr all;
+        if (system == nullptr || tuning == nullptr || ADLX_FAILED(system->GetGPUs(&all)) || all == nullptr) return best;
+        for (adlx_uint i = all->Begin(); i != all->End(); ++i)
+        {
+            Card c;
+            if (ADLX_FAILED(all->At(i, &c.gpu)) || c.gpu == nullptr) continue;
+            read(c);
+            if (!best.says.found || c.says.coreMax > 0) best = c;
+            if (best.says.coreMax > 0) break;
+        }
+        return best;
+    }
+
+    int tune(int core, int memory, bool giveBack)
+    {
+        auto c = find();
+        if (!c.says.found) return -3;
+        if (c.says.coreMax + c.says.memoryMax <= 0) return -104;
+        auto done = [](ADLX_RESULT r) { return ADLX_SUCCEEDED(r) ? 0 : -kAmdError - (int) r; };
+        if (c.says.coreMax > 0)
+            if (const int e = done(c.core->SetGPUMaxFrequency(amdValue(c.coreClock, coreFor(c.says, core, giveBack)))); e != 0) return e;
+        if (c.says.memoryMax > 0)
+            if (const int e = done(c.memory->SetMaxVRAMFrequency(amdValue(c.memoryClock, memoryFor(c.says, memory, giveBack)))); e != 0) return e;
+        return tuned(find().says, core, memory, giveBack) ? 0 : -kAmdError;
+    }
+};
+
 std::mutex oneAtATime;  // the filter asks from the window's thread, the Performance page from its own
 Nvidia& nvidia() { static Nvidia n; return n; }
 Amd& amd() { static Amd a; return a; }
+AmdTuning& amdTuning() { static auto& a = *new AmdTuning; return a; }  // never undone: the driver's library may be gone first when the app closes
 }
 
 const char* driverSaturation(const juce::String& device, float& s, bool write, juce::String* note)
@@ -339,23 +446,23 @@ CardTune cardTune()
     std::lock_guard l(oneAtATime);
     CardTune t;
     uint32_t v = 0;
-    nvidia().tune(t, v);
-    return t;
+    return nvidia().tune(t, v) != nullptr ? t : amdTuning().find().says;
 }
 
-int tuneCard(int core, int memory)
+int tuneCard(int core, int memory, bool giveBack)
 {
     std::lock_guard l(oneAtATime);
     CardTune t;
     uint32_t v = 0;
     void* card = nvidia().tune(t, v);
-    if (card == nullptr || nvidia().setStates == nullptr) return -3;  // NVAPI_NO_IMPLEMENTATION
-    auto p = std::make_unique<Pstates20>(wantedTune(t, core, memory));
+    if (card == nullptr) return amdTuning().tune(core, memory, giveBack);
+    if (nvidia().setStates == nullptr) return -3;  // NVAPI_NO_IMPLEMENTATION
+    auto p = std::make_unique<Pstates20>(wantedTune(t, core, memory, giveBack));
     if (p->numClocks == 0) return -104;  // NVAPI_NOT_SUPPORTED: nothing can be changed on this one
     p->version = v;
     if (const int e = nvidia().setStates(card, p.get()); e != 0) return e;
     nvidia().tune(t, v);
-    return tuned(t, core, memory) ? 0 : -1;
+    return tuned(t, core, memory, giveBack) ? 0 : -1;
 }
 
 Panel amdScaling(bool& on, bool write) { std::lock_guard l(oneAtATime); return amd().gpuScaling(on, write); }

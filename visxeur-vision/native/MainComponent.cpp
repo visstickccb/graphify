@@ -786,8 +786,14 @@ MainComponent::MainComponent()
     resolutionPage = std::make_unique<ui::ResolutionPage>();
     resolutionPage->onApply = [this](const juce::String& d, vv::Mode m) { changeMode(d, m); };
     resolutionPage->onRestore = [this](const juce::String& d) { vv::restoreMode(d); resizedScreens.removeString(d); modeChanged(); };
+    resolutionPage->onPerGame = [this](const juce::String& d) { gameModes(d); };
     addChildComponent(*resolutionPage);
     pointerPage = std::make_unique<ui::PointerPage>(*props);
+    pointerPage->onLocked = [this](int shape)
+    {
+        if (vv::PointerLook::tier(shape) == 1) askPremium(tx("Le curseur Étoile est réservé aux Boosters et au Premium."), 1);
+        else askPremium(tx("Le curseur Éclair est réservé au Premium."));
+    };
     addChildComponent(*pointerPage);
     resolutionPage->scaling = props->getIntValue("scaling", vv::scaleStretched);
     resolutionPage->onScaling = [this](int s)
@@ -811,6 +817,7 @@ MainComponent::MainComponent()
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
     clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
     clipsPage->onSave = [this] { saveClip(); };
+    clipsPage->onLongest = [this] { askPremium(tx("Les clips de 3 minutes sont réservés aux Boosters et au Premium."), 1); };
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
@@ -864,7 +871,7 @@ MainComponent::MainComponent()
     account->onMessage = [this](const juce::String& m) { if (sheet != nullptr) sheet->say(m); else dialog(tx("Compte Visxeur"), m, { "OK" }); };
     cross = std::make_unique<ui::CrossPage>(*account);
     cross->dialog = [this](auto& title, auto& message, auto& buttons, auto done, auto& fields) { dialog(title, message, buttons, std::move(done), fields); };
-    cross->onPremium = [this](const juce::String& why) { askPremium(why); };
+    cross->onPremium = [this](const juce::String& why, int tier) { askPremium(why, tier); };
     cross->onRename = [this](const juce::String& from, const juce::String& to) { renameDeed("x:" + from, "x:" + to); save(); };
     addChildComponent(*cross);
     for (auto& [id, key] : cross->takeKeys())  // the ones it had of its own, unless one here has that key
@@ -906,7 +913,7 @@ MainComponent::MainComponent()
     addAndMakeVisible(*soundBtn);
     addAndMakeVisible(flags);
     skinBtn = std::make_unique<ui::HeadButton>("palette", tx("Changer de thème"));
-    skinBtn->onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this] { reskin(); }), skinBtn->getBounds(), this); };
+    skinBtn->onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this](int tier) { return account->opens(tier); }, [this](const ui::Skin& s) { askPremium(tx("Le thème ") + tx(s.name) + (s.tier == 1 ? tx(" est réservé aux Boosters et au Premium.") : tx(" est réservé au Premium.")), s.tier); }, [this] { reskin(); }), skinBtn->getBounds(), this); };
     addAndMakeVisible(*skinBtn);
     helpBtn = std::make_unique<ui::HeadButton>("help", tx("À quoi sert cette page ?"));
     helpBtn->onClick = [this] { explain(); };
@@ -932,6 +939,12 @@ MainComponent::MainComponent()
     const auto savedGames = juce::JSON::parse(props->getValue("games"));  // kept alive: the object below belongs to it
     if (auto* o = savedGames.getDynamicObject())
         for (auto& p : o->getProperties()) games[p.name.toString()] = p.value.toString();
+    for (auto& line : juce::StringArray::fromLines(props->getValue("gameModes")))
+    {
+        const auto t = juce::StringArray::fromTokens(line, "|", "");  // exe|screen|w|h|hz: "|" is in no file name
+        if (t.size() == 5) modes[t[0]] = { t[1], { t[2].getIntValue(), t[3].getIntValue(), t[4].getIntValue() } };
+    }
+    showGameModes();
     struct Tray : juce::SystemTrayIconComponent
     {
         explicit Tray(MainComponent& m) : owner(m) {}
@@ -1186,7 +1199,7 @@ float MainComponent::colourCap() const { return account != nullptr ? account->co
 // What Premium opens, in the account window: with this account's own limit (Streamer and Staff stop lower)
 juce::String MainComponent::premiumPerk() const
 {
-    return tx("Couleurs jusqu'à ") + juce::String(account->premium() ? (int) colourCap() : 150) + tx(", tous les réglages, profils nuit, forum");
+    return tx("Couleurs jusqu'à ") + juce::String(account->premium() ? (int) colourCap() : 150) + tx(", automatique par jeu, forum");
 }
 
 // A slider being dragged asks for this at every move of the mouse. The picture follows once per refresh of the screen, the filter 40 times a second
@@ -1351,9 +1364,9 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
-            { ui::NewsPage::cross, tx("Réticule tout neuf"), tx("Ton viseur en grand sur une vraie partie, et à sa vraie taille. Clique dans l'image : il s'ouvre comme quand tu tires."), tx("Faire le mien"), [this] { selectTab(5); } },
-            { ui::NewsPage::code, tx("Valorant et CS2"), tx("Colle le code de ton réticule : tu as le même dans tous tes autres jeux."), tx("Coller mon code"), [this] { selectTab(5); cross->askCode(); } },
-            { ui::NewsPage::potato, tx("Mode potato"), tx("CS2, GTA V et Minecraft arrivent : des réglages plus légers en un clic, et tout se remet comme avant."), tx("Voir mes jeux"), [this] { selectTab(4); performancePage->show(1); } } }
+            { ui::NewsPage::screen, tx("Étiré automatique"), tx("Premium : lie ta résolution à un jeu. Tu le lances, l'écran s'étire. Tu le fermes, il revient comme avant."), tx("Choisir mon jeu"), [this] { selectTab(3); } },
+            { ui::NewsPage::themes, tx("Galaxie et Or"), tx("Deux nouveaux thèmes : Galaxie pour les Boosters, Or pour le Premium."), tx("Voir les thèmes"), [this] { skinBtn->triggerClick(); } },
+            { ui::NewsPage::pointer, tx("Étoile et Éclair"), tx("Deux nouveaux curseurs, et des clips de 3 minutes : l'Étoile et les longs clips pour les Boosters, tout pour le Premium."), tx("Voir les curseurs"), [this] { selectTab(9); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1522,11 +1535,82 @@ void MainComponent::changeMode(const juce::String& device, vv::Mode m, bool forG
                    performancePage->refresh();
                    return;
                }
-               if (before == vv::normalMode(device)) { vv::restoreMode(device); resizedScreens.removeString(device); }
-               else { vv::setMode(device, before); scale(device); }
+               goBack(device, before);
                modeChanged();
            },
            {}, 15000);
+}
+
+void MainComponent::goBack(const juce::String& device, vv::Mode before)
+{
+    if (before == vv::normalMode(device)) { vv::restoreMode(device); resizedScreens.removeString(device); }
+    else { vv::setMode(device, before); scale(device); }
+}
+
+// The resolution on this screen now, by itself in a game. Only one already seen working: nobody is there to answer when the game starts
+void MainComponent::gameModes(const juce::String& device)
+{
+    if (!account->premium()) { askPremium(tx("La résolution automatique dans un jeu est réservée au Premium.")); return; }
+    const auto now = vv::currentMode(device);
+    juce::PopupMenu m;
+    if (now == vv::normalMode(device)) m.addItem(1, tx("Choisis d'abord une résolution à droite, puis reviens ici"), false);
+    else m.addItem(1, tx("Mettre ") + ui::sizeText(now.w, now.h) + tx(" dans un jeu…"));
+    juce::StringArray linked;
+    if (!modes.empty()) m.addSeparator();
+    for (auto& [exe, g] : modes) { linked.add(exe); m.addItem(9 + linked.size(), tx("Retirer ") + exe + " (" + ui::sizeText(g.mode.w, g.mode.h) + ")"); }
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&resolutionPage->perGame).withStandardItemHeight(32), [this, linked, link = GameMode { device, now }](int r)
+    {
+        if (r >= 10) { modes.erase(linked[r - 10]); saveGameModes(); return; }
+        if (r != 1) return;
+        chooser = std::make_unique<juce::FileChooser>(tx("Choisis le programme du jeu"), juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory), "*.exe");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, link](const juce::FileChooser& fc)
+        {
+            const auto exe = fc.getResult().getFileName().toLowerCase();
+            if (!exe.endsWith(".exe")) return;
+            modes[exe] = link;
+            saveGameModes();
+            dialog(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, ton écran passe en ") + ui::sizeText(link.mode.w, link.mode.h)
+                                      + tx(". À la fermeture du jeu, il revient comme avant. Dans le jeu, choisis la même résolution."), { "OK" });
+        });
+    });
+}
+
+void MainComponent::saveGameModes()
+{
+    juce::StringArray lines;
+    for (auto& [exe, g] : modes) lines.add(juce::StringArray { exe, g.device, juce::String(g.mode.w), juce::String(g.mode.h), juce::String(g.mode.hz) }.joinIntoString("|"));
+    props->setValue("gameModes", lines.joinIntoString("\n"));
+    showGameModes();
+}
+
+void MainComponent::showGameModes()
+{
+    juce::StringArray names;
+    for (auto& g : modes) names.add(g.first);
+    resolutionPage->showGames(names, !account->premium());
+}
+
+// The linked game that runs, or "". One ended: the screen goes back to what it was, unless another resolution was picked meanwhile
+void MainComponent::gameMode(const juce::String& exe)
+{
+    if (exe == modeOn) return;
+    const auto was = std::exchange(modeOn, exe);
+    bool moved = false;
+    if (was.isNotEmpty() && !(modeBefore == modeNow.mode) && vv::currentMode(modeNow.device) == modeNow.mode) { goBack(modeNow.device, modeBefore); moved = true; }
+    if (const auto it = modes.find(exe); it != modes.end())
+    {
+        modeNow = it->second;
+        modeBefore = vv::currentMode(modeNow.device);
+        const bool there = modeBefore.w > 0;  // a screen unplugged since
+        if (modeBefore == modeNow.mode) modeBefore = vv::normalMode(modeNow.device);  // already in it, the way one links it: the normal size comes after the game
+        else if (there && vv::setMode(modeNow.device, modeNow.mode))
+        {
+            resizedScreens.addIfNotAlreadyThere(modeNow.device);
+            scale(modeNow.device);
+            moved = true;
+        }
+    }
+    if (moved) modeChanged();
 }
 
 // Windows needs a moment to settle: then the page, the filter (a new mode drops it) and a window now larger than its screen
@@ -2258,6 +2342,16 @@ void MainComponent::applyAccount()
     for (auto& c : editor->cards) c->setLocked(!premium);
     vision->force.slider.setValue(juce::jmin(props->getDoubleValue("visionForce", ui::VisionCard::kForce.def), premium ? 100.0 : (double) colourCap()), juce::dontSendNotification);
     profiles->refresh();
+    clipsPage->allowLongest(account->opens(1), account->connected() && account->known());
+    pointerPage->allow([this](int tier) { return account->opens(tier); }, account->connected() && account->known());
+    showGameModes();
+    if (account->connected() && account->known() && !account->opens(ui::skin->tier))  // the grade that gave this theme has ended
+        juce::MessageManager::callAsync([self = juce::Component::SafePointer<MainComponent>(this)]  // the grade can be known before the window exists
+        {
+            if (self == nullptr || self->account->opens(ui::skin->tier)) return;
+            ui::pickSkin(ui::skins[0]);
+            self->reskin();
+        });
     performancePage->allowTuning(account->grade() == "ceo" || account->grade() == "staff");
     if (profiles != nullptr && heading.getText().isNotEmpty()) select(selected);  // sub text and the values on screen follow the grade
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur (le même que dans Visxeur Audio)")
@@ -2278,6 +2372,7 @@ void MainComponent::gate()
         if (crossWas) { cross->setActive(false); cross->settings().setValue("shown", true); }
         live.close();
         comparing = false;
+        gameMode({});
         news = nullptr;
         guide = nullptr;
         sight = nullptr;
@@ -2314,7 +2409,7 @@ void MainComponent::accountMenu()
     if (sheet != nullptr) { if (!barred) shut(); return; }
     using S = ui::AccountSheet;
     sheet = std::make_unique<S>(*account, false, std::vector<S::Perk> {
-          { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Saturation et vibrance jusqu'à 62"), S::booster },
+          { tx("Filtre, résolution, clips, réticule, macros"), S::basic }, { tx("Réglages gardés sur ton compte, d'un PC à l'autre"), S::basic }, { tx("Couleurs jusqu'à 62, clips de 3 min, thème Galaxie"), S::booster },
           { premiumPerk(), S::premium } });
     if (barred) insist();
     else sheet->onClose = shut;
@@ -2322,13 +2417,15 @@ void MainComponent::accountMenu()
     sheet->grabKeyboardFocus();
 }
 
-void MainComponent::askPremium(const juce::String& why)
+// tier: who it is kept for, as in Account::opens
+void MainComponent::askPremium(const juce::String& why, int tier)
 {
     const bool connected = account->connected();
-    dialog("Visxeur Premium",
-           why + tx("\n\nPremium : les sections Visibilité, Tonalité et Balance des blancs, la saturation et la vibrance jusqu'à 150, les profils Mode nuit et Rust nuit, le profil automatique par jeu, et le forum (publier et installer des profils). Il s'obtient sur le Discord Visxeur "
-                    "(rôle Premium), avec ton Discord lié à ton compte Visxeur. C'est le même compte que Visxeur Audio.\n\nBooster : la saturation et la vibrance montent jusqu'à 62 (Basic : 50)."),
-           { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
+    const auto premium = tx("\n\nPremium : couleurs jusqu'à 150, tous les réglages, profils nuit, profil, réticule et résolution automatiques par jeu, forum, thème Or et curseur Éclair, plus tout ce qu'ont les Boosters. Il s'obtient sur le Discord Visxeur."),
+               booster = tx("\n\nBooster : couleurs jusqu'à 62, clips de 3 minutes, thème Galaxie, curseur Étoile, réticules Carré et Losange. Booste le Discord Visxeur, ton grade arrive tout seul.");
+    dialog(tier == 1 ? tx("Réservé aux Boosters") : tx("Réservé au Premium"),
+           why + (tier == 1 ? booster + premium : premium + booster),
+           { connected ? (tier == 1 ? tx("Devenir Booster") : tx("Passer Premium")) : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)
            {
                if (r != 1) return;
@@ -2971,8 +3068,11 @@ void MainComponent::stopFps(const juce::String& why)
 void MainComponent::watchGames()
 {
     seeGame();
-    if (games.empty() || !account->premium()) return;
+    if ((games.empty() && modes.empty() && modeOn.isEmpty()) || (!account->premium() && modeOn.isEmpty())) return;
     const auto running = vv::runningPrograms();
+    const auto sized = std::find_if(modes.begin(), modes.end(), [&](auto& g) { return running.contains(g.first); });
+    gameMode(sized != modes.end() && account->premium() ? sized->first : juce::String());
+    if (games.empty() || !account->premium()) return;
     juce::String found;
     for (auto& [exe, p] : games)
         if (running.contains(exe) && names().contains(p)) { found = exe; break; }

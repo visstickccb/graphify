@@ -16,8 +16,20 @@ struct Choice : juce::Component
         {
             pills.push_back(std::make_unique<Pill>(answers[i], Pill::Look::chan));
             momentary(*pills.back());
-            pills.back()->onClick = [pick, i] { pick(i); };
+            pills.back()->onClick = [this, pick, i] { if (kept.contains(i) && onKept) onKept(); else pick(i); };
             addAndMakeVisible(*pills.back());
+        }
+    }
+    // An answer kept for Boosters and Premium: a padlock, and onKept instead of the choice
+    void keep(int i, bool on) { if (on) kept.add(i); else kept.removeValue(i); repaint(); }
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        for (const int i : kept)
+        {
+            const auto dot = juce::Rectangle<float>(17.0f, 17.0f).withCentre(pills[(size_t) i]->getBounds().toFloat().getTopRight().translated(-7.0f, 7.0f));  // on the corner: the pill is too narrow for both
+            g.setColour(raised);
+            g.fillEllipse(dot);
+            drawIcon(g, "lock", dot.reduced(3.0f), gradeFor(1).colour.brighter(0.3f), 1.5f);
         }
     }
     void set(int i) { for (size_t k = 0; k < pills.size(); ++k) pills[k]->setToggleState((int) k == i, juce::dontSendNotification); }
@@ -30,6 +42,8 @@ struct Choice : juce::Component
     }
     juce::Label label;
     std::vector<std::unique_ptr<Pill>> pills;
+    juce::SortedSet<int> kept;
+    std::function<void()> onKept;
 };
 
 // A name, its slider and its value

@@ -20,11 +20,11 @@ int TuneTrial::helper(const juce::String& commandLine)
     const auto before = cardTune();
     HANDLE done = OpenEventW(EVENT_MODIFY_STATE, FALSE, kDone), answers[] { OpenEventW(SYNCHRONIZE, FALSE, kKeep), OpenEventW(SYNCHRONIZE, FALSE, kBack) };
     if (done == nullptr || answers[0] == nullptr || answers[1] == nullptr) return kFailed;  // nobody to answer: nothing is changed
-    if (const int e = tuneCard(core, memory); e != 0) { tuneCard(before.core, before.memory); return kFailed + std::abs(e); }
+    if (const int e = tuneCard(core, memory); e != 0) { tuneCard(before.core, before.memory, true); return kFailed + std::abs(e); }
     SetEvent(done);
     if (core <= 0 && memory <= 0) return 0;  // back to the factory setting: nothing to fear
     if (WaitForMultipleObjects(2, answers, FALSE, 22000) == WAIT_OBJECT_0) return 0;
-    tuneCard(before.core, before.memory);
+    tuneCard(before.core, before.memory, true);
     return kNotKept;
 }
 
@@ -54,7 +54,10 @@ juce::String TuneTrial::start(int core, int memory)
     DWORD code = 0;
     GetExitCodeProcess(process, &code);
     const int e = code >= (DWORD) kFailed && code != STILL_ACTIVE ? (int) code - kFailed : 0;
-    return e == 104 || e == 3 ? vxlang::tx("Cette carte est verrouillée par son fabricant : rien n'a changé.") : vxlang::tx("Le pilote NVIDIA a refusé, rien n'a changé. Code ") + juce::String(e) + ".";
+    if (e == 104 || e == 3) return vxlang::tx("Cette carte est verrouillée par son fabricant : rien n'a changé.");
+    if (e == kAmdError + 18)  // ADLX_RESET_NEEDED. Resetting it from here would also wipe the fans and the voltage its owner chose
+        return vxlang::tx("AMD Software règle déjà ta carte tout seul. Mets son réglage sur « Personnalisé » ou « Par défaut » dans Performance, puis Réglage, et réessaie.");
+    return (e >= kAmdError ? vxlang::tx("Le pilote AMD a refusé, rien n'a changé. Code ") : vxlang::tx("Le pilote NVIDIA a refusé, rien n'a changé. Code ")) + juce::String(e % kAmdError) + ".";
 }
 
 void TuneTrial::answer(bool yes)
@@ -69,18 +72,18 @@ void TuneTrial::close()
 }
 TuneTrial::~TuneTrial() { close(); }
 
-// The build machine has no NVIDIA card: the second VX Optic must say so, and nothing may stay behind
+// The build machine has no card to tune: the second VX Optic must say so, and nothing may stay behind
 juce::String TuneTrial::selfTest()
 {
     const auto card = cardTune();
-    if (card.found) return "an NVIDIA card here: not tried";
+    if (card.found) return "a real card here: not tried";
     TuneTrial t;
     const auto start = juce::Time::getMillisecondCounterHiRes();
     const auto said = t.start(60, 300);
     DWORD code = STILL_ACTIVE;
     if (t.process != nullptr) { WaitForSingleObject(t.process, 5000); GetExitCodeProcess(t.process, &code); }
     juce::String out;
-    out << "no NVIDIA card, the helper's code: " << (int) code << ", in " << (int) (juce::Time::getMillisecondCounterHiRes() - start) << " ms\n" << said << "\n";
+    out << "no card to tune, the helper's code: " << (int) code << ", in " << (int) (juce::Time::getMillisecondCounterHiRes() - start) << " ms\n" << said << "\n";
     if (code != (DWORD) (kFailed + 3)) out << "FAILED\n";
     return out;
 }
@@ -89,7 +92,16 @@ juce::String TuneTrial::selfTest()
 namespace vv
 {
 // For testing only: a card that takes everything
-static CardTune fake { true, 0, 0, kCoreMost, kMemoryMost, 1980, 10501, 61, 97, "GeForce RTX 4070" };
+static CardTune fake = []
+{
+    CardTune t;
+    t.found = true;
+    t.amd = juce::SystemStats::getEnvironmentVariable("VX_FAKE_CARD", {}) == "amd";
+    t.coreMax = kCoreMost, t.memoryMax = t.amd ? 150 : kMemoryMost;
+    t.coreNow = 1980, t.memoryNow = t.amd ? 2000 : 10501, t.heat = 61, t.load = 97;
+    juce::String(t.amd ? "AMD Radeon RX 6700 XT" : "GeForce RTX 4070").copyToUTF8(t.name, sizeof(t.name));
+    return t;
+}();
 CardTune cardTune()
 {
     auto t = fake;
@@ -98,7 +110,7 @@ CardTune cardTune()
     t.heat += t.core / 40;
     return t;
 }
-int tuneCard(int core, int memory) { fake.core = core; fake.memory = memory; return 0; }
+int tuneCard(int core, int memory, bool) { fake.core = core; fake.memory = memory; return 0; }
 static CardTune fakeBefore;
 juce::String TuneTrial::start(int core, int memory) { fakeBefore = fake; juce::Thread::sleep(700); tuneCard(core, memory); return {}; }
 void TuneTrial::answer(bool yes) { if (!yes) fake = fakeBefore; }

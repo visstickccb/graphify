@@ -9,8 +9,8 @@ namespace ui
 #ifndef VX_ACCENT
 #define VX_ACCENT 0xff8ea6ff
 #endif
-// The themes. accent 0: the app's own (in VX Optic, the colour of the chosen profile). code: a terminal, not only colours
-struct Skin { const char* id; const char* name; juce::uint32 bg, card, raised, text, muted, dark, accent, second; bool code; };
+// The themes. accent 0: the app's own (in VX Optic, the colour of the chosen profile). code: a terminal, not only colours. tier: who gets it, as in Account::opens
+struct Skin { const char* id; const char* name; juce::uint32 bg, card, raised, text, muted, dark, accent, second; bool code; int tier = 0; };
 inline const Skin skins[] {
     { "nuit",     "Nuit",     0xff0e0f12, 0xff17191e, 0xff1d2026, 0xfff4f5f7, 0xff969ca8, 0xff101114, 0, 0, false },
     { "terminal", "Terminal", 0xff010302, 0xff06100a, 0xff0a1a10, 0xffd9ffe6, 0xff62b383, 0xff02120a, 0xff2bff88, 0xff2bff88, true },
@@ -18,6 +18,8 @@ inline const Skin skins[] {
     { "ocean",    "Océan",    0xff06111a, 0xff0c1d2a, 0xff13293a, 0xffeff9fd, 0xff8cadc0, 0xff031019, 0xff38d6c8, 0xff4a9dff, false },
     { "braise",   "Braise",   0xff110907, 0xff1e110e, 0xff2a1814, 0xfffff4ef, 0xffbf9a8e, 0xff1c0a05, 0xffff9a4d, 0xffff5d4d, false },
     { "sakura",   "Sakura",   0xff130b10, 0xff20131b, 0xff2c1b26, 0xfffff3f8, 0xffc3a0b3, 0xff1d0a14, 0xffffa3cb, 0xffff7ab0, false },
+    { "galaxie",  "Galaxie",  0xff070717, 0xff101030, 0xff1a1945, 0xfff1efff, 0xff9c9ac9, 0xff0c0a22, 0xffb79bff, 0xff5f7dff, false, 1 },
+    { "or",       "Or",       0xff0c0a06, 0xff19150c, 0xff262011, 0xfffff8e6, 0xffb9a986, 0xff191203, 0xffffc857, 0xffffe9a8, false, 2 },
 };
 inline const Skin* skin = &skins[0];
 inline juce::Colour bg { 0xff0e0f12 }, text { 0xfff4f5f7 }, muted { 0xff969ca8 }, dark { 0xff101114 }, cardTop { 0xff17191e }, raised { 0xff1d2026 };
@@ -27,6 +29,7 @@ inline bool code = false;
 
 // The same for both apps, like the language. Read before a window is made: its parts keep the colours they are born with
 inline juce::File skinFile() { return vxlang::file().getSiblingFile("theme.txt"); }
+inline void pickSkin(const Skin& s) { skin = &s; skinFile().getParentDirectory().createDirectory(); skinFile().replaceWithText(s.id); }
 inline void wear()
 {
     skin = &skins[0];
@@ -63,6 +66,7 @@ inline Grade gradeOf(const juce::String& id)
     if (id == "booster") return { "Booster", violet };
     return { "Basic", C(0xff5b616d) };
 }
+inline Grade gradeFor(int tier) { return gradeOf(tier == 1 ? "booster" : tier == 2 ? "premium" : "basic"); }  // what Account::opens asks for
 
 // Windows' own "animation effects" switched off: nothing moves here either. Nor on a PC that cannot keep up (Motion)
 inline bool still = false;

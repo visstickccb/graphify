@@ -259,6 +259,9 @@ struct ResolutionPage : juce::Component
             b->onClick = [this, v = s] { if (onScaling) onScaling(v); };
             addAndMakeVisible(*b);
         }
+        momentary(perGame);
+        perGame.onClick = [this] { if (onPerGame) onPerGame(device); };
+        addAndMakeVisible(perGame);
         help.setText(tx("Dans le jeu, choisis la même résolution, ou le mode fenêtré sans bordure.\n\n"
                         "Ta résolution normale revient quand tu quittes VX Optic ou que tu redémarres le PC."), juce::dontSendNotification);
         momentary(back);
@@ -332,6 +335,18 @@ struct ResolutionPage : juce::Component
         paintCard(g, left.toFloat());
         paintCard(g, right.toFloat());
     }
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        const auto r = perGame.getBounds().toFloat();
+        if (locked) drawIcon(g, "lock", { r.getRight() - 27.0f, r.getCentreY() - 7.0f, 14.0f, 14.0f }, gradeFor(2).colour, 1.6f);
+    }
+    // The games that change the resolution by themselves (Premium)
+    void showGames(const juce::StringArray& games, bool isLocked)
+    {
+        locked = isLocked;
+        perGame.setButtonText(games.isEmpty() || locked ? tx("Automatique dans un jeu") : tx("Automatique : ") + (games.size() == 1 ? games[0] : juce::String(games.size()) + tx(" jeux")));
+        repaint();
+    }
 
     void resized() override
     {
@@ -349,7 +364,9 @@ struct ResolutionPage : juce::Component
         normal.setBounds(l.removeFromTop(20));
         l.removeFromTop(12);
         back.setBounds(l.removeFromTop(46).expanded(3, 0));
-        l.removeFromTop(16);
+        l.removeFromTop(4);
+        perGame.setBounds(l.removeFromTop(46).expanded(3, 0));
+        l.removeFromTop(14);
         scaleTitle.setBounds(l.removeFromTop(20));
         l.removeFromTop(6);
         auto pills = l.removeFromTop(38);
@@ -372,9 +389,11 @@ struct ResolutionPage : juce::Component
     int scaling = vv::scaleStretched;
     std::function<void(int)> onScaling;
     std::function<void(const juce::String&, vv::Mode)> onApply;
-    std::function<void(const juce::String&)> onRestore;
+    std::function<void(const juce::String&)> onRestore, onPerGame;
+    Pill perGame { "" };
 
 private:
+    bool locked = false;
     juce::Rectangle<int> left, right;
     juce::Label heading, sub, now, normal, help, scaleTitle;
     Pill stretched { tx("Étiré"), Pill::Look::chan }, ratioKept { tx("Proportions"), Pill::Look::chan }, centred { tx("Centré"), Pill::Look::chan };

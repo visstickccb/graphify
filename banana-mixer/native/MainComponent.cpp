@@ -1539,7 +1539,7 @@ MainComponent::MainComponent()
     listen.onClick = [this] { mixer.monitorOn.store(listen.getToggleState()); };
     addAndMakeVisible(listen);
     addAndMakeVisible(flags);
-    skinBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this] { reskin(); }), skinBtn.getBounds(), this); };
+    skinBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::SkinPicker>([this](int tier) { return account->opens(tier); }, [this](const ui::Skin& s) { askPremium(tx("Le thème ") + tx(s.name) + (s.tier == 1 ? tx(" est réservé aux Boosters et au Premium.") : tx(" est réservé au Premium.")), s.tier); }, [this] { reskin(); }), skinBtn.getBounds(), this); };
     helpBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(explained(currentTab)), helpBtn.getBounds(), this); };
     addAndMakeVisible(skinBtn);
     addAndMakeVisible(helpBtn);
@@ -1827,6 +1827,7 @@ void MainComponent::applyAccount()
     accountBtn.setToggleState(account->grade() != "basic", juce::dontSendNotification);
     accountBtn.setTint(ui::gradeOf(account->grade()).colour);
     accountBtn.setTooltip(account->connected() ? tx("Mon compte Visxeur") : tx("Se connecter avec Discord"));
+    if (account->connected() && account->known() && !account->opens(ui::skin->tier)) { ui::pickSkin(ui::skins[0]); reskin(); }  // the grade that gave this theme has ended
     gate();
 }
 
@@ -1875,13 +1876,13 @@ void MainComponent::accountMenu()
     sheet->grabKeyboardFocus();
 }
 
-void MainComponent::askPremium(const juce::String& why)
+void MainComponent::askPremium(const juce::String& why, int tier)
 {
     const bool connected = account->connected();
-    dialog("Visxeur Premium",
-           why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ, le compresseur et le forum des configs. Il s'obtient sur le Discord "
-                    "Visxeur (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster (rôle Discord Booster) : 5 sons, la voix UHQ et le compresseur."),
-           { connected ? tx("Passer Premium") : tx("Se connecter"), tx("Plus tard") },
+    dialog(tier == 1 ? tx("Réservé aux Boosters") : tx("Réservé au Premium"),
+           why + tx("\n\nPremium : sons illimités, toutes les voix, UHQ, le compresseur, le forum des configs et le thème Or. Il s'obtient sur le Discord "
+                    "Visxeur (rôle Premium), avec ton Discord lié à ton compte Visxeur.\n\nBooster : 5 sons, la voix UHQ, le compresseur et le thème Galaxie. Booste le Discord Visxeur, ton grade arrive tout seul."),
+           { connected ? (tier == 1 ? tx("Devenir Booster") : tx("Passer Premium")) : tx("Se connecter"), tx("Plus tard") },
            [this, connected](int r, const juce::StringArray&)
            {
                if (r != 1) return;

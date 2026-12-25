@@ -101,7 +101,8 @@ struct TuneView : juce::Component, private juce::Timer
 
 private:
     struct Level { const char* name; int core, memory; };
-    static constexpr Level levels[] { { "Doux", 60, 300 }, { "Fort", 120, 700 } };
+    static constexpr Level levels[] { { "Doux", 60, 300 }, { "Fort", 120, 700 } }, levelsAmd[] { { "Doux", 60, 40 }, { "Fort", 120, 80 } };  // AMD counts the memory's real clock, about a tenth of NVIDIA's
+    const Level* list() const { return card.amd ? levelsAmd : levels; }
 
     void read()
     {
@@ -118,8 +119,8 @@ private:
         card = t;
         if (moved || std::exchange(first, false))
         {
-            core.slider.setRange(0, juce::jmax(15, t.coreMax), 15.0);
-            memory.slider.setRange(0, juce::jmax(50, t.memoryMax), 50.0);
+            core.slider.setRange(0, juce::jmax(15, t.coreMax), t.amd ? 10.0 : 15.0);
+            memory.slider.setRange(0, juce::jmax(50, t.memoryMax), t.amd ? 10.0 : 50.0);
             core.slider.setValue(t.core, juce::dontSendNotification);
             memory.slider.setValue(t.memory, juce::dontSendNotification);
             show();
@@ -158,7 +159,9 @@ private:
                     if (self == nullptr) return;
                     self->busy = false;
                     self->read();
-                    self->say(keep ? tx("Gardé, jusqu'au prochain redémarrage du PC. Joue dix minutes, puis refais un Test FPS.") : tx("Annulé : la carte est revenue comme avant."));
+                    self->say(keep ? (self->card.amd ? tx("Gardé. Joue dix minutes, puis refais un Test FPS. Pour revenir : « Remettre d'origine ».")
+                                                     : tx("Gardé, jusqu'au prochain redémarrage du PC. Joue dix minutes, puis refais un Test FPS."))
+                                   : tx("Annulé : la carte est revenue comme avant."));
                 });
             });
         });
@@ -169,21 +172,23 @@ private:
     void show()
     {
         const bool can = card.found && card.coreMax + card.memoryMax > 0;
-        name.setText(card.found ? juce::String(card.name) : tx("Pas de carte NVIDIA trouvée"), juce::dontSendNotification);
+        name.setText(card.found ? juce::String(card.name) : tx("Pas de carte NVIDIA ou AMD trouvée"), juce::dontSendNotification);
         int now = -1;
-        for (int i = 0; i < (int) std::size(levels); ++i) if ((int) core.slider.getValue() == levels[i].core && (int) memory.slider.getValue() == levels[i].memory) now = i;
+        for (int i = 0; i < (int) std::size(levels); ++i) if ((int) core.slider.getValue() == list()[i].core && (int) memory.slider.getValue() == list()[i].memory) now = i;
         level.set(now);
         core.setEnabled(card.coreMax > 0);
         memory.setEnabled(card.memoryMax > 0);
         go.setEnabled(can && !busy);
         go.setToggleState(true, juce::dontSendNotification);
-        stock.setEnabled(can && !busy && (card.core > 0 || card.memory > 0));
+        stock.setEnabled(can && !busy && (card.core != 0 || card.memory != 0));
         for (auto* c : std::initializer_list<juce::Component*> { &level, &core, &memory, &go, &stock }) c->setAlpha(can && c->isEnabled() ? 1.0f : 0.4f);
         level.setEnabled(can);
         note.setColour(juce::Label::textColourId, wrong ? hot : muted);
         note.setText(said.isNotEmpty() ? said
-                     : !card.found ? tx("Sur une carte AMD, l'overclocking automatique est dans AMD Software : Performance, puis Réglage.")
+                     : !card.found ? tx("Il faut une carte NVIDIA ou AMD avec son pilote à jour.")
+                     : !can && card.amd ? tx("Cette carte AMD ne se règle pas d'ici : il faut une RX 5000 ou plus récente, avec AMD Software à jour.")
                      : !can ? tx("Cette carte est verrouillée par son fabricant. C'est le cas de beaucoup de PC portables.")
+                     : card.amd ? tx("La tension n'est jamais touchée. Sans réponse de ta part, ou si l'écran devient noir, tout revient seul en 22 secondes. Tes ventilateurs et tes autres réglages AMD ne bougent pas.")
                      : tx("La tension n'est jamais touchée. Sans réponse de ta part, ou si l'écran devient noir, tout revient seul en 22 secondes. Un redémarrage du PC remet aussi la carte d'origine."),
                      juce::dontSendNotification);
     }
@@ -194,8 +199,8 @@ private:
     juce::Label name, title, note, rules;
     Choice level { tx("Niveau"), { tx("Doux"), tx("Fort") }, [this](int i)
     {
-        core.slider.setValue(juce::jmin(levels[i].core, card.coreMax), juce::dontSendNotification);
-        memory.slider.setValue(juce::jmin(levels[i].memory, card.memoryMax), juce::dontSendNotification);
+        core.slider.setValue(juce::jmin(list()[i].core, card.coreMax), juce::dontSendNotification);
+        memory.slider.setValue(juce::jmin(list()[i].memory, card.memoryMax), juce::dontSendNotification);
         say({});
     } };
     Slide core { tx("Cœur") }, memory { tx("Mémoire") };

@@ -4,8 +4,11 @@
 
 namespace vv
 {
-CardTune cardTune();                    // what NVIDIA's driver says now
-int tuneCard(int core, int memory);     // MHz to add; the driver's answer, 0 when it is done. Windows may ask for an administrator
+CardTune cardTune();                                          // what the card's driver says now, NVIDIA's or AMD's
+// MHz to add; the driver's answer, 0 when it is done (AMD's: -200 and further). Windows may ask for an administrator.
+// giveBack: what there was before, even slower than the factory setting
+int tuneCard(int core, int memory, bool giveBack = false);
+constexpr int kAmdError = 200;
 
 // A change of the card is made by a second VX Optic, started as administrator. It waits to be told that all is well,
 // and puts back what there was if nobody answers: the screen went black, the app or the driver crashed

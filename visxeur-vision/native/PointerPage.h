@@ -14,8 +14,9 @@ juce::String pointerSelfTest();
 
 struct PointerLook
 {
-    enum Shape { target, ring, dot, cross, arrow, diamond };
-    static constexpr int kShapes = 6;
+    enum Shape { target, ring, dot, cross, arrow, diamond, star, bolt };
+    static constexpr int kShapes = 8;
+    static int tier(int shape) { return shape == star ? 1 : shape == bolt ? 2 : 0; }  // who gets it, as in Account::opens
     int shape = target, size = 17, line = 10, edge = 0;  // size: pixels, on a pointer 32 wide. line: % of the size
     juce::Colour colour { juce::Colours::white };
     bool links = true;  // over links too, where Windows shows a hand
@@ -66,6 +67,12 @@ struct PointerLook
             case arrow:
                 all.startNewSubPath(c);
                 for (auto [x, y] : { std::pair { 0.0f, 1.0f }, { 0.235f, 0.785f }, { 0.4f, 1.13f }, { 0.56f, 1.05f }, { 0.4f, 0.715f }, { 0.71f, 0.69f } }) all.lineTo(c + juce::Point<float>(x, y) * d * 0.8f);
+                all.closeSubPath();
+                break;
+            case star: all.addStar(c.translated(0, d * 0.03f), 5, d * 0.25f, d * 0.56f); break;
+            case bolt:
+                all.startNewSubPath(c + juce::Point<float>(0.13f, -0.56f) * d);
+                for (auto [x, y] : { std::pair { -0.36f, 0.1f }, { -0.05f, 0.1f }, { -0.13f, 0.56f }, { 0.36f, -0.12f }, { 0.05f, -0.12f } }) all.lineTo(c + juce::Point<float>(x, y) * d);
                 all.closeSubPath();
                 break;
             default:
@@ -123,11 +130,12 @@ struct PointerPage : juce::Component, private juce::Timer
         note.setMinimumHorizontalScale(1.0f);
         momentary(put);
         put.onClick = [this] { said = place(!placed()) ? juce::String() : tx("Windows a refusé ce curseur."); show(); };
-        static constexpr const char* names[] { "Anneau et point", "Anneau", "Point", "Croix", "Flèche", "Losange" };
+        static constexpr const char* names[] { "Anneau et point", "Anneau", "Point", "Croix", "Flèche", "Losange", "Étoile", "Éclair" };
         for (int i = 0; i < vv::PointerLook::kShapes; ++i)
         {
             shapes.push_back(std::make_unique<Tile>(tx(names[i]), [this, i](auto& g, auto r) { drawShape(g, r, i); }));
-            shapes.back()->onClick = [this, i] { look.shape = i; changed(); };
+            shapes.back()->onClick = [this, i] { if (shapes[(size_t) i]->locked) { onLocked(i); return; } look.shape = i; changed(); };
+            shapes.back()->tier = vv::PointerLook::tier(i);
             addAndMakeVisible(*shapes.back());
         }
         for (auto c : { 0xffffffff, 0xff7fd0ff, 0xff3fe0a5, 0xffd7ff3e, 0xffffc857, 0xffff7f3f, 0xffff4d5e, 0xffff7ad9, 0xffa78bff, 0xff14161a })
@@ -155,6 +163,14 @@ struct PointerPage : juce::Component, private juce::Timer
         links.onClick = [this] { look.links = links.getToggleState(); changed(); };
         for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &put, &tryIt, &links, &note }) addAndMakeVisible(c);
         show();
+    }
+
+    std::function<void(int shape)> onLocked;
+    // opens: does this account get that tier? sure: the site said so. Then a shape of a grade that has ended leaves the mouse
+    void allow(const std::function<bool(int tier)>& opens, bool sure)
+    {
+        for (int i = 0; i < vv::PointerLook::kShapes; ++i) { shapes[(size_t) i]->locked = !opens(vv::PointerLook::tier(i)); shapes[(size_t) i]->repaint(); }
+        if (sure && shapes[(size_t) look.shape]->locked) { look.shape = vv::PointerLook::target; changed(); }
     }
 
     juce::File file() const { return props.getFile().getSiblingFile("curseur.cur"); }
@@ -210,8 +226,8 @@ struct PointerPage : juce::Component, private juce::Timer
         {
             auto t = c.removeFromTop(tile);
             c.removeFromTop(8);
-            const int w = (t.getWidth() - 16) / 3;
-            for (int i = 0; i < 3; ++i, t.removeFromLeft(8)) shapes[(size_t) (row * 3 + i)]->setBounds(t.removeFromLeft(w));
+            const int w = (t.getWidth() - 24) / 4;
+            for (int i = 0; i < 4; ++i, t.removeFromLeft(8)) shapes[(size_t) (row * 4 + i)]->setBounds(t.removeFromLeft(w));
         }
         c.removeFromTop(gap - 8 + 4);
         spread(inks, c.removeFromTop(30), 30);
