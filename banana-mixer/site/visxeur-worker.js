@@ -5,7 +5,7 @@
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
-const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5, VX_ESSAI_MS = 2 * 3600000;
+const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5;
 const VX_ROLE_BOOSTER = "1580993369331470487";  // Booster : un cran au-dessus de Basic (5 sons, voix UHQ, compresseur, couleurs jusqu'à 62)
 const VX_ROLE_STAFF = "1578930907983777853";    // Staff : tout ouvert comme Premium, sous son propre nom
 const VX_ROLE_STREAMER = "1585084756213637315"; // Streamer : tout ouvert comme Premium, sous son propre nom
@@ -116,7 +116,7 @@ async function vxPremium(env, c) {
   }
   if (vxEstCeo(env, c)) return true; // Creator : accès complet, même sans rôle pour le propriétaire
   if (["staff", "streamer", "premium"].includes(c.rang_manuel)) return true; // fixé depuis le panel, sans rôle Discord correspondant
-  return (!c.rang_manuel && !!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : 2 h à la création du compte, 24 h par ami invité
+  return (!c.rang_manuel && !!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : Premium offert pour un temps (parrainage, invitations, giveaway, panel)
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
@@ -168,8 +168,8 @@ async function vxIdentite(env, request, cle, valeur, infos) {
   }
   const r = await env.DB.prepare("INSERT INTO vx_comptes (" + cle + ", " + champs.join(", ") + ", cree, vu) VALUES (?" + ", ?".repeat(champs.length) + ", ?, ?) RETURNING id")
     .bind(valeur, ...champs.map(k => infos[k]), Date.now(), Date.now()).first();
-  const essaiH = await lire(env, "vx_essai_heures"); // durée réglable sur le panel ; vide = 2 h, "0" = pas d'essai
-  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + (essaiH == null || essaiH === "" ? VX_ESSAI_MS : Math.max(0, Number(essaiH)) * 3600000), r.id).run();
+  const essaiH = await lire(env, "vx_essai_heures"); // durée réglable sur le panel ; vide = pas d'essai
+  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").bind(Date.now() + Math.max(0, Number(essaiH)) * 3600000, r.id).run();
   await log(env, "👤 **Nouveau compte** n° " + r.id + " : " + (cle === "discord_id" ? "<@" + valeur + "> (" + infos.discord_nom + "), avec Discord" : infos.nom.split("@")[0] + ", avec Google"), VERT, LOG_COMPTES).catch(() => {}); // un log raté n'empêche pas la connexion
   return { compteId: r.id, session: await vxNouvelleSession(env, r.id, "web") };
 }
@@ -748,7 +748,7 @@ function vxTelecharger(env) {
     '<header><b>Visxeur</b><nav><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
-    '<p class="pied">2 h de Premium offertes à la création du compte. Ensuite, Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
+    '<p class="pied">Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
     "<script>" + VX_JS_DL + "</script></body></html>";
 }
 
@@ -883,8 +883,7 @@ function afficher(d) {
     if (via === "google" && d.google) { location.href = "/visxeur/google"; return; }
     return montrer("", codeAmi() ? "Un ami t’invite" : "Connecte-toi", codeAmi() ? "Crée ton compte Visxeur avec Discord : vous gagnez tous les deux 24 h de Premium." : code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
       '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Continuer avec Discord</button>" +
-      (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : "") +
-      '<p class="note"><b>Nouveau compte : 2 h de Premium offertes.</b></p>');
+      (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : ""));
   }
   var qui = '<button class="lien" data-a="sortir" type="button">Connecté : ' + e(d.nom) + ". Changer de compte</button>";
   if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
@@ -1092,8 +1091,8 @@ async function gwPanel(env, request, p) {
 }
 
 // ---------- Invitations : classement tenu à jour, Premium à gagner, /moncompte ----------
-const INV_PALIERS = [[3, 1], [10, 7]]; // [amis invités, jours de Premium]
-const invJours = n => n === 7 ? "1 semaine" : gwNombre(n, "jour");
+const INV_PALIERS = [[3, 0.5], [10, 3]]; // [amis invités, jours de Premium]
+const invJours = n => [n >= 1 && gwNombre(Math.floor(n), "jour"), n % 1 && n % 1 * 24 + " h"].filter(Boolean).join(" et ");
 
 function invCorps(top) {
   return {
@@ -1119,7 +1118,7 @@ async function invPasser(env, maintenant) {
   const chef = id => id === VX_CEO || id === env.PROPRIO, roles = id => inv.membres[id];
   const classes = Object.entries(inv.n).filter(([id]) => roles(id) && !chef(id) && !roles(id).includes(VX_ROLE_STAFF)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   // Un palier est un giveaway caché (numéro négatif, statut 'retire') que chacun gagne une seule fois : gwDonner donne ses jours tout de suite, ou à la première connexion
-  await env.DB.batch(INV_PALIERS.map(([n, j]) => env.DB.prepare("INSERT OR IGNORE INTO gw (id, titre, jours, statut) VALUES (?, ?, ?, 'retire')").bind(-n, n + " amis invités", j)));
+  await env.DB.batch(INV_PALIERS.map(([n, j]) => env.DB.prepare("INSERT INTO gw (id, titre, jours, statut) VALUES (?, ?, ?, 'retire') ON CONFLICT (id) DO UPDATE SET jours = excluded.jours").bind(-n, n + " amis invités", j)));
   let reste = 5; // au plus 5 récompenses par passage : le nombre d'appels d'un passage est limité
   for (const [id, n] of classes) for (const [amis, j] of INV_PALIERS) {
     if (n < amis || reste < 1 || gwDejaPremium(roles(id))) continue; // déjà Premium : il le gagnera s'il ne l'est plus
@@ -1677,7 +1676,7 @@ async function panelOutils(env, request, p) {
     if (x.ok) await noter(env, "Retiré du forum : " + f.titre);
     return x;
   }
-  if (p === "/api/visxeur/essai" && m === "GET") { const h = await lire(env, "vx_essai_heures"); return json({ heures: h == null || h === "" ? 2 : Number(h) }); }
+  if (p === "/api/visxeur/essai" && m === "GET") { const h = await lire(env, "vx_essai_heures"); return json({ heures: Number(h) }); }
   if (p === "/api/visxeur/essai" && m === "POST") {
     const h = Number(d.heures);
     if (!(h >= 0 && h <= 720)) return non("Entre 0 et 720 heures (0 = pas d'essai).");

@@ -69,6 +69,7 @@ assert.equal((await call("GET", "/visxeur/api/moi")).data.connecte, false);
 // Forged cross-site POST is refused
 assert.equal((await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" }, header: false })).status, 403);
 // Discord login creates the account and a session cookie
+globalThis.__config.vx_essai_heures = "2"; // set on the panel
 const login = await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" } });
 assert.equal(login.status, 200);
 const cookie = login.cookie.split(";")[0];
@@ -78,11 +79,11 @@ assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
 assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
 assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
-// New account: 2 h Premium trial, then free (3 sounds, grave voice)
+// The panel's 2 h Premium trial, then free (3 sounds, grave voice)
 let moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, true);
 assert.ok(moi.data.essai_fin > Date.now() + 1.9 * 3600000 && moi.data.essai_fin <= Date.now() + 2 * 3600000);
-db.prepare("UPDATE vx_comptes SET essai_fin = ?").run(Date.now() - 1);
+delete globalThis.__config.vx_essai_heures; db.prepare("UPDATE vx_comptes SET essai_fin = ?").run(Date.now() - 1);
 moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, false);
 assert.equal(moi.data.essai_fin, null);
@@ -500,7 +501,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const oauth = globalThis.fetch; globalThis.fetch = async () => new Response(JSON.stringify({ application: { id: "BOT" }, user: { id: "riche", username: "riche" } }));
   for (let i = 0; i < 2; i++) assert.equal((await call("POST", "/visxeur/api/discord", { body: { token: "abcdefghijkl" } })).status, 200);
   globalThis.fetch = oauth;
-  assert.ok(fin("riche") > 3.05 && fin("riche") < 3.1, "2 h trial + 3 days, once: " + fin("riche"));
+  assert.ok(fin("riche") > 2.99 && fin("riche") <= 3, "3 days, once, no trial at sign-up: " + fin("riche"));
   // Invitations lost before the draw: no winner; the links' counters replace the search when it is refused
   const b = (await api("POST", "", base)).data.id; await clic(b, "riche"); membres = membres.filter(x => x.member.user.id !== num("riche1")); envois.length = 0;
   assert.equal((await api("POST", "/" + b + "/tirer")).status, 200); assert.match(envois.find(x => x.methode === "POST").corps.content, /pas de gagnant/);
@@ -564,15 +565,15 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const dix = Math.ceil(Date.now() / 600000) * 600000, reste = d => (db.prepare("SELECT essai_fin FROM vx_comptes WHERE discord_id = ?").get(d).essai_fin - Date.now()) / 86400000;
   await mod.invPasser(env, dix + 60000); assert.equal(envois.length, 0, "every ten minutes only");
   await mod.invPasser(env, dix);
-  assert.ok(reste(lie) > 7.99 && reste(lie) <= 8, "1 day + 1 week: " + reste(lie));
+  assert.ok(reste(lie) > 3.49 && reste(lie) <= 3.5, "12 h + 3 days: " + reste(lie));
   const mp = envois.filter(e => e.chemin.startsWith("/channels/mp")); assert.deepEqual(mp.map(e => e.chemin), ["/channels/mp11/messages", "/channels/mp11/messages", "/channels/mp12/messages"]);
-  assert.match(mp[1].corps.content, /1 semaine de Premium.*déjà actif/s); assert.match(mp[2].corps.content, /1 jour de Premium.*Connecte ton Discord/s);
+  assert.match(mp[1].corps.content, /3 jours de Premium.*déjà actif/s); assert.match(mp[2].corps.content, /12 h de Premium.*Connecte ton Discord/s);
   const cl = envois.filter(e => e.chemin === "/channels/999/messages"); assert.equal(cl.length, 1);
   assert.deepEqual(cl[0].corps.embeds[0].description.match(/<@\d+>/g), ["<@11>", "<@13>", "<@12>"], "no staff, no Creator, nobody who left");
-  envois.length = 0; await mod.invPasser(env, dix); assert.equal(envois.length, 0, "nothing new: nothing sent"); assert.ok(reste(lie) <= 8);
+  envois.length = 0; await mod.invPasser(env, dix); assert.equal(envois.length, 0, "nothing new: nothing sent"); assert.ok(reste(lie) <= 3.5);
   membres.push(...amis(seul, 2)); await mod.invPasser(env, dix); assert.deepEqual(envois.map(e => e.methode + e.chemin), ["PATCH/channels/999/messages/60"]);
   const demander = async (id, roles = []) => { envois.length = 0; await mod.moncompte(env, { application_id: "A", token: "T", member: { user: { id, username: "u" + id }, roles } }); const e = envois.at(-1).corps; return { t: e.embeds[0].fields.map(f => f.name + ": " + f.value).join("\n"), c: e.embeds[0].color, b: e.components[0].components[0].label }; };
-  let r = await demander(seul); assert.match(r.t, /Grade: Basic\nInvitations: \*\*5 amis\*\*. Encore 5 pour gagner 1 semaine/); assert.match(r.t, /En attente: \*\*1 jour/); assert.equal(r.b, "Relier mon compte");
+  let r = await demander(seul); assert.match(r.t, /Grade: Basic\nInvitations: \*\*5 amis\*\*. Encore 5 pour gagner 3 jours de/); assert.match(r.t, /En attente: \*\*12 h de/); assert.equal(r.b, "Relier mon compte");
   r = await demander(lie); assert.match(r.t, /Premium offert, jusqu'au <t:\d+:f>/); assert.match(r.t, /tout débloqué/); assert.equal(r.b, "Ouvrir mon compte"); assert.ok(!/En attente/.test(r.t));
   r = await demander("99", ["1585084756213637315"]); assert.match(r.t, /Grade: Streamer/); assert.equal(r.c, 0xff8a3d); assert.match(r.t, /\*\*0 ami\*\*. Encore 3/);
   assert.match((await demander(chef)).t, /Grade: Creator/);
@@ -749,7 +750,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 
   const compteP = db.prepare("SELECT id FROM vx_comptes LIMIT 1").get().id, offert = (await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 3 })).d.fin; assert.ok(offert > Date.now() + 2.9 * 86400000);
   assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: 2 })).d.fin - offert, 2 * 86400000, "days add up"); assert.equal((await outil("POST", "/api/visxeur/offrir", { id: compteP, jours: -4 })).code, 400);
-  assert.equal((await outil("GET", "/api/visxeur/essai")).d.heures, 2, "trial defaults to 2h");
+  assert.equal((await outil("GET", "/api/visxeur/essai")).d.heures, 0, "no trial unless the panel asks for one");
   assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 48 })).d.heures, 48); assert.equal((await outil("GET", "/api/visxeur/essai")).d.heures, 48);
   assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 999 })).code, 400); assert.equal((await outil("POST", "/api/visxeur/essai", { heures: 0 })).d.heures, 0, "0 = no trial");
   db.exec("INSERT INTO vx_configs (id, compte_id, titre, micro, casque, reglages, cree, type) VALUES (9001, " + compteP + ", 'Mon clip', '', '', '{}', 1, 'clip'); INSERT INTO vx_clips (config_id, salon, message, duree) VALUES (9001, '888', '44', 10)");

@@ -465,7 +465,6 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Ton code, à donner à qui tu veux", "Your code, share it with anyone" },
             { " amis invités", " friends invited" },
             { " ami invité", " friend invited" },
-            { "Nouveau compte : 2 h de Premium offertes", "New account: 2 h of Premium for free" },
             { "L'appli ne voit jamais ton mot de passe", "The app never sees your password" },
             { "Valable encore ", "Valid for " },
             { ", tout est ouvert", ", everything is unlocked" },

@@ -274,9 +274,8 @@ private:
     void paintNotes(juce::Graphics& g)
     {
         auto r = content.toFloat().withTrimmedTop(google() ? 148.0f : 80.0f);
-        if (error.isNotEmpty()) note(g, r.removeFromTop(28.0f), "close", error, hot);
-        else note(g, r.removeFromTop(28.0f), "spark", tx("Nouveau compte : 2 h de Premium offertes"), cyan);
         note(g, r.removeFromTop(28.0f), "lock", tx("L'appli ne voit jamais ton mot de passe"), muted);
+        if (error.isNotEmpty()) note(g, r.removeFromTop(28.0f), "close", error, hot);
     }
 
     void paintCode(juce::Graphics& g)
