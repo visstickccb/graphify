@@ -206,7 +206,7 @@ private:
         rate.set(fps() > 30 ? 1 : 0);
         const int now = window.pictures();
         const bool bad = failed || (on && window.refused() != 0);
-        state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);
+        state.setColour(juce::Label::textColourId, bad || (on && !filtering()) ? hot : on ? cyan : muted);
         state.setText(failed ? tx("Windows a refusé d'ouvrir la fenêtre. Réessaie.")
                       : bad ? reason(window.refused())
                       : on && !filtering() ? tx("Ouverte, mais le filtre n'est pas allumé sur cet écran : tes viewers voient le jeu normal.")
