@@ -32,16 +32,19 @@ struct PingView : juce::Component
         quit = std::make_shared<std::atomic<bool>>(false);
         for (auto& r : rows) { r.was = r.is; r.is = {}; r.each.clear(); }
         say();
-        juce::Thread::launch([self = juce::Component::SafePointer<PingView>(this), quit = quit]
+        const juce::Component::SafePointer<PingView> self(this);
+        const auto mine = quit;
+        juce::Thread::launch([self, mine]
         {
             std::vector<std::string> hosts;
             for (auto& c : cities) hosts.push_back(c.host);
             const auto way = vv::wayOut();
-            vv::ping(hosts, 443, [&](size_t which, float ms)
+            const std::function<void(size_t, float)> said = [self, mine](size_t which, float ms)
             {
-                juce::MessageManager::callAsync([self, quit, which, ms] { if (self != nullptr && self->quit == quit) self->heard(which, ms); });
-            }, *quit);
-            juce::MessageManager::callAsync([self, quit, way] { if (self != nullptr && self->quit == quit) self->finish(way); });
+                juce::MessageManager::callAsync([self, mine, which, ms] { if (self != nullptr && self->quit == mine) self->heard(which, ms); });
+            };
+            vv::ping(hosts, 443, said, *mine);
+            juce::MessageManager::callAsync([self, mine, way] { if (self != nullptr && self->quit == mine) self->finish(way); });
         });
     }
 
@@ -86,7 +89,7 @@ struct PingView : juce::Component
             g.drawText(quiet ? juce::String::fromUTF8(running() && row.each.empty() ? "…" : "–") : now.ms < 1 ? "< 1 ms" : juce::String(now.ms) + " ms", facts.removeFromTop(25.0f), juce::Justification::centredRight, false);
             g.setColour(muted);
             g.setFont(font(12.0f));
-            g.drawText(quiet ? (running() ? juce::String() : i == 0 && nearest() >= 0 ? tx("muette, c'est normal") : tx("pas encore mesuré"))
+            g.drawText(quiet ? (running() ? juce::String() : i == 0 && nearest() >= 0 ? tx("muette, c'est normal") : row.each.empty() ? tx("pas encore mesuré") : tx("pas de réponse"))
                              : (now.lost > 0 ? juce::String(now.lost) + tx(" % perdus") : tx("bouge de ") + juce::String(now.shake) + " ms")
                                    + (!running() && row.was.ms >= 0 && row.was.ms != now.ms ? tx("  ·  avant ") + juce::String(row.was.ms) : juce::String()), facts, juce::Justification::centredRight, false);
 

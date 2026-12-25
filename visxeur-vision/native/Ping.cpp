@@ -113,6 +113,7 @@ void ping(const std::vector<std::string>& hosts, int port, const std::function<v
                 ask = [&] { return knock(*found); };
                 ask();  // the first one wakes everything up on the way: not counted
             }
+            else if (!hosts[which].empty()) said(which, -1.0f);  // no internet at all: not even its address
         }
         auto next = Clock::now();
         for (int i = 0; ask != nullptr && i < kPings && !quit; ++i)

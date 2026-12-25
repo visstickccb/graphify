@@ -77,6 +77,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "chez toi", "at home" },
             { "en Wi-Fi", "on Wi-Fi" },
             { "muette, c'est normal", "silent, that is normal" },
+            { "pas de réponse", "no answer" },
             { "Ta box ne répond pas au test : ça peut venir d'elle ou d'Internet. Coupe les téléchargements, redémarre-la, puis refais le test.", "Your router does not answer the test: it can be the router or the internet. Stop downloads, restart it, then test again." },
             { "Test FPS", "FPS test" },
             { "par câble", "by cable" },
