@@ -275,6 +275,29 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.deepEqual(envoi.corps.allowed_mentions, { parse: [] });
   assert.ok(envoi.corps.embeds[0].title.includes("4/5") && envoi.corps.embeds[0].description.length < 560);
   assert.equal((await av({ note: 4 })).status, 429);
+  // Christmas offer: a review sent on 25 December (Paris) opens exactly 72 h of Premium, then the grade of before comes back by itself
+  const montre = Date.now, debut = Date.UTC(2026, 11, 24, 23), h = 3600000, fiche = () => db.prepare("SELECT * FROM vx_comptes WHERE id = ?").get(freeId);
+  const rang = async () => { const m = (await call("GET", "/visxeur/api/moi", { bearer: freeTok })).data; return [m.premium, m.essai_fin]; };
+  const avant = fiche(), session = db.prepare("SELECT expire FROM vx_sessions WHERE compte_id = ?").get(freeId).expire;
+  db.prepare("UPDATE vx_sessions SET expire = ? WHERE compte_id = ?").run(debut + 1e4 * h, freeId);
+  const noel = async (t, essai = null, manuel = null) => {
+    Date.now = () => t;
+    db.exec("DELETE FROM vx_avis"); db.prepare("UPDATE vx_comptes SET essai_fin = ?, rang_manuel = ? WHERE id = ?").run(essai, manuel, freeId);
+    return (await av({ note: 5 })).data;
+  };
+  assert.deepEqual([await noel(debut - 1), await noel(debut + 24 * h)], [{ ok: true }, { ok: true }], "nothing before midnight, nor from midnight on");
+  assert.equal(fiche().essai_fin, null);
+  for (const [essai, manuel] of [[null, null], [debut + 5 * h, null], [null, "basic"]]) {
+    const t = debut + 4 * h, fin = t + 72 * h;
+    assert.deepEqual(await noel(t, essai, manuel), { ok: true, premium_fin: fin });
+    assert.deepEqual(await rang(), [true, fin]);
+    Date.now = () => fin - 1; assert.deepEqual(await rang(), [true, fin]);
+    Date.now = () => fin; assert.deepEqual(await rang(), [false, null], "back to Basic after 72 h");
+  }
+  assert.equal((await noel(debut + h, debut + 900 * h)).premium_fin, debut + 900 * h, "a longer gift is not shortened");
+  Date.now = montre;
+  db.prepare("UPDATE vx_sessions SET expire = ? WHERE compte_id = ?").run(session, freeId);
+  db.prepare("UPDATE vx_comptes SET essai_fin = ?, rang_manuel = ?, premium_verifie = ? WHERE id = ?").run(avant.essai_fin, avant.rang_manuel, avant.premium_verifie, freeId);
   globalThis.__discord = vieux;
   console.log("avis ok");
   // Clips: any account, a real MP4 within Discord's size, 5 a day; a refusal leaves nothing behind; deleting removes the Discord message

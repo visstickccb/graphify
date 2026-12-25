@@ -115,8 +115,8 @@ async function vxPremium(env, c) {
     if (r.ok || r.code === 404) await vxNoterRoles(env, c, (r.ok && r.data.roles) || []); // Discord indisponible : on garde le dernier état connu
   }
   if (vxEstCeo(env, c)) return true; // Creator : accès complet, même sans rôle pour le propriétaire
-  if (c.rang_manuel) return ["staff", "streamer", "premium"].includes(c.rang_manuel); // fixé depuis le panel, sans rôle Discord correspondant
-  return (!!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : 2 h à la création du compte, 24 h par ami invité
+  if (["staff", "streamer", "premium"].includes(c.rang_manuel)) return true; // fixé depuis le panel, sans rôle Discord correspondant
+  return (!c.rang_manuel && !!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : 2 h à la création du compte, 24 h par ami invité
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
@@ -128,7 +128,7 @@ async function vxMoi(env, c) {
   const premium = await vxPremium(env, c);
   const booster = !premium && vxBooster(c), staff = premium && vxStaff(c), streamer = premium && !staff && vxStreamer(c);
   const rang = vxEstCeo(env, c) ? "ceo" : staff ? "staff" : streamer ? "streamer" : premium ? "premium" : booster ? "booster" : "basic";
-  const essai = (c.essai_fin || 0) > Date.now() && !c.rang_manuel && !c.premium && rang === "premium"; // un rôle reçu pendant l'essai passe devant
+  const essai = (c.essai_fin || 0) > Date.now() && c.rang_manuel !== "premium" && (!!c.rang_manuel || !c.premium) && rang === "premium"; // un rôle reçu pendant l'essai passe devant
   return {
     connecte: true, nom: c.nom || c.email || c.discord_nom || "Mon compte", email: c.email || null,
     discord: c.discord_nom || null, google: !!c.google_id, premium, ceo: vxEstCeo(env, c),
@@ -363,6 +363,9 @@ async function vxParrainage(env, request, m) {
   return json({ ok: true });
 }
 
+// Offre de Noël : un avis envoyé le 25 décembre 2026 (heure de Paris) ouvre 72 h de Premium. Ensuite rien à remettre : le grade d'avant reprend tout seul
+const VX_NOEL = [Date.UTC(2026, 11, 24, 23), Date.UTC(2026, 11, 25, 23)], VX_NOEL_MS = 72 * 3600000;
+
 // « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-appli. Un avis par compte et par jour.
 async function vxAvis(env, request) {
   const c = await vxCompteDe(env, request);
@@ -384,7 +387,12 @@ async function vxAvis(env, request) {
     await env.DB.prepare("DELETE FROM vx_avis WHERE id = ?").bind(a.id).run();
     return json({ erreur: "L'avis n'a pas pu être publié sur le Discord, réessaie plus tard." }, 502);
   }
-  return json({ ok: true });
+  const t = Date.now();
+  if (t < VX_NOEL[0] || t >= VX_NOEL[1]) return json({ ok: true });
+  // 72 h pile après l'avis : l'essai d'accueil ne s'y ajoute pas, et un Premium offert plus long n'est pas raccourci
+  const fin = (await env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) WHERE id = ? RETURNING essai_fin").bind(t + VX_NOEL_MS, c.id).first()).essai_fin;
+  await log(env, "🎄 **3 jours de Premium** pour " + (c.discord_id ? "<@" + c.discord_id + ">" : "le compte n° " + c.id) + " grâce à son avis, jusqu'au <t:" + Math.floor(fin / 1000) + ":f>", VERT, LOG_COMPTES).catch(() => {});
+  return json({ ok: true, premium_fin: fin });
 }
 
 // Forum des configs : tout le monde lit, seuls les Premium publient et installent. Le Creator peut tout supprimer.
@@ -638,7 +646,7 @@ async function vxPanel(env) {
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
   const comptes = liste.results.map(c => ({ id: c.id, email: c.email, nom: c.nom, discord: c.discord_nom, discord_lie: !!c.discord_id,
-    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: c.rang === "basic" && !c.rang_manuel && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", fin: c.essai_fin, cree: c.cree, vu: c.vu }));
+    google: !!c.google, premium: c.rang !== "basic", rang: c.rang, essai: c.rang === "basic" && c.essai_fin > Date.now(), manuel: c.rang_manuel || "", fin: c.essai_fin, cree: c.cree, vu: c.vu }));
   return Object.assign({ comptes, forum: parApp, crashs: crashs.results, visites: jours, lien: env.URL_BOT + "/visxeur", google: !!env.GOOGLE_CLIENT_ID }, amis.results[0], chiffres.results[0]);
 }
 
