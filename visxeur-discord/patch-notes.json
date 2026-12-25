@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.11.0",
+  "fichier": "optic-v1.11.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.11\n**🎨 Choisis ton thème**\n- La **palette** en haut de l'appli : Nuit, Terminal, Néon, Océan, Braise ou Sakura\n- **Terminal** : fond noir, lignes de code vertes, démarrage comme un vrai terminal, et chaque page se tape toute seule\n- Ton thème est le même dans Visxeur Audio\n\n**❓ Tout est expliqué**\n- Le **?** en haut raconte chaque page : à quoi elle sert, et comment faire en 3 étapes\n- Laisse ta souris sur un curseur : il te dit ce qu'il change, en une phrase\n\n**⚡ Plus léger**\n- Les images des nouveautés ne sont chargées que si tu les regardes, et rendues dès que tu fermes la fenêtre\n- Dans Terminal, la pluie de code s'arrête dès que tu quittes l'appli : rien ne bouge pendant que tu joues"
+  ]
+ },
+ {
+  "id": "audio-2.3.0",
+  "fichier": "v2.3.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.3\n**🎨 Choisis ton thème**\n- La **palette** en haut : Nuit, Terminal, Néon, Océan, Braise ou Sakura\n- Tu peux en changer en plein vocal : ta voix ne se coupe pas\n- C'est le même thème que dans VX Optic\n\n**❓ Tout est expliqué**\n- Le **?** en haut raconte chaque page en 3 étapes : Mixeur, Effets, Égaliseur, Voix, Soundboard, Sortie et Forum"
+  ]
+ },
+ {
   "id": "optic-1.10.0",
   "fichier": "optic-v1.10.0/VXOptic.exe",
   "logo": "logo-optic.png",

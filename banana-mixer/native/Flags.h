@@ -6,7 +6,20 @@ namespace ui
 // The window as it was before a change of look: it leaves by a hole that grows from the mouse
 struct Leaving : juce::Component
 {
-    Leaving(juce::Image was, juce::Point<float> at) : picture(std::move(was)), from(at) { setInterceptsMouseClicks(false, false); move.start(); }
+    Leaving(juce::Image was, juce::Point<float> at) : picture(std::move(was)), from(at) { setInterceptsMouseClicks(false, false); }
+    // Its picture is taken while it still has the look it leaves; nothing when nobody sees it
+    static std::unique_ptr<Leaving> of(juce::Component& w)
+    {
+        auto* peer = w.getPeer();
+        if (still || peer == nullptr || !w.isShowing() || peer->isMinimised()) return {};
+        return std::make_unique<Leaving>(w.createComponentSnapshot(w.getLocalBounds(), true, (float) peer->getPlatformScaleFactor()), w.getMouseXYRelative().toFloat());
+    }
+    void over(juce::Component& fresh)
+    {
+        setBounds(fresh.getLocalBounds());
+        fresh.addAndMakeVisible(this);
+        move.start();
+    }
     void paint(juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat();
@@ -40,17 +53,14 @@ template <class Main> void remake(Main& now, std::function<void()> between)
     juce::MessageManager::callAsync([w = window, between]
     {
         if (w == nullptr) return;
-        const auto mouse = w->getMouseXYRelative().toFloat();
-        juce::Image was;
-        if (w->isVisible() && !w->isMinimised() && !still) was = w->createComponentSnapshot(w->getLocalBounds(), true, (float) w->getPeer()->getPlatformScaleFactor());
+        auto was = Leaving::of(*w);
         w->clearContentComponent();
         between();
         auto* fresh = new Main();
         w->setContentOwned(fresh, false);
-        if (was.isNull()) return;
-        fresh->leaving = std::make_unique<Leaving>(was, mouse);
-        fresh->leaving->setBounds(fresh->getLocalBounds());
-        fresh->addAndMakeVisible(*fresh->leaving);
+        if (was == nullptr) return;
+        was->over(*fresh);
+        fresh->leaving = std::move(was);
     });
 }
 

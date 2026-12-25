@@ -47,7 +47,7 @@ public:
     void mouseDrag(const juce::MouseEvent&) override;
     void mouseDoubleClick(const juce::MouseEvent&) override;
 
-    std::unique_ptr<juce::Component> leaving;  // the window as it was before a change of look (ui::remake)
+    std::unique_ptr<juce::Component> leaving;  // the window as it was before a change of look (ui::Leaving)
 
 private:
     void timerCallback() override;
@@ -62,6 +62,7 @@ private:
     static std::vector<std::pair<juce::String, std::atomic<float>*>> floatParams(vx::Mixer&, std::atomic<float>& boardDb);
     static std::vector<std::pair<juce::String, std::atomic<bool>*>> boolParams(vx::Mixer&);
     void createPages();
+    void dress();
     void reskin();
     void resetSettings();
     void applyAccount();

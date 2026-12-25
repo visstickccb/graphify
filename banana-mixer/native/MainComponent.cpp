@@ -1530,7 +1530,6 @@ MainComponent::MainComponent()
     board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
 
-    ui::styleLabel(brand, 14.0f, ui::muted, true);
     brand.setText("VISXEUR AUDIO", juce::dontSendNotification);
     brand.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(brand);
@@ -1544,14 +1543,6 @@ MainComponent::MainComponent()
     helpBtn.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<ui::ExplainPanel>(explained(currentTab)), helpBtn.getBounds(), this); };
     addAndMakeVisible(skinBtn);
     addAndMakeVisible(helpBtn);
-    if (ui::code)
-    {
-        brand.setVisible(false);
-        rain = std::make_unique<ui::Rain>();
-        addAndMakeVisible(*rain);  // under the entries
-        prompt = std::make_unique<ui::Prompt>("VX:\\audio");
-        addAndMakeVisible(*prompt);
-    }
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
@@ -1668,11 +1659,10 @@ MainComponent::MainComponent()
         nav.back()->onClick = [this, i = index] { selectTab(i); };
         addAndMakeVisible(*nav.back());
     }
-    ui::styleLabel(heading, 26.0f, ui::text, true);
-    ui::styleLabel(sub, 13.5f, ui::muted);
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
 
+    dress();
     createPages();
 
     // Restore the last devices; on first run send to "CABLE Input" if VB-CABLE is installed
@@ -2685,6 +2675,7 @@ void MainComponent::timerCallback()
         tips = isShowing() ? std::make_unique<juce::TooltipWindow>(this, 600) : nullptr;
         if (tips != nullptr) tips->setOpaque(false);  // its corners are round
         if (rain != nullptr) { rain->play(); prompt->play(); }
+        if (tips != nullptr && !props->getBoolValue("metSkins")) { props->setValue("metSkins", true); skinBtn.call(); }  // the button beats once, the first time
     }
     if (barred)
     {
@@ -2856,11 +2847,39 @@ void MainComponent::speak(bool english)
     ui::remake(*this, [english] { vxlang::english() = english; });
 }
 
+// What the theme changes around the pages
+void MainComponent::dress()
+{
+    ui::styleLabel(brand, 14.0f, ui::muted, true);
+    ui::styleLabel(heading, 26.0f, ui::text, true);
+    ui::styleLabel(sub, 13.5f, ui::muted);
+    brand.setVisible(!ui::code);
+    rain = ui::code ? std::make_unique<ui::Rain>() : nullptr;
+    prompt = ui::code ? std::make_unique<ui::Prompt>("VX:\\audio") : nullptr;
+    if (!ui::code) return;
+    addAndMakeVisible(*rain, 0);  // under the entries
+    addAndMakeVisible(*prompt);
+    rain->play();
+}
+
+// Another theme. Only the pages are made again: the sound goes on, nobody on Discord hears it
 void MainComponent::reskin()
 {
-    saveSettings();
-    props->setValue("tab", currentTab);
-    ui::remake(*this, [] {});
+    juce::MessageManager::callAsync([self = juce::Component::SafePointer<MainComponent>(this)]  // once the list of themes is gone
+    {
+        if (self == nullptr) return;
+        auto was = ui::Leaving::of(*self);
+        ui::wear();
+        ui::theme().dress();
+        self->sheet = nullptr;
+        self->dress();
+        self->createPages();
+        if (self->barred) self->accountMenu();  // its sign-in stays in front, in the new colours
+        self->sendLookAndFeelChange();
+        self->repaint();
+        if (was != nullptr) was->over(*self);
+        self->leaving = std::move(was);
+    });
 }
 
 // Sortie tab: is each chosen device actually there and running?
