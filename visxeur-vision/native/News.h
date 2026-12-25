@@ -340,7 +340,7 @@ private:
             }
         }
         else if (i == rated)  // the score climbs as things are put right
-            drawScore(g, a.withSizeKeepingCentre(a.getHeight() - 26.0f, a.getHeight() - 26.0f), 46.0f + 54.0f * ease((t - 0.7) / 0.8) * 0.45f * out + 54.0f * ease((t - 1.9) / 0.9) * 0.55f * out);
+            drawScore(g, a.withSizeKeepingCentre(a.getHeight() - 64.0f, a.getHeight() - 64.0f), 46.0f + 54.0f * ease((t - 0.7) / 0.8) * 0.45f * out + 54.0f * ease((t - 1.9) / 0.9) * 0.55f * out);
         else if (i == net)  // the answers of three cities, one after the other
         {
             static constexpr std::pair<const char*, int> cities[] { { "Paris", 14 }, { "Londres", 22 }, { "Virginie", 96 } };

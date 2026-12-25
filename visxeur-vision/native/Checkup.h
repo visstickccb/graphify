@@ -72,7 +72,8 @@ inline std::vector<Checked> checkup(const PcFacts& p)
         const bool slow = s.rated > s.runs + 100;
         // Many boards only tell the speed in use: a desktop left at the first speed of its kind has likely never been set up in the BIOS
         const bool base = !slow && s.desktop && ((s.ddr == 4 && s.runs <= 2400) || (s.ddr == 5 && s.runs <= 4800));
-        if (base) add(Check::baseSpeed, true, 6); else add(Check::speed, slow, 12);
+        if (base) add(Check::baseSpeed, true, 6);
+        else if (!slow || s.desktop) add(Check::speed, slow, 12);  // a laptop held back by its maker: nothing to be done, nothing said
     }
     if (p.laptop) add(Check::battery, p.onBattery, 20);
     if (p.freeGb >= 0.0 && p.diskGb > 0.0) add(Check::disk, p.freeGb < 15.0 || p.freeGb < p.diskGb * 0.07, p.freeGb < 5.0 ? 15 : 8);

@@ -733,6 +733,8 @@ int main()
         assert(lost(p, Check::speed) == -1 && lost(p, Check::baseSpeed) == 6);
         p.sticks[0].desktop = false;  // a laptop has no such setting
         assert(lost(p, Check::speed) == 0);
+        p.sticks[0].rated = 5600;
+        assert(lost(p, Check::speed) == -1);
         p.sticks.pop_back();
         assert(lost(p, Check::stick) == 12);
         p.sticks[0].soldered = true;
