@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.14.0",
+  "fichier": "optic-v1.14.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.14\n**💛 Nouveau pour les Premium**\n- **Résolution automatique** : lie ton étiré à un jeu. Tu le lances, l'écran passe en 4:3. Tu le fermes, il redevient normal\n- Thème **Or** et curseur **Éclair**\n\n**💜 Nouveau pour les Boosters** (et les Premium)\n- **Clips de 3 minutes**\n- Thème **Galaxie** et curseur **Étoile**\n\n**🔒 Plus clair**\n- Un petit cadenas montre ce qui est réservé. Clique dessus, l'appli te dit quel grade l'ouvre\n- Rien n'est retiré : tout ce que tu avais, tu le gardes"
+  ]
+ },
+ {
+  "id": "audio-2.3.3",
+  "fichier": "v2.3.3/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.3.3\n**🎨 Deux nouveaux thèmes**\n- **Galaxie** pour les Boosters et les Premium, **Or** pour les Premium\n- Le même thème suit dans VX Optic"
+  ]
+ },
+ {
   "id": "optic-1.13.0",
   "fichier": "optic-v1.13.0/VXOptic.exe",
   "logo": "logo-optic.png",
