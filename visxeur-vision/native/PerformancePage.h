@@ -1,4 +1,5 @@
 #pragma once
+#include "CheckView.h"
 #include "ClipsPage.h"
 #include "FpsView.h"
 #include "PingView.h"
@@ -54,7 +55,11 @@ struct PerformancePage : juce::Component, private juce::Timer
             change([on = amd.getToggleState(), no = tx("Le pilote AMD a refusé ce réglage.")]() mutable { return vv::amdScaling(on, true) == vv::Panel::set ? juce::String() : no; });
         };
         addChildComponent(amd);
-        addChildComponent(games);  // last: over the rest
+        check.windowsLeft = [this] { int n = 0; for (size_t i = 0; i < win.size(); ++i) n += !isOn(i) && !refusedHere[i]; return n; };
+        check.onOptimize = [this] { optimize(); };
+        check.onFaster = [this](const juce::String& device, vv::Mode m) { if (onFaster) onFaster(device, m); };
+        addChildComponent(check);  // last: over the rest
+        addChildComponent(games);
         addChildComponent(fps);
         addChildComponent(net);
         addChildComponent(tune);
@@ -63,15 +68,17 @@ struct PerformancePage : juce::Component, private juce::Timer
         show(pc);
     }
 
-    enum Side { pc, itsGames, itsFps, itsNet, itsTune };
+    enum Side { pc, itsCheck, itsGames, itsFps, itsNet, itsTune };
     void show(int which)
     {
         side.set(which);
+        check.setVisible(which == itsCheck);
         games.setVisible(which == itsGames);
         fps.setVisible(which == itsFps);
         net.setVisible(which == itsNet);
         tune.setVisible(which == itsTune);
-        sub.setText(which == itsGames ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
+        sub.setText(which == itsCheck ? tx("Ce qui freine tes jeux, et quoi faire.")
+                    : which == itsGames ? tx("Des réglages plus légers dans chaque jeu, et ton FOV. Tout se remet comme avant.")
                     : which == itsFps ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
                     : which == itsNet ? tx("Ton ping, et d'où viennent les coupures.")
                     : which == itsTune ? tx("Ta carte un peu plus vite que d'origine.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
@@ -148,8 +155,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         std::vector<vv::DriverValue> nvidia;  // the switches, then the frame limit
         vv::Panel amd = vv::Panel::missing;
         bool amdOn = false;
-        juce::String slow, slowScreen;
-        vv::Mode now, best;
+        SlowScreen slow;
 
         static Facts read()
         {
@@ -160,15 +166,8 @@ struct PerformancePage : juce::Component, private juce::Timer
             ids.push_back(vv::nvidiaMaxFps);
             f.nvidia = vv::nvidiaRead(ids);
             f.amd = vv::amdScaling(f.amdOn, false);
-            // A screen left at 60 Hz while it can do more is the most common loss of all
-            for (auto& m : sortedMonitors())
-            {
-                const auto now = vv::currentMode(m.device);
-                f.hz.add(juce::String(now.hz));
-                if (f.slow.isNotEmpty() || !(now == vv::normalMode(m.device))) continue;
-                for (auto& o : vv::usable(vv::modes(m.device)))
-                    if (f.slow.isEmpty() && o.w == now.w && o.h == now.h && o.hz > now.hz + 1) { f.slow = m.device; f.slowScreen = screenNumber(m); f.now = now; f.best = o; }
-            }
+            for (auto& m : sortedMonitors()) f.hz.add(juce::String(vv::currentMode(m.device).hz));
+            f.slow = slowScreen();
             return f;
         }
     };
@@ -208,6 +207,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         optimizeAll.setAlpha(optimizeAll.isEnabled() ? 1.0f : 0.5f);
         if (name.getText().isEmpty()) name.setText(tx("Ta carte graphique…"), juce::dontSendNotification);
         ask([error] { return error; });
+        if (check.isVisible()) check.look();
     }
 
     void show(const Facts& f, const juce::String& error)
@@ -230,9 +230,9 @@ struct PerformancePage : juce::Component, private juce::Timer
                      : !any && !amd.isVisible() ? tx("Aucun réglage NVIDIA ou AMD trouvé sur ce PC. Le reste marche quand même.")
                      : tx("Un jeu déjà ouvert doit être relancé pour prendre un nouveau réglage de la carte."), juce::dontSendNotification);
         hz = f.hz;
-        slow = f.slow;
-        best = f.best;
-        faster.setTooltip(tx("Ton écran ") + f.slowScreen + tx(" tourne à ") + juce::String(f.now.hz) + tx(" Hz alors qu'il peut faire ") + juce::String(best.hz) + " Hz.");
+        slow = f.slow.device;
+        best = f.slow.best;
+        faster.setTooltip(tx("Ton écran ") + f.slow.number + tx(" tourne à ") + juce::String(f.slow.now.hz) + tx(" Hz alors qu'il peut faire ") + juce::String(best.hz) + " Hz.");
         faster.setVisible(slow.isNotEmpty());
         faster.setButtonText(tx("Passer à ") + juce::String(best.hz) + " Hz");
         resized();
@@ -277,12 +277,13 @@ struct PerformancePage : juce::Component, private juce::Timer
         auto r = getLocalBounds();
         auto head = r.removeFromTop(58);
         week.setBounds(head.removeFromRight(170).withSizeKeepingCentre(170, 50));
-        const int tabs = 5 * 90, seen = side.pills.back()->isVisible() ? tabs : tabs - 90;
+        const int tabs = 6 * 90, seen = side.pills.back()->isVisible() ? tabs : tabs - 90;
         const auto at = head.removeFromRight(seen).withSizeKeepingCentre(seen, 40);
         side.setBounds(at.getX() - 74, at.getY(), 74 + tabs, at.getHeight());  // 74: a Choice's title, empty here
         heading.setBounds(head.removeFromTop(36));
         sub.setBounds(head);
         r.removeFromTop(16);
+        check.setBounds(r);
         games.setBounds(r);
         fps.setBounds(r);
         net.setBounds(r);
@@ -315,6 +316,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     juce::PropertiesFile& props;
     std::function<void(const juce::String&, vv::Mode)> onFaster;
     Pill week { tx("Ta semaine de jeu") };
+    CheckView check;
     FpsView fps { props };
     PingView net { props };
     TuneView tune;
@@ -326,7 +328,7 @@ private:
     std::array<std::unique_ptr<Switch>, kCalm + 1> win;
     std::array<bool, kCalm + 1> refusedHere {};
     std::array<std::unique_ptr<Switch>, 4> rows;
-    Choice side { {}, { "PC", tx("Jeux"), tx("Test FPS"), tx("Réseau"), "Overclock" }, [this](int i) { show(i); } };
+    Choice side { {}, { "PC", tx("Bilan"), tx("Jeux"), tx("Test FPS"), tx("Réseau"), "Overclock" }, [this](int i) { show(i); } };
     GamesView games { props };
     const juce::Array<int> limits { 0, 60, 120, 144, 240 };
     Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };

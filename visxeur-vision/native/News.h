@@ -1,4 +1,5 @@
 #pragma once
+#include "CheckView.h"
 #include "ClipsPage.h"
 #include "SightPage.h"
 #include "PointerPage.h"
@@ -10,7 +11,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -338,6 +339,8 @@ private:
                 else g.fillRoundedRectangle(r.withWidth(r.getWidth() * (k == 1 ? 0.6f : 0.42f)).withSizeKeepingCentre(r.getWidth() * (k == 1 ? 0.6f : 0.42f), 8.0f), 4.0f);
             }
         }
+        else if (i == rated)  // the score climbs as things are put right
+            drawScore(g, a.withSizeKeepingCentre(a.getHeight() - 26.0f, a.getHeight() - 26.0f), 46.0f + 54.0f * ease((t - 0.7) / 0.8) * 0.45f * out + 54.0f * ease((t - 1.9) / 0.9) * 0.55f * out);
         else if (i == net)  // the answers of three cities, one after the other
         {
             static constexpr std::pair<const char*, int> cities[] { { "Paris", 14 }, { "Londres", 22 }, { "Virginie", 96 } };

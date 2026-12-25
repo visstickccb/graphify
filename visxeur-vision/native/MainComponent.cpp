@@ -807,6 +807,7 @@ MainComponent::MainComponent()
     performancePage = std::make_unique<ui::PerformancePage>(*props);
     performancePage->week.onClick = [this] { openWeek(); };
     performancePage->fps.onTest = [this] { askFps(); };
+    performancePage->check.onPost = [this](const juce::Image& img) { savePicture(img, tx("Bilan du PC")); };
     performancePage->fps.onPost = [this](const juce::Image& img) { savePicture(img, "Test FPS"); };
     performancePage->tune.onAsk = [this](const juce::String& what, std::function<void(bool)> answer)
     {
@@ -1369,9 +1370,9 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } },
             { ui::NewsPage::finder, tx("Tout trouver"), tx("Appuie sur Ctrl + K et écris ce que tu cherches : un réglage, un profil, une page. Entrée, et tu y es."), tx("Essayer"), [this] { find(); } },
-            { ui::NewsPage::net, tx("Test réseau"), tx("Ça lague ? En six secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet, et quelle région choisir."), tx("Tester ma connexion"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsNet); } },
-            { ui::NewsPage::screen, tx("Étiré automatique"), tx("Premium : lie ta résolution à un jeu. Tu le lances, l'écran s'étire. Tu le fermes, il revient comme avant."), tx("Choisir mon jeu"), [this] { selectTab(3); } } }
+            { ui::NewsPage::net, tx("Test réseau"), tx("Ça lague ? En six secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet, et quelle région choisir."), tx("Tester ma connexion"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsNet); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -2839,6 +2840,7 @@ void MainComponent::find()
     using P = ui::PerformancePage;
     auto side = [this](int which) { return [this, which] { selectTab(4); performancePage->show(which); }; };
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
+    add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));
     add(tx("Mode potato"), "Performance", tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", side(P::itsGames));
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
     add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));

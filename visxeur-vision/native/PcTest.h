@@ -71,6 +71,14 @@ juce::String pcSelfTest()
         for (auto& g : got) { const auto p = vv::pingOf(g); line << p.ms << " ms (" << (int) g.size() << " asked, moves " << p.shake << ", lost " << p.lost << " %)  "; }
         say("network, way " + juce::String((int) vv::wayOut()), (vv::pingOf(got[1]).ms < 1 || vv::pingOf(got[2]).ms < 1 ? "FAILED " : "ok ") + line);
     }
+    {
+        const auto p = vv::readPc();
+        juce::String line = juce::String(p.card.c_str()) + ", " + juce::String(p.ramGb) + " GB (" + juce::String(p.ramUsed) + " % used), sticks";
+        for (auto& s : p.sticks) line << " " << s.mb << "/" << s.rated << "/" << s.runs << (s.soldered ? " soldered" : s.desktop ? " desktop" : "");
+        line << ", disk " << juce::String(p.freeGb, 0) << " of " << juce::String(p.diskGb, 0) << " GB, hard drive " << p.hdd << ", driver " << p.driverDays << " days, up " << p.upDays << " days, laptop " << (int) p.laptop
+             << ", two cards " << (int) p.otherCard << ", wrong port " << (int) p.wrongPort << ", score " << vv::scoreOf(vv::checkup(p));
+        say("this PC", (p.ramGb < 1 || p.freeGb < 1.0 || p.card.empty() || p.wrongPort ? "FAILED " : "ok ") + line);
+    }
     vv::calmBackground(true);  // the workflow looks at a browser's priority meanwhile
     juce::Thread::sleep(3000);
     vv::calmBackground(false);

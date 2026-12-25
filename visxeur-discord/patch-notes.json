@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.16.0",
+  "fichier": "optic-v1.16.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.16\n**🩺 Le bilan de ton PC** (Performance → Bilan)\n- Ton PC noté sur 100, avec ce qui freine tes jeux et quoi faire\n- Écran bloqué à 60 Hz, écran branché au mauvais endroit, mémoire trop lente, disque plein, vieux pilote… il regarde tout\n- Plusieurs choses se règlent d'un clic, et ta note monte\n- **Image à poster** : montre ta note à tes potes"
+  ]
+ },
+ {
+  "id": "audio-2.5.0",
+  "fichier": "v2.5.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.5\n**🎮 Jeu ou potes** (page Sortie)\n- Un seul curseur : à gauche le jeu passe devant, à droite c'est tes potes sur Discord\n- **Baisse quand on me parle** : un pote parle, le jeu et la musique baissent, puis remontent tout seuls\n- Tes volumes de Windows reviennent comme avant quand tu l'éteins ou que tu fermes l'appli"
+  ]
+ },
+ {
   "id": "optic-1.15.0",
   "fichier": "optic-v1.15.0/VXOptic.exe",
   "logo": "logo-optic.png",

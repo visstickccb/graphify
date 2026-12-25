@@ -17,6 +17,7 @@
 #include "Pointer.h"
 #include "Overclock.h"
 #include "Ping.h"
+#include "Checkup.h"
 #include "../../../banana-mixer/native/Match.h"
 #include <memory>
 #include <random>
@@ -690,6 +691,58 @@ int main()
         assert(on({ "clip", "sauv" }, clip) >= 0 && on({ "clip", "zzz" }, clip) < 0);  // every word, in any order
         assert(on({ "ping" }, network, { "ping", "lag" }) > on({ "rese" }, network) && on({ "xy" }, network) < 0);
         assert(ui::slips("saturaton", "saturation") == 1 && ui::slips("abc", "abcdef") == 0);
+    }
+
+    {
+        // The check-up: the BIOS tables, cut anywhere, never read past their end
+        std::vector<uint8_t> t { 0, 24, 0, 0 };
+        t.resize(24, 0);
+        for (char c : std::string("Maker\0BIOS\0\0", 12)) t.push_back((uint8_t) c);
+        auto stick = [&t](int mb, int form, int kind, int rated, int runs, bool texts)
+        {
+            const size_t at = t.size();
+            t.resize(at + 40, 0);
+            t[at] = 17; t[at + 1] = 40;
+            auto word = [&](size_t o, int v) { t[at + o] = (uint8_t) v; t[at + o + 1] = (uint8_t) (v >> 8); };
+            word(0x0C, mb >= 0x7FFF ? 0x7FFF : mb); t[at + 0x0E] = (uint8_t) form; t[at + 0x12] = (uint8_t) kind; word(0x15, rated); word(0x20, runs);
+            if (mb >= 0x7FFF) { word(0x1C, mb); word(0x1E, mb >> 16); }
+            if (texts) for (char c : std::string("DIMM A\0", 7)) t.push_back((uint8_t) c); else t.push_back(0);
+            t.push_back(0);
+        };
+        stick(8192, 9, 0x1A, 3200, 2133, true);
+        stick(0, 9, 2, 0, 0, false);  // an empty slot
+        stick(32768, 13, 0x22, 5600, 5600, false);
+        const auto s = sticksOf(t);
+        assert(s.size() == 2 && s[0].mb == 8192 && s[0].ddr == 4 && s[0].desktop && s[0].rated == 3200 && s[0].runs == 2133 && !s[0].soldered);
+        assert(s[1].mb == 32768 && s[1].ddr == 5 && !s[1].desktop && s[1].runs == 5600);
+        for (size_t n = 0; n <= t.size(); ++n) assert(sticksOf({ t.begin(), t.begin() + (std::ptrdiff_t) n }).size() <= 2);
+        std::mt19937 dice(7);
+        for (int i = 0; i < 3000; ++i) { auto x = t; for (int k = 0; k < 6; ++k) x[dice() % x.size()] = (uint8_t) dice(); (void) sticksOf(x); }
+
+        auto lost = [](const PcFacts& p, Check c) { for (auto& x : checkup(p)) if (x.what == c) return x.lost; return -1; };
+        PcFacts p;  // nothing could be read: nothing is said against it
+        assert(scoreOf(checkup(p)) == 100 && checkup(p).size() == 2);
+        p.hz = p.bestHz = 144; p.ramGb = 16; p.freeGb = 200; p.diskGb = 931; p.hdd = 0; p.driverDays = 30; p.ramUsed = 50; p.otherCard = true;
+        p.sticks = { { 8192, 3200, 3200, 4, true, false }, { 8192, 3200, 3200, 4, true, false } };
+        assert(scoreOf(checkup(p)) == 100 && checkup(p).size() == 11);
+        p.hz = 60;
+        assert(checkup(p)[0].what == Check::screen && scoreOf(checkup(p)) == 80);
+        p.sticks[0].runs = 2133;
+        assert(lost(p, Check::speed) == 12 && lost(p, Check::baseSpeed) == -1);
+        p.sticks[0].rated = 2133;
+        assert(lost(p, Check::speed) == -1 && lost(p, Check::baseSpeed) == 6);
+        p.sticks[0].desktop = false;  // a laptop has no such setting
+        assert(lost(p, Check::speed) == 0);
+        p.sticks.pop_back();
+        assert(lost(p, Check::stick) == 12);
+        p.sticks[0].soldered = true;
+        assert(lost(p, Check::stick) == -1);
+        p.wrongPort = true;
+        assert(checkup(p)[0].what == Check::port);
+        p.laptop = p.onBattery = true;  // there it is how they are built
+        assert(lost(p, Check::port) == -1 && lost(p, Check::battery) == 20);
+        p.freeGb = 3; p.hdd = 1; p.windowsOff = 6; p.ramGb = 4; p.ramUsed = 99; p.driverDays = 999; p.upDays = 90;
+        assert(scoreOf(checkup(p)) == 5 && lost(p, Check::disk) == 15 && lost(p, Check::windows) == 10);
     }
 
     std::puts("filter ok");
