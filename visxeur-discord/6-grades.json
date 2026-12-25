@@ -10,10 +10,28 @@
  ],
  [
   "PATCH",
+  "/guilds/1578928497005568204/roles/1586103986556117012",
+  {
+   "name": "Co-Creator",
+   "color": 7306751
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
   "/guilds/1578928497005568204/roles/1578930907983777853",
   {
    "name": "Staff",
    "color": 8376575
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/guilds/1578928497005568204/roles/1586103987860676698",
+  {
+   "name": "Investisseur",
+   "color": 2883419
   },
   "Nouvelle identité Visxeur"
  ],

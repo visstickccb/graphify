@@ -1,12 +1,12 @@
 // Écrit les fichiers de « travaux » lus par le bot (worker visstick-communaute) : identité, émojis, salons, messages. Lancer : node serveur.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 const G = '1578928497005568204', PAGE = 'https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger', DEMO = 'https://claude.ai/artifact/KjCkpwvqf6Bk5MXK9YkJS3', CREATEUR = '<@805183404056379463>', INVITATION = 'https://discord.gg/G4hnhakaYt';
-const R = { creator: '1578930906968887299', staff: '1578930907983777853', commande: '1579967073109418035', acheteur: '1578937198676541520', premium: '1579610610432217209', streamer: '1585084756213637315', booster: '1580993369331470487', client: '1578930908805726341' };
+const R = { creator: '1578930906968887299', cocreator: '1586103986556117012', investisseur: '1586103987860676698', staff: '1578930907983777853', commande: '1579967073109418035', acheteur: '1578937198676541520', premium: '1579610610432217209', streamer: '1585084756213637315', booster: '1580993369331470487', client: '1578930908805726341' };
 const lecture = [{ id: R.staff, type: 0, allow: '2048', deny: '0' }, { id: G, type: 0, allow: '0', deny: '309237647360' }];
 const g = '/guilds/' + G, pourquoi = 'Nouvelle identité Visxeur', ecrire = (n, l) => { writeFileSync(new URL(n + '.json', import.meta.url), JSON.stringify(l, null, 1) + '\n'); console.log(n, l.length, 'appels'); };
 
 // Les mêmes couleurs que les grades des applis (ui::gradeOf dans Theme.h) ; Acheteur en rose pour ne pas être confondu avec Premium
-const couleurs = [[R.creator, { name: 'Creator', color: 0xff4d5e }], [R.staff, { name: 'Staff', color: 0x7fd0ff }], [R.streamer, { name: 'Streamer', color: 0xff8a3d }], [R.premium, { color: 0xffc857 }], [R.booster, { color: 0xb44cff }], [R.acheteur, { color: 0xff7ac0 }], [R.commande, { color: 0x969ca8 }], [R.client, { color: 0x5ee6a8 }]].map(([id, c]) => ['PATCH', `${g}/roles/${id}`, c, pourquoi]);
+const couleurs = [[R.creator, { name: 'Creator', color: 0xff4d5e }], [R.cocreator, { name: 'Co-Creator', color: 0x6f7dff }], [R.staff, { name: 'Staff', color: 0x7fd0ff }], [R.investisseur, { name: 'Investisseur', color: 0x2bff5b }], [R.streamer, { name: 'Streamer', color: 0xff8a3d }], [R.premium, { color: 0xffc857 }], [R.booster, { color: 0xb44cff }], [R.acheteur, { color: 0xff7ac0 }], [R.commande, { color: 0x969ca8 }], [R.client, { color: 0x5ee6a8 }]].map(([id, c]) => ['PATCH', `${g}/roles/${id}`, c, pourquoi]);
 
 ecrire('1-identite', [
   ['PATCH', g, { name: 'Visxeur', icon: 'image:images/serveur.gif', splash: 'image:images/invitation.jpg', description: 'VX Optic et Visxeur Audio : deux applis Windows gratuites pour jouer mieux. Et des bots Discord sur mesure.' }, pourquoi],

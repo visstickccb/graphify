@@ -519,6 +519,10 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   roles = ["1585084756213637315"]; let d = await moi(); assert.deepEqual([d.rang, d.premium, d.streamer, d.staff, d.limites.sons, d.couleurs], ["streamer", true, true, false, null, 120]);
   assert.equal((await mod.vxPanel(env)).comptes.find(c => c.id === id).rang, "streamer");
   roles.push("1578930907983777853"); d = await moi(); assert.deepEqual([d.rang, d.streamer, d.couleurs], ["staff", false, 150]);
+  // Co-Creator (above Staff, may do what Staff does) and Investor (above Premium). "staff" is what the apps already installed read
+  roles = ["1586103986556117012", "1578930907983777853"]; d = await moi(); assert.deepEqual([d.rang, d.premium, d.ceo, d.staff, d.couleurs, d.limites.sons], ["cocreator", true, false, true, 150, null]);
+  roles = ["1586103987860676698", "1585084756213637315", "1579610610432217209"]; d = await moi(); assert.deepEqual([d.rang, d.premium, d.staff, d.streamer, d.couleurs], ["investor", true, false, false, 150]);
+  assert.equal((await mod.vxPanel(env)).comptes.find(c => c.id === id).rang, "investor");
   // Colour limit: the best of the roles, whatever the name shown; the trial gives Premium's, a grade set from the panel its own
   for (const [r, n] of [[["1578930907983777853"], 150], [["1585084756213637315"], 120], [["1578930907983777853", "1579610610432217209"], 150], [["1579610610432217209"], 150], [["1580993369331470487"], 62], [[], 50]]) { roles = r; assert.equal((await moi()).couleurs, n); }
   db.prepare("UPDATE vx_comptes SET essai_fin = ? WHERE id = ?").run(Date.now() + 1e6, id); assert.equal((await moi()).couleurs, 150); db.prepare("UPDATE vx_comptes SET essai_fin = NULL WHERE id = ?").run(id);
@@ -531,6 +535,8 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.deepEqual(await choisir("staff"), { ok: true, discord: true }); assert.deepEqual(gestes, ["PUT " + STAFF], "the Premium someone has is kept under Staff"); assert.equal((await lu()).rang, "staff"); assert.equal(manuel(), null);
   roles = roles.filter(r => r !== STAFF); assert.equal(await tour(), "premium", "taken back on Discord: the panel's choice does not hold it");
   await choisir("streamer"); assert.deepEqual(gestes, ["PUT " + STREAMER]); await choisir("premium"); assert.deepEqual(gestes, ["DELETE " + STREAMER]); assert.equal(await tour(), "premium");
+  await choisir("cocreator"); assert.deepEqual(gestes, ["PUT 1586103986556117012"]); await choisir("investor"); assert.deepEqual(gestes, ["DELETE 1586103986556117012", "PUT 1586103987860676698"]); assert.equal(await tour(), "investor"); assert.equal(manuel(), null);
+  await choisir("premium"); assert.deepEqual(gestes, ["DELETE 1586103987860676698"]);
   await choisir("booster"); assert.deepEqual(gestes, ["DELETE " + PREMIUM]); assert.equal(await tour(), "booster"); assert.equal(await tour(), "booster"); assert.equal(manuel(), "booster");
   roles = [STREAMER]; assert.equal(await tour(), "streamer"); assert.equal(manuel(), null);
   assert.deepEqual(await choisir("ceo"), { ok: true, discord: false }); assert.deepEqual(gestes, [], "Creator would open the whole server"); assert.equal(await tour(), "ceo"); roles = [BOOST]; assert.equal(await tour(), "booster");
@@ -569,6 +575,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   let r = await demander(seul); assert.match(r.t, /Grade: Basic\nInvitations: \*\*5 amis\*\*. Encore 5 pour gagner 3 jours de/); assert.match(r.t, /En attente: \*\*12 h de/); assert.equal(r.b, "Relier mon compte");
   r = await demander(lie); assert.match(r.t, /Premium offert, jusqu'au <t:\d+:f>/); assert.match(r.t, /tout débloqué/); assert.equal(r.b, "Ouvrir mon compte"); assert.ok(!/En attente/.test(r.t));
   r = await demander("99", ["1585084756213637315"]); assert.match(r.t, /Grade: Streamer/); assert.equal(r.c, 0xff8a3d); assert.match(r.t, /\*\*0 ami\*\*. Encore 3/);
+  r = await demander("99", ["1586103987860676698", "1579610610432217209"]); assert.match(r.t, /Grade: Investisseur/); assert.equal(r.c, 0x2bff5b);
   assert.match((await demander(chef)).t, /Grade: Creator/);
   globalThis.__discord = avant;
 }

@@ -21,7 +21,7 @@ function vxGraphe(jours, app) {
 }
 // ---------- Joueurs : comptes, grades, Premium offert, téléchargements ----------
 var vxFiltre = "", vxCherche = "";
-var VX_GRADES = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", staff: "Staff", ceo: "Creator" }, VX_TEINTES = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", staff: "#7fd0ff", ceo: "#ff4d5e" };
+var VX_GRADES = { basic: "Basic", booster: "Booster", premium: "Premium", streamer: "Streamer", investor: "Investisseur", staff: "Staff", cocreator: "Co-Creator", ceo: "Creator" }, VX_TEINTES = { booster: "#b44cff;color:#fff", premium: "#ffc857", streamer: "#ff8a3d", investor: "#2bff5b", staff: "#7fd0ff", cocreator: "#6f7dff", ceo: "#ff4d5e" };
 function vueVisxeur() {
   $("#vue").innerHTML = '<h2>Joueurs</h2><p class="intro">Un seul compte pour Visxeur Audio et VX Optic. Un grade changé ici change aussi sur Discord.</p><div id="vx-chiffres" class="chiffres"><p class="chargement">Chargement…</p></div>' +
     '<section class="bloc" style="margin-top:16px"><h3>Essai Premium des nouveaux comptes</h3><p style="margin:4px 0 10px;color:var(--doux);font-size:14px">Premium offert automatiquement à chaque nouveau compte, en heures. 0 = aucun essai.</p><div class="rangee"><input id="vx-essai" type="number" min="0" max="720" step="1" style="width:90px" aria-label="Heures d\'essai"> <span style="color:var(--doux)">heures</span> <button type="button" id="vx-essai-ok" class="btn btn-nacre">Enregistrer</button></div></section>' +
