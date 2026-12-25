@@ -16,6 +16,8 @@ on:
       - "banana-mixer/native/Flags.h"
       - "banana-mixer/native/Skins.h"
       - "banana-mixer/native/Bubble.*"
+      - "banana-mixer/native/Finder.h"
+      - "banana-mixer/native/Match.h"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:
