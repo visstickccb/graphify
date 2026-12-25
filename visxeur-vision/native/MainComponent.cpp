@@ -2279,7 +2279,7 @@ void MainComponent::save()
         list.add(o);
     }
     props->setValue("profiles", juce::JSON::toString(juce::var(list), true));
-    props->setValue("selected", selected);
+    props->setValue("selected", gameOn.isNotEmpty() ? beforeGame : selected);  // the PC may be switched off in the middle of a game
     auto* soft = new juce::DynamicObject();
     for (auto& [n, k] : strengths) soft->setProperty(n, k);
     props->setValue("strength", juce::JSON::toString(juce::var(soft), true));

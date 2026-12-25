@@ -311,7 +311,7 @@ struct CrossPage : juce::Component, private juce::Timer
         }
         if (on) display.apply(shown(), devices());
         else display.off();
-        props->setValue("shown", on);
+        props->setValue("shown", gameOn.isNotEmpty() ? beforeOn : on);  // the PC may be switched off in the middle of a game
         showPower();
         apply();
         pace();
@@ -538,7 +538,7 @@ private:
             list.add(o);
         }
         props->setValue("profiles", juce::JSON::toString(juce::var(list), true));
-        props->setValue("selected", selected);
+        props->setValue("selected", gameOn.isNotEmpty() ? beforeGame : selected);
         props->setValue("monitorsOff", monitorsOff.joinIntoString("\n"));
         auto* g = new juce::DynamicObject();
         for (auto& [exe, p] : games) g->setProperty(exe, p);

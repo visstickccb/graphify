@@ -4,7 +4,7 @@
   "fichier": "optic-v1.17.0/VXOptic.exe",
   "logo": "logo-optic.png",
   "textes": [
-   "## VX Optic 1.17\n**🎮 Nouvelle page « Jeux »**\n- Tes jeux apparaissent tout seuls, avec leur vraie icône\n- Pour chacun : son filtre, son réticule et sa résolution, montrés en image\n- Le mode potato et la FOV sont au même endroit\n- Tout se met en place quand tu lances le jeu, et revient comme avant quand tu le fermes"
+   "## VX Optic 1.17\n**🎮 Nouvelle page « Jeux »**\n- Tes jeux apparaissent tout seuls, avec leur vraie icône\n- Pour chacun : son filtre, son réticule et sa résolution, montrés en image\n- Le mode potato et la FOV sont au même endroit\n- Tout se met en place quand tu lances le jeu, et revient comme avant quand tu le fermes\n- **Réparé** : PC éteint en pleine partie, le réticule du jeu ne reste plus affiché au démarrage suivant"
   ]
  },
  {
