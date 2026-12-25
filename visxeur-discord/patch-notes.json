@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.13.0",
+  "fichier": "optic-v1.13.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.13\n**Réticule, tout neuf**\n- Tu le vois en grand sur une vraie partie, et à sa vraie taille\n- **Valorant et CS2** : colle le code de ton réticule, tu as le même dans tes autres jeux\n- Clique dans l'image : il s'ouvre comme quand tu tires\n- Une touche ou une part de la roue rapide pour chaque réticule\n- Dans le forum, une liste **Réticules** : tu les vois avant de les installer\n\n**Clips**\n- Première fois ? La page te dit quoi faire et s'allume d'un clic"
+  ]
+ },
+ {
   "id": "optic-1.12.0",
   "fichier": "optic-v1.12.0/VXOptic.exe",
   "logo": "logo-optic.png",

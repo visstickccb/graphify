@@ -948,7 +948,7 @@ MainComponent::MainComponent()
     startTimer(100);
 }
 
-void MainComponent::playAlone() { fluid = std::make_unique<FluidTest>(*this); }
+void MainComponent::playAlone() { newsDue = false; /* not under it */ fluid = std::make_unique<FluidTest>(*this); }
 
 MainComponent::~MainComponent()
 {
@@ -2781,6 +2781,7 @@ void MainComponent::windowShown(bool on)
         if (self->news != nullptr) self->news->forget();
         self->clipsPage->forget();
         self->livePage->forget();
+        self->cross->forget();
         self->scenes = {};
         self->mark = {};  // one picture kept for the graphics card keeps its whole driver in memory
         // Hidden, a window still wakes the app at every refresh of its screen: 240 times a second for nothing. MainWindow makes it again

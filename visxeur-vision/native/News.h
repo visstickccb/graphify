@@ -187,8 +187,22 @@ private:
         for (size_t i = 0; i < items.size(); ++i)
         {
             const auto k = items[i].art;
-            if (k == test ? !juce::approximatelyEqual(seen, wasFound) : k == wheel ? turning : k >= look || !juce::approximatelyEqual(lit, wasLit)) repaint(arts[i]);
+            const double was = std::exchange(shown[i], moment(k));
+            if (k == test ? !juce::approximatelyEqual(seen, wasFound) : k == wheel ? turning : k >= look ? !juce::exactlyEqual(shown[i], was) : !juce::approximatelyEqual(lit, wasLit)) repaint(arts[i]);
         }
+    }
+
+    static constexpr char kTyped[] = "0;P;c;5;h;0;d;1;0l;5;0o;3";
+    static constexpr int kLetters = (int) sizeof(kTyped) - 1;
+    static int opened(double t) { return juce::roundToInt(15.0 * std::pow(std::sin((t - std::floor(t)) * juce::MathConstants<double>::pi), 4.0)); }  // pixels on the x3 picture
+    // What a card shows at this instant: as long as it is the same, it is not drawn again
+    static double moment(Art k)
+    {
+        if (k == cross) { const double t = now() / 1.5; return std::floor(t) * 100.0 + opened(t); }
+        if (k != code) return now();
+        const double t = std::fmod(now(), 4.2);
+        const float in = ease((t - 1.9) / 0.35);
+        return in > 0.0f ? 100.0 + in : juce::jmin(kLetters, (int) (t / 1.7 * kLetters));
     }
 
     static float ease(double x) { const float t = juce::jlimit(0.0f, 1.0f, (float) x); return t * t * (3.0f - 2.0f * t); }
@@ -394,14 +408,14 @@ private:
             g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
             const double t = now() / 1.5;
             auto v = aim::presetValues(aim::presets[(size_t) t % aim::presets.size()]);
-            v[aim::gap] += 5.0f * (float) std::pow(std::sin((t - std::floor(t)) * juce::MathConstants<double>::pi), 4.0);
+            v[aim::gap] += (float) opened(t) / 3.0f;
             const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.7f;
             const auto img = aim::render(v, 3.0f);
             g.drawImage(img, juce::Rectangle<float>((float) img.getWidth(), (float) img.getHeight()).withCentre(a.getCentre()).getIntersection(a.withSizeKeepingCentre(side * 2.0f, side * 2.0f)), juce::RectanglePlacement::centred);
         }
         else if (i == code)  // it is typed, then it is there
         {
-            static const juce::String typed = "0;P;c;5;h;0;d;1;0l;5;0o;3";
+            static const juce::String typed = kTyped;
             const double t = std::fmod(now(), 4.2);
             g.setGradientFill(juce::ColourGradient(juce::Colour(0xff2b3040), a.getTopLeft(), juce::Colour(0xff14161c), a.getBottomRight(), false));
             g.fillRect(a);
@@ -513,6 +527,7 @@ private:
     juce::Random dice;
     WheelLook turn;
     double hidden = 0;
+    std::array<double, kArts> shown {};  // moment() of each card, when it was last drawn
     float lit = 0, seen = 0;  // the filter on the pictures, the hidden player found; 0..1
     float spent = 0;  // seconds on this slice of the wheel
     int hot = 0;
