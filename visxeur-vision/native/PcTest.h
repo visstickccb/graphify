@@ -40,8 +40,8 @@ juce::String pcSelfTest()
             auto files = [&]
             {
                 std::pair<juce::MemoryBlock, juce::MemoryBlock> b;
-                ui::gameFile(c->game.format).loadFileAsData(b.first);
-                ui::gameFile(c->game.choiceFormat).loadFileAsData(b.second);
+                ui::gameFile(c->game.name, c->game.format).loadFileAsData(b.first);
+                ui::gameFile(c->game.name, c->game.choiceFormat).loadFileAsData(b.second);
                 return b;
             };
             const auto original = files();

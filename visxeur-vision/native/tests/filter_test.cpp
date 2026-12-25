@@ -610,8 +610,12 @@ int main()
             "effects.ao \"True\"\r\ngraphics.fov \"75\"\r\ngraphics.shadowdistance \"0\"\r\ngraphics.shadowquality \"2\"\r\ngraphics.drawdistance \"2500\"\r\nxgrass.quality \"100\"\r\ngrass.quality \"100\"\r\n",
             "<Settings>\r\n  <graphics>\r\n    <LodScale value=\"1.000000\" />\r\n    <MaxLodScale value=\"0.500000\" />\r\n    <ShadowQuality value=\"3\" />\r\n    <DoF value=\"true\" />\r\n    <DX_Version value=\"2\" />\r\n  </graphics>\r\n</Settings>\r\n",
             "\xEF\xBB\xBF" "bMotionBlur=True\n[ScalabilityGroups]\nsg.ResolutionQuality=100\nsg.ShadowQuality=3\nsg.TextureQuality=0\nFrameRateLimit=240.000000",
-            "<Properties>\n\t<int name=\"FramerateCap\">-1</int>\n\t<token name=\"SavedQualityLevel\">0</token>\n\t<bool name=\"MaxQualityEnabled\">false</bool>\n</Properties>\n" };
-        const char* wanted[] { "graphics.shadowquality,grass.quality,effects.ao,", "LodScale,ShadowQuality,DoF,MaxLodScale,", "sg.ShadowQuality,bMotionBlur,", "SavedQualityLevel," };
+            "<Properties>\n\t<int name=\"FramerateCap\">-1</int>\n\t<token name=\"SavedQualityLevel\">0</token>\n\t<bool name=\"MaxQualityEnabled\">false</bool>\n</Properties>\n",
+            "\"video.cfg\"\n{\n\t\"Version\"\t\t\"15\"\n\t\"setting.msaa_samples\"\t\t\"4\"\n\t\"setting.videocfg_shadow_quality\"\t\t\"2\"\n\t\"setting.videocfg_texture_detail\"\t\t\"1\"\n\t\"setting.shaderquality\"\t\t\"0\"\n}\n",
+            "<Settings>\r\n  <graphics>\r\n    <GrassQuality value=\"2\" />\r\n    <DX_Version value=\"2\" />\r\n  </graphics>\r\n</Settings>\r\n",
+            "version:4325\r\nao:true\r\nbiomeBlendRadius:2\r\nentityShadows:true\r\nmaxFps:120\r\nparticles:0\r\nrenderDistance:6\r\nsimulationDistance:12\r\nfov:0.0" };
+        const char* wanted[] { "graphics.shadowquality,grass.quality,effects.ao,", "LodScale,ShadowQuality,DoF,MaxLodScale,", "sg.ShadowQuality,bMotionBlur,", "SavedQualityLevel,", "videocfg_texture_detail,msaa_samples,", "GrassQuality,", "simulationDistance,biomeBlendRadius,entityShadows,particles,ao," };
+        assert(games.size() == std::size(files) && games.size() == std::size(wanted));
         for (size_t i = 0; i < games.size(); ++i)
         {
             std::vector<Given> given, again, none;
@@ -626,6 +630,11 @@ int main()
             assert(none.size() == 1 && giveBack(giveBack(wide, games[i].format, given), games[i].format, none) == files[i]);  // one after the other, in any order
         }
         assert(tune(files[0], Format::rust, games[0].potato, *std::make_unique<std::vector<Given>>()).find("xgrass.quality \"100\"") != std::string::npos);
+
+        {
+            std::vector<Given> old;  // Minecraft 1.8: numbers where new versions have words
+            assert(tune("ao:2\nfancyGraphics:true\n", Format::minecraft, games.back().potato, old) == "ao:0\nfancyGraphics:false\n" && old.size() == 2);
+        }
 
         // The game wrote our 0 its own way: still ours. The player chose 2 since then: theirs
         std::vector<Given> g { { "LodScale", "1.000000", "0" }, { "ShadowQuality", "3", "1" } };

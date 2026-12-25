@@ -127,6 +127,9 @@ jobs:
           Put "$env:APPDATA\CitizenFX\fivem.cfg" "seta `"cl_drawFPS`" `"true`"`n"
           Put "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini" "[ScalabilityGroups]`r`nsg.ShadowQuality=3`r`nPlayer=Zoé 😀`r`nbMotionBlur=True`r`n" ([Text.Encoding]::Unicode)
           Put "$env:LOCALAPPDATA\Roblox\GlobalBasicSettings_13.xml" "<Properties>`n`t<int name=`"FramerateCap`">-1</int>`n`t<token name=`"SavedQualityLevel`">0</token>`n</Properties>`n"
+          Put "$pwd\steam\userdata\12345\730\local\cfg\cs2_video.txt" "`"video.cfg`"`n{`n`t`"setting.msaa_samples`"`t`t`"4`"`n`t`"setting.videocfg_shadow_quality`"`t`t`"2`"`n}`n"
+          Put (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Rockstar Games\GTA V\settings.xml") "<Settings>`r`n  <graphics>`r`n    <GrassQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
+          Put "$env:APPDATA\.minecraft\options.txt" "version:4325`r`nao:true`r`nparticles:0`r`nrenderDistance:16`r`n"
           Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
           $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
           $born = $browser.PriorityClass  # it takes this machine's own, when that one is low

@@ -12,17 +12,18 @@ namespace vv
 {
 struct Tweak { std::string key, value; bool force = false; };  // force: even when what is there is lower
 struct Given { std::string key, before, after; };              // what was replaced, to give it back ("" = there was no such line)
-enum class Format { rust, fivem, ini, gta, roblox };
+enum class Format { rust, fivem, ini, gta, roblox, minecraft, source };
 
 // Where a setting's value is in the file: "at" and its length
 inline bool findValue(const std::string& text, Format f, const std::string& key, size_t& at, size_t& length)
 {
-    const std::string before = f == Format::rust ? key + " \"" : f == Format::fivem ? "seta \"" + key + "\" \"" : f == Format::ini ? key + "=" : f == Format::gta ? "<" + key + " value=\"" : "name=\"" + key + "\">";
+    const std::string before = f == Format::rust ? key + " \"" : f == Format::fivem ? "seta \"" + key + "\" \"" : f == Format::ini ? key + "=" : f == Format::gta ? "<" + key + " value=\""
+                             : f == Format::minecraft ? key + ":" : f == Format::source ? "\"setting." + key + "\"\t\t\"" : "name=\"" + key + "\">";
     for (at = text.find(before); at != std::string::npos; at = text.find(before, at + 1))
     {
         if (at > 0 && std::strchr("\r\n \t\xBF", text[at - 1]) == nullptr) continue;  // the end of a longer name (\xBF: right after a byte order mark)
         at += before.size();
-        length = text.find_first_of(f == Format::roblox ? "<" : f == Format::ini ? "\r\n" : "\"\r\n", at);
+        length = text.find_first_of(f == Format::roblox ? "<" : f == Format::ini || f == Format::minecraft ? "\r\n" : "\"\r\n", at);
         length = (length == std::string::npos ? text.size() : length) - at;
         return true;
     }
@@ -117,7 +118,18 @@ struct GameTune
     const char* choice;                // the setting with several answers, "" = none
     std::vector<const char*> answers;
     Format choiceFormat;
+    const char* note;
 };
+
+// FiveM writes GTA V's own file, in its own folder
+inline std::vector<Tweak> gtaPotato()
+{
+    return { { "Tessellation", "0" }, { "LodScale", "0.000000" }, { "PedLodBias", "0.000000" }, { "VehicleLodBias", "0.000000" }, { "ShadowQuality", "1" }, { "ReflectionQuality", "0" }, { "ReflectionMSAA", "0" },
+             { "SSAO", "0" }, { "AnisotropicFiltering", "0" }, { "MSAA", "0" }, { "MSAAFragments", "0" }, { "MSAAQuality", "0" }, { "TextureQuality", "0" }, { "ParticleQuality", "0" }, { "WaterQuality", "0" },
+             { "GrassQuality", "0" }, { "ShaderQuality", "0" }, { "Shadow_SoftShadows", "0" }, { "UltraShadows_Enabled", "false" }, { "Shadow_ParticleShadows", "false" }, { "Shadow_Distance", "1.000000" },
+             { "Shadow_LongShadows", "false" }, { "CityDensity", "0.000000" }, { "PedVarietyMultiplier", "0.000000" }, { "VehicleVarietyMultiplier", "0.000000" }, { "PostFX", "0" }, { "DoF", "false" },
+             { "HdStreamingInFlight", "false" }, { "MaxLodScale", "0.000000" }, { "MotionBlurStrength", "0.000000" } };
+}
 
 inline const std::vector<GameTune>& gameTunes()
 {
@@ -129,23 +141,29 @@ inline const std::vector<GameTune>& gameTunes()
             { "water.quality", "0" }, { "water.reflections", "0" }, { "grass.quality", "0" }, { "grass.displacement", "False" }, { "terrain.quality", "0" }, { "particle.quality", "0" },
             { "effects.ao", "False" }, { "effects.bloom", "False" }, { "effects.lensdirt", "False" }, { "effects.motionblur", "False" }, { "effects.shafts", "False" }, { "effects.vignet", "False" },
             { "effects.maxgibs", "0" }, { "global.maxgibs", "0" } },
-          "graphics.fov", { "70", "80", "90" }, Format::rust },
+          "graphics.fov", { "70", "80", "90" }, Format::rust, "Tu vois les joueurs et les bases d'aussi loin qu'avant." },
         { "FiveM", "fivem", Format::gta,
-          { { "Tessellation", "0" }, { "LodScale", "0.000000" }, { "PedLodBias", "0.000000" }, { "VehicleLodBias", "0.000000" }, { "ShadowQuality", "1" }, { "ReflectionQuality", "0" }, { "ReflectionMSAA", "0" },
-            { "SSAO", "0" }, { "AnisotropicFiltering", "0" }, { "MSAA", "0" }, { "MSAAFragments", "0" }, { "MSAAQuality", "0" }, { "TextureQuality", "0" }, { "ParticleQuality", "0" }, { "WaterQuality", "0" },
-            { "GrassQuality", "0" }, { "ShaderQuality", "0" }, { "Shadow_SoftShadows", "0" }, { "UltraShadows_Enabled", "false" }, { "Shadow_ParticleShadows", "false" }, { "Shadow_Distance", "1.000000" },
-            { "Shadow_LongShadows", "false" }, { "CityDensity", "0.000000" }, { "PedVarietyMultiplier", "0.000000" }, { "VehicleVarietyMultiplier", "0.000000" }, { "PostFX", "0" }, { "DoF", "false" },
-            { "HdStreamingInFlight", "false" }, { "MaxLodScale", "0.000000" }, { "MotionBlurStrength", "0.000000" } },
-          "profile_fpsFieldOfView", { "70", "80", "90" }, Format::fivem },
+          gtaPotato(),
+          "profile_fpsFieldOfView", { "70", "80", "90" }, Format::fivem, "Le FOV compte en première personne. Un serveur peut imposer le sien." },
         { "Fortnite", "fortniteclient", Format::ini,
           { { "sg.ViewDistanceQuality", "0" }, { "sg.AntiAliasingQuality", "0" }, { "sg.ShadowQuality", "0" }, { "sg.GlobalIlluminationQuality", "0" }, { "sg.ReflectionQuality", "0" }, { "sg.PostProcessQuality", "0" },
             { "sg.TextureQuality", "0" }, { "sg.EffectsQuality", "0" }, { "sg.FoliageQuality", "0" }, { "sg.ShadingQuality", "0" }, { "bMotionBlur", "False" }, { "bShowGrass", "False" }, { "bUseVSync", "False" },
             { "bUseNanite", "False" } },
-          "", {}, Format::ini },
+          "", {}, Format::ini, "Fortnite ne laisse personne changer le FOV." },
         // Quality: 0 is "automatic", so 1 is written even over it
         { "Roblox", "robloxplayer", Format::roblox,
           { { "SavedQualityLevel", "1", true }, { "GraphicsQualityLevel", "1", true }, { "MaxQualityEnabled", "false" } },
-          "FramerateCap", { "120", "144", "240" }, Format::roblox } };
+          "FramerateCap", { "120", "144", "240" }, Format::roblox, "Roblox reste ouvert en fond : quitte-le aussi près de l'horloge." },
+        // Players' shadows give them away: they stay
+        { "CS2", "cs2.exe", Format::source,
+          { { "videocfg_texture_detail", "0" }, { "videocfg_particle_detail", "0" }, { "videocfg_ao_detail", "0" }, { "shaderquality", "0" }, { "r_texturefilteringquality", "0" }, { "msaa_samples", "0" }, { "mat_vsync", "0" } },
+          "", {}, Format::source, "Les ombres restent : elles trahissent les joueurs." },
+        { "GTA V Legacy", "gta5.exe", Format::gta, gtaPotato(), "", {}, Format::gta, "La version d'origine de GTA V, pas encore la version Enhanced." },
+        // Particles: 2 is the fewest. Old versions write "ao" as a number and "fancyGraphics", new ones "ao" as true or false and "graphicsMode"
+        { "Minecraft Java", "javaw", Format::minecraft,
+          { { "graphicsMode", "0" }, { "fancyGraphics", "false" }, { "renderDistance", "8" }, { "simulationDistance", "5" }, { "biomeBlendRadius", "0" }, { "entityShadows", "false" }, { "mipmapLevels", "0" },
+            { "particles", "2", true }, { "ao", "0" }, { "ao", "false" }, { "enableVsync", "false" } },
+          "", {}, Format::minecraft, "La vue descend à 8 chunks, si elle allait plus loin." } };
     return list;
 }
 } // namespace vv

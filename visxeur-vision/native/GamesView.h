@@ -5,7 +5,7 @@
 namespace ui
 {
 // Where each game keeps its settings. On Linux builds: the same folders under ~/.config, to try the page
-inline juce::File gameFile(vv::Format f)
+inline juce::File gameFile(const juce::String& game, vv::Format f)
 {
     const auto roaming = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_WINDOWS
@@ -14,11 +14,20 @@ inline juce::File gameFile(vv::Format f)
 #else
     const auto local = roaming, steam = roaming.getChildFile("Steam");
 #endif
+    if (game == "GTA V Legacy") return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Rockstar Games/GTA V/settings.xml");
+    if (f == vv::Format::minecraft) return roaming.getChildFile(".minecraft/options.txt");
     if (f == vv::Format::gta) return roaming.getChildFile("CitizenFX/gta5_settings.xml");
     if (f == vv::Format::fivem) return roaming.getChildFile("CitizenFX/fivem.cfg");
     if (f == vv::Format::ini) return local.getChildFile("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
     if (f == vv::Format::roblox) return local.getChildFile("Roblox/GlobalBasicSettings_13.xml");
     if (!steam.isDirectory()) return {};
+    if (f == vv::Format::source)  // one folder per Steam account: the one that played last
+    {
+        juce::File last;
+        for (auto& account : steam.getChildFile("userdata").findChildFiles(juce::File::findDirectories, false))
+            if (const auto cfg = account.getChildFile("730/local/cfg/cs2_video.txt"); cfg.getLastModificationTime() > last.getLastModificationTime()) last = cfg;
+        return last;
+    }
     auto libraries = vv::steamLibraries(steam.getChildFile("steamapps/libraryfolders.vdf").loadFileAsString().toStdString());
     libraries.push_back(steam.getFullPathName().toStdString());
     for (auto& l : libraries)
@@ -74,10 +83,7 @@ struct GameCard : juce::Component
         note.setColour(juce::Label::textColourId, bad ? hot : muted);
         note.setText(said.isNotEmpty() ? said
                      : !here ? tx("Pas trouvé sur ce PC. S'il est installé, lance-le une fois puis reviens ici.")
-                     : game.format == vv::Format::rust ? tx("Tu vois les joueurs et les bases d'aussi loin qu'avant.")
-                     : game.format == vv::Format::gta ? tx("Le FOV compte en première personne. Un serveur peut imposer le sien.")
-                     : game.format == vv::Format::ini ? tx("Fortnite ne laisse personne changer le FOV.")
-                     : tx("Roblox reste ouvert en fond : quitte-le aussi près de l'horloge."), juce::dontSendNotification);
+                     : tx(game.note), juce::dontSendNotification);
     }
 
     void paint(juce::Graphics& g) override { paintCard(g, getLocalBounds().toFloat()); }
@@ -97,10 +103,10 @@ struct GameCard : juce::Component
     juce::Label name, note;
 
 private:
-    static bool read(vv::Format f, std::string& out, bool& wide)
+    bool read(vv::Format f, std::string& out, bool& wide) const
     {
         juce::MemoryBlock b;
-        if (!gameFile(f).loadFileAsData(b)) return false;
+        if (!gameFile(game.name, f).loadFileAsData(b)) return false;
         const auto* d = static_cast<const juce::uint8*>(b.getData());
         wide = b.getSize() >= 2 && d[0] == 0xff && d[1] == 0xfe;  // Unreal writes UTF-16 when a name in the file has accents
         out = wide ? juce::String::createStringFromData(b.getData(), (int) b.getSize()).toStdString() : std::string(static_cast<const char*>(b.getData()), b.getSize());
@@ -137,7 +143,7 @@ private:
         if (!wanted.empty()) now = vv::tune(now, f, wanted, given);
         if (now == was && wanted.empty()) { keep(part, {}); return refresh(); }
         if (now == was) return refresh(tx("Déjà réglé comme ça dans le jeu."));
-        const auto file = gameFile(f);
+        const auto file = gameFile(game.name, f);
         const auto copy = props.getFile().getSiblingFile("jeux").getChildFile(juce::String(game.name) + " " + file.getFileName());  // the file as it was before VX Optic ever touched it
         if (!copy.existsAsFile()) { copy.getParentDirectory().createDirectory(); file.copyFileTo(copy); }
         keep(part, given);  // before the file: whatever happens next, the player's values are known
@@ -158,21 +164,51 @@ struct GamesView : juce::Component
     explicit GamesView(juce::PropertiesFile& p)
     {
         setOpaque(true);
-        for (auto& g : vv::gameTunes()) addAndMakeVisible(*cards.emplace_back(std::make_unique<GameCard>(g, p)));
-        styleLabel(note, 12.5f, muted, false, juce::Justification::topLeft);
+        for (auto& g : vv::gameTunes()) grid.addChildComponent(*cards.emplace_back(std::make_unique<GameCard>(g, p)));
+        view.setViewedComponent(&grid, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        addAndMakeVisible(view);
+        for (auto* l : { &missing, &note }) { styleLabel(*l, 12.5f, muted, false, juce::Justification::topLeft); grid.addAndMakeVisible(l); }
         note.setText(tx("VX Optic n'ouvre pas le jeu et n'y ajoute rien : il écrit dans son fichier de réglages, avec des valeurs de ses propres menus."), juce::dontSendNotification);
-        addAndMakeVisible(note);
     }
-    void visibilityChanged() override { if (isVisible()) for (auto& c : cards) c->refresh(); }
+    // The games of this PC; the others in one line
+    void visibilityChanged() override
+    {
+        if (!isVisible()) return;
+        juce::StringArray others;
+        for (auto& c : cards)
+        {
+            c->setVisible(gameFile(c->game.name, c->game.format).existsAsFile() || gameFile(c->game.name, c->game.choiceFormat).existsAsFile());
+            if (c->isVisible()) c->refresh(); else others.add(c->game.name);
+        }
+        missing.setText(others.isEmpty() ? juce::String() : tx("Pas trouvés sur ce PC : ") + others.joinIntoString(", ") + tx(". Si tu en as un, lance-le une fois puis reviens ici."), juce::dontSendNotification);
+        resized();
+    }
     void paint(juce::Graphics& g) override { g.fillAll(bg); }
     void resized() override
     {
-        auto r = getLocalBounds();
-        const int w = (r.getWidth() - 16) / 2, h = juce::jmin(196, (r.getHeight() - 16 - 40) / 2);
-        for (size_t i = 0; i < cards.size(); ++i) cards[i]->setBounds((int) (i % 2) * (w + 16), (int) (i / 2) * (h + 16), w, h);
-        note.setBounds(r.withTop(2 * h + 16 + 10).withHeight(30));
+        view.setBounds(getLocalBounds());
+        std::vector<GameCard*> here;
+        for (auto& c : cards) if (c->isVisible()) here.push_back(c.get());
+        const int lines = missing.getText().isEmpty() ? 0 : 36;
+        const int rows = ((int) here.size() + 1) / 2, whole = getWidth() - (rows * 204 + lines + 36 > getHeight() ? 14 : 0), w = (whole - 16) / 2;  // room for the scroll bar
+        int y = 0;
+        for (size_t i = 0; i < here.size(); i += 2)
+        {
+            const bool two = i + 1 < here.size();
+            const int h = here[i]->choice != nullptr || (two && here[i + 1]->choice != nullptr) ? 188 : 142;
+            here[i]->setBounds(0, y, w, h);
+            if (two) here[i + 1]->setBounds(w + 16, y, w, h);
+            y += h + 16;
+        }
+        missing.setBounds(0, y, whole, lines);
+        note.setBounds(0, y + lines, whole, 36);
+        grid.setSize(whole, y + lines + 36);
     }
+    Scroller view;
+    juce::Component grid;
     std::vector<std::unique_ptr<GameCard>> cards;
-    juce::Label note;
+    juce::Label missing, note;
 };
 }
