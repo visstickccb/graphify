@@ -87,7 +87,7 @@ struct TunePanel : juce::Component
         for (auto* c : std::initializer_list<juce::Component*> { &potato, choice.get() }) if (c != nullptr) c->setAlpha(c->isEnabled() ? 1.0f : 0.4f);
         note.setColour(juce::Label::textColourId, bad ? hot : muted);
         note.setText(said.isNotEmpty() ? said
-                     : !here ? tx("Pas trouvé sur ce PC. S'il est installé, lance-le une fois puis reviens ici.")
+                     : !here ? tx("Ses réglages ne sont pas encore sur ce PC : lance le jeu une fois, puis reviens ici.")
                      : tx(game.note), juce::dontSendNotification);
     }
 

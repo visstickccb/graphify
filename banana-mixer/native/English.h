@@ -994,7 +994,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Mode potato", "Potato mode" },
             { "Ombres, effets et textures au plus léger", "Shadows, effects and textures at their lightest" },
             { "Le mien", "Mine" },
-            { "Pas trouvé sur ce PC. S'il est installé, lance-le une fois puis reviens ici.", "Not found on this PC. If it is installed, start it once then come back here." },
+            { "Ses réglages ne sont pas encore sur ce PC : lance le jeu une fois, puis reviens ici.", "Its settings are not on this PC yet: start the game once, then come back here." },
             { "Tu vois les joueurs et les bases d'aussi loin qu'avant.", "You see players and bases from as far as before." },
             { "Le FOV compte en première personne. Un serveur peut imposer le sien.", "The FOV counts in first person. A server can force its own." },
             { "Fortnite ne laisse personne changer le FOV.", "Fortnite lets nobody change the FOV." },
