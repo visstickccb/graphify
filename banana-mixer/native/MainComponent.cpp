@@ -2530,7 +2530,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
     if (!barred) g.fillRect(0, 0, kRail, getHeight());
-    if (ui::code && !barred) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 66), 0.11f);
+    if (ui::code && !barred) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 66), currentTab == 3 || currentTab == 5 ? 0.04f : 0.11f);  // fainter where words are straight on it
     g.setOpacity(1.0f);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     g.drawImage(logo, { (float) kRail * 0.5f - 19.0f, 14.0f, 38.0f, 38.0f }, juce::RectanglePlacement::centred);
@@ -2585,6 +2585,7 @@ void MainComponent::selectTab(int index)
     forumPage->setVisible(index == 5);
     if (index == 5) forumRefresh();
     if (index == 2) deviceStatus();
+    if (ui::code) repaint();
     if (prompt != nullptr) prompt->say("cd " + tx(titles[index][0]).toLowerCase());
 }
 

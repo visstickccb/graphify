@@ -2306,6 +2306,7 @@ void MainComponent::selectTab(int index)
 {
     const bool other = std::exchange(tab, index) != index;
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
+    if (ui::code) repaint();
     performancePage->setVisible(index == 4);
     if (index == 4) performancePage->refresh();
     cross->component().setVisible(index == 5);
@@ -2540,7 +2541,7 @@ void MainComponent::paint(juce::Graphics& g)
     g.fillAll(ui::bg);
     g.setColour(ui::cardTop);
     if (!barred) g.fillRect(0, 0, kRail, getHeight());
-    if (ui::code) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 76), 0.11f);
+    if (ui::code) ui::drawCode(g, getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 76), tab == 1 || tab == 2 || tab == 7 ? 0.04f : 0.11f);  // fainter where words are straight on it
     g.setOpacity(1.0f);
     const int size = juce::roundToInt(38.0f * g.getInternalContext().getPhysicalPixelScaleFactor());
     if (mark.getWidth() != size) mark = juce::NativeImageType().convert(logo.rescaled(size, size, juce::Graphics::highResamplingQuality));

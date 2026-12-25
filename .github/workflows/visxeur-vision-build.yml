@@ -161,9 +161,18 @@ jobs:
           if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
           if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
       # The app needs a Discord account. Here: one from an earlier start, and the site out of reach, as on a PC without internet
+      # And with Windows' animation effects, which this machine has off: the app follows them, and nothing that moves would be measured
       - name: A signed-in player
         shell: pwsh
-        run: Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
+        run: |
+          Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint n, IntPtr v, uint f); [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool Ask(uint a, uint n, out int v, uint f); }'
+          $on = 0
+          [W]::Ask(0x1042, 0, [ref] $on, 0) | Out-Null; "animation effects before: $on"
+          [W]::SystemParametersInfo(0x103F, 0, [IntPtr] 1, 3) | Out-Null  # SPI_SETUIEFFECTS, then SPI_SETCLIENTAREAANIMATION
+          [W]::SystemParametersInfo(0x1043, 0, [IntPtr] 1, 3) | Out-Null
+          [W]::Ask(0x1042, 0, [ref] $on, 0) | Out-Null; "animation effects now: $on"
+          if (-not $on) { throw "the animation effects stay off" }
       # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core.
       # Then in the theme that moves the most, "Terminal". Then without an account: the sign-in page covers everything, and its shadow, drawn again at each picture, once froze it for a second
       - name: Fluid test
