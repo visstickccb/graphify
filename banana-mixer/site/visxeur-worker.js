@@ -358,6 +358,8 @@ async function vxParrainage(env, request, m) {
 const VX_NOEL = [Date.UTC(2026, 11, 24, 23), Date.UTC(2026, 11, 25, 23)], VX_NOEL_MS = 72 * 3600000;
 
 // « Votre avis compte » : 1 à 5 étoiles et un mot, publiés par le bot dans #avis-appli. Un avis par compte et par jour.
+const avisCorps = (note, mot, qui, pied) => ({ allowed_mentions: { parse: [] }, embeds: [{ color: 0x2EE6A8, title: "⭐".repeat(note) + "☆".repeat(5 - note) + "  " + note + "/5",
+  description: (mot ? mot + "\n\n" : "") + "— " + qui, footer: { text: pied }, timestamp: new Date().toISOString() }] });
 async function vxAvis(env, request) {
   const c = await vxCompteDe(env, request);
   if (!c) return json({ erreur: "Connecte-toi pour donner ton avis." }, 401);
@@ -370,10 +372,7 @@ async function vxAvis(env, request) {
     .bind(c.id, texte(d.version, 20), note, mot, Date.now(), c.id, jour).first();
   if (!a) return json({ erreur: "Tu as déjà donné ton avis aujourd'hui, merci ! Reviens demain." }, 429);
   // Le nom Google n'est jamais publié, seulement le compte Discord s'il est lié
-  const r = await discord(env, "POST", "/channels/" + VX_SALON_AVIS + "/messages", { allowed_mentions: { parse: [] }, embeds: [{
-    color: 0x2EE6A8, title: "⭐".repeat(note) + "☆".repeat(5 - note) + "  " + note + "/5",
-    description: (mot ? mot + "\n\n" : "") + "— " + (c.discord_id ? "<@" + c.discord_id + ">" : "Un joueur"),
-    footer: { text: "VX Optic " + texte(d.version, 20) }, timestamp: new Date().toISOString() }] });
+  const r = await discord(env, "POST", "/channels/" + VX_SALON_AVIS + "/messages", avisCorps(note, mot, c.discord_id ? "<@" + c.discord_id + ">" : "Un joueur", "VX Optic " + texte(d.version, 20)));
   if (!r.ok) {
     await env.DB.prepare("DELETE FROM vx_avis WHERE id = ?").bind(a.id).run();
     return json({ erreur: "L'avis n'a pas pu être publié sur le Discord, réessaie plus tard." }, 502);
@@ -1240,7 +1239,7 @@ const VX_ROLE_CREATOR = "1578930906968887299", VX_SALON_SUPPORT = "1578930924823
 const editer = (env, it, content, components = []) => discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { content, components, allowed_mentions: { parse: [] } });
 
 // Renvoie la réponse à donner tout de suite à Discord, ou null si le bouton n'est pas d'ici
-// ---------- Commandes du bot : /premium, /avertir, /sanctions, /invitations, /clip ----------
+// ---------- Commandes du bot : /premium, /avertir, /sanctions, /invitations, /clip, /review ----------
 const estIdDiscord = s => /^\d{17,20}$/.test(String(s || ""));
 
 // /invitations [membre] : nombre d'invitations et rang (tout le monde)
@@ -1303,6 +1302,20 @@ async function vxClipCmd(env, it, o) {
   return repondre(env, it, "✅ Ton clip est dans <#" + salon + "> !");
 }
 
+// /review <note> <avis> : l'avis d'un acheteur dans #avis-clients, où personne n'écrit. Un seul par personne : le refaire remplace l'ancien
+const VX_ROLE_ACHETEUR = "1578937198676541520", VX_SALON_REVIEW = "1578930917093806191";
+async function vxReviewCmd(env, it, o) {
+  const id = it.member.user.id, note = Number(o.note), mot = texte(o.avis, 1000), cle = "review:" + id, lieu = "/channels/" + VX_SALON_REVIEW + "/messages";
+  if (!(it.member.roles || []).includes(VX_ROLE_ACHETEUR)) return repondre(env, it, "⛔ Réservé aux acheteurs de Visstick Bot.", false);
+  if (!Number.isInteger(note) || note < 1 || note > 5 || !mot) return repondre(env, it, "⚠️ Donne une note de 1 à 5 et ton avis.", false);
+  const deja = await lire(env, cle), corps = avisCorps(note, mot, "<@" + id + ">", "Visstick Bot");
+  let r = deja && await discord(env, "PATCH", lieu + "/" + deja, corps);
+  if (!r || r.code === 404) r = await discord(env, "POST", lieu, corps); // jamais donné, ou effacé depuis
+  if (!r.ok) return repondre(env, it, "⚠️ Envoi impossible (" + r.code + "). Réessaie dans une minute.", false);
+  await ecrire(env, cle, r.data.id);
+  return repondre(env, it, "✅ Merci ! Ton avis est dans <#" + VX_SALON_REVIEW + ">. Refais /review pour le changer.");
+}
+
 function botClic(env, it, ctx) {
   const id = String(((it.type === 3 || it.type === 5) && it.data && it.data.custom_id) || ""), m = it.member; // 5 : formulaire envoyé
   const faire = (p, type) => {
@@ -1328,7 +1341,7 @@ const TICKETS_PAR_JOUR = 5;
 
 async function ticketOuvrir(env, it, sujet) {
   if (!Object.hasOwn(TICKET_SUJETS, sujet)) return editer(env, it, "Ce sujet n'existe pas.");
-  if (await coupe(env, "tickets")) return editer(env, it, "Les tickets sont fermés pour le moment. Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
+  if (await coupe(env, "tickets")) return editer(env, it, "Les tickets sont fermés pour le moment. Réessaie plus tard.");
   await vxTables(env);
   const u = it.member.user, [emoji, nom] = TICKET_SUJETS[sujet], maintenant = Date.now();
   const deja = await env.DB.prepare("SELECT * FROM tickets WHERE membre = ? AND statut = 'ouvert'").bind(u.id).first();
@@ -1339,7 +1352,7 @@ async function ticketOuvrir(env, it, sujet) {
   // Une seule requête : la place est prise avant de créer le fil, deux clics en même temps n'ouvrent qu'un ticket
   const t = await env.DB.prepare("INSERT INTO tickets (membre, sujet, cree) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM tickets WHERE membre = ? AND statut = 'ouvert') AND (SELECT COUNT(*) FROM tickets WHERE membre = ? AND cree > ?) < ? RETURNING id")
     .bind(u.id, sujet, maintenant, u.id, u.id, maintenant - 86400000, TICKETS_PAR_JOUR).first();
-  if (!t) return editer(env, it, "Un seul ticket à la fois, et " + TICKETS_PAR_JOUR + " par jour. Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
+  if (!t) return editer(env, it, "Un seul ticket à la fois, et " + TICKETS_PAR_JOUR + " par jour.");
   const f = await discord(env, "POST", "/channels/" + VX_SALON_SUPPORT + "/threads", { name: emoji + " " + nom + " · " + texte(u.global_name || u.username, 60), type: 12, invitable: false, auto_archive_duration: 10080 }, "Ticket " + t.id);
   // Citer quelqu'un dans un fil privé l'y fait entrer : la personne et le staff sont prévenus par ce premier message
   const m = f.ok ? await discord(env, "POST", "/channels/" + f.data.id + "/messages", { content: "<@" + u.id + "> <@&" + VX_ROLE_STAFF + "> <@&" + VX_ROLE_CREATOR + ">", allowed_mentions: { users: [u.id], roles: [VX_ROLE_STAFF, VX_ROLE_CREATOR] },
@@ -1348,7 +1361,7 @@ async function ticketOuvrir(env, it, sujet) {
   if (!m.ok) {
     if (f.ok) await discord(env, "DELETE", "/channels/" + f.data.id, undefined, "Ticket impossible à ouvrir");
     await env.DB.prepare("DELETE FROM tickets WHERE id = ?").bind(t.id).run();
-    return editer(env, it, "⚠️ Discord refuse d'ouvrir le ticket (" + m.code + "). Écris directement dans <#" + VX_SALON_SUPPORT + ">.");
+    return editer(env, it, "⚠️ Discord refuse d'ouvrir le ticket (" + m.code + "). Réessaie dans une minute.");
   }
   await env.DB.prepare("UPDATE tickets SET salon = ? WHERE id = ?").bind(f.data.id, t.id).run();
   await editer(env, it, "✅ Ton ticket est ouvert : <#" + f.data.id + ">");

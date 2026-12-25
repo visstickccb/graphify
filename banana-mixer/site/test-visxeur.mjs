@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -791,7 +791,21 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.match(await dire(mod.vxClipCmd, P, { lien: "https://tiktok.com/@a/video/1" }), /dans <#888>/);
   assert.match(globalThis.__clip, /a partagé un clip/);
   assert.match(await dire(mod.vxClipCmd, P, { lien: "https://tiktok.com/@a/video/2" }), /Attends un peu/, "30 s cooldown");
-  globalThis.__discord = avantD; delete mod.MEMOIRE.clip;
+  delete mod.MEMOIRE.clip;
+
+  // /review: buyers only, one message per person, replaced when done again
+  const envois = [], acheteur = ["1578937198676541520"]; let efface = false;
+  globalThis.__discord = async (chemin, corps, methode) => { envois.push([methode, chemin, corps.embeds[0]]); return efface && methode === "PATCH" ? { ok: false, code: 404 } : { ok: true, code: 200, data: { id: "m" + envois.length } }; };
+  assert.match(await dire(mod.vxReviewCmd, P, { note: 5, avis: "top" }, ["1579610610432217209"]), /Réservé aux acheteurs/);
+  for (const o of [{ note: 6, avis: "x" }, { note: 0, avis: "x" }, { note: 3, avis: "  " }]) assert.match(await dire(mod.vxReviewCmd, P, o, acheteur), /note de 1 à 5/);
+  assert.equal(envois.length, 0, "nothing posted when refused");
+  assert.match(await dire(mod.vxReviewCmd, P, { note: 4, avis: "top" }, acheteur), /Merci/);
+  assert.match(envois[0][2].title, /⭐⭐⭐⭐☆ {2}4\/5/); assert.match(envois[0][2].description, new RegExp("top\n\n— <@" + P + ">"));
+  await dire(mod.vxReviewCmd, P, { note: 5, avis: "encore mieux" }, acheteur);
+  assert.deepEqual(envois.at(-1).slice(0, 2), ["PATCH", "/channels/1578930917093806191/messages/m1"], "done again: same message");
+  efface = true; await dire(mod.vxReviewCmd, P, { note: 5, avis: "retour" }, acheteur);
+  assert.equal(envois.at(-1)[0], "POST", "deleted by hand: posted again");
+  globalThis.__discord = avantD;
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));
