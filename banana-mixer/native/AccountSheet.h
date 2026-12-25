@@ -58,23 +58,10 @@ struct AccountSheet : juce::Component, private juce::Timer
         out.onClick = [this] { account.logout(); };
         close.onClick = [this] { if (onClose) onClose(); };
         close.setTooltip(tx("Fermer"));
-        for (auto* b : { &main, &second, &out, &use }) momentary(*b);
+        for (auto* b : { &main, &second, &out }) momentary(*b);
         main.setToggleState(true, juce::dontSendNotification);
         friends.onClick = [this] { invite(!inviting); };
-        use.onClick = [this] { useCode(); };
-        theirs.setFont(font(16.0f, true));
-        theirs.setIndents(14, 0);
-        theirs.setJustification(juce::Justification::centredLeft);
-        theirs.setInputRestrictions(6, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjklmnpqrstuvwxyz23456789");
-        theirs.setTextToShowWhenEmpty(tx("Le code d'un ami"), muted);
-        theirs.setColour(juce::TextEditor::backgroundColourId, juce::Colours::white.withAlpha(0.06f));
-        theirs.setColour(juce::TextEditor::outlineColourId, juce::Colours::white.withAlpha(0.16f));
-        theirs.setColour(juce::TextEditor::focusedOutlineColourId, cyan.withAlpha(0.8f));
-        theirs.setColour(juce::TextEditor::textColourId, text);
-        theirs.setColour(juce::CaretComponent::caretColourId, cyan);
-        theirs.onReturnKey = [this] { useCode(); };
-        theirs.onEscapeKey = [this] { if (onClose) onClose(); };
-        for (auto* c : std::initializer_list<juce::Component*> { &title, &sub, &discordBtn, &googleBtn, &main, &second, &out, &close, &friends, &theirs, &use }) addAndMakeVisible(c);
+        for (auto* c : std::initializer_list<juce::Component*> { &title, &sub, &discordBtn, &googleBtn, &main, &second, &out, &close, &friends }) addAndMakeVisible(c);
         setWantsKeyboardFocus(true);
         gap = account.connected() ? 0.0f : kGap;
         account.refresh();
@@ -133,9 +120,6 @@ struct AccountSheet : juce::Component, private juce::Timer
         if (main.isVisible()) { main.setBounds(low.removeFromLeft(146).expanded(3, 0)); low.removeFromLeft(8); }
         second.setBounds(low.removeFromLeft(account.busy() ? 110 : 146).expanded(3, 0));
         out.setBounds(low.removeFromRight(124).expanded(3, 0));
-        auto line = content.withTrimmedTop(142).removeFromTop(44);
-        use.setBounds(line.removeFromRight(110).expanded(3, 0));
-        theirs.setBounds(line.withTrimmedRight(8));
     }
 
 private:
@@ -177,10 +161,8 @@ private:
         if (s != 3) inviting = false;
         friends.setVisible(s == 3);
         friends.setButtonText(inviting ? tx("Mon compte") : tx("Inviter un ami"));
-        theirs.setVisible(inviting && (bool) code["saisir"]);
-        use.setVisible(theirs.isVisible());
         title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? (must.isEmpty() ? tx("Connecte-toi") : tx("Connecte ton Discord")) : tx("Valide dans ton navigateur"), juce::dontSendNotification);
-        sub.setText(inviting ? tx("Envoie-lui ton lien. Dès qu'il crée son compte, vous gagnez tous les deux 24 h de Premium.")
+        sub.setText(inviting ? tx("Envoie-lui ton lien pour qu'il crée son compte.")
                     : s == 3 ? (!account.known() ? juce::String() : account.discordName().isNotEmpty() ? tx("Discord lié : ") + account.discordName() : must.isNotEmpty() ? tx("Lie ton Discord pour continuer.") : tx("Discord pas encore lié : ton grade ne peut pas être reconnu."))
                     : s == 0 ? (must.isNotEmpty() ? must : tx("Pour retrouver ton grade et ouvrir le forum, dans VX Optic comme dans Visxeur Audio."))
                              : tx("Vérifie que la page affiche bien ce code, puis clique sur Activer."), juce::dontSendNotification);
@@ -216,7 +198,7 @@ private:
         g.drawText(tx("Un seul compte Visxeur"), r.removeFromBottom(friends.isVisible() ? 106.0f : 74.0f).removeFromTop(24.0f), juce::Justification::centred, false);
     }
 
-    // Invite a friend: my code, my link, and the box for a friend's code on a new account
+    // Invite a friend: my code and my link
     void invite(bool open)
     {
         inviting = open;
@@ -237,19 +219,6 @@ private:
         juce::SystemClipboard::copyTextToClipboard(code["lien"].toString());
         answer(tx("Lien copié : colle-le à ton ami."), false);
     }
-    void useCode()
-    {
-        auto* o = new juce::DynamicObject();
-        o->setProperty("code", theirs.getText());
-        account.call("/visxeur/api/parrainage", juce::var(o), [self = juce::Component::SafePointer<AccountSheet>(this)](int st, juce::var r)
-        {
-            if (self == nullptr) return;
-            const auto e = r["erreur"].toString();
-            if (st == 200) { self->invite(true); self->account.refresh(); }
-            self->answer(st == 200 ? tx("24 h de Premium offertes, à toi et à ton ami !") : e.isNotEmpty() ? tx(e) : tx("Site Visxeur injoignable, vérifie ta connexion."), st != 200);
-        });
-    }
-
     void paintInvite(juce::Graphics& g)
     {
         auto r = content.toFloat();
@@ -389,8 +358,6 @@ private:
             g.drawText(getButtonText(), getLocalBounds(), juce::Justification::centred, false);
         }
     } friends;
-    juce::TextEditor theirs;
-    Pill use { tx("Valider"), Pill::Look::plain };
     bool inviting = false, bad = false;
     juce::var code;       // what the site says of my code
     juce::String note_;   // the last answer, in the invite page

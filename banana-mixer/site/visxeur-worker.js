@@ -116,7 +116,7 @@ async function vxPremium(env, c) {
   }
   if (vxEstCeo(env, c)) return true; // Creator : accès complet, même sans rôle pour le propriétaire
   if (["staff", "streamer", "premium"].includes(c.rang_manuel)) return true; // fixé depuis le panel, sans rôle Discord correspondant
-  return (!c.rang_manuel && !!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : Premium offert pour un temps (parrainage, invitations, giveaway, panel)
+  return (!c.rang_manuel && !!c.premium && !!c.discord_id) || (c.essai_fin || 0) > Date.now();  // essai : Premium offert pour un temps (invitations, giveaway, panel)
 }
 
 // Booster : rôle Discord Booster (ou fixé à la main depuis le panel). Appelée après vxPremium, qui relit les rôles.
@@ -326,9 +326,8 @@ async function vxSauvegarde(env, request, m, app) {
   return json({ ok: true, maj });
 }
 
-// Parrainage : un nouveau joueur entre le code d'un ami, chacun gagne 24 h de Premium. Contre les faux comptes : Discord lié, vieux de 30 jours
-// et présent sur le serveur, une seule fois par Discord, 10 invités par mois.
-const VX_PARRAIN_MS = 24 * 3600000, VX_PARRAIN_MOIS = 10, VX_JOUR_MS = 86400000;
+// Le lien d'un ami : on compte qui est venu par lui, une seule fois par Discord. Il ne donne plus de Premium
+const VX_JOUR_MS = 86400000;
 async function vxParrainage(env, request, m) {
   const c = await vxCompteDe(env, request);
   if (!c) return json({ erreur: "Connecte-toi à ton compte Visxeur." }, 401);
@@ -342,7 +341,7 @@ async function vxParrainage(env, request, m) {
       l = await env.DB.prepare("SELECT code FROM vx_codes WHERE compte_id = ?").bind(c.id).first();
     }
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_parrainages WHERE parrain_id = ?").bind(c.id).first();
-    return json({ code: l.code, lien: env.URL_BOT + "/visxeur?parrain=" + l.code, invites: n.n, saisir: nouveau && !deja });
+    return json({ code: l.code, lien: env.URL_BOT + "/visxeur?parrain=" + l.code, invites: n.n });
   }
   const d = await request.json().catch(() => ({}));
   const p = await env.DB.prepare("SELECT c.* FROM vx_codes k JOIN vx_comptes c ON c.id = k.compte_id WHERE k.code = ?").bind(String(d.code || "").trim().toUpperCase()).first();
@@ -351,15 +350,7 @@ async function vxParrainage(env, request, m) {
   if (deja) return json({ erreur: "Tu as déjà utilisé un code d'ami." }, 409);
   if (!nouveau) return json({ erreur: "Le code d'un ami se met dans les 7 jours après la création du compte." }, 403);
   if (!c.discord_id) return json({ erreur: "Relie d'abord ton Discord à ton compte.", discord: true }, 403);
-  // La date de création d'un compte Discord est dans son numéro
-  if (Number(BigInt(c.discord_id) >> 22n) + 1420070400000 > Date.now() - 30 * VX_JOUR_MS) return json({ erreur: "Ton compte Discord est trop récent (30 jours minimum)." }, 403);
-  const membre = await discord(env, "GET", "/guilds/" + VX_SERVEUR + "/members/" + c.discord_id);
-  if (!membre.ok) return json({ erreur: membre.code === 404 ? "Rejoins d'abord le Discord Visxeur, puis réessaie." : "Discord ne répond pas, réessaie dans une minute." }, membre.code === 404 ? 403 : 502);
-  // Une seule requête : deux envois en même temps n'en laissent passer qu'un, et la limite du mois tient
-  const ok = await env.DB.prepare("INSERT OR IGNORE INTO vx_parrainages (filleul, parrain_id, cree) SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM vx_parrainages WHERE parrain_id = ? AND cree > ?) < ? RETURNING filleul")
-    .bind(c.discord_id, p.id, Date.now(), p.id, Date.now() - 30 * VX_JOUR_MS, VX_PARRAIN_MOIS).first();
-  if (!ok) return json({ erreur: "Ton ami a déjà invité " + VX_PARRAIN_MOIS + " joueurs ce mois-ci : réessaie plus tard." }, 429);
-  await env.DB.prepare("UPDATE vx_comptes SET essai_fin = MAX(COALESCE(essai_fin, 0), ?) + ? WHERE id IN (?, ?)").bind(Date.now(), VX_PARRAIN_MS, c.id, p.id).run();
+  await env.DB.prepare("INSERT OR IGNORE INTO vx_parrainages (filleul, parrain_id, cree) VALUES (?, ?, ?)").bind(c.discord_id, p.id, Date.now()).run();
   return json({ ok: true });
 }
 
@@ -881,7 +872,7 @@ function afficher(d) {
   if (!d.connecte) {
     if (via === "discord") return lienDiscord();
     if (via === "google" && d.google) { location.href = "/visxeur/google"; return; }
-    return montrer("", codeAmi() ? "Un ami t’invite" : "Connecte-toi", codeAmi() ? "Crée ton compte Visxeur avec Discord : vous gagnez tous les deux 24 h de Premium." : code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
+    return montrer("", codeAmi() ? "Un ami t’invite" : "Connecte-toi", codeAmi() ? "Crée ton compte Visxeur avec Discord." : code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
       '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Continuer avec Discord</button>" +
       (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : ""));
   }
@@ -897,10 +888,9 @@ function afficher(d) {
     '<div id="vx-amis"></div><button class="b" data-a="sortir" type="button">Se déconnecter</button>');
   if (codeAmi() && d.discord) return ACTIONS.ami(codeAmi());
   api("/visxeur/api/parrainage").then(function (a) {
-    $("#vx-amis").innerHTML = '<div class="amis"><b>Invite un ami : 24 h de Premium pour vous deux</b><span>' + (a.invites ? a.invites + " ami" + (a.invites > 1 ? "s" : "") + " déjà invité" + (a.invites > 1 ? "s" : "") + ". " : "") +
+    $("#vx-amis").innerHTML = '<div class="amis"><b>Invite un ami</b><span>' + (a.invites ? a.invites + " ami" + (a.invites > 1 ? "s" : "") + " déjà invité" + (a.invites > 1 ? "s" : "") + ". " : "") +
       'Ton code : <strong>' + e(a.code) + '</strong></span><button class="b" data-a="copier" data-lien="' + e(a.lien) + '" type="button">Copier mon lien</button>' +
-      (a.saisir ? '<form id="vx-ami"><label for="vx-code-ami">Tu as le code d’un ami ?</label><input id="vx-code-ami" maxlength="6" autocomplete="off" value="' + e(codeAmi() || "") + '"><button class="b">Valider</button></form>' : "") + "</div>";
-    if (a.saisir) $("#vx-ami").addEventListener("submit", function (ev) { ev.preventDefault(); ACTIONS.ami($("#vx-code-ami").value); });
+      "</div>";
   }).catch(function () {});
 }
 var ACTIONS = {
@@ -912,7 +902,7 @@ var ACTIONS = {
   copier: function (b) { navigator.clipboard.writeText(b.dataset.lien).then(function () { b.textContent = "Lien copié"; }, function () { msg(b.dataset.lien); }); },
   ami: function (code) {
     oublierAmi();  // une seule fois : un refus ne doit pas revenir en boucle
-    api("/visxeur/api/parrainage", { code: code }).then(function () { return charger().then(function () { msg("24 h de Premium offertes, à toi et à ton ami !"); }); }, function (err) { return charger().then(function () { msg(err.message, true); }); });
+    api("/visxeur/api/parrainage", { code: code }).then(charger, charger);
   },
   sortir: function () { via = null; api("/visxeur/api/deconnexion", {}).then(charger).catch(function (err) { msg(err.message, true); }); }
 };

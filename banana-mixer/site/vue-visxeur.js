@@ -55,7 +55,7 @@ function vueVisxeur() {
     return api("/api/visxeur").then(function (r) {
       if (!$("#vx-comptes")) return;
       d = r;
-      $("#vx-chiffres").innerHTML = tuile("Comptes", d.total, d.nouveaux + " cette semaine") + tuile("Actifs sur 7 jours", d.actifs, d.discord + " reliés à Discord") + tuile("Premium", d.premium, d.total ? Math.round(d.premium / d.total * 100) + " % des comptes" : "—") + tuile("Boosters", d.boosters, "rôle Discord Booster") + tuile("Amis invités", d.parrainages, "24 h de Premium chacun");
+      $("#vx-chiffres").innerHTML = tuile("Comptes", d.total, d.nouveaux + " cette semaine") + tuile("Actifs sur 7 jours", d.actifs, d.discord + " reliés à Discord") + tuile("Premium", d.premium, d.total ? Math.round(d.premium / d.total * 100) + " % des comptes" : "—") + tuile("Boosters", d.boosters, "rôle Discord Booster") + tuile("Amis invités", d.parrainages, "venus par le lien d'un ami");
       liste(); graphe();
     }).catch(function (err) { toast(err.message, true); });
   }
