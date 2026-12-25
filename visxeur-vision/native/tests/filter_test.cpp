@@ -587,9 +587,17 @@ int main()
     }
 
     // Games, by their program or by the window of their engine; a browser or a video in full screen is not one
-    assert(gameOf("RustClient.exe", "UnityWndClass") == "Rust" && gameOf("VALORANT-Win64-Shipping.exe", "VALORANTUnrealWindow") == "Valorant" && gameOf("FiveM_b2802_GTAProcess.exe", "grcWindow") == "GTA V");
+    assert(gameOf("RustClient.exe", "UnityWndClass") == "Rust" && gameOf("VALORANT-Win64-Shipping.exe", "VALORANTUnrealWindow") == "Valorant" && gameOf("FiveM_b2802_GTAProcess.exe", "grcWindow") == "FiveM");
     assert(gameOf("javaw.exe", "GLFW30") == "Minecraft" && gameOf("javaw.exe", "SunAwtFrame").empty() && gameOf("chrome.exe", "Chrome_WidgetWin_1").empty() && gameOf("", "").empty());
     assert(gameOf("Palworld-Win64-Shipping.exe", "UnrealWindow") == "Palworld" && gameOf("hollow_knight.exe", "UnityWndClass") == "Hollow_knight");
+    // By where it is installed: a known program, else the store's folder with its capitals, else its file
+    assert(gameNamed("D:\\Jeux\\RustClient.exe") == "Rust" && gameNamed("C:\\Program Files (x86)\\Steam\\steamapps\\common\\Hollow Knight\\hollow_knight.exe") == "Hollow Knight");
+    assert(gameNamed("D:/SteamLibrary/steamapps/common/PEAK/bin/x64/a.exe") == "PEAK" && gameNamed("E:\\Jeux\\Subnautica-Win64-Shipping.exe") == "Subnautica" && gameNamed("rust.exe") == "Rust" && gameNamed("").empty());
+    assert(gameNamed("C:\\steamapps\\common\\seul.exe") == "Seul");  // no folder of its own
+    assert(notAGame("Chrome.exe") && notAGame("Discord.exe") && notAGame("vxoptic.exe") && !notAGame("bravely.exe") && !notAGame("operation.exe") && !notAGame("cs2.exe"));
+    // The same game after an update of FiveM, and two games that only look alike
+    assert(programOf("fivem_b2802_gtaprocess.exe") == programOf("fivem_b3258_gtaprocess.exe") && programOf("fivem.exe") == "fivem" && programOf(programOf("fivem.exe")) == "fivem");
+    assert(programOf("gta5.exe") == "gta5.exe" && programOf("gta5_enhanced.exe") == "gta5_enhanced.exe" && programOf("valorant-win64-shipping.exe") == "valorant-win64-shipping.exe");
 
     // On a copy of the screen, what Windows has done and what is left make the whole; the driver's share is not in it
     {

@@ -1537,7 +1537,7 @@ const ui::Explained& explained(int tab)
           { "Clique sur « Réglage magique ».", "Tais-toi, puis parle : 9 secondes suffisent.", "Écoute avant et après, puis garde les réglages si ça te plaît." },
           "Tu peux tout affiner ensuite, un bouton à la fois." },
         { 6, "Égaliseur", "Change le son du jeu dans ton casque, et ta voix pour Discord. Chacun a son réglage.",
-          { "Choisis « Son du jeu » ou « Ton micro ».", "Clique sur un réglage tout prêt, comme Bass boost.", "Bouge un curseur : à gauche les basses, à droite les aigus." },
+          { "Choisis « Son du jeu » ou « Ton micro ».", "Clique sur un réglage tout prêt : Entendre les pas, Bass boost…", "Bouge un curseur : à gauche les basses, à droite les aigus." },
           "« Désactivé » te rend le son normal tout de suite." },
         { 4, "Voix", "Change ta voix en direct : Discord et tes jeux entendent le personnage.",
           { "Clique sur une voix.", "Écoute-toi dans la cabine d'essai.", "Donne-lui une touche pour l'allumer en jeu." },
@@ -2799,6 +2799,7 @@ void MainComponent::find()
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
     add(tx("Attrape ça"), "Soundboard", tx("discord ami enregistrer dernières secondes"), "clip", [this] { selectTab(3); });
     add(tx("Bass boost"), tx("Égaliseur"), tx("basses jeu casque"), "bass", [this] { selectTab(6); });
+    add(tx("Entendre les pas"), tx("Égaliseur"), tx("bruits de pas ennemis jeu rust valorant cs2"), "bass", [this] { selectTab(6); });
     add(tx("Changer de thème"), tx("Appli"), tx("couleurs apparence terminal"), "palette", [this] { skinBtn.triggerClick(); });
     add(tx("Mon compte"), tx("Appli"), tx("discord premium déconnexion grade"), "lock", [this] { accountMenu(); });
     add(tx("Rechercher une mise à jour"), tx("Appli"), "version update", "down", [this] { updateBtn.triggerClick(); });

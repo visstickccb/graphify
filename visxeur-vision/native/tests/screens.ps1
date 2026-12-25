@@ -127,10 +127,10 @@ $app = Start-Process $Exe -PassThru
 Start-Sleep 1
 Shot "t-depart"
 Start-Sleep 4
-$step = [Math]::Min(74, [Math]::Floor(($h - 154) / 10))
-0..9 | ForEach-Object { Click ($left + 48) ($top + 72 + $_ * $step + 20); Shot "t-page$_" }
+$step = [Math]::Min(74, [Math]::Floor(($h - 154) / 11))
+0..10 | ForEach-Object { Click ($left + 48) ($top + 72 + $_ * $step + 20); Shot "t-page$_" }
 # "VX Live" open: its picture, live, in the page; gone under a panel
-Click ($left + 48) ($top + 72 + 4 * $step + 20)
+Click ($left + 48) ($top + 72 + 5 * $step + 20)
 Click ($left + $w - 130) ($top + 95)
 Start-Sleep 3
 Shot "t-live"

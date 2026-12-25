@@ -33,6 +33,8 @@ struct NavButton;
 struct ResolutionPage;
 struct PointerPage;
 struct PerformancePage;
+struct GamesPage;
+struct Game;
 struct ClipsPage;
 struct LivePage;
 struct MacrosPage;
@@ -90,7 +92,6 @@ private:
     void hideToTray();
     void showWindow();
     void trayMenu();
-    void linkGame(const juce::String& profile);
     void watchGames();
     void askFps();
     void startFps();
@@ -98,18 +99,21 @@ private:
     void seeGame();
     void offerProfile();
     void openWeek();
+    const juce::Image& scene(bool dark);
+    juce::Image halfThrough(const vv::Values& v);
     juce::Image thumbnail(const juce::var& settings);
     void savePicture(const juce::Image& img, const juce::String& name);
     juce::StringArray devices() const;
     void appear(juce::Component& c);
     void showScreens();
     void monitorMenu();
-    void changeMode(const juce::String& device, vv::Mode m, bool forGood = false);
+    // game: tried for that one, then the screen goes back to what it was; kept: the player sees it fine
+    void changeMode(const juce::String& device, vv::Mode m, bool forGood = false, const juce::String& game = {}, std::function<void()> kept = {});
     void goBack(const juce::String& device, vv::Mode before);
-    void gameModes(const juce::String& device);  // the button "Automatique dans un jeu"
+    void pickFor(int what, const ui::Game& game, juce::Component& from);  // the "Jeux" page: its filter, its crosshair or its resolution
+    void addGame();
     void gameMode(const juce::String& exe);
     void saveGameModes();
-    void showGameModes();
     void modeChanged();
     void scale(const juce::String& device);
     void reviewPanel();
@@ -191,7 +195,7 @@ private:
     double looked = 0, unsaved = 0;                           // when that was last checked; seconds not written yet
     std::map<juce::String, std::map<juce::String, int>> played;  // seconds by day, then by game (ui::Played)
     std::pair<juce::String, juce::String> offered;            // game and exe whose official profile is still to be offered
-    std::array<juce::Image, 2> scenes;                        // small pictures for the forum: by day, in the dark
+    std::array<juce::Image, 2> scenes;                        // small pictures for the forum and the games: by day, in the dark
     juce::StringArray met;                                    // games whose official profile was already offered
     juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
@@ -250,6 +254,7 @@ private:
     std::unique_ptr<ui::ResolutionPage> resolutionPage;
     std::unique_ptr<ui::PointerPage> pointerPage;
     std::unique_ptr<ui::PerformancePage> performancePage;
+    std::unique_ptr<ui::GamesPage> gamesPage;
     std::unique_ptr<ui::ClipsPage> clipsPage;
     vv::LiveWindow live;
     std::unique_ptr<ui::LivePage> livePage;
@@ -318,7 +323,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.16";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.17";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

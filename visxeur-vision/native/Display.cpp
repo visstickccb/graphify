@@ -1,4 +1,5 @@
 #include "Display.h"
+#include "GameTune.h"
 
 #if !JUCE_WINDOWS
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -23,6 +24,15 @@
 
 namespace vv
 {
+juce::String gameKey(const juce::String& exe) { return juce::String::fromUTF8(programOf(exe.toLowerCase().toStdString()).c_str()); }
+
+juce::StringArray runningGames()
+{
+    auto all = runningPrograms();
+    for (auto& p : all) p = gameKey(p);
+    return all;
+}
+
 #if JUCE_WINDOWS
 namespace
 {
@@ -99,6 +109,50 @@ void trimMemory()
 {
     _heapmin();  // what was freed goes back to Windows
     SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T) -1, (SIZE_T) -1);
+}
+
+juce::StringArray windowsGames()
+{
+    juce::StringArray out;
+    HKEY list = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"System\\GameConfigStore\\Children", 0, KEY_READ, &list) != ERROR_SUCCESS) return out;
+    wchar_t name[256], path[1024];
+    for (DWORD i = 0, n = 256; RegEnumKeyExW(list, i, name, &n, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS; ++i, n = 256)
+        if (DWORD size = sizeof(path); RegGetValueW(list, name, L"MatchedExeFullPath", RRF_RT_REG_SZ, nullptr, path, &size) == ERROR_SUCCESS) out.addIfNotAlreadyThere(juce::String(path), true);
+    RegCloseKey(list);
+    return out;
+}
+
+juce::Image programIcon(const juce::String& path)
+{
+    wchar_t file[MAX_PATH] {};  // that function reads this many
+    if (path.length() >= MAX_PATH) return {};
+    path.copyToUTF16(file, sizeof(file));
+    HICON icon = nullptr;
+    if (PrivateExtractIconsW(file, 0, 64, 64, &icon, nullptr, 1, 0) != 1 || icon == nullptr) return {};
+    ICONINFO info {};
+    const bool ok = GetIconInfo(icon, &info) != 0;
+    DestroyIcon(icon);
+    if (!ok) return {};
+    juce::Image out;
+    if (BITMAP b {}; info.hbmColor != nullptr && GetObjectW(info.hbmColor, sizeof(b), &b) != 0)
+    {
+        BITMAPINFO bi {};
+        bi.bmiHeader = { sizeof(BITMAPINFOHEADER), b.bmWidth, -b.bmHeight, 1, 32, BI_RGB, 0, 0, 0, 0, 0 };
+        std::vector<juce::uint32> px((size_t) b.bmWidth * (size_t) b.bmHeight), mask(px.size());
+        HDC dc = GetDC(nullptr);
+        GetDIBits(dc, info.hbmColor, 0, (UINT) b.bmHeight, px.data(), &bi, DIB_RGB_COLORS);
+        GetDIBits(dc, info.hbmMask, 0, (UINT) b.bmHeight, mask.data(), &bi, DIB_RGB_COLORS);
+        ReleaseDC(nullptr, dc);
+        const bool old = std::none_of(px.begin(), px.end(), [](auto p) { return p >> 24 != 0; });  // an icon without transparency of its own: its mask says it, white = nothing there
+        out = juce::Image(juce::Image::ARGB, b.bmWidth, b.bmHeight, true, juce::SoftwareImageType());
+        juce::Image::BitmapData to(out, juce::Image::BitmapData::writeOnly);
+        for (size_t i = 0; i < px.size(); ++i)
+            to.setPixelColour((int) i % b.bmWidth, (int) i / b.bmWidth, juce::Colour(old ? (px[i] & 0xffffffu) | ((mask[i] & 0xffffffu) != 0 ? 0u : 0xff000000u) : px[i]));
+    }
+    DeleteObject(info.hbmColor);
+    DeleteObject(info.hbmMask);
+    return out;
 }
 
 static bool exclusive()  // a game owns the screen (for ecrans.txt)
@@ -776,6 +830,9 @@ juce::StringArray runningPrograms()  // a list, or the file that holds it: a gam
     const auto said = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_RUNNING", {});
     return juce::StringArray::fromTokens(said.startsWith("/") ? juce::File(said).loadFileAsString().trim() : said, ",", "");
 }
+// The same for VXOPTIC_FAKE_GAMES (paths between ";"), each with its icon beside it: "game.exe.png"
+juce::StringArray windowsGames() { return juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_GAMES", {}), ";", ""); }
+juce::Image programIcon(const juce::String& path) { return juce::ImageFileFormat::loadFrom(juce::File(path + ".png")); }
 Display::Display(juce::File savedRamps) : saved(std::move(savedRamps)) {}
 bool Display::apply(const std::map<juce::String, Values>& w)
 {

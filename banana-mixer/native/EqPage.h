@@ -129,6 +129,9 @@ struct EqPage : juce::Component
         safe.setTooltip(tx("Ce qui dépasse est retenu au lieu de grésiller. Coupé, c'est le gros son saturé"));
         safe.onClick = [this] { now->boost.safe.store(safe.getToggleState()); sync(); };
         desk.addAndMakeVisible(safe);
+        inGame.setTooltip(tx("S'allume quand un jeu ou une vidéo prend tout l'écran, et se coupe sur le bureau : ta musique garde son vrai son"));
+        inGame.onClick = [this] { game.inGame = inGame.getToggleState(); sync(); };
+        desk.addAndMakeVisible(inGame);
         desk.addAndMakeVisible(gauge);
         styleLabel(tip, 12.5f, muted);
         desk.addAndMakeVisible(tip);
@@ -260,6 +263,7 @@ struct EqPage : juce::Component
         auto top = r.removeFromTop(34);
         keyBtn.setBounds(top.removeFromRight(190));
         flat.setBounds(top.removeFromRight(96));
+        inGame.setBounds(top.removeFromRight(170));
         title.setBounds(top);
         tip.setBounds(r.removeFromBottom(20));
         r.removeFromBottom(4);
@@ -391,7 +395,7 @@ private:
     bool known(const BoostSet& s) const
     {
         const auto in = [&](const std::vector<BoostSet>& l) { return std::any_of(l.begin(), l.end(), [&](auto& o) { return o.sounds(s); }); };
-        return in(ready) || in(saved) || s.sounds(BoostSet());
+        return in(ready) || GameSound::steps().sounds(s) || in(saved) || s.sounds(BoostSet());
     }
 
     // A setting worked on by hand and not kept is never lost by a click on another one: it has its own button
@@ -415,6 +419,7 @@ private:
     void chips()
     {
         std::vector<BoostSet> all = ready;
+        if (now == sides.data()) all.insert(all.begin(), GameSound::steps());  // nothing to a voice
         all.insert(all.end(), saved.begin(), saved.end());
         if (lost && !known(*lost)) { all.push_back(*lost); all.back().name = tx("Dernier réglage"); }
         std::vector<std::unique_ptr<Pill>> made;
@@ -448,6 +453,7 @@ private:
         notice.setVisible(mine);
         act.setVisible(false);
         safe.setVisible(!mine);
+        inGame.setVisible(mine);
         tip.setText(mine ? tx("Ça change tout ce que tu entends, sans retard, tant que l'appli est ouverte. Baisse ton casque avant FFFF : c'est beaucoup plus fort.")
                          : tx("Dans Discord, coupe la suppression du bruit et le gain automatique : ils enlèvent les basses."), juce::dontSendNotification);
         capture(false);
@@ -479,6 +485,7 @@ private:
                        : s == S::elsewhere ? tx("Equalizer APO n'est pas activé sur ce casque.")
                        : s == S::peace     ? tx("Peace est allumé aussi : les deux s'ajoutent, le son est doublé.")
                        : s == S::cut       ? tx("Peace est coupé : Visxeur s'occupe du son.")
+                       : now->boost.on.load() && game.waits() ? tx("Il s'allumera quand ton jeu prendra tout l'écran.")
                                            : tx("Prêt sur ") + device, juce::dontSendNotification);
         notice.setColour(juce::Label::textColourId, still ? cyan : s == S::ready || s == S::cut ? muted : hot);
         act.setButtonText(s == S::missing ? tx("L'installer") : s == S::refused ? tx("Le réinstaller") : s == S::elsewhere ? tx("L'activer") : s == S::peace ? tx("Couper Peace") : tx("Rallumer Peace"));
@@ -500,6 +507,7 @@ private:
         }
         for (size_t i = 0; i < pills.size(); ++i) pills[i]->setToggleState(on && shown[i].sounds(set), juce::dontSendNotification);
         safe.setToggleState(set.safe, juce::dontSendNotification);
+        inGame.setToggleState(game.inGame, juce::dontSendNotification);
         keep.setEnabled(saved.size() < kMost);
         isFlat = set.sounds(BoostSet());
         const bool mine = std::any_of(saved.begin(), saved.end(), [&](auto& s) { return s.sounds(set); });
@@ -524,7 +532,7 @@ private:
     std::vector<BoostSet> ready, saved, shown;  // shown: one for each button
     std::optional<BoostSet> lost;
     std::vector<std::unique_ptr<Pill>> pills;
-    Pill keep { tx("Enregistrer") }, bin { tx("Supprimer") }, flat { tx("Aplanir") }, keyBtn { {} }, act { {}, Pill::Look::grad }, safe { tx("Sans saturer"), Pill::Look::chan };
+    Pill keep { tx("Enregistrer") }, bin { tx("Supprimer") }, flat { tx("Aplanir") }, keyBtn { {} }, act { {}, Pill::Look::grad }, safe { tx("Sans saturer"), Pill::Look::chan }, inGame { tx("Seulement en jeu"), Pill::Look::chan };
     Desk desk;
     juce::Label title, notice;
     juce::String working;

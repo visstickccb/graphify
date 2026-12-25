@@ -11,7 +11,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -341,6 +341,44 @@ private:
         }
         else if (i == rated)  // the score climbs as things are put right
             drawScore(g, a.withSizeKeepingCentre(a.getHeight() - 64.0f, a.getHeight() - 64.0f), 46.0f + 54.0f * ease((t - 0.7) / 0.8) * 0.45f * out + 54.0f * ease((t - 1.9) / 0.9) * 0.55f * out);
+        else if (i == perGame)  // a game starts, and what was chosen for it comes on line by line
+        {
+            const std::tuple<const char*, juce::String, juce::String> lines[] { { "sliders", tx("Filtre"), tx("Rust nuit") }, { "cross", tx("Réticule"), tx("Point vert") }, { "stretch", tx("Résolution"), sizeText(1280, 960) } };
+            auto r = a.withSizeKeepingCentre(a.getWidth() - 40.0f, juce::jmin(a.getHeight() - 24.0f, 204.0f));
+            const float on = ease((t - 0.5) / 0.3) * out, h = (r.getHeight() - 56.0f) / 3.0f;
+            auto top = r.removeFromTop(48.0f);
+            const auto tile = top.removeFromLeft(44.0f).withSizeKeepingCentre(44.0f, 44.0f);
+            g.setColour(juce::Colour(0xffce422b));
+            g.fillRoundedRectangle(tile, corner(12.0f));
+            drawIcon(g, "pad", tile.reduced(10.0f), juce::Colours::white, 2.0f);
+            top.removeFromLeft(12.0f);
+            g.setColour(text);
+            g.setFont(font(19.0f, true));
+            g.drawText("Rust", top, juce::Justification::centredLeft, false);
+            const auto state = top.removeFromRight(76.0f).withSizeKeepingCentre(76.0f, 26.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.08f).interpolatedWith(cyan, on));
+            g.fillRoundedRectangle(state, 13.0f);
+            g.setColour(muted.interpolatedWith(dark, on));
+            g.setFont(font(12.0f, true));
+            g.drawText(on > 0.5f ? tx("En jeu") : tx("Fermé"), state, juce::Justification::centred, false);
+            r.removeFromTop(8.0f);
+            for (int k = 0; k < 3; ++k)
+            {
+                const auto& [icon, name, value] = lines[k];
+                const float in = ease((t - 0.9 - 0.3 * k) / 0.3) * out;
+                auto row = r.removeFromTop(h).reduced(0.0f, 2.5f);
+                g.setColour(juce::Colours::white.withAlpha(0.05f).interpolatedWith(cyan.withAlpha(0.18f), in));
+                g.fillRoundedRectangle(row, corner(10.0f));
+                row = row.reduced(12.0f, 0.0f);
+                drawIcon(g, icon, row.removeFromLeft(17.0f).withSizeKeepingCentre(17.0f, 17.0f), muted.interpolatedWith(cyan, in), 1.8f);
+                row.removeFromLeft(10.0f);
+                g.setColour(muted.interpolatedWith(text, in));
+                g.setFont(font(13.0f, true));
+                g.drawText(name, row, juce::Justification::centredLeft, false);
+                g.setColour(text.withAlpha(in));
+                g.drawText(value, row, juce::Justification::centredRight, false);
+            }
+        }
         else if (i == net)  // the answers of three cities, one after the other
         {
             static constexpr std::pair<const char*, int> cities[] { { "Paris", 14 }, { "Londres", 22 }, { "Virginie", 96 } };

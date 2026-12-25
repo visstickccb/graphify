@@ -71,27 +71,34 @@ public:
         const auto kept = juce::JSON::parse(props.getValue("gameEq"));
         (kept.isObject() ? BoostSet(kept) : bassBoost()).put(boost);
         boost.on.store(props.getBoolValue("gameOn", false));
+        inGame = props.getBoolValue("gameFull", false);
         look();
     }
     ~GameSound() { write(false); }  // the app is closed: the PC sounds as before
 
     static BoostSet bassBoost() { return { "Bass boost", 0.0f, true, { 0, 4, 9, 11, 8, 2, -1, -1, 0, 2, 3, 2, 0 } }; }
 
+    // Footsteps and reloads live around 2 to 5 kHz, shots and engines under 100 Hz. The level goes down as much as the bells go up: nothing is cut flat
+    static BoostSet steps() { return { "Entendre les pas", -7.0f, true, { -10, -10, -9, -7, -2, 1, 0, 1, 5, 5, 1, -2, -4 } }; }
+
     void save()
     {
         props.setValue("gameEq", juce::JSON::toString(BoostSet(boost).toVar(), true));
         props.setValue("gameOn", boost.on.load());
+        props.setValue("gameFull", inGame);
     }
     void reset()
     {
         boost.on.store(false);
         bassBoost().put(boost);
+        inGame = false;
     }
 
     // 30 times a second. A slider that moves is written 10 times a second at most, and nothing is when nothing changed
     void tick(bool allowed)
     {
-        if (++ticks % 3 == 0) write(allowed);
+        if (++ticks % 30 == 0) full = inGame && vx::fullScreen();
+        if (ticks % 3 == 0) write(allowed && (full || !inGame));
     }
 
     // What the page says. Peace can be opened, a device ticked or the engine installed at any time
@@ -108,6 +115,8 @@ public:
                                                                          : State::ready;
     }
     State state() const { return now; }
+    bool waits() const { return inGame && !full; }
+    bool inGame = false;  // only while something fills the screen: music keeps its own sound on the desktop
     void peace(bool on) { put("config.txt", vx::apo::withPeace(read("config.txt"), on)); }
 
 private:
@@ -145,6 +154,6 @@ private:
     std::optional<bool> wasOn;  // nothing written yet: what a crash left on is switched off
     BoostSet was;
     int ticks = 0;
-    bool refused = false;
+    bool refused = false, full = false;
 };
 } // namespace ui

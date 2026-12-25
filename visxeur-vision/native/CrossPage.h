@@ -246,7 +246,7 @@ struct CrossPage : juce::Component, private juce::Timer
                 if (p["name"].toString().isNotEmpty()) user.push_back({ p["name"].toString(), fromVar(p["values"]) });
         const auto linked = juce::JSON::parse(props->getValue("games"));
         if (auto* g = linked.getDynamicObject())
-            for (auto& p : g->getProperties()) games[p.name.toString()] = p.value.toString();
+            for (auto& p : g->getProperties()) games[vv::gameKey(p.name.toString())] = p.value.toString();
         monitorsOff.addLines(props->getValue("monitorsOff"));
         monitorsOff.removeEmptyStrings();
         if (!props->containsKey("monitorsOff"))  // first launch: the main screen only, where games usually run
@@ -283,12 +283,22 @@ struct CrossPage : juce::Component, private juce::Timer
 
     std::function<void(const juce::String& title, const juce::String& message, const juce::StringArray& buttons, Answer done, const std::vector<std::pair<juce::String, juce::String>>& fields)> dialog;
     std::function<void(const juce::String& why, int tier)> onPremium;
+    std::function<void()> onGames;  // the page where a game is linked
     std::function<void(const juce::String& from, const juce::String& to)> onRename;
 
     juce::PropertiesFile& settings() { save(); return *props; }
     bool isOn() const { return display.isOn(); }
     juce::String current() const { return selected; }
     juce::var look() const { return toVar(values); }
+    // Game (vv::gameKey) -> its crosshair
+    const std::map<juce::String, juce::String>& linked() const { return games; }
+    void link(const juce::String& game, const juce::String& name)  // "": none
+    {
+        if (name.isEmpty()) games.erase(game); else games[game] = name;
+        if (name.isNotEmpty() && gameOn == game) select(name);
+        save();
+        pace();
+    }
     juce::Colour colourOf(const juce::String& name) const { return crossColour(valuesOf(name)); }
     static juce::String customName() { return raw("Personnalisé"); }
 
@@ -351,8 +361,9 @@ struct CrossPage : juce::Component, private juce::Timer
     }
     juce::String adopt(const juce::String& wished, const juce::var& settings) { return adopt(wished, fromVar(settings)); }
 
-    // How a shared crosshair looks: over the game, at the size of a forum picture
+    // How a shared crosshair, or one of ours, looks: over the game, at the size of a forum picture
     static void drawShared(juce::Graphics& g, const juce::var& settings, juce::Rectangle<float> r) { drawCross(g, fromVar(settings), r.withSizeKeepingCentre(r.getHeight() * 0.6f, r.getHeight() * 0.6f)); }
+    void drawNamed(juce::Graphics& g, const juce::String& name, juce::Rectangle<float> r) const { drawCross(g, valuesOf(name), r.withSizeKeepingCentre(r.getHeight() * 0.6f, r.getHeight() * 0.6f)); }
 
     // Valorant, CS2 or ours
     void askCode()
@@ -564,15 +575,11 @@ private:
         m.addItem(6, tx("Renommer…"), findUser(name) != nullptr);
         m.addItem(2, tx("Supprimer"), findUser(name) != nullptr);
         m.addSeparator();
-        juce::String linked;
-        for (auto& [exe, p] : games) if (p == name) linked = exe;
         m.addItem(3, tx("Lier à un jeu…  (Premium)"));
-        if (linked.isNotEmpty()) m.addItem(4, tx("Délier de ") + linked);
-        m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, name, linked](int r)
+        m.showMenuAsync(juce::PopupMenu::Options().withStandardItemHeight(32), [this, name](int r)
         {
             if (r == 1) exportFile(name);
-            if (r == 3) linkGame(name);
-            if (r == 4) { games.erase(linked); save(); pace(); }
+            if (r == 3) onGames();
             if (r == 6) rename(name);
             if (r == 5)
             {
@@ -702,32 +709,17 @@ private:
         return std::any_of(all.begin(), all.end(), [](auto& p) { return p.startsWith("vxcross") || p.startsWith("vx cross"); });
     }
 
-    void linkGame(const juce::String& name)
-    {
-        if (!account.premium()) { onPremium(tx("Lier un réticule à un jeu est réservé au Premium."), 2); return; }
-        chooser = std::make_unique<juce::FileChooser>(tx("Choisis le programme du jeu"), juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory), "*.exe");
-        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, name](const juce::FileChooser& fc)
-        {
-            const auto exe = fc.getResult().getFileName().toLowerCase();
-            if (!exe.endsWith(".exe")) return;
-            games[exe] = name;
-            save();
-            pace();
-            say(tx("Jeu lié"), tx("Quand ") + exe + tx(" tourne, VX Optic passe sur « ") + tx(name) + tx(" » et affiche le réticule. À la fermeture du jeu, tout revient comme avant."));
-        });
-    }
-
     // Awake only while there is something to look after
-    void pace() { if (isOn() || !games.empty()) startTimer(2000); else stopTimer(); }
+    void pace() { if (isOn() || !games.empty() || gameOn.isNotEmpty()) startTimer(2000); else stopTimer(); }
 
     // Every 2 s: back on top of the game, and a linked game started or stopped?
     void timerCallback() override
     {
         if (isOn()) display.keep();
-        if (games.empty() || !account.premium()) return;
-        const auto running = vv::runningPrograms();
+        if ((games.empty() || !account.premium()) && gameOn.isEmpty()) return;
+        const auto running = vv::runningGames();
         juce::String found;
-        for (auto& [exe, p] : games) if (running.contains(exe) && names().contains(p)) { found = exe; break; }
+        if (account.premium()) for (auto& [exe, p] : games) if (running.contains(exe) && names().contains(p)) { found = exe; break; }
         if (found == gameOn) return;
         if (gameOn.isEmpty()) { beforeGame = selected; beforeOn = isOn(); }
         gameOn = found;
@@ -742,7 +734,7 @@ private:
     std::vector<std::pair<juce::String, Values>> user;          // made with "+", pasted, imported or from the forum
     juce::String selected;
     juce::StringArray monitorsOff;                 // device names of the screens left out
-    std::map<juce::String, juce::String> games;    // game exe (lower case) -> crosshair, Premium
+    std::map<juce::String, juce::String> games;    // game (vv::gameKey) -> crosshair, Premium
     juce::String gameOn, beforeGame;               // the game whose crosshair is on, and the one it replaced
     bool beforeOn = false;
     float open = 0.0f;                             // the arms on the screen, 0: closed, 1: fully open

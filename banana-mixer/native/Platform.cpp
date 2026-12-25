@@ -144,6 +144,12 @@ vx::ApoPlace vx::apoPlace()
     return place;
 }
 
+bool vx::fullScreen()
+{
+    QUERY_USER_NOTIFICATION_STATE st {};
+    return SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_BUSY || st == QUNS_RUNNING_D3D_FULL_SCREEN);
+}
+
 std::string vx::defaultDeviceName(bool input)
 {
     Com com;
@@ -881,6 +887,7 @@ vx::ApoDone vx::setUpApo(const std::string&, void*, const std::function<bool()>&
     return ApoDone::works;
 }
 vx::ApoDone vx::apoWork(const std::string&, const std::string&) { return ApoDone::failed; }
+bool vx::fullScreen() { return std::getenv("VISXEUR_FULL") != nullptr; }
 std::string vx::defaultDeviceName(bool input) { return input ? "" : "Casque de test"; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 bool vx::animationsOff() { return false; }

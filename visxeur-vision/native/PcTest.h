@@ -35,8 +35,10 @@ juce::String pcSelfTest()
         for (size_t i = 0; i < page.win.size(); ++i) after.push_back(page.isOn(i));
         say("everything, then back", all && first == after ? "ok" : "FAILED");
 
-        for (auto& c : page.games.cards)
+        for (auto& game : vv::gameTunes())
         {
+            const auto c = std::make_unique<ui::TunePanel>(game, props);
+            c->refresh();
             auto files = [&]
             {
                 std::pair<juce::MemoryBlock, juce::MemoryBlock> b;
@@ -64,6 +66,26 @@ juce::String pcSelfTest()
         }
     }
     dir.deleteRecursively();
+   #if JUCE_WINDOWS
+    {
+        // A game as Windows' Game Mode writes it down: a program with an icon, in a folder a store would use
+        const auto store = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("steamapps/common/Jeu de test"), exe = store.getChildFile("jeu.exe");
+        const juce::String key("HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\vxoptic-test");
+        store.createDirectory();
+        juce::File::getSpecialLocation(juce::File::windowsSystemDirectory).getChildFile("mspaint.exe").copyFileTo(exe);
+        if (!exe.existsAsFile()) juce::File::getSpecialLocation(juce::File::windowsSystemDirectory).getChildFile("cmd.exe").copyFileTo(exe);
+        juce::WindowsRegistry::setValue(key + "\\MatchedExeFullPath", exe.getFullPathName());
+        const auto found = ui::gamesHere({}, {}, {}), without = ui::gamesHere({}, {}, { "jeu.exe" });
+        const auto it = std::find_if(found.begin(), found.end(), [](auto& g) { return g.program == "jeu.exe"; });
+        const bool gone = std::none_of(without.begin(), without.end(), [](auto& g) { return g.program == "jeu.exe"; });
+        int solid = 0;
+        if (it != found.end()) for (int y = 0; y < it->icon.getHeight(); ++y) for (int x = 0; x < it->icon.getWidth(); ++x) solid += it->icon.getPixelAt(x, y).getAlpha() > 127;
+        say("games of this PC", it == found.end() ? "FAILED, not found" : it->name != "Jeu de test" || solid < 200 || !gone ? "FAILED: " + it->name + ", icon " + juce::String(it->icon.getWidth()) + " px, " + juce::String(solid) + " solid"
+                                : "ok, " + juce::String((int) found.size()) + " found, icon " + juce::String(it->icon.getWidth()) + " px, " + juce::String(solid) + " solid, colour " + it->tint.toString());
+        juce::WindowsRegistry::deleteKey(key);
+        store.deleteRecursively();
+    }
+   #endif
     {
         std::array<std::vector<float>, 3> got;  // the box (some networks never answer for it), then two cities
         vv::ping({ "", "dynamodb.us-east-1.amazonaws.com", "dynamodb.eu-west-3.amazonaws.com" }, 443, [&got](size_t which, float ms) { got[which].push_back(ms); }, false);

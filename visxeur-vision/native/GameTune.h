@@ -166,4 +166,11 @@ inline const std::vector<GameTune>& gameTunes()
           "", {}, Format::minecraft, "La vue descend à 8 chunks, si elle allait plus loin." } };
     return list;
 }
+
+// What a game is remembered by: its program, or how that one starts when the rest changes with each version ("fivem_b3258_gtaprocess.exe")
+inline std::string programOf(const std::string& exe)
+{
+    for (auto& g : gameTunes()) if (exe.rfind(g.exe, 0) == 0) return g.exe;
+    return exe;
+}
 } // namespace vv

@@ -29,6 +29,12 @@ void useScreenCard();  // on a PC with two graphics cards
 
 // Lower-case exe names of the programs running now (one snapshot, a few ms)
 juce::StringArray runningPrograms();
+// What a game is remembered by (vv::programOf), and the programs running now said that way
+juce::String gameKey(const juce::String& exe);
+juce::StringArray runningGames();
+// Every program Windows itself took for a game on this PC (Game Mode keeps that list): their full paths, some may be gone
+juce::StringArray windowsGames();
+juce::Image programIcon(const juce::String& path);
 
 // Gives Windows back the memory the app is not using (when it goes to the tray)
 void trimMemory();

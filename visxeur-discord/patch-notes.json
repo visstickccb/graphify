@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.17.0",
+  "fichier": "optic-v1.17.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.17\n**🎮 Nouvelle page « Jeux »**\n- Tes jeux apparaissent tout seuls, avec leur vraie icône\n- Pour chacun : son filtre, son réticule et sa résolution, montrés en image\n- Le mode potato et la FOV sont au même endroit\n- Tout se met en place quand tu lances le jeu, et revient comme avant quand tu le fermes"
+  ]
+ },
+ {
+  "id": "audio-2.6.0",
+  "fichier": "v2.6.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.6\n**👣 Entendre les pas** (Égaliseur → Son du jeu)\n- Un clic : les pas et les rechargements ressortent, les explosions et les moteurs prennent moins de place\n- **Seulement en jeu** : le réglage s'allume quand ton jeu prend tout l'écran et se coupe sur le bureau, ta musique garde son vrai son"
+  ]
+ },
+ {
   "id": "optic-1.16.0",
   "fichier": "optic-v1.16.0/VXOptic.exe",
   "logo": "logo-optic.png",
