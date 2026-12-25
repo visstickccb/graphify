@@ -803,6 +803,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.match(envois[0][2].title, /⭐⭐⭐⭐☆ {2}4\/5/); assert.match(envois[0][2].description, new RegExp("top\n\n— <@" + P + ">"));
   await dire(mod.vxReviewCmd, P, { note: 5, avis: "encore mieux" }, acheteur);
   assert.deepEqual(envois.at(-1).slice(0, 2), ["PATCH", "/channels/1578930917093806191/messages/m1"], "done again: same message");
+  assert.match(await dire(mod.vxReviewCmd, "chef", { note: 5, avis: "essai" }), /Merci/, "the Creator can use every command");
   efface = true; await dire(mod.vxReviewCmd, P, { note: 5, avis: "retour" }, acheteur);
   assert.equal(envois.at(-1)[0], "POST", "deleted by hand: posted again");
   globalThis.__discord = avantD;

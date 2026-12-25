@@ -1306,7 +1306,7 @@ async function vxClipCmd(env, it, o) {
 const VX_ROLE_ACHETEUR = "1578937198676541520", VX_SALON_REVIEW = "1578930917093806191";
 async function vxReviewCmd(env, it, o) {
   const id = it.member.user.id, note = Number(o.note), mot = texte(o.avis, 1000), cle = "review:" + id, lieu = "/channels/" + VX_SALON_REVIEW + "/messages";
-  if (!(it.member.roles || []).includes(VX_ROLE_ACHETEUR)) return repondre(env, it, "⛔ Réservé aux acheteurs de Visstick Bot.", false);
+  if (!(it.member.roles || []).includes(VX_ROLE_ACHETEUR) && !(await estFondateur(env, it))) return repondre(env, it, "⛔ Réservé aux acheteurs de Visstick Bot.", false);
   if (!Number.isInteger(note) || note < 1 || note > 5 || !mot) return repondre(env, it, "⚠️ Donne une note de 1 à 5 et ton avis.", false);
   const deja = await lire(env, cle), corps = avisCorps(note, mot, "<@" + id + ">", "Visstick Bot");
   let r = deja && await discord(env, "PATCH", lieu + "/" + deja, corps);
