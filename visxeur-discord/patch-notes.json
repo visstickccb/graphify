@@ -1,5 +1,21 @@
 [
  {
+  "id": "optic-1.15.0",
+  "fichier": "optic-v1.15.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.15\n**🔎 Tout trouver**\n- **Ctrl + K** (ou la loupe en haut) et tu écris ce que tu cherches : un réglage, un profil, une page. Entrée, tu y es\n- Une faute de frappe ? Il trouve quand même\n\n**📶 Test réseau** (Performance → Réseau)\n- Ça lague ? En 6 secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet\n- Ton ping vers Paris, Londres, Francfort, Stockholm et la Virginie : tu sais quelle région choisir dans ton jeu\n\n**👑 Nouveaux grades** : **Co-Creator** et **Investisseur**, avec leur couleur dans l'appli"
+  ]
+ },
+ {
+  "id": "audio-2.4.0",
+  "fichier": "v2.4.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.4\n**🎙️ La touche du micro, comme tu veux**\n- Maintenir pour couper, appuyer pour couper puis rouvrir, ou maintenir pour parler\n- Une bulle te dit si ton micro est coupé ou ouvert, même en jeu\n- Tu parles alors qu'il est coupé ? L'appli te prévient\n\n**🔊 Sons au même volume**\n- Fini le son qui hurle après celui qu'on n'entend pas : la soundboard les met au même niveau\n\n**🔎 Tout trouver**\n- **Ctrl + K** : une voix, un son, un réglage, une page"
+  ]
+ },
+ {
   "id": "optic-1.14.0",
   "fichier": "optic-v1.14.0/VXOptic.exe",
   "logo": "logo-optic.png",
