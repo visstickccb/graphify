@@ -65,6 +65,38 @@ $on = [bool](Select-String "$dir\VisxeurAudio.settings" -Pattern 'name="(voice|b
 "locked: caught $n, voice on $on, " + $(if ($n -eq 0 -and -not $on) { 'ok' } else { 'WRONG' })
 if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 
+# "Jeu ou potes": a stand-in for Discord plays, and the other program goes down in Windows' own mixer; then everything comes back, even after a crash
+$mix = 'using System;using System.Diagnostics;using System.Runtime.InteropServices;
+[ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]class En{}
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(1),ComImport]interface IEn{[PreserveSig]int No();[PreserveSig]int Default(int flow,int role,out IDev d);}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"),InterfaceType(1),ComImport]interface IDev{[PreserveSig]int Activate(ref Guid id,int c,IntPtr p,out IMan m);}
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"),InterfaceType(1),ComImport]interface IMan{[PreserveSig]int No();[PreserveSig]int No2();[PreserveSig]int List(out IList l);}
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"),InterfaceType(1),ComImport]interface IList{[PreserveSig]int Count(out int n);[PreserveSig]int Get(int i,out ICtl c);}
+[Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"),InterfaceType(1),ComImport]interface ICtl{[PreserveSig]int State(out int s);void a();void b();void c();void d();void e();void f();void g();void h();void i();void j();[PreserveSig]int Pid(out int p);}
+[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"),InterfaceType(1),ComImport]interface IVol{[PreserveSig]int Set(float v,ref Guid g);[PreserveSig]int Get(out float v);}
+class Mix{static void Main(string[] a){IDev d;IMan m;IList l;int n;Guid id=new Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"),none=Guid.Empty;((IEn)new En()).Default(0,0,out d);d.Activate(ref id,23,IntPtr.Zero,out m);m.List(out l);l.Count(out n);
+for(int i=0;i<n;i++){ICtl c;int p,s;float v;l.Get(i,out c);c.State(out s);c.Pid(out p);if(s==2||p==0)continue;string name;try{name=Process.GetProcessById(p).ProcessName;}catch{continue;}if(name!=a[0])continue;
+if(a.Length>1)((IVol)c).Set(float.Parse(a[1],System.Globalization.CultureInfo.InvariantCulture),ref none);((IVol)c).Get(out v);Console.WriteLine((int)Math.Round(v*100));return;}Console.WriteLine(-1);}}'
+Set-Content mix.cs $mix; & $csc /nologo /out:Mix.exe mix.cs; & $csc /nologo /out:Discord.exe note.cs
+function Mixer { "$(.\Mix.exe NoteA) $(.\Mix.exe NoteB) $(.\Mix.exe Discord)" }
+$a, $b | Where-Object { -not $_.HasExited } | Stop-Process -Force
+$a = Start-Process .\NoteA.exe 440 -PassThru -WindowStyle Hidden; $b = Start-Process .\NoteB.exe 1000 -PassThru -WindowStyle Hidden; Start-Sleep 2
+.\Mix.exe NoteB 0.6 | Out-Null; $start = Mixer
+$set = '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="vxDiscord" val="essai"/><VALUE name="tab" val="2"/>{0}</PROPERTIES>'
+Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="sideDuck" val="1"/>')
+$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $idle = Mixer
+$c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; $talk = Mixer
+$v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $v.Refresh(); $cost = ($v.TotalProcessorTime.TotalSeconds - $cpu) * 10
+Stop-Process $c -Force; Start-Sleep 4; $after = Mixer
+$c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; Stop-Process $v -Force; Start-Sleep 1; $crash = Mixer; $left = Test-Path "$dir\volumes.txt"
+Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $healed = Mixer; $gone = -not (Test-Path "$dir\volumes.txt")
+$v.CloseMainWindow() | Out-Null; Start-Sleep 1; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
+Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="side" val="-1.0"/>'); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $game = Mixer
+[E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; $end = Mixer; if (-not $v.HasExited) { $v.Kill() }
+"game or friends (NoteA NoteB Discord): $start, app open $idle, a friend talks $talk, silent $after, crash $crash (kept $left), next start $healed (file gone $gone), game first $game, closed $end, cpu $('{0:N2}' -f $cost) %, " +
+  $(if ($start -eq '100 60 -1' -and $idle -eq $start -and $talk -eq '30 18 100' -and $after -eq $start -and $crash -eq $talk -and $left -and $healed -eq '100 60 100' -and $gone -and $game -eq '100 60 10' -and $end -eq $healed) { 'ok' } else { 'WRONG' })
+Stop-Process $c -Force -ErrorAction SilentlyContinue
+
 # A newer version while the app is only near the clock: the line at the top of the screen. This copy asks a stand-in for GitHub
 $new = '{"tag_name":"v9.9.9","assets":[{"name":"VisxeurAudio.exe","browser_download_url":"https://github.com/visstickccb/graphify/releases/download/v9.9.9/VisxeurAudio.exe"}]}'
 New-Item -ItemType Directory -Force web, maj | Out-Null; [IO.File]::WriteAllText("$PWD\web\latest", $new)

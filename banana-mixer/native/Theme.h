@@ -543,7 +543,8 @@ public:
             const juce::Rectangle<float> track((float) x, (float) y + (float) h * 0.5f - 2.0f, (float) w, 4.0f);
             g.fillRoundedRectangle(track, 2.0f);
             g.setColour(accent);
-            g.fillRoundedRectangle(track.withRight(pos), 2.0f);
+            const float from = sl.getProperties().contains("middle") ? track.getCentreX() : track.getX();
+            g.fillRoundedRectangle(track.withLeft(juce::jmin(from, pos)).withRight(juce::jmax(from, pos)), 2.0f);
             g.setColour(ui::text);
             g.fillEllipse(pos - 7.0f, track.getCentreY() - 7.0f, 14.0f, 14.0f);
         }

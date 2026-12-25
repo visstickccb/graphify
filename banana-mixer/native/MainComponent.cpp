@@ -477,6 +477,34 @@ struct OutPage : juce::Component
         volHp.onValueChange = [this] { volVal.setText(juce::String((int) volHp.getValue()) + " %", juce::dontSendNotification); if (onVol) onVol((float) volHp.getValue() / 100.0f); };
         addAndMakeVisible(volCard);
         for (auto* c : std::initializer_list<juce::Component*> { &volTitle, &volVal, &volHp }) volCard.addAndMakeVisible(c);
+
+        styleLabel(sideTitle, 16.0f, text, true);
+        sideTitle.setText(tx("Jeu ou potes"), juce::dontSendNotification);
+        styleLabel(sideGame, 13.0f, muted, true);
+        sideGame.setText(tx("Jeu"), juce::dontSendNotification);
+        styleLabel(sideFriends, 13.0f, muted, true, juce::Justification::centredRight);
+        side.getProperties().set("middle", true);
+        styleSlider(side, juce::Slider::LinearHorizontal, -100.0, 100.0, 1.0, 0.0, 0.0, cyan);
+        side.setTooltip(tx("À gauche, le jeu passe devant. À droite, tes potes sur Discord. Double-clic : pareil pour les deux."));
+        duck.setTooltip(tx("Dès qu'un pote parle sur Discord, le jeu et la musique baissent, puis remontent tout seuls."));
+        side.onValueChange = [this] { showSide(false); if (onSide) onSide((float) side.getValue() / 100.0f, duck.getToggleState()); };
+        duck.onClick = [this] { side.onValueChange(); };
+        addAndMakeVisible(sideCard);
+        for (auto* c : std::initializer_list<juce::Component*> { &sideTitle, &sideGame, &sideFriends, &side, &duck }) sideCard.addAndMakeVisible(c);
+    }
+
+    void setSide(float v, bool lowers)
+    {
+        side.setValue(v * 100.0, juce::dontSendNotification);
+        duck.setToggleState(lowers, juce::dontSendNotification);
+        showSide(false);
+    }
+    void showSide(bool speaking)
+    {
+        const double v = side.getValue();
+        sideGame.setColour(juce::Label::textColourId, v < 0 && !speaking ? text : muted);
+        sideFriends.setColour(juce::Label::textColourId, speaking ? cyan : v > 0 ? text : muted);
+        sideFriends.setText(speaking ? tx("On te parle") : tx("Potes"), juce::dontSendNotification);
     }
 
     void setVol(float v)
@@ -515,7 +543,9 @@ struct OutPage : juce::Component
         auto r = getLocalBounds();
         toolbar.setBounds(r.removeFromTop(108));
         r.removeFromTop(16);
-        volCard.setBounds(r.removeFromTop(84));
+        auto both = r.removeFromTop(84);
+        volCard.setBounds(both.removeFromLeft((both.getWidth() - 16) / 2));
+        sideCard.setBounds(both.withTrimmedLeft(16));
         r.removeFromTop(16);
         pcCard.setBounds(r.removeFromTop(228));
         r.removeFromTop(16);
@@ -547,16 +577,29 @@ struct OutPage : juce::Component
         auto vr = vc.removeFromTop(24);
         volVal.setBounds(vr.removeFromRight(60));
         volHp.setBounds(vr);
+
+        auto sc = sideCard.getLocalBounds().reduced(24, 16);
+        auto top = sc.removeFromTop(24);
+        duck.setBounds(top.removeFromRight(230).expanded(0, 4));
+        sideTitle.setBounds(top);
+        sc.removeFromTop(8);
+        auto sr = sc.removeFromTop(24);
+        sideGame.setBounds(sr.removeFromLeft(44));
+        sideFriends.setBounds(sr.removeFromRight(96));
+        side.setBounds(sr);
     }
 
     Toolbar toolbar;
-    Card pcCard, routeCard, volCard;
+    Card pcCard, routeCard, volCard, sideCard;
     juce::Label pcTitle, pcStatus, micStatus, pcNote, routeTitle, route[3], volTitle, volVal;
-    juce::Slider volHp;
+    juce::Label sideTitle, sideGame, sideFriends;
+    juce::Slider volHp, side;
+    Pill duck { tx("Baisse quand on me parle"), Pill::Look::chan };
     Pill fixBtn, autoBtn, soundBtn;
     std::function<void()> onFix;
     std::function<void(bool)> onAuto;
     std::function<void(float)> onVol;
+    std::function<void(float, bool)> onSide;
 };
 
 // ---------------------------------------------------------------- Effets
@@ -1504,7 +1547,7 @@ const ui::Explained& explained(int tab)
           "« Attrape ça » récupère les 30 dernières secondes de Discord." },
         { 2, "Sortie", "Dit à Visxeur quel micro et quel casque utiliser.",
           { "Choisis ton vrai micro et ton casque.", "Installe VB-CABLE d'un clic s'il manque.", "Dans Discord, prends « CABLE Output » comme micro." },
-          "Tout est marqué « connecté » ? C'est bon, tu peux parler." },
+          "Tes potes trop bas ? « Jeu ou potes » les met devant, ou baisse le jeu quand ils parlent." },
         { 5, "Forum", "Les réglages et les soundboards de la communauté.",
           { "Regarde les récents ou les populaires.", "Clique sur « Installer » : c'est chez toi.", "« Config » et « Soundboard » partagent les tiens." },
           "Publier et installer demande le Premium. Regarder et aimer, non." } };
@@ -1533,6 +1576,8 @@ MainComponent::MainComponent()
     props = std::make_unique<juce::PropertiesFile>(opts);
     loadSettings();  // before the pages exist: they read their initial values from the mixer
     game = std::make_unique<ui::GameSound>(*props);
+    levels = std::make_unique<vx::Levels>(props->getFile().getSiblingFile("volumes.txt").getFullPathName().toStdString());
+    balance();
     currentTab = juce::jlimit(0, 6, props->getIntValue("tab", 0));
     pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
@@ -1754,6 +1799,8 @@ void MainComponent::createPages()
     outPage->onAuto = [this](bool on) { pcAuto = on; saveSettings(); routePcSound(false); };
     outPage->onFix = [this] { routePcSound(true); };
     outPage->setVol(monitorVolume);
+    outPage->setSide((float) props->getDoubleValue("side"), props->getBoolValue("sideDuck"));
+    outPage->onSide = [this](float v, bool duck) { props->setValue("side", v); props->setValue("sideDuck", duck); balance(); };
     outPage->onVol = [this](float g) { monitor.setVolume(g); monitorVolume = g; saveSettings(); };
 
     auto& tb = outPage->toolbar;
@@ -1789,6 +1836,9 @@ void MainComponent::resetSettings()
     const auto nowB = boolParams(mixer), defB = boolParams(*fresh);
     for (size_t i = 0; i < nowB.size(); ++i) nowB[i].second->store(defB[i].second->load());
     game->reset();
+    props->removeValue("side");
+    props->removeValue("sideDuck");
+    balance();
     saveSettings();
     createPages();
 }
@@ -1851,6 +1901,7 @@ void MainComponent::gate()
     barred.store(now);
     listen.setVisible(!now);
     boardPage->hold(now);
+    balance();
     repaint();
     if (now)
     {
@@ -1863,6 +1914,12 @@ void MainComponent::gate()
         routePcSound(false);
         juce::Timer::callAfterDelay(1300, [self = juce::Component::SafePointer<MainComponent>(this)] { if (self != nullptr && !self->barred) self->sheet = nullptr; });  // the time to see who it is
     }
+}
+
+// "Jeu ou potes": the volumes of the other programs in Windows
+void MainComponent::balance()
+{
+    levels->set(barred ? 0.0f : (float) props->getDoubleValue("side"), !barred && props->getBoolValue("sideDuck"));
 }
 
 void MainComponent::insist()
@@ -2736,6 +2793,7 @@ void MainComponent::find()
     add(tx("Touche du micro"), tx("Mixeur"), tx("couper muet push to talk parler"), "mic", [this] { selectTab(0); micMenu(); });
     add(tx("S'écouter"), tx("Appli"), tx("retour casque entendre ma voix"), "head", [this] { listen.triggerClick(); });
     add(tx("Volume du casque"), tx("Sortie"), tx("son écoute périphérique"), "head", [this] { selectTab(2); });
+    add(tx("Jeu ou potes"), tx("Sortie"), tx("volume discord baisser quand on me parle équilibre musique"), "pad", [this] { selectTab(2); });
     add(tx("Micro et casque utilisés"), tx("Sortie"), tx("périphérique entrée sortie câble"), "mic", [this] { selectTab(2); });
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
@@ -2820,6 +2878,7 @@ void MainComponent::timerCallback()
     if (currentTab == 4) voicePage->refresh();
     if (currentTab == 6) eqPage->refresh();
     if (currentTab == 2 && ticks % 15 == 0) deviceStatus();
+    if (currentTab == 2) outPage->showSide(levels->speaking());
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }
 

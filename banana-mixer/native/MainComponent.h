@@ -68,6 +68,7 @@ private:
     void applyAccount();
     void gate();
     void insist();
+    void balance();
     void accountMenu();
     void askPremium(const juce::String& why, int tier = 2);
     void installCable();
@@ -104,6 +105,7 @@ private:
     vx::Bed bed;        // the music sent into the microphone
     std::unique_ptr<juce::PropertiesFile> props;
     std::unique_ptr<ui::GameSound> game;  // the equalizer of what the PC plays
+    std::unique_ptr<vx::Levels> levels;   // "Jeu ou potes"
     std::unique_ptr<vx::Account> account;
     std::unique_ptr<vx::Backup> backup;
 

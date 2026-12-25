@@ -1,6 +1,7 @@
 // Self-check for Dsp.h, no JUCE needed. RNNoise v0.1.1 (VLAs patched as in CMakeLists.txt) built into R:
 //   gcc -c -O2 -IR/include R/src/*.c && g++ -std=c++17 -O2 -I.. -IR/include dsp_test.cpp *.o -lm && ./a.out
 #include "../Apo.h"
+#include "../Balance.h"
 #include "../Dsp.h"
 #include "../Magic.h"
 #include <cassert>
@@ -359,6 +360,33 @@ int main()
         for (int i = 0; i < (int) FS; ++i) click.add(i % 4800 == 0 ? 0.9 : 0.02 * std::sin(i * 0.1));
         assert(click.gain() * 0.9 < 0.98 && click.gain() >= 1.0f);
         std::puts("loudness ok");
+    }
+    {
+        // "Jeu ou potes": in the middle nothing moves, and nobody is ever silenced
+        assert(vx::isVoiceChat("Discord.exe") && vx::isVoiceChat("DISCORDPTB.EXE") && !vx::isVoiceChat("cs2.exe") && !vx::isVoiceChat("discord"));
+        assert(vx::shareOf(0, true) == 1.0f && vx::shareOf(0, false) == 1.0f && vx::shareOf(-0.5f, false) == 1.0f && vx::shareOf(0.5f, true) == 1.0f);
+        assert(std::abs(vx::shareOf(-1, true) - 0.1f) < 1e-6f && std::abs(vx::shareOf(1, false) - 0.1f) < 1e-6f && vx::shareOf(0.5f, false) < 0.4f && vx::shareOf(9, false) > 0.09f);
+        // Down in a quarter of a second, still down between two words, back at exactly the same volume
+        vx::Duck d;
+        for (int i = 0; i < 40; ++i) assert(!d.step(0.0f) && d.gain == 1.0f);
+        for (int i = 0; i < 5; ++i) assert(d.step(0.2f));
+        assert(d.gain < 0.35f);
+        for (int i = 0; i < 12; ++i) assert(d.step(0.0f));
+        int t = 0;
+        while (d.gain < 1.0f && t < 200) { d.step(0.0f); ++t; }
+        assert(d.gain == 1.0f && t > 10 && t < 40);
+        // What was put can always be taken back, and a volume moved by hand in Windows becomes the program's own
+        vx::Share s;
+        s.own = 0.6f;
+        assert(std::abs(s.next(0.6f, 0.3f) - 0.18f) < 1e-6f && s.next(0.18f, 1.0f) == 0.6f && s.next(0.605f, 1.0f) == 0.6f);
+        s.next(0.6f, 0.5f);
+        assert(std::abs(s.next(0.2f, 0.5f) - 0.2f) < 1e-6f && std::abs(s.next(0.2f, 1.0f) - 0.4f) < 1e-6f);
+        const vx::Owned kept { { "{0.0.0}|\\\\Device\\é jeu.exe%b{0}", 0.6f }, { "b", 1.0f }, { "c", 0.0f } };
+        const auto back = vx::ownedFrom(vx::textOf(kept));
+        assert(back.size() == 3 && back.count("b") == 1 && back.at("b") == 1.0f && back.at("c") == 0.0f && std::abs(back.begin()->second) <= 1.0f && back == vx::ownedFrom(vx::textOf(back)));
+        for (auto& [who, own] : kept) assert(std::abs(back.at(who) - own) < 0.0002f);
+        assert(vx::ownedFrom("").empty() && vx::ownedFrom("\n\nabc\n12\t\n").empty() && vx::ownedFrom("99999\tx").at("x") == 1.0f);
+        std::puts("game and friends ok");
     }
     std::puts("dsp ok");
 }

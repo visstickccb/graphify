@@ -35,6 +35,21 @@ bool speak(const std::string& textUtf8, const std::string& speakerId, std::vecto
 std::vector<std::string> soundPrograms();
 uint32_t findProgram(const std::string& exe);
 
+// "Jeu ↔ Potes" (Balance.h): the volumes of the other programs, in Windows' own mixer. On its own thread, asleep when both are off.
+// file: where each program's own volume is kept while another is in place; they are given back when both are off, at the end, or at the next start after a crash
+class Levels
+{
+public:
+    explicit Levels(const std::string& fileUtf8);
+    ~Levels();
+    void set(float side, bool duck);  // side: -1 the game first, 1 the friends first. duck: the rest goes down while a friend speaks
+    bool speaking() const;            // a friend speaks, and the rest is down
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl;
+};
+
 // What one program plays, with all it started, while it still comes out of the headphones as usual. pid 0: all the PC but this app.
 // Windows 10 version 2004 or later
 class Loopback

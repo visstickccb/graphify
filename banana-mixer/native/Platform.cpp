@@ -1,4 +1,5 @@
 #include "Platform.h"
+#include "Balance.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -20,6 +21,7 @@
 #include <audioclient.h>
 #include <audiopolicy.h>
 #include <bcrypt.h>
+#include <endpointvolume.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
@@ -334,6 +336,138 @@ uint32_t vx::findProgram(const std::string& exe)
     }
     return 0;
 }
+
+// ---------------------------------------------------------------- The game against the friends
+
+struct vx::Levels::Impl
+{
+    struct One
+    {
+        Ptr<ISimpleAudioVolume> volume;
+        Ptr<IAudioMeterInformation> meter;
+        std::string who;  // the same each time this program runs: what Windows itself remembers its volume by
+        bool friends = false, here = false;
+        Share share;
+        float now = 0.0f, next = 0.0f;
+    };
+
+    const std::wstring file;
+    std::atomic<float> side { 0.0f };
+    std::atomic<bool> duck { false }, quit { false }, speaks { false };
+    const HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    std::map<std::string, One> all;  // by the session's own name
+    Owned away;                      // the programs that are closed, and would come back with our volume
+    std::string written;
+    std::thread thread;
+
+    explicit Impl(const std::string& f) : file(wide(f)) { away = ownedFrom(written = read()); thread = std::thread([this] { run(); }); }
+    ~Impl() { quit = true; SetEvent(wake); thread.join(); CloseHandle(wake); }
+
+    std::string read() const
+    {
+        std::string text;
+        if (FILE* f = _wfopen(file.c_str(), L"rb")) { char part[4096]; for (size_t n; (n = fread(part, 1, sizeof part, f)) > 0;) text.append(part, n); fclose(f); }
+        return text;
+    }
+    void write(const std::string& text)
+    {
+        if (text == written) return;
+        if (text.empty()) DeleteFileW(file.c_str());
+        else if (FILE* f = _wfopen(file.c_str(), L"wb")) { fwrite(text.data(), 1, text.size(), f); fclose(f); }
+        written = text;
+    }
+
+    // The programs that have a sound open now
+    void look()
+    {
+        for (auto& one : all) one.second.here = false;
+        std::map<DWORD, Process> running;
+        std::set<std::string> back;
+        Ptr<IMMDeviceEnumerator> devices { enumerator() };
+        Ptr<IMMDeviceCollection> outputs;
+        UINT n = 0;
+        if (devices.p != nullptr && SUCCEEDED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &outputs.p))) outputs->GetCount(&n);
+        for (UINT d = 0; d < n; ++d)
+        {
+            Ptr<IMMDevice> device;
+            Ptr<IAudioSessionManager2> manager;
+            Ptr<IAudioSessionEnumerator> sessions;
+            int count = 0;
+            if (FAILED(outputs->Item(d, &device.p)) || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**) &manager.p))
+                || FAILED(manager->GetSessionEnumerator(&sessions.p)) || FAILED(sessions->GetCount(&count))) continue;
+            for (int s = 0; s < count; ++s)
+            {
+                Ptr<IAudioSessionControl> control;
+                Ptr<IAudioSessionControl2> more;
+                AudioSessionState state = AudioSessionStateExpired;
+                DWORD pid = 0;
+                LPWSTR its = nullptr, who = nullptr;
+                if (FAILED(sessions->GetSession(s, &control.p)) || FAILED(control->GetState(&state)) || state == AudioSessionStateExpired
+                    || FAILED(control->QueryInterface(__uuidof(IAudioSessionControl2), (void**) &more.p)) || more->IsSystemSoundsSession() == S_OK
+                    || FAILED(more->GetProcessId(&pid)) || pid == 0 || pid == GetCurrentProcessId() || FAILED(more->GetSessionInstanceIdentifier(&its))) continue;
+                const auto id = taken(its);
+                if (const auto it = all.find(id); it != all.end()) { it->second.here = true; continue; }
+                Ptr<ISimpleAudioVolume> volume;
+                float now = 0.0f;
+                if (FAILED(control->QueryInterface(__uuidof(ISimpleAudioVolume), (void**) &volume.p)) || FAILED(volume->GetMasterVolume(&now)) || FAILED(more->GetSessionIdentifier(&who))) continue;
+                if (running.empty()) running = processes();
+                Share share;
+                share.own = now;
+                const auto name = taken(who);
+                for (auto& [other, o] : all) if (o.who == name) share.own = std::max(share.own, o.share.own);  // Windows gave it the volume we put on its other sound
+                if (const auto it = away.find(name); it != away.end()) { share.own = std::max(share.own, it->second); back.insert(name); }
+                auto& one = all[id];
+                std::swap(one.volume.p, volume.p);
+                control->QueryInterface(__uuidof(IAudioMeterInformation), (void**) &one.meter.p);
+                one.who = name;
+                one.friends = isVoiceChat(running[pid].exe);
+                one.here = true;
+                one.share = share;
+            }
+        }
+        for (auto& name : back) away.erase(name);
+        for (auto it = all.begin(); it != all.end();)
+        {
+            if (it->second.here) { ++it; continue; }
+            if (it->second.share.put >= 0.0f && it->second.share.put < it->second.share.own - 0.002f) away[it->second.who] = it->second.share.own;
+            it = all.erase(it);
+        }
+    }
+
+    void run()
+    {
+        Com com;
+        Duck down;
+        for (ULONGLONG looked = 0;;)
+        {
+            const bool last = quit, ducks = duck && !last;
+            const float s = side;
+            const bool on = !last && (s != 0.0f || ducks);
+            if (!on && all.empty() && away.empty()) { if (last) return; WaitForSingleObject(wake, INFINITE); looked = 0; continue; }
+            if (const auto t = GetTickCount64(); looked == 0 || t - looked >= 2000) { looked = t; look(); }
+
+            float heard = 0.0f, peak = 0.0f;
+            bool friends = false;
+            for (auto& [id, one] : all)
+                if (one.friends) { friends = true; if (one.meter.p != nullptr && SUCCEEDED(one.meter->GetPeakValue(&peak))) heard = std::max(heard, peak); }
+            if (ducks) speaks = down.step(heard); else { down = {}; speaks = false; }
+
+            Owned kept = away;
+            for (auto& [id, one] : all)
+            {
+                if (FAILED(one.volume->GetMasterVolume(&one.now))) one.now = one.share.put >= 0.0f ? one.share.put : one.share.own;
+                one.next = one.share.next(one.now, !on ? 1.0f : shareOf(s, one.friends) * (one.friends ? 1.0f : down.gain));
+                if (on) kept[one.who] = std::max(kept[one.who], one.share.own);
+            }
+            if (on) write(textOf(kept));  // before anything is changed
+            for (auto& [id, one] : all) if (std::abs(one.next - one.now) > 0.002f) one.volume->SetMasterVolume(one.next, nullptr);
+            if (!on) { all.clear(); write(textOf(away)); }
+            if (last) return;
+            WaitForSingleObject(wake, on ? (ducks && friends ? Duck::kStep : 2000) : away.empty() ? 0 : 10000);
+        }
+    }
+};
+void vx::Levels::set(float side, bool duck) { impl->side = side; impl->duck = duck; SetEvent(impl->wake); }
 
 struct vx::Loopback::Impl
 {
@@ -705,6 +839,8 @@ vx::ApoDone vx::setUpApo(const std::string& installer, void* window, const std::
 // On Linux, for testing the interface only: the program is whatever plays into the test sound server's "appli" output
 std::vector<std::string> vx::soundPrograms() { return { "chrome.exe", "Discord.exe", "Spotify.exe" }; }
 uint32_t vx::findProgram(const std::string& exe) { return exe == "chrome.exe" ? 0 : 1; }
+struct vx::Levels::Impl { bool speaks = false; explicit Impl(const std::string&) {} };
+void vx::Levels::set(float, bool duck) { impl->speaks = duck && std::getenv("VISXEUR_TALK") != nullptr; }
 struct vx::Loopback::Impl
 {
     std::atomic<State> state { State::on };
@@ -750,6 +886,10 @@ bool vx::setDefaultDevice(const std::string&, bool) { return false; }
 bool vx::animationsOff() { return false; }
 bool vx::keyDown(int) { return false; }
 #endif
+
+vx::Levels::Levels(const std::string& file) : impl(std::make_unique<Impl>(file)) {}
+vx::Levels::~Levels() = default;
+bool vx::Levels::speaking() const { return impl->speaks; }
 
 vx::Loopback::Loopback() = default;
 vx::Loopback::~Loopback() = default;

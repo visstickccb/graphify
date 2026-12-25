@@ -7,6 +7,13 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
     static const std::unordered_map<std::string_view, const char*> all = []
     {
         static const char* const pairs[][2] {
+            { "Jeu ou potes", "Game or friends" },
+            { "Potes", "Friends" },
+            { "On te parle", "Someone's talking" },
+            { "Baisse quand on me parle", "Lower when friends talk" },
+            { "À gauche, le jeu passe devant. À droite, tes potes sur Discord. Double-clic : pareil pour les deux.", "Left, the game comes first. Right, your friends on Discord. Double-click: the same for both." },
+            { "Dès qu'un pote parle sur Discord, le jeu et la musique baissent, puis remontent tout seuls.", "As soon as a friend talks on Discord, the game and the music go down, then come back up by themselves." },
+            { "volume discord baisser quand on me parle équilibre musique", "volume discord lower when friends talk balance music" },
             { "Tout trouver", "Find anything" },
             { "Appuie sur Ctrl + K et écris ce que tu cherches : un réglage, un profil, une page. Entrée, et tu y es.", "Press Ctrl + K and type what you are looking for: a setting, a profile, a page. Enter, and you are there." },
             { "Ça lague ? En six secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet, et quelle région choisir.", "Lagging? In six seconds you know whether it is your Wi-Fi, your router or the internet, and which region to pick." },
@@ -532,7 +539,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Choisis ton vrai micro et ton casque.", "Choose your real mic and your headphones." },
             { "Installe VB-CABLE d'un clic s'il manque.", "Install VB-CABLE in one click if it is missing." },
             { "Dans Discord, prends « CABLE Output » comme micro.", "In Discord, take “CABLE Output” as the mic." },
-            { "Tout est marqué « connecté » ? C'est bon, tu peux parler.", "Everything says “connected”? You're good, you can talk." },
+            { "Tes potes trop bas ? « Jeu ou potes » les met devant, ou baisse le jeu quand ils parlent.", "Friends too quiet? “Game or friends” puts them first, or lowers the game when they talk." },
             { "Les réglages et les soundboards de la communauté.", "The community's settings and soundboards." },
             { "Regarde les récents ou les populaires.", "Look at the recent or the popular ones." },
             { "Clique sur « Installer » : c'est chez toi.", "Click “Install”: it's yours." },
