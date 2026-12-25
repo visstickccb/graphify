@@ -72,8 +72,7 @@ juce::String pcSelfTest()
         const auto store = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("steamapps/common/Jeu de test"), exe = store.getChildFile("jeu.exe");
         const juce::String key("HKEY_CURRENT_USER\\System\\GameConfigStore\\Children\\vxoptic-test");
         store.createDirectory();
-        juce::File::getSpecialLocation(juce::File::windowsSystemDirectory).getChildFile("mspaint.exe").copyFileTo(exe);
-        if (!exe.existsAsFile()) juce::File::getSpecialLocation(juce::File::windowsSystemDirectory).getChildFile("cmd.exe").copyFileTo(exe);
+        juce::File::getSpecialLocation(juce::File::currentExecutableFile).copyFileTo(exe);  // not one of Windows' own: their icons are in another file
         juce::WindowsRegistry::setValue(key + "\\MatchedExeFullPath", exe.getFullPathName());
         const auto found = ui::gamesHere({}, {}, {}), without = ui::gamesHere({}, {}, { "jeu.exe" });
         const auto it = std::find_if(found.begin(), found.end(), [](auto& g) { return g.program == "jeu.exe"; });
