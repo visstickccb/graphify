@@ -927,7 +927,8 @@ MainComponent::MainComponent()
     addChildComponent(*clipsPage);
     livePage = std::make_unique<ui::LivePage>(*props, live);
     livePage->onStart = [this] { shareLook(); };
-    livePage->filtering = [this] { return active; };
+    livePage->filtering = [this] { return active && lit.count(livePage->device()) > 0; };
+    livePage->usual = [this] { return lit.count(gameScreen) > 0 ? gameScreen : lit.empty() || lit.count(livePage->device()) > 0 ? juce::String() : lit.begin()->first; };
     addChildComponent(*livePage);
     macrosPage = std::make_unique<ui::MacrosPage>(*props);
     macrosPage->onRisk = [this](std::function<void()> go)
@@ -1886,13 +1887,13 @@ void MainComponent::reviewPanel()
         return;
     }
     auto panel = std::make_unique<ui::ReviewPanel>();
-    panel->onSend = [this, p = juce::Component::SafePointer<ui::ReviewPanel>(panel.get())](int stars, const juce::String& words)
+    panel->onSend = [this, p = juce::Component::SafePointer<ui::ReviewPanel>(panel.get()), self = juce::Component::SafePointer<MainComponent>(this)](int stars, const juce::String& words)
     {
         auto* o = new juce::DynamicObject();
         o->setProperty("note", stars);
         o->setProperty("texte", words);
         o->setProperty("version", juce::JUCEApplication::getInstance()->getApplicationVersion());
-        account->call("/visxeur/api/avis", juce::var(o), [p, self = juce::Component::SafePointer<MainComponent>(this)](int st, juce::var r)
+        account->call("/visxeur/api/avis", juce::var(o), [p, self](int st, juce::var r)
         {
             const bool gift = st == 200 && r.hasProperty("premium_fin");
             if (gift && self != nullptr) self->account->refresh();

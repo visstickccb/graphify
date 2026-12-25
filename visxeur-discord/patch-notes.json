@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.11.1",
+  "fichier": "optic-v1.11.1/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.11.1\n**📡 VX Live réparé**\n- **Aperçu en direct** : une fois VX Live ouvert, tu vois dans l'appli exactement ce que voient tes viewers\n- Marche aussi sur les PC à **deux cartes graphiques**, comme beaucoup de portables\n- Deux écrans ? Il filme tout seul celui où ton filtre est allumé\n- Si Windows bloque l'image, l'appli te dit pourquoi et quoi faire"
+  ]
+ },
+ {
   "id": "optic-1.11.0",
   "fichier": "optic-v1.11.0/VXOptic.exe",
   "logo": "logo-optic.png",

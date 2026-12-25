@@ -1403,7 +1403,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Trop de logiciels copient déjà cet écran. Ferme Medal, un partage Discord ou un autre enregistreur.", "Too many programs already copy this screen. Close Medal, a Discord share or another recorder." },
             { "Windows ne laisse pas copier cet écran pour l'instant. VX Live réessaie toute seule.", "Windows does not let this screen be copied right now. VX Live tries again by itself." },
             { "Lie ton Discord pour continuer.", "Link your Discord to carry on." },
-            { "Ouverte, mais le filtre est arrêté : tes viewers voient le jeu normal.", "Open, but the filter is off: your viewers see the plain game." },
+            { "Ouverte, mais le filtre n'est pas allumé sur cet écran : tes viewers voient le jeu normal.", "Open, but the filter is not on for this screen: your viewers see the plain game." },
         };
         std::unordered_map<std::string_view, const char*> m;
         for (auto& p : pairs) m.emplace(p[0], p[1]);

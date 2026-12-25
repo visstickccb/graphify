@@ -46,10 +46,13 @@ struct LivePage : juce::Component, private juce::Timer
     }
 
     std::function<void()> onStart;  // the look of the moment is needed
-    std::function<bool()> filtering;
+    std::function<bool()> filtering;            // is the filter on, on the screen that is filmed?
+    std::function<juce::String()> usual;        // the screen that has the filter: the game's
 
     void start()
     {
+        // Nothing picked yet: the filter's own screen, not Windows' main one. Kept, so that it does not change in the middle of a live
+        if (const auto d = usual(); d.isNotEmpty() && !props.containsKey("liveScreen")) props.setValue("liveScreen", d);
         if (onStart) onStart();
         failed = !window.open(device(), height(), fps());
         before = 0;
@@ -206,7 +209,7 @@ private:
         state.setColour(juce::Label::textColourId, bad ? hot : on ? cyan : muted);
         state.setText(failed ? tx("Windows a refusé d'ouvrir la fenêtre. Réessaie.")
                       : bad ? reason(window.refused())
-                      : on && !filtering() ? tx("Ouverte, mais le filtre est arrêté : tes viewers voient le jeu normal.")
+                      : on && !filtering() ? tx("Ouverte, mais le filtre n'est pas allumé sur cet écran : tes viewers voient le jeu normal.")
                       : on ? tx("Ouverte. Choisis « VX Live » dans ton logiciel de live.") + (before > 0 && now > before ? "\n" + juce::String(now - before) + tx(" images par seconde") : juce::String())
                       : tx("Fermée : rien ne tourne, rien n'est capturé."), juce::dontSendNotification);
         before = on ? now : 0;
