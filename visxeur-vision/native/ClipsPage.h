@@ -178,7 +178,15 @@ struct ClipsPage : juce::Component
         gameOnly.onClick = [this] { changed(); };
         mic.detail = tx("Ajoute ta voix au son du jeu");
         mic.setToggleState(s.mic, juce::dontSendNotification);
-        mic.onClick = [this] { s.mic = mic.getToggleState(); changed(); };
+        mic.onClick = [this]
+        {
+            s.mic = mic.getToggleState();
+            changed();
+            const bool blocked = s.mic && vv::micRefused();
+            mic.detail = blocked ? tx("Bloqué par Windows : autorise-le tout en bas de la page ouverte") : tx("Ajoute ta voix au son du jeu");
+            mic.repaint();
+            if (blocked) juce::URL("ms-settings:privacy-microphone").launchInDefaultBrowser();
+        };
         momentary(save);
         save.onClick = [this] { if (onSave) onSave(); };
         momentary(word);
@@ -385,11 +393,12 @@ struct ClipsPage : juce::Component
     // The word that keeps the clip, over the whole page as well
     void openWord()
     {
-        wordView = std::make_unique<WordView>(ear, [](bool good) { chime(good ? vv::Chime::on : vv::Chime::off); }, "clip", tx("le clip"));
+        wordView = std::make_unique<WordView>(ear, [](bool good) { chime(good ? vv::Chime::on : vv::Chime::off); }, "clip", juce::String());
         wordView->onClose = [self = juce::Component::SafePointer<ClipsPage>(this)]
         {
             juce::MessageManager::callAsync([self] { if (self != nullptr) self->closeWord(); });
         };
+        if (vv::micRefused()) wordView->micIsRefused();
         addAndMakeVisible(*wordView);
         wordView->setBounds(getLocalBounds());
     }

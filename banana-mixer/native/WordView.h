@@ -153,6 +153,10 @@ struct WordView : juce::Component, private juce::Timer
     WordView(vx::WordEar& e, std::function<void(bool)> blipper, const juce::String& target, const juce::String& targetName) : ear(e), blip(std::move(blipper)), to(target), name(targetName)
     {
         for (auto* p : { &back, &other, &drop }) { momentary(*p); addAndMakeVisible(p); }
+        momentary(allow);
+        allow.setToggleState(true, juce::dontSendNotification);
+        allow.onClick = [] { juce::URL("ms-settings:privacy-microphone").launchInDefaultBrowser(); };
+        addChildComponent(allow);
         back.onClick = [this] { if (onClose) onClose(); };
         other.onClick = [this] { takes.clear(); note = {}; learn(true); };
         drop.onClick = [this] { ear.drop(to); if (onClose) onClose(); };
@@ -168,6 +172,8 @@ struct WordView : juce::Component, private juce::Timer
         startTimerHz(30);
     }
     ~WordView() override { ear.onSaid = nullptr; ear.look(false); }
+    // Windows keeps the microphone from the app: said at once, with the button to its settings, until something is heard
+    void micIsRefused() { refused = true; heardAt -= 5000; }
 
     void paint(juce::Graphics& g) override
     {
@@ -197,12 +203,13 @@ struct WordView : juce::Component, private juce::Timer
         g.setColour(text);
         g.setFont(font(25.0f, true));
         const auto quoted = tx("« ") + name + tx(" »");
-        g.drawText(!learning ? tx("Dis ton mot : ") + quoted + (clip ? tx(" est sauvé") : to.startsWith("voix/") ? tx(" se met") : tx(" part")) : takes.empty() ? tx("Dis ton mot pour ") + quoted : takes.size() == 1 ? tx("Encore deux fois, pareil") : tx("Une dernière fois"),
+        g.drawText(!learning ? (clip ? tx("Dis ton mot, et le clip est sauvé") : tx("Dis ton mot : ") + quoted + (to.startsWith("voix/") ? tx(" se met") : tx(" part"))) : takes.empty() ? (clip ? tx("Dis le mot de ton choix") : tx("Dis ton mot pour ") + quoted) : takes.size() == 1 ? tx("Encore deux fois, pareil") : tx("Une dernière fois"),
                    words.removeFromTop(34.0f), juce::Justification::centred, true);
         const bool bad = silent || trouble;
         g.setColour(bad ? hot : muted);
         g.setFont(font(15.0f));
-        g.drawFittedText(silent ? (clip ? tx("Je n'ai rien entendu : ton micro est coupé, ou ce n'est pas celui choisi dans Windows.") : tx("Je n'ai rien entendu : ton micro est coupé ou éteint. Regarde l'onglet Sortie."))
+        g.drawFittedText(silent && refused ? tx("Windows bloque ton micro : allume « Autoriser les applications de bureau à accéder à votre microphone », en bas de la page des réglages.")
+                         : silent ? (clip ? tx("Je n'ai rien entendu : ton micro est coupé, ou ce n'est pas celui choisi dans Windows.") : tx("Je n'ai rien entendu : ton micro est coupé ou éteint. Regarde l'onglet Sortie."))
                          : note.isNotEmpty() ? note
                          : learning ? tx("Le mieux : deux syllabes ou plus, et pas un mot que tu dis tout le temps. Exemples : « abracadabra », « surprise ».")
                          : clip     ? tx("Dis-le seul, avec un petit silence avant et après, pendant que les clips enregistrent.")
@@ -221,6 +228,7 @@ struct WordView : juce::Component, private juce::Timer
         r.removeFromTop(12);
         stage = r;
         auto foot = r.removeFromBottom(66).withTrimmedBottom(20).withSizeKeepingCentre(346, 46);
+        allow.setBounds(foot.withSizeKeepingCentre(230, 46));
         other.setBounds(foot.removeFromLeft(170));
         drop.setBounds(foot.removeFromRight(170));
     }
@@ -278,6 +286,8 @@ private:
         shown += (juce::jmin(1.0f, std::sqrt(in) * 1.3f) - shown) * 0.4f;
         if (shown < 0.01f) shown = 0.0f;
         flash = juce::jmax(0.0f, flash - 0.035f);
+        if (in > 0.0005f) refused = false;
+        if (const bool ask = refused && quiet; ask != allow.isVisible()) { allow.setVisible(ask); other.setVisible(!learning && !ask); drop.setVisible(!learning && !ask); }
         if (std::exchange(silent, quiet) != quiet || std::abs(shown + flash - was) > 0.002f) repaint(stage);
     }
 
@@ -286,13 +296,13 @@ private:
     const juce::String to, name;
     const bool clip = to == "clip";
     std::vector<vx::words::Print> takes;
-    bool learning = true, silent = false, trouble = false;
+    bool learning = true, silent = false, trouble = false, refused = false;
     int missed = 0;
     float shown = 0.0f, flash = 0.0f;
     juce::uint32 heardAt = juce::Time::getMillisecondCounter();
     juce::String note;
     juce::Rectangle<int> stage;
     juce::Label title, sub;
-    Pill back { tx("Retour") }, other { tx("Changer de mot"), Pill::Look::chan }, drop { tx("Retirer le mot"), Pill::Look::chan };
+    Pill back { tx("Retour") }, other { tx("Changer de mot"), Pill::Look::chan }, drop { tx("Retirer le mot"), Pill::Look::chan }, allow { tx("Autoriser le micro"), Pill::Look::grad };
 };
 } // namespace ui

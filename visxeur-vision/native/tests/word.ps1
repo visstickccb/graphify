@@ -16,7 +16,11 @@ Start-Sleep 5; Start-Service Audiosrv; Start-Sleep 2
 Get-PnpDevice -Class AudioEndpoint -ErrorAction Ignore | ForEach-Object { "  $($_.FriendlyName) $($_.Status)" }
 $voices = Resolve-Path "$PSScriptRoot\..\..\..\banana-mixer\native\tests\words.ul"
 Copy-Item $voices words.ul
-$p = Start-Process $Exe '--word-test', 'words.ul' -PassThru
-if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'word test: no answer' }
-Get-Content word-test.txt
+# This Windows starts with the microphone kept from desktop programs, like on some players' PCs: the app has to notice. Then it is allowed, and it hears
+foreach ($allowed in $false, $true) {
+  if ($allowed) { foreach ($h in 'HKLM', 'HKCU') { foreach ($k in 'microphone', 'microphone\NonPackaged') { $q = "${h}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k"; New-Item $q -Force | Out-Null; Set-ItemProperty $q Value Allow } } }
+  $p = Start-Process $Exe '--word-test', 'words.ul' -PassThru
+  if (-not $p.WaitForExit(90000)) { $p.Kill(); throw 'word test: no answer' }
+  Get-Content word-test.txt
+}
 if ($p.ExitCode -ne 0) { throw 'word test failed' }

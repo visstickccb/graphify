@@ -10,6 +10,7 @@ struct WordTest : private juce::Timer
 {
     WordTest(const juce::File& voices, std::function<void(const juce::String&)> then) : done(std::move(then))
     {
+        if (vv::micRefused()) { juce::MessageManager::callAsync([d = done] { d("Windows blocks the microphone: FAILED"); }); return; }
         juce::PropertiesFile::Options o;
         o.millisecondsBeforeSaving = -1;
         props = std::make_unique<juce::PropertiesFile>(juce::File::createTempFile(".settings"), o);

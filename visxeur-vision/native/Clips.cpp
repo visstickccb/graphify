@@ -226,6 +226,7 @@ struct Tap
     ComPtr<IAudioCaptureClient> capture;
     juce::String id;
     int64_t checked = 0;
+    HRESULT error = S_OK;  // of the last opening
 
     ComPtr<IMMDevice> chosen(juce::String& name)
     {
@@ -246,7 +247,7 @@ struct Tap
         if (d == nullptr || FAILED(d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) client.GetAddressOf()))) return;
         WAVEFORMATEX f { WAVE_FORMAT_PCM, 2, kRate, kRate * 4, 4, 16, 0 };
         const DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY | (mic ? 0 : AUDCLNT_STREAMFLAGS_LOOPBACK);
-        if (FAILED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, kSecond / 2, 0, &f, nullptr)) || FAILED(client->GetService(IID_PPV_ARGS(&capture)))
+        if (FAILED(error = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, kSecond / 2, 0, &f, nullptr)) || FAILED(client->GetService(IID_PPV_ARGS(&capture)))
             || FAILED(client->Start())) { capture.Reset(); client.Reset(); }
     }
 
@@ -295,6 +296,19 @@ std::function<void(std::vector<float>&)> micReader()
     {
         m->tap.read([&](Sound s) { for (size_t i = 1; i < s.pcm->size(); i += 2) x.push_back((float) ((*s.pcm)[i - 1] + (*s.pcm)[i]) / 65536.0f); });
     };
+}
+
+bool micRefused()
+{
+    const auto was = CoInitializeEx(nullptr, COINIT_MULTITHREADED);  // the UI thread already is another kind: fine too
+    Tap tap(true);
+    tap.open();
+    const bool no = tap.error == E_ACCESSDENIED;
+    tap.client.Reset();
+    tap.capture.Reset();
+    tap.all.Reset();
+    if (SUCCEEDED(was)) CoUninitialize();
+    return no;
 }
 
 namespace
@@ -1790,6 +1804,7 @@ std::function<void(std::vector<float>&)> micReader()
         for (int i = 0; i < n; ++i) x.push_back((float) b[i] / 32768.0f);
     };
 }
+bool micRefused() { return juce::SystemStats::getEnvironmentVariable("VXOPTIC_NO_MIC", {}).isNotEmpty(); }
 // On Linux builds, for testing only: each sound is added to the folder VXOPTIC_SOUNDS, named by its time
 void playWav(const std::vector<char>* wav)
 {

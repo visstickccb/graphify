@@ -42,6 +42,8 @@ private:
 
 // The microphone alone, for the word that keeps the clip (WordView.h): made, called and let go on one thread; each call adds what came since the last one, at 48 kHz
 std::function<void(std::vector<float>&)> micReader();
+// Windows' privacy settings keep the microphone from every desktop program (it only answers "access denied")
+bool micRefused();
 
 // Vision auto's look at the screen: how bright the picture is, three times a second. A few lines of it are copied on the
 // card, never the whole picture, and nothing waits for them. Windows gives a program one copy of a screen, not two: when the
