@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.7.0",
+  "fichier": "v2.7.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.7\n**🎬 Tes vidéos dans la soundboard**\n- Glisse un clip TikTok, un MP4 ou un MOV : son son devient une touche, sans rien installer\n- Les ciseaux s'ouvrent tout seuls pour garder le bon moment\n- La fenêtre ne se fige plus pendant l'import\n**🎙️ Antibruit pour tous les micros**\n- Il marche maintenant avec les micros en 44,1 ou 96 kHz et les casques Bluetooth\n- **Réparé** : la voix ne sonne plus métallique quand l'antibruit n'est pas à fond"
+  ]
+ },
+ {
   "id": "optic-1.17.0",
   "fichier": "optic-v1.17.0/VXOptic.exe",
   "logo": "logo-optic.png",

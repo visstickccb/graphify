@@ -12,6 +12,12 @@ Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
 Start-Sleep 5
 Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound card: $($_.Name) $($_.Status)" }
 
+# The sound of a video and of a 5.1 file, read by Windows alone (this Windows is a server: its media part is not always there)
+if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') { Install-WindowsFeature Server-Media-Foundation | Out-Null }
+$p = Start-Process out\VisxeurAudio.exe '--media-test', "$PSScriptRoot\note.mp4", "$PSScriptRoot\note51.m4a" -PassThru
+$done = $p.WaitForExit(40000); if (-not $done) { $p.Kill() }
+Get-Content media-test.txt; "media test: " + $(if ($done -and $p.ExitCode -eq 0) { 'ok' } else { 'WRONG' })
+
 $src = 'using System;using System.IO;using System.Media;class N{static void Main(string[] a){int hz=int.Parse(a[0]),n=48000*2;var m=new MemoryStream();var w=new BinaryWriter(m);
 w.Write(0x46464952);w.Write(36+n*2);w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(48000);w.Write(96000);w.Write((short)2);w.Write((short)16);w.Write(0x61746164);w.Write(n*2);
 for(int i=0;i<n;i++)w.Write((short)(8000*Math.Sin(2*Math.PI*hz*i/48000.0)));m.Position=0;var p=new SoundPlayer(m);p.PlayLooping();System.Threading.Thread.Sleep(150000);}}'
@@ -23,12 +29,6 @@ Start-Sleep 2
 $p = Start-Process out\VisxeurAudio.exe '--sound-test' -PassThru
 if (-not $p.WaitForExit(40000)) { $p.Kill(); 'sound test: no answer' } else { "sound test: exit $($p.ExitCode)" }
 Get-Content sound-test.txt
-
-# The sound of a video and of a 5.1 file, read by Windows alone (this Windows is a server: its media part is not always there)
-if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') { Install-WindowsFeature Server-Media-Foundation | Out-Null }
-$p = Start-Process out\VisxeurAudio.exe '--media-test', "$PSScriptRoot\note.mp4", "$PSScriptRoot\note51.m4a" -PassThru
-$done = $p.WaitForExit(40000); if (-not $done) { $p.Kill() }
-Get-Content media-test.txt; "media test: " + $(if ($done -and $p.ExitCode -eq 0) { 'ok' } else { 'WRONG' })
 
 # The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer, F5 the one of the game. The site can't be reached, or it would refuse this made-up account
 Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
@@ -44,7 +44,8 @@ Add-Type 'using System;using System.Runtime.InteropServices;public class W{[Stru
 $v = Start-Process out\VisxeurAudio.exe -PassThru
 Start-Sleep 9
 [K]::Tap(0x77); Start-Sleep 3
-"caught: " + ((Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ')
+$got = Get-ChildItem "$dir\clips" -ErrorAction SilentlyContinue
+"caught: " + (($got | ForEach-Object { "$($_.Name) $($_.Length)" }) -join ', ') + $(if ($got) { ', ok' } else { ', WRONG' })
 [K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1; [K]::Tap(0x74); Start-Sleep 1; "game on: $(Game 10)"
 $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $v.Refresh()
 'cpu {0:N2} % of one core, memory {1:N0} MB private, {2:N0} MB in use' -f (($v.TotalProcessorTime.TotalSeconds - $cpu) * 10), ($v.PrivateMemorySize64 / 1MB), ($v.WorkingSet64 / 1MB)
