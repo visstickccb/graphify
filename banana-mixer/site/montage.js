@@ -27,7 +27,7 @@ const VX_MONTAGE_DIT = {
   reseau: ["La page n'a pas pu charger son moteur. Vérifie ta connexion, puis réessaie.", "The page couldn't load its engine. Check your connection, then try again."],
   vieux: ["Ce navigateur ne sait pas créer de vidéo. Essaie avec Chrome, Edge ou Safari.", "This browser can't create videos. Try Chrome, Edge or Safari."],
   sans: ["Pas encore de clips ?", "No clips yet?"],
-  appli: ["Avec VX Optic, les dernières secondes de ton jeu sont toujours prêtes : une touche, ou un mot dans ton micro, et le clip est gardé. Le même best-of se monte dans l'appli, plus vite et en 60 images par seconde.", "With VX Optic, the last seconds of your game are always ready: press a key, or say a word into your mic, and the clip is saved. The app makes the same montage, faster and at 60 frames per second."],
+  appli: ["Avec VX Optic, les dernières secondes de ton jeu sont toujours prêtes : une touche, ou un mot dans ton micro, et le clip est gardé. Le même best-of se monte dans l'appli, sans page à garder ouverte.", "With VX Optic, the last seconds of your game are always ready: press a key, or say a word into your mic, and the clip is saved. The app makes the same montage, with no page to keep open."],
   prendre: ["Voir VX Optic", "See VX Optic"],
   prive: ["Mes clips sont envoyés quelque part ?", "Are my clips sent anywhere?"],
   prive2: ["Non. Tout se passe dans ton navigateur : tes clips ne sont ni envoyés ni gardés, et la vidéo n'existe que chez toi.", "No. Everything happens in your browser: your clips are never uploaded or stored, and the video exists only on your device."],
