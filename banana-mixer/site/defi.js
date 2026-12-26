@@ -29,7 +29,7 @@ async function vxDefi(env, request, url) {
 
 // Duel en direct : deux joueurs, la même nuit en même temps. Le serveur garde l'état de chacun et dit qui tombe le premier.
 // shortcut: un aller-retour toutes les 2 s par joueur, d'où le plafond par jour ; passer à un Durable Object s'il est atteint
-const VX_DUELS_JOUR = 300, VX_DUEL_ABSENT = 15000;
+const VX_DUELS_JOUR = 150, VX_DUEL_ABSENT = 15000;
 async function vxDuel(env, request) {
   if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
   const d = await request.json().catch(() => ({})), maintenant = Date.now(), tirer = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
@@ -61,7 +61,7 @@ async function vxDuel(env, request) {
   const gagnant = !parti ? null : e.vies === 0 ? autre : silence > VX_DUEL_ABSENT && maintenant > r.depart + VX_DUEL_ABSENT ? moi : null;
   const f = await env.DB.prepare("UPDATE vx_duels SET etat_" + moi + " = ?, vu_" + moi + " = ?, depart = COALESCE(depart, ?), gagnant = COALESCE(gagnant, ?) WHERE code = ? RETURNING depart, gagnant, suite").bind(JSON.stringify(champs), maintenant, depart, gagnant, code).first();
   const [score, vies, nuit, envois] = JSON.parse(r["etat_" + autre] || "[0,3,0,0]");
-  return json({ la: Boolean(r.cle_b), dans: f.depart ? f.depart - maintenant : null, autre: { score, vies, nuit, envois }, gagne: f.gagnant ? f.gagnant === moi : null, suite: f.suite });
+  return json({ dans: f.depart ? f.depart - maintenant : null, autre: { score, vies, nuit, envois }, gagne: f.gagnant ? f.gagnant === moi : null, suite: f.suite });
 }
 
 const VX_CSS_DEFI = `
@@ -581,7 +581,7 @@ function vxDefiPage(R) {
         if (j.vies === 1 && !fin && t > battement) { battement = t + .95; note(c, sortie, c.currentTime, .16, 52, .4); note(c, sortie, c.currentTime + .17, .16, 46, .28); }
         if (attente.length && t > prochain && ennemis().length < soir.ensemble) { gens.push(attente.shift()); prochain = t + .7 + r() * 1.2; }
         if (duel && duel.recus < duel.autre.envois && t > renfort && !fin) { duel.recus++; renfort = t + 1.5; const e = nouveau("f"); gens.push(e); traits.push({ x: e.x0, t, c: "#ff7ac0", long: true }); textes.push({ x: cam + W / 2, y: H * .36, t, texte: "Ton pote t'envoie un fonceur", couleur: "#ff7ac0" }); }
-        if (duel && duel.gagne && !fin) fin = t + 1.4;
+        if (duel && duel.gagne !== null && !fin) fin = t + 1.4;
         gens.forEach(e => bouger(e, dt));
         if (!fin && !attente.length && !ennemis().length) fin = t + 1.2;
         dessiner(); hud();
@@ -614,13 +614,15 @@ function vxDefiPage(R) {
     const duel = duelActif = Object.assign(d, { envois: 0, recus: 0, autre: { score: 0, vies: 3, nuit: 0, envois: 0 }, gagne: null, depart: null, j: null, dire: () => duel.reveil && duel.reveil() });
     if (rejoint || revanche) salon("Prêt ?", "On attend ton pote. S'il est encore dans ses messages, dis-lui de revenir sur la page du duel.", [["Annuler", "", quitter]]);
     else salon("Appelle ton pote", "Envoie-lui ce lien, puis reviens ici. La partie démarre dès que vous êtes là tous les deux. Le dernier debout gagne.", [["Envoyer le lien", "duel", b => partager(b, "Duel en direct, là, maintenant. Le dernier debout gagne.", lien)], ["Annuler", "", quitter]]);
-    const debut = performance.now();
-    while (duelActif === duel && performance.now() - debut < 18e5) { // toutes les 2 secondes, ou tout de suite s'il se passe quelque chose
+    // Toutes les 2 secondes, ou tout de suite s'il se passe quelque chose. Page cachée : on se tait, et 15 secondes d'absence en pleine partie font perdre
+    let restants = 300;
+    while (duelActif === duel && restants > 0) {
+      if (document.hidden) { await attendre(500); continue; }
+      restants = duel.termine ? Math.min(45, restants - 1) : duel.j ? 300 : restants - 1;  // 10 minutes d'attente, puis 90 secondes pour une revanche
       try {
         const j = duel.j, r = await demander({ action: "etat", code: d.code, cle: d.cle, etat: { score: j ? j.score : 0, vies: j ? Math.max(0, j.vies) : 3, nuit: j ? j.nuit : 0, envois: duel.envois } });
         if (duelActif !== duel) return;
         duel.autre = r.autre; if (duel.gagne === null && r.gagne !== null) { duel.gagne = r.gagne; if (duel.fini) duel.fini(); }
-        if (r.la && r.dans === null && $("#salon-dit")) $("#salon-dit").textContent = "Ton pote est là, ça démarre…";
         if (r.dans !== null && duel.depart === null) { duel.depart = performance.now() + r.dans; jouerNuit(d.graine, false, duel); }
         if (r.suite && $("#revanche")) $("#revanche").textContent = "Ton pote veut sa revanche. Accepter";
       } catch (e) { /* une coupure passagère : on redemande au tour suivant */ }
@@ -636,14 +638,15 @@ function vxDefiPage(R) {
     $("#rival").textContent = ""; if (duel) duel.j = j;
     for (j.nuit = 0; ; j.nuit++) {
       const r = hasard(graine * 100 + j.nuit), soir = soiree(j.nuit, r), s = await annoncerNuit(j.nuit, soir, j, r, graine * 100 + j.nuit), avant = j.score;
-      if (duel && duel.gagne) break;  // il est tombé pendant que tu choisissais
+      if (duel && duel.gagne !== null && manches.length) break;  // fini pendant que tu choisissais ton bonus
       const x = await passerNuit(j, soir, s, r);
       manches.push({ gagne: x.survecu && !x.degats, presque: x.survecu && x.degats > 0, points: j.score - avant });
-      if (!x.survecu || (compte && j.nuit === 4) || (duel && duel.gagne)) break;
+      if (!x.survecu || (compte && j.nuit === 4) || (duel && duel.gagne !== null)) break;
     }
     $("#hud").hidden = true;
     const vivant = manches[manches.length - 1], bilan = { precision: j.tirs ? Math.round(100 * j.touches / j.tirs) : 0, tetes: j.tetes, temps: j.tues ? j.temps / j.tues : 0, meilleur: j.meilleur, aube: vivant.gagne || vivant.presque, duel };
     if (duel && duel.gagne === null) { duel.dire(); await Promise.race([new Promise(f => { duel.fini = f; }), attendre(6000)]); }
+    if (duel) duel.termine = true;
     if (!compte && !duel && j.score > (memoire.record || 0)) { memoire.record = j.score; bilan.record = true; retenir(); }
     finirPartie("nuit", graine, manches, compte, bilan);
   }

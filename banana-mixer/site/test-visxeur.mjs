@@ -395,7 +395,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.equal((await duel({ action: "creer" }, false)).status, 403);
   const da = (await duel({ action: "creer" })).data;
   assert.ok(/^[A-Z0-9]{5}$/.test(da.code) && da.graine > 0);
-  assert.deepEqual([(await etat(da)).la, (await etat(da)).dans], [false, null]);
+  assert.equal((await etat(da)).dans, null);
   db.exec("UPDATE vx_duels SET vu_a = vu_a - 9000");  // still in their messages when the friend arrives
   const db2 = (await duel({ action: "rejoindre", code: da.code })).data;
   assert.equal(db2.graine, da.graine);
@@ -416,7 +416,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   await etat(rev); db.exec("UPDATE vx_duels SET depart = depart - 40000, vu_b = vu_b - 20000 WHERE code = '" + rev.code + "'");
   assert.equal((await etat(rev)).gagne, true);  // the other one left
   assert.ok((await page("/visxeur/defi?duel=" + da.code))[1].includes('"duel":"' + da.code + '"') && (await page("/visxeur/defi?duel=<b>ab"))[1].includes('"duel":null'));
-  db.exec("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 300) INSERT INTO vx_duels (code, cree) SELECT 'X' || i, " + Date.now() + " FROM k");
+  db.exec("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 150) INSERT INTO vx_duels (code, cree) SELECT 'X' || i, " + Date.now() + " FROM k");
   assert.equal((await duel({ action: "creer" })).status, 429);
   db.exec("DELETE FROM vx_duels");
   console.log("daily challenge ok");
