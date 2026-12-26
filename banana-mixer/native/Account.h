@@ -2,6 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Lang.h"
 #include "Crash.h"
+#include "Net.h"
 
 namespace vx {
 
@@ -63,6 +64,7 @@ public:
         juce::Desktop::getInstance().removeFocusChangeListener(this);
         quit = true;
         wake.signal();
+        net->stop();
         pool.removeAllJobs(true, 20000);
     }
 
@@ -133,7 +135,7 @@ public:
     void logout()
     {
         const auto t = token;
-        pool.addJob([t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
+        pool.addJob([this, t] { int st = 0; http("/visxeur/api/deconnexion", true, t, st); });
         setToken({});
         name = discord = {};
         prem = ceoFlag = boosterFlag = false;
@@ -231,9 +233,7 @@ public:
             juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/octet-stream\r\nAuthorization: Bearer " + t;
             if (moreHeaders.isNotEmpty()) headers << "\r\n" << moreHeaders;
             int st = 0;
-            auto stream = juce::URL::createWithoutParsing(base() + path).withPOSTData(data)
-                              .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inPostData)
-                                                     .withExtraHeaders(headers).withConnectionTimeoutMs(120000).withStatusCode(&st));
+            const auto stream = net->get(juce::URL::createWithoutParsing(base() + path).withPOSTData(data), headers, 120000, &st, true);
             const auto r = stream != nullptr ? juce::JSON::parse(stream->readEntireStreamAsString()) : juce::var();
             post([st, r, done](Account&) { done(st, r); });
         });
@@ -244,7 +244,7 @@ public:
     {
         pool.addJob([this, path, done]
         {
-            auto stream = juce::URL(base() + path).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs(10000));
+            const auto stream = net->get(juce::URL(base() + path), {}, 10000);
             auto img = stream != nullptr ? juce::ImageFileFormat::loadFrom(*stream) : juce::Image();
             if (img.isValid()) img = juce::SoftwareImageType().convert(img);  // or it would hold on to the graphics card with the window closed
             post([img, done](Account&) { done(img); });
@@ -252,6 +252,8 @@ public:
     }
 
     static juce::String link(const juce::String& path) { return base() + path; }
+
+    const std::shared_ptr<Net> net = std::make_shared<Net>();  // for the app's other requests too: a thread that outlives this keeps its own hold
 
 private:
     // The grade follows the Discord roles: asked again when the player comes back to the window, every minute while it is open, every 10 min in the tray
@@ -276,19 +278,15 @@ private:
         return s.joinIntoString("\n");
     }
 
-    static juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
-                          const juce::String& body = "{}")
+    juce::var http(const juce::String& path, bool postMethod, const juce::String& bearer, int& status,
+                   const juce::String& body = "{}")
     {
         juce::URL u(base() + path);
         if (postMethod) u = u.withPOSTData(body);
         juce::String headers = "X-Visxeur: 1\r\nContent-Type: application/json";
         if (bearer.isNotEmpty()) headers << "\r\nAuthorization: Bearer " << bearer;
         status = 0;
-        auto stream = u.createInputStream(juce::URL::InputStreamOptions(postMethod ? juce::URL::ParameterHandling::inPostData
-                                                                                    : juce::URL::ParameterHandling::inAddress)
-                                              .withExtraHeaders(headers)
-                                              .withConnectionTimeoutMs(10000)
-                                              .withStatusCode(&status));
+        const auto stream = net->get(u, headers, 10000, &status, postMethod);
         return stream != nullptr ? juce::JSON::parse(stream->readEntireStreamAsString()) : juce::var();
     }
 

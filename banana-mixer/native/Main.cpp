@@ -84,6 +84,47 @@ public:
             quit();
             return;
         }
+        if (words.contains("--net-test"))  // again: a site that never answers is dropped at once, an update cut on the way is refused, a whole one is taken
+        {
+            struct Site : juce::Thread  // answers one request with this many of the 2,000,000 bytes it promised, or never when none
+            {
+                explicit Site(int n) : Thread("site"), bytes(n) { door.createListener(0, "127.0.0.1"); startThread(); }
+                ~Site() override { signalThreadShouldExit(); door.close(); stopThread(5000); }
+                void run() override
+                {
+                    const std::unique_ptr<juce::StreamingSocket> s(door.waitForNextConnection());
+                    if (s == nullptr) return;
+                    char asked[4096];
+                    s->read(asked, sizeof asked, false);
+                    if (bytes == 0) { while (!threadShouldExit()) sleep(10); return; }
+                    const juce::String head("HTTP/1.1 200 OK\r\nContent-Length: 2000000\r\nConnection: close\r\n\r\nMZ");
+                    s->write(head.toRawUTF8(), head.length());
+                    const std::vector<char> rest((size_t) bytes - 2);
+                    for (size_t at = 0; at < rest.size(); at += 50000) if (s->write(rest.data() + at, (int) juce::jmin((size_t) 50000, rest.size() - at)) < 0) return;
+                    s->waitUntilReady(true, 1000);  // the other side has read it all and closed
+                }
+                juce::String url() const { return "http://127.0.0.1:" + juce::String(door.getBoundPort()) + "/"; }
+                juce::StreamingSocket door;
+                const int bytes;
+            };
+            const auto file = juce::File::createTempFile(".exe");
+            vx::Net net;
+            const Site cut(1500000), whole(2000000), silent(0);
+            const bool refused = !net.program(cut.url(), file, "test"), taken = net.program(whole.url(), file, "test");
+            juce::WaitableEvent over;
+            juce::Thread::launch([&] { net.get(juce::URL(silent.url()), {}, 20000); over.signal(); });
+            const bool waits = !over.wait(1000);
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            net.stop();
+            over.wait(-1);
+            const auto took = juce::Time::getMillisecondCounterHiRes() - start;
+            file.deleteFile();
+            juce::File::getCurrentWorkingDirectory().getChildFile("net-test.txt").replaceWithText(juce::String("cut ") + (refused ? "refused" : "TAKEN") + ", whole " + (taken ? "taken" : "REFUSED")
+                + ", silent " + (waits ? "waits, dropped in " + juce::String(took, 0) + " ms" : juce::String("GAVE UP")));
+            setApplicationReturnValue(refused && taken && waits && took < 500 ? 0 : 1);
+            quit();
+            return;
+        }
         if (const int at = words.indexOf("--apo"); at >= 0)  // started by vx::setUpApo with administrator rights: no window, only the work
         {
             setApplicationReturnValue((int) vx::apoWork(words[at + 1].toStdString(), words[at + 2].toStdString()));

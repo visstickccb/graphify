@@ -2778,15 +2778,12 @@ void MainComponent::checkUpdate(bool manual)
     updateBusy = true;
     if (manual) showUpdate();
     juce::Component::SafePointer<MainComponent> self(this);
-    juce::Thread::launch([self, manual]
+    juce::Thread::launch([self, manual, net = account->net]
     {
         // VX Optic releases are never "latest" (that one is Visxeur Audio's), so take the newest optic-v… in the list
         int st = 0;
-        auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases?per_page=40")
-                      .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                             .withExtraHeaders("User-Agent: VXOptic\r\nAccept: application/vnd.github+json")
-                                             .withConnectionTimeoutMs(10000)
-                                             .withStatusCode(&st));
+        const auto in = net->get(juce::URL("https://api.github.com/repos/visstickccb/graphify/releases?per_page=40"),
+                                 "User-Agent: VXOptic\r\nAccept: application/vnd.github+json", 10000, &st);
         const auto list = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
         juce::String tag, url;
         bool reached = list.isArray();
@@ -2853,27 +2850,11 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                showUpdate();
                updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
                juce::Component::SafePointer<MainComponent> self(this);
-               juce::Thread::launch([self, url]
+               juce::Thread::launch([self, url, net = account->net]
                {
                    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
                    const auto fresh = me.getSiblingFile(me.getFileNameWithoutExtension() + ".new.exe");
-                   fresh.deleteFile();
-                   int st = 0;
-                   bool ok = false;
-                   if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                                                     .withExtraHeaders("User-Agent: VXOptic")
-                                                                     .withConnectionTimeoutMs(15000)
-                                                                     .withStatusCode(&st)))
-                   {
-                       if (auto out = fresh.createOutputStream())
-                       {
-                           ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;
-                           out->flush();
-                           ok = ok && out->getStatus().wasOk();
-                       }
-                   }
-                   juce::MemoryBlock head;
-                   ok = ok && fresh.loadFileAsData(head) && head.getSize() > 1000000 && head[0] == 'M' && head[1] == 'Z';  // a real Windows exe
+                   const bool ok = net->program(url, fresh, "VXOptic");
                    juce::MessageManager::callAsync([self, ok, me, fresh]
                    {
                        if (self == nullptr) return;
@@ -2896,7 +2877,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                                m.props->removeValue("resumeOn");
                                if (wasOn) m.setActive(true);
                            }
-                           else old.moveFileTo(me);  // put the running version back
+                           old.moveFileTo(me);  // put the running version back
                        }
                        fresh.deleteFile();
                        m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "

@@ -2021,7 +2021,7 @@ void MainComponent::installCable()
     auto& hint = outPage->toolbar.hint;
     hint.setText(tx("Téléchargement de VB-CABLE depuis vb-audio.com…"), juce::dontSendNotification);
     juce::Component::SafePointer<MainComponent> self(this);
-    jobs.addJob([self]
+    jobs.addJob([self, net = account->net]
     {
         const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurVBCABLE");
         dir.deleteRecursively();
@@ -2032,8 +2032,7 @@ void MainComponent::installCable()
                            "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip" })
         {
             int status = 0;
-            auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                                           .withConnectionTimeoutMs(15000).withStatusCode(&status));
+            const auto in = net->get(juce::URL(url), {}, 15000, &status);
             if (in == nullptr || status != 200) continue;
             {
                 zip.deleteFile();
@@ -2079,7 +2078,7 @@ void MainComponent::installApo(bool on)
     eqPage->busy(fetch ? tx("Téléchargement d'Equalizer APO…") : tx("Accepte la fenêtre de Windows."));
     auto* window = getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr;
     juce::Component::SafePointer<MainComponent> self(this);
-    jobs.addJob([self, window, fetch, on]
+    jobs.addJob([self, window, fetch, on, net = account->net]
     {
         const auto say = [self](const juce::String& t) { juce::MessageManager::callAsync([self, t] { if (self != nullptr) self->eqPage->busy(t); }); };
         const auto setup = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurEqualizerAPO.exe");
@@ -2088,9 +2087,8 @@ void MainComponent::installApo(bool on)
         {
             setup.deleteFile();
             int status = 0;
-            const auto in = juce::URL("https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe")
-                                .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                                       .withExtraHeaders("User-Agent: VisxeurAudio").withConnectionTimeoutMs(15000).withStatusCode(&status));
+            const auto in = net->get(juce::URL("https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe"),
+                                     "User-Agent: VisxeurAudio", 15000, &status);
             juce::FileOutputStream out(setup);  // whether it is whole and genuine is checked by vx::setUpApo
             if (in == nullptr || status != 200 || !out.openedOk() || out.writeFromInputStream(*in, -1) <= 0) done = vx::ApoDone::failed;
             else say(tx("Accepte la fenêtre de Windows."));
@@ -2419,6 +2417,7 @@ juce::String MainComponent::windowState() const { return props->getValue("window
 
 MainComponent::~MainComponent()
 {
+    account->net->stop();
     jobs.removeAllJobs(true, 20000);
     // Visxeur closed: hand Windows back the real mic, otherwise every app would record the silent cable
     if (pcAuto)
@@ -3027,14 +3026,11 @@ void MainComponent::checkUpdate(bool manual)
     updateBusy = true;
     if (manual) showUpdate();
     juce::Component::SafePointer<MainComponent> self(this);
-    jobs.addJob([self, manual]
+    jobs.addJob([self, manual, net = account->net]
     {
         int st = 0;
-        auto in = juce::URL("https://api.github.com/repos/visstickccb/graphify/releases/latest")
-                      .createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                             .withExtraHeaders("User-Agent: VisxeurAudio\r\nAccept: application/vnd.github+json")
-                                             .withConnectionTimeoutMs(10000)
-                                             .withStatusCode(&st));
+        const auto in = net->get(juce::URL("https://api.github.com/repos/visstickccb/graphify/releases/latest"),
+                                 "User-Agent: VisxeurAudio\r\nAccept: application/vnd.github+json", 10000, &st);
         const auto r = in != nullptr && st == 200 ? juce::JSON::parse(in->readEntireStreamAsString()) : juce::var();
         juce::String tag = r["tag_name"].toString(), url;
         if (auto* assets = r["assets"].getArray())
@@ -3102,27 +3098,11 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                showUpdate();
                updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
                juce::Component::SafePointer<MainComponent> self(this);
-               jobs.addJob([self, url]
+               jobs.addJob([self, url, net = account->net]
                {
                    const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
                    const auto fresh = me.getSiblingFile("VisxeurAudio.new.exe");
-                   fresh.deleteFile();
-                   int st = 0;
-                   bool ok = false;
-                   if (auto in = juce::URL(url).createInputStream(juce::URL::InputStreamOptions(juce::URL::ParameterHandling::inAddress)
-                                                                     .withExtraHeaders("User-Agent: VisxeurAudio")
-                                                                     .withConnectionTimeoutMs(15000)
-                                                                     .withStatusCode(&st)))
-                   {
-                       if (auto out = fresh.createOutputStream())
-                       {
-                           ok = st == 200 && out->writeFromInputStream(*in, -1) > 1000000;
-                           out->flush();
-                           ok = ok && out->getStatus().wasOk();
-                       }
-                   }
-                   juce::MemoryBlock head;
-                   ok = ok && fresh.loadFileAsData(head) && head.getSize() > 1000000 && head[0] == 'M' && head[1] == 'Z';  // a real Windows exe
+                   const bool ok = net->program(url, fresh, "VisxeurAudio");
                    juce::MessageManager::callAsync([self, ok, me, fresh]
                    {
                        if (self == nullptr) return;
@@ -3138,7 +3118,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                                m.saveSettings();
                                if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
                            }
-                           else old.moveFileTo(me);  // put the running version back
+                           old.moveFileTo(me);  // put the running version back
                        }
                        fresh.deleteFile();
                        m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
