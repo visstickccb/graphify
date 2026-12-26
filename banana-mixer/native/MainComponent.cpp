@@ -1598,8 +1598,8 @@ const ui::Explained& explained(int tab)
 
 static bool sharedBool(const juce::String& key);
 
-// One end of VB-CABLE among these devices: "CABLE Input", "CABLE Output". Just installed, Windows calls the first one "Speakers (VB-Audio Virtual Cable)", in
-// its own language, until it restarts. "CABLE In 16 Ch" is another way in
+// One end of VB-CABLE among these devices: "CABLE Input", "CABLE Output". Windows also knows the first one as "Speakers (VB-Audio Virtual Cable)", in its own
+// language. "CABLE In 16 Ch" is another way in
 static juce::String cableEnd(const juce::StringArray& names, const char* known)
 {
     for (const auto* k : { known, "VB-Audio Virtual Cable" })
@@ -1783,7 +1783,7 @@ MainComponent::MainComponent()
     auto saved = juce::parseXML(props->getValue("audioDevices"));
     const auto& types = deviceManager.getAvailableDeviceTypes();
     if (const auto was = saved != nullptr ? saved->getStringAttribute("audioOutputDeviceName") : juce::String(); was == "Primary Sound Driver") saved = nullptr;  // what 2.8 kept on a PC that had no device yet
-    else if (was.containsIgnoreCase("CABLE") && !types.isEmpty())  // Windows gives the cable another name when it restarts: opened under a missing one, the microphone would go back to the default too
+    else if (was.containsIgnoreCase("CABLE") && !types.isEmpty())  // the cable has another name than last time: opened under a missing one, the microphone would go back to the default too
     {
         const auto outs = types[0]->getDeviceNames(false);
         const auto in = cableEnd(outs, "CABLE Input");

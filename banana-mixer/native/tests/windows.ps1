@@ -28,7 +28,7 @@ function Press($b) { if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePa
 Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxDiscord" val="essai"/></PROPERTIES>'
 $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 5
 $pressed = Press (Button $v 'Installer', 'Install'); $t = Get-Date; $took = -1
-$voice = 'deviceType="Windows Audio" audioOutputDeviceName="(?!CABLE In 16)([^"]*VB-Audio Virtual Cable[^"]*)"'  # "CABLE Input", or "Speakers" until Windows restarts
+$voice = 'deviceType="Windows Audio" audioOutputDeviceName="(?!CABLE In 16)([^"]*VB-Audio Virtual Cable[^"]*)"'  # "CABLE Input", or "Speakers"
 $said = ''; "  Windows' sound: $((Get-Service Audiosrv).Status)"
 while (((Get-Date) - $t).TotalSeconds -lt 90) {
   $now = ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name, $_.Current.HelpText } | Where-Object { $_ }) -join ' | '
@@ -41,7 +41,7 @@ $later = Press (Button $v 'Plus tard', 'Later'); Start-Sleep 1; $met = Select-St
 [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 "first steps: pressed $pressed, '$((Select-String "$dir\VisxeurAudio.settings" -Pattern $voice).Matches.Groups[1].Value)' taken after $('{0:N1}' -f $took) s, closed $later, remembered $met, " + $(if ($pressed -and $took -ge 0 -and $later -and $met) { 'ok' } else { 'WRONG' })
 if ($took -lt 0) { exit 0 }  # nothing below works without it
-# Windows restarted and the cable has another name: it is found again
+# The cable has another name than last time: it is found again
 $s = Get-Content "$dir\VisxeurAudio.settings" -Raw; Set-Content "$dir\VisxeurAudio.settings" ($s -replace 'audioOutputDeviceName="[^"]*"', 'audioOutputDeviceName="CABLE, before (VB-Audio Virtual Cable)"')
 $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 6; [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 "cable renamed: $(if (Select-String "$dir\VisxeurAudio.settings" -Pattern $voice -Quiet) { 'found again, ok' } else { 'WRONG' })"
