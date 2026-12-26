@@ -478,6 +478,9 @@ bool setWindowsOption(int i, bool on, juce::String& before)
     return ok;
 }
 
+bool pipeThere(const juce::String& name) { return WaitNamedPipeW(("\\\\.\\pipe\\" + name).toWideCharPointer(), 50) != 0; }
+int processId() { return (int) GetCurrentProcessId(); }
+
 void calmBackground(bool on)
 {
     static std::vector<HANDLE> calmed;  // kept open: a number could belong to another program by then
@@ -806,6 +809,8 @@ static bool fakeOptions[5] { true, false, false, false, false };
 bool windowsOption(int i) { return fakeOptions[i]; }
 bool setWindowsOption(int i, bool on, juce::String&) { fakeOptions[i] = on; return true; }
 void calmBackground(bool) {}
+bool pipeThere(const juce::String& name) { return juce::File("/tmp/" + name + "_in").exists(); }
+int processId() { return 1; }
 void pcLoad(int& cpu, int& ram) { cpu = 23; ram = 61; }
 bool setScaling(const juce::String&, int) { return true; }
 juce::StringArray graphicsCards() { return { "NVIDIA GeForce RTX 4070" }; }

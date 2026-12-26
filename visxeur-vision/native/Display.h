@@ -79,6 +79,9 @@ bool windowsOption(int i);
 bool setWindowsOption(int i, bool on, juce::String& before);
 // The browsers and launchers left open give way to the game while it is on, then go back to normal. Never a game, a voice chat nor a recorder
 void calmBackground(bool on);
+// A named pipe someone is listening on; and this program's number (Presence.h)
+bool pipeThere(const juce::String& name);
+int processId();
 void pcLoad(int& cpu, int& ram);  // percent; cpu since the last call
 
 bool keyPressed(int vk);  // pressed since the last poll or held, anywhere in Windows (hotkeys in game)

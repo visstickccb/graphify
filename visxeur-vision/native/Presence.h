@@ -1,8 +1,6 @@
 #pragma once
 #include <juce_events/juce_events.h>
-#if JUCE_WINDOWS
- #include <windows.h>
-#endif
+#include "Display.h"
 
 namespace vv {
 
@@ -62,11 +60,7 @@ private:
         for (int i = 0; i < 10 && !threadShouldExit(); ++i)
         {
             const auto one = name + juce::String(i);
-           #if JUCE_WINDOWS
-            if (!WaitNamedPipeW(("\\\\.\\pipe\\" + one).toWideCharPointer(), 50)) continue;  // openExisting would look for it for 200 ms
-           #else
-            if (!juce::File("/tmp/" + one + "_in").exists()) continue;
-           #endif
+            if (!pipeThere(one)) continue;  // openExisting would look for it for 200 ms
             auto* hello = new juce::DynamicObject();
             hello->setProperty("v", 1);
             hello->setProperty("client_id", kApp);
@@ -84,11 +78,7 @@ private:
         {
             if (nameless) activity.getDynamicObject()->removeProperty("name");
             auto* args = new juce::DynamicObject();
-           #if JUCE_WINDOWS
-            args->setProperty("pid", (int) GetCurrentProcessId());
-           #else
-            args->setProperty("pid", 1);
-           #endif
+            args->setProperty("pid", processId());
             args->setProperty("activity", activity);
             auto* o = new juce::DynamicObject();
             const auto nonce = juce::String(++count);

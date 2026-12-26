@@ -1,4 +1,5 @@
 #pragma once
+#include <thread>
 
 // "--pc-test": the build machine switches each Windows setting and each game's file on then off, and pc-test.txt says whether everything came back
 juce::String pcSelfTest()
