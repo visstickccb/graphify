@@ -235,7 +235,17 @@ async function vxAppareil(env) {
   return json({ code, lien: env.URL_BOT + "/visxeur?code=" + code, expire: VX_CODE_MIN * 60 });
 }
 
+// Pour les moteurs de recherche : chaque page publique, en français puis en anglais
+const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["bestof", "montage"]];
+function vxPlan(env) {
+  const lien = p => env.URL_BOT + "/visxeur/" + p;
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
+    VX_PAGES.flatMap(l => l.map(p => "<url><loc>" + lien(p) + "</loc>" + (l[1] ? l.map((a, i) => '<xhtml:link rel="alternate" hreflang="' + ["fr", "en"][i] + '" href="' + lien(a) + '"/>').join("") : "") + "</url>")).join("") + "</urlset>";
+}
+
 async function visxeur(env, request, url) {
+  if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /visxeur/api/\nSitemap: " + env.URL_BOT + "/visxeur/sitemap.xml\n");
+  if (url.pathname === "/visxeur/sitemap.xml") return new Response(vxPlan(env), { headers: { "Content-Type": "application/xml; charset=utf-8" } });
   if (request.method === "GET" && /^\/visxeur\/(telecharger|download)\/?$/.test(url.pathname)) {
     if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "vue");  // publique : ni compte ni cookie
     return new Response(vxTelecharger(env, /download/.test(url.pathname) ? 1 : 0), { headers: VX_ENTETES_DL });

@@ -969,6 +969,13 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.equal((await mod.vxPanel(env)).visites.at(-1).bestof, 2);
   const dl = await page("/visxeur/download"); assert.ok(dl[0].includes('href="/visxeur/montage"') && dl[0].includes("Try the voices here") && dl[0].includes("Make a montage here"));
 }
+{ // Moteurs de recherche : chaque adresse du plan ouvre une vraie page, et aucune n'est interdite aux robots
+  const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
+  assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
+  const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(pages.length, 11);
+  for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
+}
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));
 console.log("visxeur worker ok", panel);
