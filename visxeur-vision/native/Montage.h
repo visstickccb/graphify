@@ -12,7 +12,7 @@ struct Moment
 {
     double at = 0;    // seconds of the clip
     float force = 0;  // dB above what this clip usually sounds like
-    std::vector<float> loud {}, wave {};  // the three seconds around it: how loud, 100 times a second, and the sound itself, 6000 times a second
+    std::vector<float> loud {}, wave {};  // the three seconds around it: how loud, 100 times a second, and the sound itself, 6000 times a second, each hundredth as loud as the others
 };
 
 // The strong moments of a clip, strongest first, at least 3 s apart. The player saves a clip just after the action: at equal strength the later one wins
@@ -56,6 +56,7 @@ inline std::vector<Moment> moments(const std::vector<int16_t>& pcm, double secon
                 m.wave.push_back(x / 8);
                 sum += x * x;
             }
+            for (size_t j = m.wave.size() - 60; j < m.wave.size(); ++j) m.wave[j] /= std::sqrt(sum / 60) + 20;  // 20: silence stays silence
             m.loud.push_back(std::log10(sum + 1));
             mean += m.loud.back();
         }
@@ -323,7 +324,7 @@ inline std::vector<int16_t> mixBestOf(const std::vector<std::vector<int16_t>>& p
     return out;
 }
 
-// The same scene, kept in two clips? Its loudness first (cut short at the start of a clip, it may come early), then the sound itself: two bursts of the same gun are alike, not equal
+// The same scene, kept in two clips? Its loudness first (cut short at the start of a clip, it may come early), then the sound itself, quiet parts included: the same shot of the same gun has another scene around it
 inline bool sameScene(const Moment& a, const Moment& b)
 {
     auto alike = [](const std::vector<float>& x, const std::vector<float>& y, int lag)
@@ -336,7 +337,7 @@ inline bool sameScene(const Moment& a, const Moment& b)
     int at = 1000;
     for (int lag = -150; lag <= 150; ++lag) if (const double k = alike(a.loud, b.loud, lag); k > most) { most = k; at = lag; }
     if (at == 1000) return false;
-    for (int lag = at * 60 - 90; lag <= at * 60 + 90; ++lag) if (std::abs(alike(a.wave, b.wave, lag)) > 0.6) return true;
+    for (int lag = at * 60 - 90; lag <= at * 60 + 90; ++lag) if (std::abs(alike(a.wave, b.wave, lag)) > 0.8) return true;  // twins, however compressed: 0.99; two scenes: 0.67 at most
     return false;
 }
 

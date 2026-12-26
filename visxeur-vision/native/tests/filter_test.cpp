@@ -829,7 +829,11 @@ int main()
         auto rest = quiet(7.123);
         shoot(rest, 3, 1.0, 15000);
         later.insert(later.end(), rest.begin(), rest.end());
-        for (auto& x : later) x = (int16_t) (x * 0.8 + (int) (dice() % 301) - 150);
+        for (auto& x : later) x = (int16_t) (x * 0.8 + (int) (dice() % 121) - 60);
+        // The very same shot heard at two moments of the game: two scenes
+        auto here = quiet(12), there = quiet(12);
+        for (int i = 0; i < kRate / 2; ++i) for (int k = 0; k < 2; ++k) for (auto& [x, at] : { std::pair { &here, 5.0 }, std::pair { &there, 6.3 } }) (*x)[((size_t) (at * kRate) + (size_t) i) * 2 + (size_t) k] = (int16_t) (20000 * std::sin(i * 0.31) * std::exp(-i / 6000.0));
+        assert(!sameScene(moments(here, 12)[0], moments(there, 12)[0]) && sameScene(moments(here, 12)[0], moments(here, 12)[0]));
         std::vector<std::vector<Moment>> twins { m, moments(later, 30), moments(quiet(30), 30), moments({}, 30) };
         assert(twins[1].size() >= 3);
         const auto had = twins[1].size();

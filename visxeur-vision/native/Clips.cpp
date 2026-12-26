@@ -1554,7 +1554,7 @@ static bool hasTrack(IMFSourceReader* r, const GUID& kind)
     return false;
 }
 
-// A made-up clip through the encoder, the buffer and the file; paint fills picture number i (NV12). loudAt: quiet but for one second there
+// A made-up clip through the encoder, the buffer and the file; paint fills picture number i (NV12). loudAt: quiet but for one second there, with a note of its own
 static juce::String makeClip(const juce::File& mp4, int w, int h, int seconds, int keep, bool tone, const std::function<void(BYTE*, int i)>& paint, size_t& pictures, int64_t& length, double loudAt = -1)
 {
     constexpr int fps = 30;
@@ -1579,7 +1579,7 @@ static juce::String makeClip(const juce::File& mp4, int w, int h, int seconds, i
         s->SetSampleDuration(kSecond / fps);
         if (FAILED(enc.feed(s.Get()))) return "encode " + juce::String(i);
         auto pcm = std::make_shared<std::vector<int16_t>>();
-        for (int k = 0; k < kRate / fps; ++k) { const double now = (double) (i * kRate / fps + k) / kRate, loud = loudAt < 0 ? (tone ? 8000 : 0) : now >= loudAt && now < loudAt + 1 ? 16000 : 500; const auto x = (int16_t) (loud * std::sin((i * kRate / fps + k) * 0.0576)); pcm->push_back(x); pcm->push_back(x); }
+        for (int k = 0; k < kRate / fps; ++k) { const double now = (double) (i * kRate / fps + k) / kRate, loud = loudAt < 0 ? (tone ? 8000 : 0) : now >= loudAt && now < loudAt + 1 ? 16000 : 500; const auto x = (int16_t) (loud * std::sin((i * kRate / fps + k) * (0.0576 + 0.004 * std::max(0.0, loudAt)))); pcm->push_back(x); pcm->push_back(x); }
         b.game.push_back({ i * kSecond / fps, pcm });
     }
     enc.mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
