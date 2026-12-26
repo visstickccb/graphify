@@ -22,6 +22,9 @@
 #include <audiopolicy.h>
 #include <bcrypt.h>
 #include <endpointvolume.h>
+#include <mfapi.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
 #include <mmdeviceapi.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
@@ -207,6 +210,57 @@ std::string taken(LPWSTR s) { auto t = s != nullptr ? utf8(s) : std::string(); C
 
 // The older voices, then those of Windows 10 and 11
 const wchar_t* const kShelves[] { L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Voices", L"HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices" };
+}
+
+// ---------------------------------------------------------------- The sound of a video (Media Foundation)
+
+bool vx::soundOf(const std::string& path, double seconds, std::vector<int16_t>& pcm, int& channels, double& rate)
+{
+    Com com;
+    // Missing on the "N" editions of Windows. These DLLs are loaded on first use (CMakeLists.txt), so the app itself still starts there
+    if (LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) == nullptr || LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) == nullptr
+        || FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return false;
+    struct Down { ~Down() { MFShutdown(); } } down;
+    constexpr auto sound = (DWORD) MF_SOURCE_READER_FIRST_AUDIO_STREAM;
+    Ptr<IMFSourceReader> r;
+    Ptr<IMFMediaType> want;
+    if (FAILED(MFCreateSourceReaderFromURL(wide(path).c_str(), nullptr, &r.p)) || FAILED(r->SetStreamSelection((DWORD) MF_SOURCE_READER_ALL_STREAMS, FALSE))
+        || FAILED(r->SetStreamSelection(sound, TRUE)) || FAILED(MFCreateMediaType(&want.p)) || FAILED(want->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio))
+        || FAILED(want->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM)) || FAILED(want->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16)) || FAILED(r->SetCurrentMediaType(sound, nullptr, want.p))) return false;
+
+    pcm.clear();
+    UINT32 lanes = 0, hz = 0;
+    for (bool known = false; hz == 0 || (double) pcm.size() < seconds * hz * channels;)
+    {
+        DWORD about = 0;
+        Ptr<IMFSample> piece;
+        if (FAILED(r->ReadSample(sound, 0, nullptr, &about, nullptr, &piece.p)) || (about & (MF_SOURCE_READERF_ERROR | MF_SOURCE_READERF_ENDOFSTREAM)) != 0) break;
+        if (!known || (about & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) != 0)  // some phones' files only say their real rate once they are read
+        {
+            Ptr<IMFMediaType> is;
+            UINT32 l = 0, h = 0, bits = 0;
+            if (FAILED(r->GetCurrentMediaType(sound, &is.p)) || FAILED(is->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &l)) || FAILED(is->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &h))
+                || FAILED(is->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &bits)) || bits != 16 || l == 0 || h == 0 || (!pcm.empty() && (l != lanes || h != hz))) break;
+            lanes = l;
+            hz = h;
+            channels = l == 1 ? 1 : 2;
+            known = true;
+        }
+        if (piece.p == nullptr) continue;
+        Ptr<IMFMediaBuffer> all;
+        BYTE* data = nullptr;
+        DWORD bytes = 0;
+        if (FAILED(piece->ConvertToContiguousBuffer(&all.p)) || FAILED(all->Lock(&data, nullptr, &bytes))) break;
+        const auto* x = (const int16_t*) data;
+        for (DWORD f = 0; f < bytes / 2 / lanes; ++f, x += lanes)
+        {
+            if (lanes <= 2) pcm.insert(pcm.end(), x, x + lanes);
+            else for (int side : { 0, 1 }) pcm.push_back((int16_t) ((x[side] * 10 + x[2] * 7) / 17));  // 5.1: what is said comes from the middle
+        }
+        all->Unlock();
+    }
+    rate = hz;
+    return !pcm.empty();
 }
 
 std::vector<vx::Speaker> vx::speakers()
@@ -861,6 +915,8 @@ struct vx::Loopback::Impl
     }) {}
     ~Impl() { quit = true; thread.join(); }
 };
+
+bool vx::soundOf(const std::string&, double, std::vector<int16_t>&, int&, double&) { return false; }  // ffmpeg does it here
 
 // One voice, that hums
 std::vector<vx::Speaker> vx::speakers() { return { { "hortense", "Microsoft Hortense Desktop - French" }, { "zira", "Microsoft Zira Desktop - English (United States)" } }; }

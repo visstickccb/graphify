@@ -3,6 +3,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Dsp.h"
 #include "Lang.h"
+#include "Platform.h"
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -110,8 +111,6 @@ class Soundboard
 public:
     static constexpr double kMaxSeconds = 120.0;  // shortcut: clips are cut at 2 min to bound memory, stream from disk if longer clips matter
 
-    Soundboard() { formats.registerBasicFormats(); }
-
     std::atomic<float> gainDb { 0.0f };
     std::atomic<bool> even { true };  // every pad as loud as the others
 
@@ -120,14 +119,13 @@ public:
         return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("VisxeurAudio").getChildFile("clips");
     }
 
-    // Decodes a file (WAV, MP3, FLAC, OGG, AIFF). Video and AAC go through ffmpeg when it is installed.
+    // Decodes a file (WAV, MP3, FLAC, OGG, AIFF). From any thread, as bring
     // from, to: only that part, in seconds (to 0: up to the end)
-    std::shared_ptr<Clip> decode(const juce::File& f, juce::String& error, double from = 0.0, double to = 0.0)
+    static std::shared_ptr<Clip> decode(const juce::File& f, juce::String& error, double from = 0.0, double to = 0.0)
     {
-        std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f));
+        std::unique_ptr<juce::AudioFormatReader> r(formats().createReaderFor(f));
         if (r == nullptr) {
-            error = vxlang::tx("Format non lu : ") + f.getFileName()
-                  + vxlang::tx(" (pour MP4/M4A, installe ffmpeg ou convertis en MP3)");
+            error = vxlang::tx("Format non lu : ") + f.getFileName();
             return nullptr;
         }
         const bool part = to > from && from >= 0.0;
@@ -166,34 +164,31 @@ public:
         return c;
     }
 
-    // Copies the file into the clips folder (so it survives a restart), converting video with ffmpeg
-    bool import(const juce::File& src, juce::String& error, double from = 0.0, double to = 0.0)
+    // A sound on its way in: copied into the clips folder (so it survives a restart), then decoded. Of a video, or of a file this app does not
+    // read by itself, only the sound is kept: Windows reads it, or else ffmpeg if there is one. Takes a moment: not on the UI thread
+    static std::shared_ptr<Clip> bring(const juce::File& src, juce::String& error, double from = 0.0, double to = 0.0, bool any = true)
     {
         folder().createDirectory();
-        const auto ext = src.getFileExtension().toLowerCase();
-        const bool video = juce::StringArray { ".mp4", ".m4a", ".mov", ".mkv", ".webm", ".aac" }.contains(ext);
-        auto dest = folder().getNonexistentChildFile(src.getFileNameWithoutExtension(), video ? ".wav" : ext, false);
-        if (video) {
-            juce::ChildProcess p;
-            const juce::StringArray cmd { "ffmpeg", "-y", "-loglevel", "error", "-i", src.getFullPathName(), "-vn", "-ac", "2", "-ar", "48000", dest.getFullPathName() };
-            if (!p.start(cmd) || !p.waitForProcessToFinish(120000) || p.getExitCode() != 0 || !dest.existsAsFile()) {
-                dest.deleteFile();
-                error = vxlang::tx("Impossible de lire ") + src.getFileName()
-                      + vxlang::tx(" : installe ffmpeg (winget install ffmpeg) ou convertis-le en MP3.");
-                return false;
-            }
-        } else if (!src.copyFileTo(dest)) {
-            error = vxlang::tx("Copie impossible : ") + src.getFileName();
-            return false;
+        const bool plain = std::unique_ptr<juce::AudioFormatReader>(formats().createReaderFor(src)) != nullptr;
+        const auto dest = folder().getNonexistentChildFile(src.getFileNameWithoutExtension(), plain ? src.getFileExtension().toLowerCase() : ".wav", false);
+        if (plain ? !src.copyFileTo(dest) : !any || !soundTo(src, dest))
+        {
+            dest.deleteFile();
+            error = plain ? vxlang::tx("Copie impossible : ") + src.getFileName() : vxlang::tx("Impossible de lire ") + src.getFileName() + vxlang::tx(" : Windows n'y trouve pas de son. Convertis-le en MP3.");
+            return nullptr;
         }
         auto c = decode(dest, error, from, to);
-        if (c == nullptr) {
-            dest.deleteFile();
-            return false;
-        }
-        const juce::SpinLock::ScopedLockType l(lock);
-        clips.push_back(c);
-        return true;
+        if (c == nullptr) dest.deleteFile();
+        return c;
+    }
+    void add(std::shared_ptr<Clip> c) { const juce::SpinLock::ScopedLockType l(lock); clips.push_back(std::move(c)); }  // UI thread
+
+    // A sound shared by someone else: never a video
+    bool import(const juce::File& src, juce::String& error)
+    {
+        auto c = bring(src, error, 0.0, 0.0, false);
+        if (c != nullptr) add(c);
+        return c != nullptr;
     }
 
     // Loads every clip saved by earlier sessions, oldest first. cut: the part kept of each
@@ -390,7 +385,23 @@ private:
             if (v.clip == nullptr) { v = { c, 0.0, monitorOnly }; return; }
     }
 
-    juce::AudioFormatManager formats;
+    static juce::AudioFormatManager& formats()
+    {
+        static struct All : juce::AudioFormatManager { All() { registerBasicFormats(); } } all;
+        return all;
+    }
+    static bool soundTo(const juce::File& src, const juce::File& dest)
+    {
+        Clip c;
+        if (soundOf(src.getFullPathName().toStdString(), kMaxSeconds, c.pcm, c.channels, c.rate))
+        {
+            c.frames = (int) c.pcm.size() / c.channels;
+            return saveWav(c, dest);
+        }
+        juce::ChildProcess p;
+        const juce::StringArray cmd { "ffmpeg", "-y", "-loglevel", "error", "-i", src.getFullPathName(), "-vn", "-t", juce::String(kMaxSeconds), "-ac", "2", "-ar", "48000", dest.getFullPathName() };
+        return p.start(cmd) && p.waitForProcessToFinish(120000) && p.getExitCode() == 0 && dest.existsAsFile();
+    }
     std::vector<std::shared_ptr<Clip>> clips;
     std::shared_ptr<Clip> testClip, passing;
     int testPos = 0, testState = 0;

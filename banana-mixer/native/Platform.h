@@ -31,6 +31,9 @@ struct Speaker { std::string id, name; };
 std::vector<Speaker> speakers();
 bool speak(const std::string& textUtf8, const std::string& speakerId, std::vector<int16_t>& pcm);
 
+// The sound of a video, or of any file Windows can play (MP4, M4A, MOV, MKV, AAC...): its first seconds, on one or two channels. Takes a moment, not on the UI thread
+bool soundOf(const std::string& pathUtf8, double seconds, std::vector<int16_t>& pcm, int& channels, double& rate);
+
 // The programs that have a sound open in Windows ("Spotify.exe"), and the first process of one of them (0: not running).
 // Names come from the list of processes: none of them is opened
 std::vector<std::string> soundPrograms();

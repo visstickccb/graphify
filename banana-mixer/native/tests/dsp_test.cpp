@@ -221,6 +221,37 @@ int main()
         std::printf("antibruit: noise %.1f dB lower\n", 10 * std::log10(inE / (outE + 1e-12)));
         assert(outE < inE * 0.1);
     }
+    // The same at the rate of any microphone: the noise goes, the voice stays, and the cleaned and the dry one arrive together (or a mix of both sounds metallic)
+    for (double fs : { 48000.0, 44100.0, 96000.0, 192000.0, 32000.0, 16000.0 }) {
+        const int n = (int) (fs * 3);
+        std::vector<double> voice((size_t) n), y((size_t) n);
+        double late[2] {}, alike[2] {}, left = 0.0, came = 0.0;
+        for (int dry = 0; dry < 2; ++dry) {
+            vx::Denoise d;
+            d.prepare(fs);
+            unsigned seed = 1;
+            double turn = 0.0;
+            for (int i = 0; i < n; ++i) {
+                const double t = i / fs, f = 130.0 + 20.0 * std::sin(2 * vx::kPi * 2.3 * t), loud = std::max(0.0, std::sin(2 * vx::kPi * 1.7 * t));
+                turn += f / fs;
+                double v = 0.0;
+                for (int h = 1; h < 20; ++h) v += std::sin(2 * vx::kPi * h * turn) / h;
+                voice[(size_t) i] = 0.12 * v * loud;
+                seed = seed * 1664525u + 1013904223u;
+                const double nz = 0.004 * (((seed >> 8) & 0xffff) / 32768.0 - 1.0);
+                y[(size_t) i] = d.process(voice[(size_t) i] + nz, dry == 1 ? 0.0 : 1.0);
+                const double said = std::fmod(1.7 * (t - 0.022), 1.0);
+                if (dry == 0 && i > n / 2 && said > 0.8 && said < 0.95) { left += y[(size_t) i] * y[(size_t) i]; came += nz * nz; }  // between two words
+            }
+            for (int lag = 0; lag < (int) (fs * 0.03); ++lag) {
+                double s = 0.0, a = 0.0, b = 0.0;
+                for (int i = n / 2; i < n; i += 3) { const double v = voice[(size_t) (i - lag)]; s += v * y[(size_t) i]; a += v * v; b += y[(size_t) i] * y[(size_t) i]; }
+                if (const double c = s / std::sqrt(a * b); c > alike[dry]) { alike[dry] = c; late[dry] = lag / fs * 1000.0; }
+            }
+        }
+        std::printf("antibruit at %6.0f Hz: noise %.1f dB lower, voice alike %.3f, %.2f ms late (dry %.2f, alike %.4f)\n", fs, 10 * std::log10(came / (left + 1e-12)), alike[0], late[0], late[1], alike[1]);
+        assert(left < came * 0.1 && alike[0] > 0.97 && alike[1] > 0.998 && std::abs(late[0] - late[1]) < 0.1 && late[0] < 25.0);
+    }
     // UHQ: quiet noise is gated to silence, loud voice is clipped hard but never past 0.6
     {
         vx::Strip s;

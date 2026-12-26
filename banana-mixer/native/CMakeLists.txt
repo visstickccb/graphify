@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurAudio VERSION 2.6.0)
+project(VisxeurAudio VERSION 2.7.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -51,3 +51,7 @@ target_compile_options(VisxeurAudio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_link_libraries(VisxeurAudio PRIVATE VisxeurData rnnoise
     juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_gui_basics juce::juce_gui_extra juce::juce_core
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+if(WIN32)  # the sound of videos; absent from the "N" editions of Windows, so only loaded on first use
+    target_link_libraries(VisxeurAudio PRIVATE mfplat mfreadwrite mfuuid delayimp)
+    target_link_options(VisxeurAudio PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+endif()

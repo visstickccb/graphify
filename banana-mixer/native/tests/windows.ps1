@@ -24,6 +24,12 @@ $p = Start-Process out\VisxeurAudio.exe '--sound-test' -PassThru
 if (-not $p.WaitForExit(40000)) { $p.Kill(); 'sound test: no answer' } else { "sound test: exit $($p.ExitCode)" }
 Get-Content sound-test.txt
 
+# The sound of a video and of a 5.1 file, read by Windows alone (this Windows is a server: its media part is not always there)
+if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') { Install-WindowsFeature Server-Media-Foundation | Out-Null }
+$p = Start-Process out\VisxeurAudio.exe '--media-test', "$PSScriptRoot\note.mp4", "$PSScriptRoot\note51.m4a" -PassThru
+$done = $p.WaitForExit(40000); if (-not $done) { $p.Kill() }
+Get-Content media-test.txt; "media test: " + $(if ($done -and $p.ExitCode -eq 0) { 'ok' } else { 'WRONG' })
+
 # The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer, F5 the one of the game. The site can't be reached, or it would refuse this made-up account
 Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
 $dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null

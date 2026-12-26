@@ -1008,6 +1008,7 @@ struct Pad : juce::Component
 struct AddTile : juce::Component
 {
     AddTile() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    juce::String busy;  // the file on its way in
     void paint(juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat().reduced(6.5f);
@@ -1019,10 +1020,10 @@ struct AddTile : juce::Component
         g.fillPath(dashed);
         g.setColour(text);
         g.setFont(font(14.0f, true));
-        g.drawText(tx("+ Ajouter un son"), r.withTrimmedBottom(r.getHeight() * 0.5f - 2.0f), juce::Justification::centredBottom, true);
+        g.drawText(busy.isEmpty() ? tx("+ Ajouter un son") : tx("Import en cours…"), r.withTrimmedBottom(r.getHeight() * 0.5f - 2.0f), juce::Justification::centredBottom, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
-        g.drawText(tx("MP3, WAV, vidéo… ou glisse-le ici"), r.withTrimmedTop(r.getHeight() * 0.5f + 4.0f).reduced(8.0f, 0.0f), juce::Justification::centredTop, true);
+        g.drawText(busy.isEmpty() ? tx("MP3, WAV, vidéo… ou glisse-le ici") : busy, r.withTrimmedTop(r.getHeight() * 0.5f + 4.0f).reduced(8.0f, 0.0f), juce::Justification::centredTop, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
@@ -1093,7 +1094,6 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         library->onAdd = [this](const juce::File& f)
         {
             importFiles({ f.getFullPathName() });
-            library->say(msg.getText(), msg.findColour(juce::Label::textColourId) == hot);
         };
         addAndMakeVisible(*library);
         library->setBounds(getLocalBounds());
@@ -1222,27 +1222,64 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
                              });
     }
 
-    // shortcut: import (and ffmpeg for video) runs on the UI thread, a long video freezes the window a few seconds
-    void importFiles(const juce::StringArray& paths, double from = 0.0, double to = 0.0)
+    // One after the other, away from the UI thread: a long video does not freeze the window. ours: made by this app, deleted once it is in
+    void importFiles(const juce::StringArray& paths, double from = 0.0, double to = 0.0, bool ours = false)
     {
-        int ok = 0;
-        juce::String err;
-        for (auto& p : paths)
+        for (auto& p : paths) coming.push_back({ juce::File(p), from, to, ours });
+        if (addTile.busy.isNotEmpty() || coming.empty()) return;
+        came = 0;
+        trouble = note = {};
+        bringNext();
+    }
+
+    void bringNext()
+    {
+        if (!coming.empty() && limit >= 0 && board.size() >= limit)
         {
-            if (limit >= 0 && board.size() >= limit)
-            {
-                err = tx("Version gratuite : ") + juce::String(limit) + tx(" sons maximum. Premium = sons illimités.");
-                if (onLocked) onLocked(err);
-                break;
-            }
-            if (!board.import(juce::File(p), err, from, to)) continue;
-            ++ok;
-            if (to <= from) continue;
-            props.setValue(cutKey(board.clip(board.size() - 1).file), juce::String(from, 3) + " " + juce::String(to, 3));
-            props.saveIfNeeded();
+            trouble = tx("Version gratuite : ") + juce::String(limit) + tx(" sons maximum. Premium = sons illimités.");
+            if (onLocked) onLocked(trouble);
+            for (auto& c : coming) if (c.ours) c.file.deleteFile();
+            coming.clear();
         }
-        say(err.isNotEmpty() ? err : juce::String(ok) + (ok > 1 ? tx(" sons importés") : tx(" son importé")), err.isNotEmpty());
-        rebuild();
+        const bool over = coming.empty();
+        addTile.busy = over ? juce::String() : coming.front().file.getFileName();
+        addTile.repaint();
+        if (over)
+        {
+            say(trouble.isNotEmpty() ? trouble : juce::String(came) + (came > 1 ? tx(" sons importés") : tx(" son importé")) + note, trouble.isNotEmpty());
+            rebuild();
+            if (library != nullptr) { library->say(msg.getText(), trouble.isNotEmpty()); library->refresh(); }
+            else if (came == 1 && scissors == nullptr && video) openScissors(board.size() - 1);  // the moment to keep is somewhere in there
+            return;
+        }
+        say(tx("Import en cours…"), false);
+        const auto c = coming.front();
+        coming.erase(coming.begin());
+        juce::Component::SafePointer<BoardPage> self(this);
+        juce::Thread::launch([self, c]
+        {
+            juce::String err;
+            auto clip = vx::Soundboard::bring(c.file, err, c.from, c.to);
+            if (c.ours) c.file.deleteFile();
+            juce::MessageManager::callAsync([self, c, clip, err]
+            {
+                if (self == nullptr) return;
+                if (clip == nullptr) self->trouble = err;
+                else
+                {
+                    self->board.add(clip);
+                    ++self->came;
+                    self->video = clip->seconds() > 10.0 && !c.file.hasFileExtension(clip->file.getFileExtension());
+                    if (clip->seconds() > vx::Soundboard::kMaxSeconds - 0.01) self->note = tx(". Un son dure 2 minutes au plus : le début est gardé.");
+                    if (c.to > c.from)
+                    {
+                        self->props.setValue(cutKey(clip->file), juce::String(c.from, 3) + " " + juce::String(c.to, 3));
+                        self->props.saveIfNeeded();
+                    }
+                }
+                self->bringNext();
+            });
+        });
     }
 
     // A sound made here (a sentence of the booth, a moment of Discord) becomes a pad, with the limit of the free version
@@ -1250,9 +1287,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     {
         const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(juce::File::createLegalFileName(title) + ".wav");
         juce::String err;
-        if (vx::saveWav(c, f)) importFiles({ f.getFullPathName() }, from, to);
+        if (vx::saveWav(c, f)) importFiles({ f.getFullPathName() }, from, to, true);
         else say(tx("Impossible d'enregistrer le son sur le disque."), true);
-        f.deleteFile();
     }
 
     bool isInterestedInFileDrag(const juce::StringArray&) override { return true; }
@@ -1474,6 +1510,11 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     GrabCard grab;
     MusicCard music;
     AddTile addTile;
+    struct Coming { juce::File file; double from, to; bool ours; };
+    std::vector<Coming> coming;
+    juce::String trouble, note;
+    int came = 0;
+    bool video = false;
     Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;

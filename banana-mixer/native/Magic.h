@@ -122,7 +122,7 @@ inline Tuned tune(const std::vector<float>& x, double fs, double quiet, const St
 
     // Noise
     Strip s;
-    t.nr = voice - noise < 48.0 && std::abs(fs - 48000.0) < 1.0;
+    t.nr = voice - noise < 48.0;
     t.nrAmount = voice - noise < 28.0 ? 1.0f : 0.85f;
     s.nrOn.store(t.nr);
     s.nrAmount.store(t.nrAmount);

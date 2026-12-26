@@ -72,14 +72,14 @@ struct Gate {
 };
 
 // RNNoise (Xiph, BSD): a small neural network trained to keep speech and drop everything else (fans, keyboard,
-// street). Works on 480-sample frames at 48 kHz, so the output lags 10 ms. mix blends with the aligned dry signal.
-// shortcut: bypassed when the device does not run at 48 kHz; resample around it if 44.1 kHz devices matter.
+// street). Works on 480-sample frames at 48 kHz, and gives back the frame before: 20 ms late. mix blends with the dry signal, as late.
+// A microphone at another rate (44.1 or 96 kHz over USB, 16 kHz over Bluetooth) goes to 48 kHz and back around it, 21 to 24 ms in all.
 struct Denoise {
     static constexpr int N = 480;
     DenoiseState* st = nullptr;
-    float in[N] {}, out[N] {}, dry[N] {};
+    float in[N] {}, out[N] {}, dry[2 * N] {};
     int pos = 0;
-    bool ok = false;
+    bool ok = false, other = false;  // other: not a 48 kHz device
 
     Denoise() = default;
     Denoise(const Denoise&) = delete;
@@ -88,10 +88,19 @@ struct Denoise {
 
     void prepare(double fs)
     {
-        ok = std::abs(fs - 48000.0) < 1.0;
-        if (ok && st == nullptr) st = rnnoise_create(nullptr);
-        ok = ok && st != nullptr;
+        other = std::abs(fs - 48000.0) >= 1.0;
+        if (st == nullptr) st = rnnoise_create(nullptr);
+        ok = st != nullptr && fs >= 8000.0 && fs <= 192000.0;
         pos = 0;
+        if (other && ok) {
+            step = fs / 48000.0;
+            up.design(std::min(1.0, 1.0 / step));
+            down.design(std::min(1.0, step));
+            // Late enough for the filters and a whole frame, and by a round number of samples: the dry signal lines up exactly
+            late = (long long) std::ceil((up.half / step + 2 * N + down.half + 4) * step);
+            came = made = 0;
+            for (auto* r : { &heard, &clean }) std::fill(r->begin(), r->end(), 0.0f);
+        }
         std::fill(std::begin(out), std::end(out), 0.0f);
         std::fill(std::begin(dry), std::end(dry), 0.0f);
     }
@@ -99,16 +108,79 @@ struct Denoise {
     double process(double x, double mix)
     {
         if (!ok) return x;
-        const double y = out[pos] * mix + dry[pos] * (1.0 - mix);
-        in[pos] = (float) (x * 32768.0);  // RNNoise works on 16-bit sample values
-        dry[pos] = (float) x;             // overwritten only after its delayed copy was read above
-        if (++pos == N) {
-            pos = 0;
+        if (other) return around(x, mix);
+        const double y = out[pos % N] * mix + dry[pos] * (1.0 - mix);
+        in[pos % N] = (float) (x * 32768.0);  // RNNoise works on 16-bit sample values
+        dry[pos] = (float) x;                 // overwritten only after its delayed copy was read above
+        pos = (pos + 1) % (2 * N);
+        if (pos % N == 0) {
             rnnoise_process_frame(st, out, in);
             for (float& v : out) v *= 1.0f / 32768.0f;
         }
         return y;
     }
+
+private:
+    static constexpr long long kRing = 8192;  // a power of two, more than the delay (4110 at 192 kHz) and the longest filter
+    static constexpr long long kMore = 512;   // its start again after its end, so that a filter reads straight ahead
+    using Ring = std::array<float, (size_t) (kRing + kMore)>;
+    static void put(Ring& r, long long at, float v)
+    {
+        const auto i = at & (kRing - 1);
+        r[(size_t) i] = v;
+        if (i < kMore) r[(size_t) (i + kRing)] = v;
+    }
+
+    // The value of a sampled sound between two samples: a windowed sine, 64 points long (more when it also has to cut the highs)
+    struct Between {
+        static constexpr int kPhases = 128;
+        int half = 0;
+        std::vector<float> w;
+        void design(double cut)
+        {
+            half = 2 * (int) std::ceil(16.0 / cut);
+            w.assign((size_t) ((kPhases + 1) * 2 * half), 0.0f);
+            for (int p = 0; p <= kPhases; ++p) {
+                float* row = &w[(size_t) (p * 2 * half)];
+                double sum = 0.0;
+                for (int k = 0; k < 2 * half; ++k) {
+                    const double t = k - half + 1 - (double) p / kPhases, a = kPi * t * cut * 0.94, u = kPi * t / half;
+                    const double v = (std::abs(a) < 1e-9 ? 1.0 : std::sin(a) / a) * (std::abs(t) >= half ? 0.0 : 0.42 + 0.5 * std::cos(u) + 0.08 * std::cos(2.0 * u));
+                    row[k] = (float) v;
+                    sum += v;
+                }
+                for (int k = 0; k < 2 * half; ++k) row[k] = (float) (row[k] / sum);
+            }
+        }
+        double at(const Ring& r, double t) const
+        {
+            const double whole = std::floor(t), p = (t - whole) * kPhases;
+            const int i = std::min((int) p, kPhases - 1);
+            const float f = (float) (p - i), *a = &w[(size_t) (i * 2 * half)], *b = a + 2 * half, *x = &r[(size_t) (((long long) whole - half + 1) & (kRing - 1))];
+            float y[4] {};  // four sums side by side: the compiler does them at once
+            for (int k = 0; k < 2 * half; k += 4)
+                for (int j = 0; j < 4; ++j) y[j] += x[k + j] * (a[k + j] + f * (b[k + j] - a[k + j]));
+            return y[0] + y[1] + y[2] + y[3];
+        }
+    };
+
+    double around(double x, double mix)
+    {
+        put(heard, came, (float) x);
+        for (double t = (double) made * step; t + up.half < (double) came; t = (double) made * step) {
+            in[made % N] = (float) (up.at(heard, t) * 32768.0);
+            if (++made % N != 0) continue;
+            rnnoise_process_frame(st, out, in);
+            for (int i = 0; i < N; ++i) put(clean, made + i, out[i] * (1.0f / 32768.0f));
+        }
+        const long long then = came++ - late;
+        return down.at(clean, (double) then / step + 2 * N) * mix + heard[(size_t) (then & (kRing - 1))] * (1.0 - mix);
+    }
+
+    Between up, down;
+    Ring heard {}, clean {};
+    double step = 1.0;                      // samples of the device for one at 48 kHz
+    long long came = 0, made = 0, late = 0;  // samples of the device, samples at 48 kHz, delay in samples of the device
 };
 
 // Peak limiter: instant attack on the sample peak, 60 ms release, so the output never exceeds the ceiling.
