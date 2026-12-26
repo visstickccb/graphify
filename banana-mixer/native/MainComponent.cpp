@@ -345,12 +345,14 @@ struct Toolbar : Card
         fill(out, outs, curOut);
         fill(mon, outs, curMon);
         silent = false;
-        const bool cable = curOut.containsIgnoreCase("CABLE");
-        hint.setText(cable ? tx("Discord, jeux, OBS : laisse leur micro sur « Par défaut », Visxeur est le micro de Windows.")
-                           : tx("Pour que Discord t'entende : installe VB-CABLE, relance, puis choisis « CABLE Input » ci-dessus."),
-                     juce::dontSendNotification);
-        hint.setColour(juce::Label::textColourId, cable ? muted : juce::Colour(0xffffb545));
-        link.setVisible(!cable);
+    }
+
+    void setCable(Cable c)
+    {
+        hint.setText(c == Cable::missing ? tx("Pour que Discord t'entende, il manque le micro de Visxeur (VB-CABLE).") : cableWords(c), juce::dontSendNotification);
+        hint.setColour(juce::Label::textColourId, c == Cable::ready ? muted : juce::Colour(0xffffb545));
+        link.setVisible(c != Cable::ready && !cableWorking(c));
+        resized();
     }
 
     void resized() override
@@ -516,7 +518,7 @@ struct OutPage : juce::Component
 
     void setPcStatus(const juce::String& windowsOut, const juce::String& casque, const juce::String& windowsIn, const juce::String& micVx)
     {
-        juce::String m = micVx.isEmpty() ? tx("Micro : installe VB-CABLE et choisis « CABLE Input » ci-dessus pour que Visxeur soit ton micro partout.")
+        juce::String m = micVx.isEmpty() ? tx("Micro : il manque VB-CABLE pour que Visxeur soit ton micro partout.")
                        : windowsIn == micVx ? tx("✓  Micro de Windows : Visxeur (« ") + micVx + tx(" »), dans toutes les applis")
                                             : tx("Micro de Windows : « ") + windowsIn + tx(" », pas Visxeur : tes applis entendent ta voix brute.");
         if (micStatus.getText() != m) micStatus.setText(m, juce::dontSendNotification);
@@ -1646,6 +1648,8 @@ MainComponent::MainComponent()
     remote = std::make_unique<vx::Remote>(*props);
     remote->onDo = [self = juce::Component::SafePointer<MainComponent>(this)](const juce::var& v) { if (self != nullptr) self->phoneAsks(v); };
     ui::momentary(phoneBtn);
+    ui::momentary(setupBtn);
+    setupBtn.onClick = [this] { openSetup(); };
     phoneBtn.setTooltip(tx("Tes sons, tes voix et ton micro sur ton téléphone"));
     phoneBtn.onClick = [this] { openRemote(); };
     phoneBtn.setToggleState(props->getBoolValue("remoteOn") && remote->start(), juce::dontSendNotification);
@@ -1762,12 +1766,13 @@ MainComponent::MainComponent()
         nav.push_back(std::make_unique<ui::NavButton>(icon, tx(label)));
         nav.back()->tab = index;
         nav.back()->setWantsKeyboardFocus(false);  // Space stops the sounds, it must not press the last tab again
-        nav.back()->onClick = [this, i = index] { selectTab(i); };
+        nav.back()->onClick = [this, i = index] { leaveSetup(); selectTab(i); };
         addAndMakeVisible(*nav.back());
     }
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
     addChildComponent(phoneBtn);  // over the page's title
+    addChildComponent(setupBtn);
 
     dress();
     createPages();
@@ -1797,6 +1802,7 @@ MainComponent::MainComponent()
         if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
         chosen = setup;
     }
+    if (!props->containsKey("metSetup")) props->setValue("metSetup", saved != nullptr && chosen.outputDeviceName.containsIgnoreCase("CABLE"));  // who had it all before never sees the first steps
     openMonitor();
     refreshDeviceLists();
     routePcSound(false);
@@ -1858,7 +1864,13 @@ void MainComponent::createPages()
     auto& tb = outPage->toolbar;
     tb.autostart.setToggleState(autostartEnabled(), juce::dontSendNotification);
     tb.autostart.onClick = [this] { setAutostart(outPage->toolbar.autostart.getToggleState()); };
-    tb.onDevicesChanged = [this] { applyDevices(); };
+    tb.onDevicesChanged = [this, &tb]
+    {
+        if (tb.mic.getSelectedItemIndex() >= 0) chosen.inputDeviceName = tb.mic.getText();
+        if (tb.out.getSelectedItemIndex() >= 0) chosen.outputDeviceName = tb.out.getText();
+        if (tb.mon.getSelectedItemIndex() >= 0) monitorDevice = tb.mon.getText();
+        applyDevices();
+    };
     tb.onInstallCable = [this] { installCable(); };
     tb.onReset = mixPage->master.onReset = [this]
     {
@@ -2013,15 +2025,15 @@ void MainComponent::askPremium(const juce::String& why, int tier)
 
 // ---------------------------------------------------------------- VB-CABLE
 
-// Downloads the official driver pack from vb-audio.com (not bundled: VB-Audio's licence), runs its setup
-// (Windows asks for admin rights), then watches the device list for "CABLE Input" and selects it.
+// Downloads the official driver pack from vb-audio.com (not bundled: VB-Audio's licence), runs its setup (Windows asks for admin rights),
+// then watches the device list for "CABLE Input" and selects it. No restart: Windows shows it a few seconds later
 void MainComponent::installCable()
 {
-    if (cableBusy.exchange(true)) return;
-    auto& hint = outPage->toolbar.hint;
-    hint.setText(tx("Téléchargement de VB-CABLE depuis vb-audio.com…"), juce::dontSendNotification);
+    if (takeCable() || cableBusy.exchange(true)) return;
+    sayCable(ui::Cable::fetching);
+    auto* window = getPeer() != nullptr ? getPeer()->getNativeHandle() : nullptr;
     juce::Component::SafePointer<MainComponent> self(this);
-    jobs.addJob([self, net = account->net]
+    jobs.addJob([self, window, net = account->net]
     {
         const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurVBCABLE");
         dir.deleteRecursively();
@@ -2044,27 +2056,50 @@ void MainComponent::installCable()
             const auto found = dir.findChildFiles(juce::File::findFiles, true, "VBCABLE_Setup_x64.exe");
             if (!found.isEmpty()) { setup = found[0]; break; }
         }
-        juce::MessageManager::callAsync([self, setup]
+        auto done = vx::ApoDone::failed;
+        if (setup.existsAsFile())
+        {
+            juce::MessageManager::callAsync([self] { if (self != nullptr) self->sayCable(ui::Cable::asking); });
+            done = vx::runAsAdmin(setup.getFullPathName().toStdString(), "-i -h", window, [] { return !juce::ThreadPoolJob::getCurrentThreadPoolJob()->shouldExit(); });
+        }
+        juce::MessageManager::callAsync([self, done]
         {
             if (self == nullptr) return;
             self->cableBusy = false;
-            auto& h = self->outPage->toolbar.hint;
-            // startAsProcess goes through ShellExecute, so the setup's admin manifest brings up the Windows prompt
-            if (setup.existsAsFile() && setup.startAsProcess("-i -h"))
-            {
-                h.setText(tx("Accepte la fenêtre Windows (administrateur) et clique « Install Driver ». "
-                             "« CABLE Input » sera choisi tout seul (sinon redémarre le PC)."),
-                          juce::dontSendNotification);
-                self->cableWatchTicks = 30 * 60 * 5;  // 5 minutes at 30 Hz
-            }
-            else
-            {
-                h.setText(tx("Téléchargement impossible : la page VB-CABLE s'est ouverte, installe-le depuis là."),
-                          juce::dontSendNotification);
-                juce::URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();
-            }
+            if (self->takeCable()) return;
+            self->cableWatchTicks = done == vx::ApoDone::refused ? 0 : done == vx::ApoDone::works ? 30 * 60 : 30 * 60 * 5;  // 30 a second: a minute, or five to install it by hand
+            self->sayCable(done == vx::ApoDone::refused ? ui::Cable::refused : done == vx::ApoDone::works ? ui::Cable::waiting : ui::Cable::failed);
+            if (done == vx::ApoDone::failed) juce::URL("https://vb-audio.com/Cable/").launchInDefaultBrowser();
         });
     });
+}
+
+void MainComponent::sayCable(ui::Cable c)
+{
+    cable = c;
+    outPage->toolbar.setCable(c);
+    if (setupView != nullptr) setupView->setCable(c);
+}
+
+// The voice goes to "CABLE Input", if Windows has it
+bool MainComponent::takeCable()
+{
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    if (type == nullptr) return false;
+    type->scanForDevices();
+    for (auto& n : type->getDeviceNames(false))
+        if (n.containsIgnoreCase("CABLE Input"))
+        {
+            if (monitorDevice.isEmpty()) monitorDevice = chosen.outputDeviceName;
+            chosen.outputDeviceName = n;
+            deviceManager.setAudioDeviceSetup(chosen, true);
+            openMonitor();
+            refreshDeviceLists();
+            routePcSound(false);
+            saveSettings();
+            return true;
+        }
+    return false;
 }
 
 // ---------------------------------------------------------------- Equalizer APO
@@ -2127,26 +2162,12 @@ void MainComponent::apoInstalled(vx::ApoDone done, bool on)
         dialog(tx("L'installation n'a pas marché"), tx("Vérifie ta connexion et réessaie. Sinon, tu peux installer Equalizer APO depuis sa page."), { tx("Réessayer"), tx("Ouvrir la page"), tx("Plus tard") }, again);
 }
 
-// Every 2 s while the installer may be running: rescan, and route the output to CABLE Input once it exists
+// Every 2 s once the installer has run
 void MainComponent::watchCable()
 {
     if (cableWatchTicks <= 0 || --cableWatchTicks % 60 != 0) return;
-    auto* type = deviceManager.getCurrentDeviceTypeObject();
-    if (type == nullptr) return;
-    type->scanForDevices();
-    for (auto& n : type->getDeviceNames(false))
-        if (n.containsIgnoreCase("CABLE Input"))
-        {
-            cableWatchTicks = 0;
-            if (monitorDevice.isEmpty()) monitorDevice = chosen.outputDeviceName;
-            chosen.outputDeviceName = n;
-            deviceManager.setAudioDeviceSetup(chosen, true);
-            openMonitor();
-            refreshDeviceLists();
-            routePcSound(false);
-            saveSettings();
-            return;
-        }
+    if (takeCable()) cableWatchTicks = 0;
+    else if (cableWatchTicks == 0 && cable == ui::Cable::waiting) sayCable(ui::Cable::restart);
 }
 
 // Windows defaults, "partout" for every app:
@@ -2428,6 +2449,7 @@ MainComponent::~MainComponent()
             vx::setDefaultDevice(mic.toStdString(), true);
     }
     remoteView = nullptr;
+    setupView = nullptr;
     remote = nullptr;
     backup = nullptr;
     account = nullptr;
@@ -2508,15 +2530,12 @@ void MainComponent::refreshDeviceLists()
         if (!n.containsIgnoreCase("CABLE")) ins.add(n);
     outPage->toolbar.setLists(ins, type->getDeviceNames(false),
                               chosen.inputDeviceName, chosen.outputDeviceName, monitorDevice);
-    outPage->toolbar.resized();
+    if (setupView != nullptr) setupView->setDevices(ins, type->getDeviceNames(false), chosen.inputDeviceName, monitorDevice);
+    sayCable(chosen.outputDeviceName.containsIgnoreCase("CABLE") ? ui::Cable::ready : cable == ui::Cable::ready ? ui::Cable::missing : cable);
 }
 
 void MainComponent::applyDevices()
 {
-    auto& tb = outPage->toolbar;
-    if (tb.mic.getSelectedItemIndex() >= 0) chosen.inputDeviceName = tb.mic.getText();
-    if (tb.out.getSelectedItemIndex() >= 0) chosen.outputDeviceName = tb.out.getText();
-    if (tb.mon.getSelectedItemIndex() >= 0) monitorDevice = tb.mon.getText();
     chosen.useDefaultInputChannels = chosen.useDefaultOutputChannels = true;
     const auto err = deviceManager.setAudioDeviceSetup(chosen, true);
     openMonitor();
@@ -2686,7 +2705,9 @@ void MainComponent::resized()
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     forumPage->setBounds(body);
     if (remoteView != nullptr) remoteView->setBounds(body);
+    if (setupView != nullptr) setupView->setBounds(body);
     phoneBtn.setBounds(body.withHeight(40).removeFromRight(150));
+    setupBtn.setBounds(body.withHeight(40).removeFromRight(210));
     heading.setBounds(body.removeFromTop(36));
     sub.setBounds(body.removeFromTop(22));
     body.removeFromTop(14);
@@ -2699,7 +2720,9 @@ void MainComponent::selectTab(int index)
 {
     currentTab = index;
     remoteView = nullptr;
+    setupView = nullptr;  // the first time it comes back by itself, until the player closes it
     phoneBtn.setVisible(index == 3 || index == 4);
+    setupBtn.setVisible(index == 2);
     static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, timbre, porte et compresseur." },
                                      { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
                                      { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" },
@@ -2814,9 +2837,11 @@ void MainComponent::micKey(bool typing)
 
     // Speaking into a microphone closed and forgotten: said once each time
     bool closed = false, loud = false, open = false;
+    micPeak = 0.0f;
     for (size_t i = 0; i < heard.size(); ++i)
     {
         const float peak = heard[i].exchange(0.0f);
+        micPeak = juce::jmax(micPeak, peak);
         const bool shut = quiet || mixer.strips[i].mute.load();
         closed = closed || shut;
         if (shut) loud = loud || peak > 0.03f;
@@ -2855,6 +2880,33 @@ void MainComponent::openRemote()
     remoteView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->remoteView = nullptr; }); };  // not from inside its own button
     addAndMakeVisible(*remoteView);
     resized();
+}
+
+// The first steps: by themselves for a new player, then from the Sortie page
+void MainComponent::openSetup()
+{
+    if (barred) return;
+    setupView = std::make_unique<ui::SetupView>(board);
+    setupView->onInstall = [this] { installCable(); };
+    setupView->onPick = [this](const juce::String& mic, const juce::String& phones)
+    {
+        if (mic.isNotEmpty()) chosen.inputDeviceName = mic;
+        if (phones.isNotEmpty()) monitorDevice = phones;
+        if (phones.isNotEmpty() && !chosen.outputDeviceName.containsIgnoreCase("CABLE")) chosen.outputDeviceName = phones;  // no cable yet: the voice must not come out of the speakers
+        applyDevices();
+    };
+    setupView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->leaveSetup(); }); };
+    addAndMakeVisible(*setupView);
+    refreshDeviceLists();
+    resized();
+}
+
+void MainComponent::leaveSetup()
+{
+    if (setupView == nullptr) return;
+    setupView = nullptr;
+    props->setValue("metSetup", true);
+    saveSettings();
 }
 
 // What the phone shows (assets/remote.html)
@@ -2920,6 +2972,7 @@ void MainComponent::find()
     add(tx("S'écouter"), tx("Appli"), tx("retour casque entendre ma voix"), "head", [this] { listen.triggerClick(); });
     add(tx("Volume du casque"), tx("Sortie"), tx("son écoute périphérique"), "head", [this] { selectTab(2); });
     add(tx("Jeu ou potes"), tx("Sortie"), tx("volume discord baisser quand on me parle équilibre musique"), "pad", [this] { selectTab(2); });
+    add(tx("Vérifier mon installation"), tx("Sortie"), tx("discord m'entend pas installer vb-cable micro casque étapes"), "check", [this] { selectTab(2); openSetup(); });
     add(tx("Micro et casque utilisés"), tx("Sortie"), tx("périphérique entrée sortie câble"), "mic", [this] { selectTab(2); });
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
@@ -2949,7 +3002,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
-        if (c >= '1' && c <= '7') { selectTab((int) (c - '1')); return true; }
+        if (c >= '1' && c <= '7') { leaveSetup(); selectTab((int) (c - '1')); return true; }
         return false;
     }
     if (key == juce::KeyPress::spaceKey) { board.stopAll(); return true; }
@@ -3002,6 +3055,8 @@ void MainComponent::timerCallback()
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
     if (remoteView != nullptr) remoteView->refresh();
+    if (setupView != nullptr) setupView->refresh(micPeak);
+    else if (ticks % 30 == 0 && sheet == nullptr && !props->getBoolValue("metSetup") && juce::ModalComponentManager::getInstance()->getNumModalComponents() == 0) openSetup();
     if (currentTab == 0) mixPage->refresh();
     if (currentTab == 1 && fxPage->magic != nullptr) fxPage->magic->refresh();
     if (currentTab == 3) boardPage->refresh();

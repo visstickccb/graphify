@@ -723,8 +723,8 @@ const VX_LOGICIELS = {
     gratuit: ["3 sons, voix Grave, Attrape ça, musique et réglage magique.", "3 sounds, the Deep voice, Catch that, music and magic tuning."],
     premium: ["Sons illimités, toutes les voix, partage sur le forum.", "Unlimited sounds, every voice, sharing on the forum."],
     etapes: [
-      ["<b>Clique sur « Installer VB-CABLE automatiquement »</b>, puis redémarre ton PC.", "<b>Click “Install VB-CABLE automatically”</b>, then restart your PC."],
-      ["<b>Choisis ton micro et ton casque</b> dans l'onglet Sortie. Sur Discord, laisse ton micro sur « Par défaut ».", "<b>Pick your mic and your headset</b> in the Output tab. On Discord, leave your mic on “Default”."],
+      ["<b>Connecte ton Discord</b>, puis suis les trois étapes à l'écran : ton micro, le micro de Visxeur, ton casque.", "<b>Connect your Discord</b>, then follow the three steps on screen: your mic, the Visxeur mic, your headset."],
+      ["<b>Sur Discord, laisse ton micro sur « Par défaut »</b> : tes potes entendent Visxeur.", "<b>On Discord, leave your mic on “Default”</b>: your friends hear Visxeur."],
     ],
     lien: "https://github.com/" + VX_DEPOT + "/releases/latest/download/VisxeurAudio.exe",
   },

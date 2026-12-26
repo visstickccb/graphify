@@ -8,8 +8,33 @@ Get-ChildItem cable -Filter *.cat | ForEach-Object {
   $c = (Get-AuthenticodeSignature $_.FullName).SignerCertificate
   if ($c) { $s = New-Object Security.Cryptography.X509Certificates.X509Store('TrustedPublisher', 'LocalMachine'); $s.Open('ReadWrite'); $s.Add($c); $s.Close() }
 }
-Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait
-Start-Sleep 5
+# The site can't be reached, or it would refuse these made-up accounts
+Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
+$dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null
+Add-Type 'using System;using System.Runtime.InteropServices;public class E{[DllImport("user32.dll")]static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);public static void End(IntPtr h){IntPtr r;SendMessageTimeoutW(h,0x11,IntPtr.Zero,IntPtr.Zero,0,5000,out r);}}'
+
+# A new player, no virtual cable: the first steps open by themselves, their button installs it, the app takes it with no restart. Then they never come back
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$ui = [Windows.Automation.AutomationElement]
+function Button($app, [string[]]$names) {
+  for ($i = 0; $i -lt 40; $i++) {
+    $app.Refresh(); if ($app.MainWindowHandle -ne [IntPtr]::Zero) { foreach ($n in $names) {
+      $b = $ui::FromHandle($app.MainWindowHandle).FindFirst([Windows.Automation.TreeScope]::Descendants, ([Windows.Automation.PropertyCondition]::new($ui::NameProperty, $n)))
+      if ($b) { return $b } } }
+    Start-Sleep -Milliseconds 250
+  }
+}
+function Press($b) { if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); $true } else { $false } }
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxDiscord" val="essai"/></PROPERTIES>'
+$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 5
+$pressed = Press (Button $v 'Installer', 'Install'); $t = Get-Date; $took = -1
+while (((Get-Date) - $t).TotalSeconds -lt 90) { if (Select-String "$dir\VisxeurAudio.settings" -Pattern 'audioOutputDeviceName="CABLE Input' -Quiet) { $took = ((Get-Date) - $t).TotalSeconds; break }; Start-Sleep -Milliseconds 500 }
+Start-Sleep 2; Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $img = New-Object Drawing.Bitmap $screen.Width, $screen.Height; [Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size); $img.Save("$PWD\out\guide.png")
+$later = Press (Button $v 'Plus tard', 'Later'); Start-Sleep 1; $met = Select-String "$dir\VisxeurAudio.settings" -Pattern 'name="metSetup" val="1"' -Quiet
+[E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
+"first steps: pressed $pressed, CABLE Input taken after $('{0:N1}' -f $took) s, closed $later, remembered $met, " + $(if ($pressed -and $took -ge 0 -and $later -and $met) { 'ok' } else { 'WRONG' })
+if ($took -lt 0) { Start-Process cable\VBCABLE_Setup_x64.exe '-i', '-h' -Wait; Start-Sleep 5 }  # the rest needs it
 Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound card: $($_.Name) $($_.Status)" }
 
 # The sound of a video and of a 5.1 file, read by Windows alone (this Windows is a server: its media part is not always there)
@@ -33,15 +58,12 @@ $p = Start-Process out\VisxeurAudio.exe '--net-test' -PassThru
 $done = $p.WaitForExit(40000); if (-not $done) { $p.Kill() }
 Get-Content net-test.txt; "net test: " + $(if ($done -and $p.ExitCode -eq 0) { 'ok' } else { 'WRONG' })
 
-# The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer, F5 the one of the game. The site can't be reached, or it would refuse this made-up account
-Add-Content "$env:WINDIR\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"; ipconfig /flushdns | Out-Null
-$dir = "$env:APPDATA\VisxeurAudio"; New-Item -ItemType Directory -Force $dir | Out-Null
+# The app itself: F8 catches what NoteA plays, F7 puts the free voice, F6 the big equalizer, F5 the one of the game
 # This folder stands for Equalizer APO's: the app writes there, and only there, what the game's equalizer does
 New-Item -ItemType Directory -Force apo | Out-Null; Set-Content apo\config.txt 'Include: peace.txt'
 New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | Out-Null; Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO ConfigPath "$PWD\apo"
 function Game($n) { $f = @(Select-String apo\visxeur.txt -Pattern '^Filter').Count; $c = (Get-Content apo\config.txt) -join ' / '; "$f filters, $c, " + $(if ($f -eq $n -and $c -eq 'Include: visxeur.txt / Include: peace.txt') { 'ok' } else { 'WRONG' }) }
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="muteKey" val="65651"/><VALUE name="muteMode" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
-Add-Type 'using System;using System.Runtime.InteropServices;public class E{[DllImport("user32.dll")]static extern IntPtr SendMessageTimeoutW(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);public static void End(IntPtr h){IntPtr r;SendMessageTimeoutW(h,0x11,IntPtr.Zero,IntPtr.Zero,0,5000,out r);}}'
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="muteKey" val="65651"/><VALUE name="muteMode" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
 Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);keybd_event(k,0,2,UIntPtr.Zero);}}'
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowW(string c,string n);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr h,int i);}'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
@@ -92,7 +114,7 @@ function Mixer { "$(.\Mix.exe NoteA) $(.\Mix.exe NoteB) $(.\Mix.exe Discord)" }
 $a, $b | Where-Object { -not $_.HasExited } | Stop-Process -Force
 $a = Start-Process .\NoteA.exe 440 -PassThru -WindowStyle Hidden; $b = Start-Process .\NoteB.exe 1000 -PassThru -WindowStyle Hidden; Start-Sleep 2
 .\Mix.exe NoteB 0.6 | Out-Null; $start = Mixer
-$set = '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="vxDiscord" val="essai"/><VALUE name="tab" val="2"/>{0}</PROPERTIES>'
+$set = '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="vxDiscord" val="essai"/><VALUE name="tab" val="2"/>{0}</PROPERTIES>'
 Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="sideDuck" val="1"/>')
 $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $idle = Mixer
 $c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; $talk = Mixer

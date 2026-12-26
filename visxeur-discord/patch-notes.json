@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.9.0",
+  "fichier": "v2.9.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.9\n**✅ Prêt en trois étapes**\n- À la première ouverture, l'appli te guide : ton micro s'allume en vert quand on t'entend, le micro de Visxeur s'installe d'un clic, ton casque joue un son\n- **Fini le redémarrage du PC** : l'appli prend le micro de Visxeur toute seule, dès que Windows l'a installé\n- Si quelque chose bloque, elle te dit quoi : ton accord Windows qui manque, un micro muet, un téléchargement raté\n- Discord ne t'entend plus ? Sortie, puis « Vérifier mon installation »"
+  ]
+ },
+ {
   "id": "optic-1.19.1",
   "fichier": "optic-v1.19.1/VXOptic.exe",
   "logo": "logo-optic.png",

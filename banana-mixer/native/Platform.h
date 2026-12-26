@@ -24,6 +24,8 @@ ApoPlace apoPlace();
 // Windows asks the player once, in front of the window given here; then a second Visxeur, with administrator rights, does the work: apoWork(), whose
 // result is its exit code. Takes up to a minute, not on the UI thread. going: called while it works, false stops waiting for it
 enum class ApoDone { failed, works, restart, refused };  // restart: it is in place, but only a restart of the PC will tell
+// A setup, with administrator rights, followed to its end: works then only means that it ran
+ApoDone runAsAdmin(const std::string& file, const std::string& arguments, void* window, const std::function<bool()>& going);
 ApoDone setUpApo(const std::string& installer, void* window, const std::function<bool()>& going);
 ApoDone apoWork(const std::string& output, const std::string& installer);
 

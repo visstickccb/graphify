@@ -81,7 +81,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: VisxeurAudio-native-exe
-          path: out/*.exe
+          path: |
+            out/*.exe
+            out/*.png
           retention-days: 30
       # What turns a player's crash report into names, for as long as this version may be on a PC
       - name: Keep the table of functions

@@ -14,6 +14,7 @@
 #include "Glass.h"
 #include "Forum.h"
 #include "Skins.h"
+#include "SetupView.h"
 
 namespace ui
 {
@@ -75,6 +76,10 @@ private:
     void askPremium(const juce::String& why, int tier = 2);
     void installCable();
     void watchCable();
+    bool takeCable();
+    void sayCable(ui::Cable);
+    void openSetup();
+    void leaveSetup();
     void installApo(bool on);
     void apoInstalled(vx::ApoDone, bool on);
     void reopenSound();
@@ -168,6 +173,10 @@ private:
     std::unique_ptr<ui::ForumPage> forumPage;
     std::unique_ptr<ui::RemoteView> remoteView;  // over the page, while it is open
     ui::Pill phoneBtn { ui::tx("Télécommande"), ui::Pill::Look::chan };
+    std::unique_ptr<ui::SetupView> setupView;    // the same, for the first steps
+    ui::Pill setupBtn { ui::tx("Vérifier mon installation"), ui::Pill::Look::chan };
+    ui::Cable cable = ui::Cable::missing;
+    float micPeak = 0.0f;  // the loudest of the microphone since the last look
     int currentTab = 0;
 
     juce::ComponentDragger dragger;

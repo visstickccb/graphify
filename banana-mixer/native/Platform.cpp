@@ -871,6 +871,30 @@ vx::ApoDone vx::apoWork(const std::string& output, const std::string& installer)
     return out.take(best.first, best.second) && restartSound() && top >= Output::kEnough ? ApoDone::works : ApoDone::restart;
 }
 
+static vx::ApoDone asAdmin(const std::wstring& file, const std::wstring& what, void* window, const std::function<bool()>& going, DWORD& code)
+{
+    SHELLEXECUTEINFOW ask {};
+    ask.cbSize = sizeof ask;
+    ask.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    ask.hwnd = (HWND) window;
+    ask.lpVerb = L"runas";
+    ask.lpFile = file.c_str();
+    ask.lpParameters = what.c_str();
+    ask.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&ask) || ask.hProcess == nullptr) return GetLastError() == ERROR_CANCELLED ? vx::ApoDone::refused : vx::ApoDone::failed;
+    while (going() && WaitForSingleObject(ask.hProcess, 100) == WAIT_TIMEOUT) {}
+    GetExitCodeProcess(ask.hProcess, &code);
+    CloseHandle(ask.hProcess);
+    return vx::ApoDone::works;
+}
+
+vx::ApoDone vx::runAsAdmin(const std::string& file, const std::string& arguments, void* window, const std::function<bool()>& going)
+{
+    Com com;
+    DWORD code = 0;
+    return asAdmin(wide(file), wide(arguments), window, going, code);
+}
+
 vx::ApoDone vx::setUpApo(const std::string& installer, void* window, const std::function<bool()>& going)
 {
     Com com;
@@ -881,20 +905,9 @@ vx::ApoDone vx::setUpApo(const std::string& installer, void* window, const std::
     if (id.empty() || file == INVALID_HANDLE_VALUE || (IsWow64Process2(GetCurrentProcess(), &mine, &pc) && pc == IMAGE_FILE_MACHINE_ARM64)) return ApoDone::failed;
     wchar_t me[2000] {};
     GetModuleFileNameW(nullptr, me, 2000);
-    const auto what = L"--apo " + id + L" \"" + wide(installer) + L"\"";
-    SHELLEXECUTEINFOW ask {};
-    ask.cbSize = sizeof ask;
-    ask.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    ask.hwnd = (HWND) window;
-    ask.lpVerb = L"runas";
-    ask.lpFile = me;
-    ask.lpParameters = what.c_str();
-    ask.nShow = SW_SHOWNORMAL;
-    if (!ShellExecuteExW(&ask) || ask.hProcess == nullptr) return GetLastError() == ERROR_CANCELLED ? ApoDone::refused : ApoDone::failed;
     DWORD code = 0;
-    while (going() && WaitForSingleObject(ask.hProcess, 100) == WAIT_TIMEOUT) {}
-    GetExitCodeProcess(ask.hProcess, &code);
-    CloseHandle(ask.hProcess);
+    const auto ran = asAdmin(me, L"--apo " + id + L" \"" + wide(installer) + L"\"", window, going, code);
+    if (ran != ApoDone::works) return ran;
     return code == (DWORD) ApoDone::works ? ApoDone::works : code == (DWORD) ApoDone::restart ? ApoDone::restart : ApoDone::failed;
 }
 
@@ -946,6 +959,7 @@ vx::ApoDone vx::setUpApo(const std::string&, void*, const std::function<bool()>&
     return ApoDone::works;
 }
 vx::ApoDone vx::apoWork(const std::string&, const std::string&) { return ApoDone::failed; }
+vx::ApoDone vx::runAsAdmin(const std::string&, const std::string&, void*, const std::function<bool()>&) { return ApoDone::failed; }
 bool vx::fullScreen() { return std::getenv("VISXEUR_FULL") != nullptr; }
 std::string vx::defaultDeviceName(bool input) { return input ? "" : "Casque de test"; }
 bool vx::setDefaultDevice(const std::string&, bool) { return false; }
