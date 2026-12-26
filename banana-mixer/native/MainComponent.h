@@ -33,7 +33,7 @@ struct RemoteView;
 // Root component: own title bar (drag, minimise, maximise, close), left bar, pages, audio routing.
 // Audio: input -> vx::Mixer -> output device (CABLE Input, which Discord hears as "CABLE Output");
 // headphones get the mix only when "S'écouter" is on, through a second device (vx::MonitorOut).
-class MainComponent : public juce::AudioAppComponent, private juce::Timer
+class MainComponent : public juce::AudioAppComponent, private juce::Timer, private juce::ChangeListener
 {
 public:
     MainComponent();
@@ -59,6 +59,8 @@ private:
     void refreshDeviceLists();
     void applyDevices();
     void openMonitor();
+    void pickDevices(bool first);
+    void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void loadSettings();
     void saveSettings();
     void speak(bool english);

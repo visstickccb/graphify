@@ -25,6 +25,16 @@ inline juce::String cableWords(Cable c)
 }
 inline bool cableWorking(Cable c) { return c == Cable::fetching || c == Cable::asking || c == Cable::waiting; }
 
+inline void fillBox(juce::ComboBox& box, const juce::StringArray& names, const juce::String& now)
+{
+    bool same = box.getNumItems() == names.size() && box.getText() == (names.contains(now) ? now : juce::String());
+    for (int i = 0; same && i < names.size(); ++i) same = box.getItemText(i) == names[i];
+    if (same) return;  // its list may be open
+    box.clear(juce::dontSendNotification);
+    box.addItemList(names, 1);
+    box.setSelectedItemIndex(names.indexOf(now), juce::dontSendNotification);
+}
+
 // The first steps, over the page: the microphone is heard, Discord gets it, the headphones play. Each one is checked for real, not only explained
 struct SetupView : juce::Component
 {
@@ -64,14 +74,10 @@ struct SetupView : juce::Component
 
     void setDevices(const juce::StringArray& mics, const juce::StringArray& outs, const juce::String& nowMic, const juce::String& nowPhones)
     {
-        const auto fill = [](juce::ComboBox& box, const juce::StringArray& names, const juce::String& now)
-        {
-            box.clear(juce::dontSendNotification);
-            for (auto& n : names) if (!n.containsIgnoreCase("CABLE")) box.addItem(n, box.getNumItems() + 1);
-            for (int i = 0; i < box.getNumItems(); ++i) if (box.getItemText(i) == now) box.setSelectedItemIndex(i, juce::dontSendNotification);
-        };
-        fill(mic, mics, nowMic);
-        fill(phones, outs, nowPhones);
+        juce::StringArray real;
+        for (auto& n : outs) if (!n.containsIgnoreCase("CABLE")) real.add(n);
+        fillBox(mic, mics, nowMic);
+        fillBox(phones, real, nowPhones);
     }
     void setCable(Cable c) { cable = c; ok[1] = c == Cable::ready; show(); }
 
@@ -170,7 +176,7 @@ private:
         install.setVisible(!ok[1]);
         install.setEnabled(!working);
         install.setAlpha(working ? 0.45f : 1.0f);
-        install.setDescription(cableWords(cable));  // painted, so said here for a screen reader
+        install.setHelpText(cableWords(cable));  // painted, so said here for a screen reader
         install.setButtonText(working ? tx("Installation…") : cable == Cable::missing ? tx("Installer") : tx("Réessayer"));
         heard.setVisible(played && !ok[2]);
         play.setVisible(true);

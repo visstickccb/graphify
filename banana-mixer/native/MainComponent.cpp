@@ -329,21 +329,13 @@ struct Toolbar : Card
         labels[i]->setColour(juce::Label::textColourId, ok ? juce::Colour(0xff3ddc84) : hot);
     }
 
-    static void fill(juce::ComboBox& box, const juce::StringArray& names, const juce::String& current)
-    {
-        box.clear(juce::dontSendNotification);
-        box.addItemList(names, 1);
-        const int i = names.indexOf(current);
-        if (i >= 0) box.setSelectedItemIndex(i, juce::dontSendNotification);
-    }
-
     void setLists(const juce::StringArray& ins, const juce::StringArray& outs,
                   const juce::String& curIn, const juce::String& curOut, const juce::String& curMon)
     {
         silent = true;
-        fill(mic, ins, curIn);
-        fill(out, outs, curOut);
-        fill(mon, outs, curMon);
+        fillBox(mic, ins, curIn);
+        fillBox(out, outs, curOut);
+        fillBox(mon, outs, curMon);
         silent = false;
     }
 
@@ -1777,37 +1769,57 @@ MainComponent::MainComponent()
     dress();
     createPages();
 
-    // Restore the last devices; on first run send to "CABLE Input" if VB-CABLE is installed
+    // Restore the last devices
     auto saved = juce::parseXML(props->getValue("audioDevices"));
     setAudioChannels(2, 2, saved.get());
     monitorDevice = props->getValue("monitorDevice");
     monitorVolume = (float) props->getDoubleValue("monitorVolume", 1.0);
-    if (auto* type = deviceManager.getCurrentDeviceTypeObject())
-    {
-        const auto outs = type->getDeviceNames(false);
-        if (monitorDevice.isEmpty() && type->getDefaultDeviceIndex(false) >= 0)
-            monitorDevice = outs[type->getDefaultDeviceIndex(false)];
-        if (monitorDevice.containsIgnoreCase("CABLE"))  // Windows default taken by VB-CABLE: real headphones instead
-            for (auto& n : outs)
-                if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
-        auto setup = deviceManager.getAudioDeviceSetup();
-        const auto before = setup;
-        if (saved == nullptr)
-            for (auto& n : outs)
-                if (n.containsIgnoreCase("CABLE Input")) { setup.outputDeviceName = n; break; }
-        // Once Visxeur is the Windows mic, "default input" is CABLE Output: that would loop our own output back in
-        if (setup.inputDeviceName.isEmpty() || setup.inputDeviceName.containsIgnoreCase("CABLE"))
-            for (auto& n : type->getDeviceNames(true))
-                if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
-        if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
-        chosen = setup;
-    }
+    if (const auto& types = deviceManager.getAvailableDeviceTypes(); deviceManager.getCurrentDeviceTypeObject() == nullptr && !types.isEmpty())
+        deviceManager.setCurrentAudioDeviceType(types[0]->getTypeName(), false);  // nothing plugged in yet: else what comes later would never be seen
+    pickDevices(saved == nullptr);
+    deviceManager.addChangeListener(this);
     if (!props->containsKey("metSetup")) props->setValue("metSetup", saved != nullptr && chosen.outputDeviceName.containsIgnoreCase("CABLE"));  // who had it all before never sees the first steps
     openMonitor();
     refreshDeviceLists();
     routePcSound(false);
 
     startTimerHz(30);
+}
+
+// At start, or when the first device of this PC comes. first: nothing was ever chosen, so "CABLE Input" if VB-CABLE is installed
+void MainComponent::pickDevices(bool first)
+{
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    if (type == nullptr) return;
+    const auto outs = type->getDeviceNames(false);
+    if (monitorDevice.isEmpty() && type->getDefaultDeviceIndex(false) >= 0)
+        monitorDevice = outs[type->getDefaultDeviceIndex(false)];
+    if (monitorDevice.containsIgnoreCase("CABLE"))  // Windows default taken by VB-CABLE: real headphones instead
+        for (auto& n : outs)
+            if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
+    auto setup = deviceManager.getAudioDeviceSetup();
+    const auto before = setup;
+    if (first && setup.outputDeviceName.isEmpty()) setup.outputDeviceName = outs[0];
+    if (first)
+        for (auto& n : outs)
+            if (n.containsIgnoreCase("CABLE Input")) { setup.outputDeviceName = n; break; }
+    // Once Visxeur is the Windows mic, "default input" is CABLE Output: that would loop our own output back in
+    if (setup.inputDeviceName.isEmpty() || setup.inputDeviceName.containsIgnoreCase("CABLE"))
+        for (auto& n : type->getDeviceNames(true))
+            if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
+    if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
+    chosen = setup;
+}
+
+// Something was plugged in or out: the lists show it
+void MainComponent::changeListenerCallback(juce::ChangeBroadcaster*)
+{
+    if (chosen.inputDeviceName.isEmpty() && chosen.outputDeviceName.isEmpty())
+    {
+        pickDevices(true);
+        openMonitor();
+    }
+    refreshDeviceLists();
 }
 
 // (Re)builds the four pages from the current mixer values: at start and after "Réinitialiser"
@@ -2448,6 +2460,7 @@ MainComponent::~MainComponent()
             && mic.isNotEmpty() && !mic.containsIgnoreCase("CABLE"))
             vx::setDefaultDevice(mic.toStdString(), true);
     }
+    deviceManager.removeChangeListener(this);
     remoteView = nullptr;
     setupView = nullptr;
     remote = nullptr;
