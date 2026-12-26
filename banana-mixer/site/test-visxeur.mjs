@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\nexport { vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\nexport { vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -883,6 +883,25 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   efface = true; await dire(mod.vxReviewCmd, P, { note: 5, avis: "retour" }, acheteur);
   assert.equal(envois.at(-1)[0], "POST", "deleted by hand: posted again");
   globalThis.__discord = avantD;
+}
+{ // The crosshair maker: codes read (same expectations as crosshair_test.cpp), written, read back, and the shared link with its picture
+  const M = mod.vxMire(), noms = ["shape", "size", "thickness", "gap", "dot", "opacity", "hue", "saturation", "brightness", "outline", "outlineOpacity"];
+  const lit = (code, jeu, x) => { const r = M.lire(code, 1080); assert.equal(r && r.jeu, jeu, code); for (const k in x) assert.equal(r.v[noms.indexOf(k)], x[k], code + " " + k); };
+  lit(" 0;s;1;P;c;8;u;FF8000FF;o;1;d;1;z;3;0b;0;1t;1;1l;5;1o;1;1a;0.5;S;c;1;o;0 \n", "Valorant", { size: 5, thickness: 1, gap: 1, opacity: 50, outline: 1, outlineOpacity: 100, dot: 3, hue: 30 });
+  lit("CStjQxaVZjDKWA7vTiHBq8N6PXJpqLZTssAsTWaPLneU8m", "CS2", { shape: 3, size: 6, thickness: 2, gap: 3, dot: 2, outline: 1, opacity: 50, hue: 180 });  // made at 1440, shown at 1080
+  lit("CS2mtVaqqSwDmoFddYh5d3uEmnyEEK8S9rJifWcCQGWRoN", "CS2", { shape: 2, size: 11, thickness: 2, hue: 0 });
+  lit("CSGO-94fXZ-RZrO4-NsB4B-nepKt-fjmwG", "CS:GO", { shape: 3, size: 5, thickness: 1, gap: 1, dot: 1, outline: 1, opacity: 78, hue: 193 });
+  for (const mal of ["0;P", "0;P;0b;0;1b;0", "CSyAqUtN69wWNvDFi89hfa9qHCnj5JURoPsvD99oC8V6wM", "CSGO-94fXZ", "VXC1-<b>", ";".repeat(5000)]) assert.equal(M.lire(mal, 1080), null);
+  const v = M.base(); v[1] = 4; v[3] = 2; v[9] = 0; M.teinter(v, 0, 255, 255);
+  assert.equal(M.versValorant(v).code, "0;P;c;5;h;0;0l;4;0o;2;0a;1;0f;0;1b;0");
+  v[1] = 8; v[2] = 3; v[3] = 3; assert.equal(M.versCS2(v, 1080), "CSMxRbTPUaWz7Ufsv2Uv8vcFz6skSr7mb7dwhu5x4LEGmV");
+  for (let f = 0; f < 8; f++) { v[0] = f; const cs = M.versCS2(v, 1440), va = M.versValorant(v); assert.equal(cs === null, [4, 5, 7].includes(f)); assert.equal(va === null, f > 1); if (cs) assert.equal(M.lire(cs, 1440).v[0], f); }
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [r, r.headers.get("Content-Type") === "image/png" ? new Uint8Array(await r.arrayBuffer()) : await r.text()]; };
+  const [rf, hf] = await page("/visxeur/reticule"), [, he] = await page("/visxeur/crosshair?c=VXC1-1.8"), [, hx] = await page("/visxeur/reticule?c=" + encodeURIComponent('"><script>alert(1)</script>'));
+  assert.ok(rf.status === 200 && hf.includes('lang="fr"') && he.includes('lang="en"') && he.includes("reticule.png?c=VXC1-1.8.") && !hx.includes("alert(1)") && ![hf, he].some(h => /undefined|\[object/.test(h.split("<script>")[0])));
+  const [ri, png] = await page("/visxeur/reticule.png?c=VXC1-0.12"); assert.deepEqual([ri.status, ...png.slice(0, 4)], [200, 137, 80, 78, 71]);
+  assert.equal((await page("/visxeur/reticule.png?c=x"))[0].status, 404);
+  assert.ok((await mod.vxPanel(env)).visites.at(-1).reticule >= 3, "visits are counted");
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

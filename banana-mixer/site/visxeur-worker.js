@@ -247,6 +247,7 @@ async function visxeur(env, request, url) {
     return json({ ok: true });
   }
   if (/^\/visxeur\/defi(\/score|\/duel)?$/.test(url.pathname)) return vxDefi(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -639,7 +640,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -746,7 +747,7 @@ function vxTelecharger(env) {
     "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title>" + vxApercu("Le son et l'image, réglés pour jouer", "Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", env.URL_BOT + "/visxeur/telecharger") +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="/visxeur/reticule">Réticule</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
     '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : survis à 5 nuits. Sans rien installer.</span></a>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
@@ -778,7 +779,7 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-wei
 .offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc857}
 details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;color:var(--t);font-weight:600}details ol{margin:12px 0;padding-left:20px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
-@media(max-width:760px){.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
+@media(max-width:760px){nav a[href^="#"]{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
 @media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
