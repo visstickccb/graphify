@@ -32,7 +32,7 @@ public:
     bool heard();                  // something strong since the last call (ClipSettings::ear)
 
     // Writes the clip on a background thread; done(true / false) comes back on the message thread
-    void save(const juce::File& mp4, std::function<void(bool)> done);
+    void save(const juce::File& mp4, std::function<void(bool)> done, int last = 0);  // last: that many seconds only
 
 private:
     friend class Eye;
@@ -104,11 +104,11 @@ struct BestOf
 };
 bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how);  // slow, not on the message thread; the first file is only there to look like the others
 
-// The clip being edited: its pictures (640 wide at most) and its sound. Every callback comes on the message thread
+// The clip being edited: its pictures (as wide as asked at most) and its sound. Every callback comes on the message thread
 class ClipPlayer
 {
 public:
-    explicit ClipPlayer(const juce::File& f);
+    explicit ClipPlayer(const juce::File& f, int wide = 640);
     ~ClipPlayer();
     std::function<void(bool ok)> onReady;             // the four below can be read from here on
     std::function<void(const juce::Image&)> onPicture;

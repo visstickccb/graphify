@@ -189,6 +189,8 @@ struct ClipsPage : juce::Component
         };
         momentary(save);
         save.onClick = [this] { if (onSave) onSave(); };
+        momentary(again);
+        again.onClick = [this] { if (onReplay) onReplay(); };
         momentary(word);
         word.setToggleState(ear.has("clip"), juce::dontSendNotification);
         word.onClick = [this] { openWord(); };
@@ -202,7 +204,7 @@ struct ClipsPage : juce::Component
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(6);
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &word, &montage, &folder, &view, &none })
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &again, &word, &montage, &folder, &view, &none })
             addAndMakeVisible(c);
         styleLabel(heard, 12.0f, muted, false, juce::Justification::topLeft);
         heard.setMinimumHorizontalScale(1.0f);
@@ -458,8 +460,11 @@ struct ClipsPage : juce::Component
         on.setBounds(l.removeFromTop(34));
         state.setBounds(l.removeFromTop(52));
         auto foot = l.removeFromBottom(46).expanded(3, 0);
-        word.setBounds(foot.removeFromRight(juce::jmin(134, foot.getWidth() * 2 / 5)));
         save.setBounds(foot);
+        l.removeFromBottom(2);
+        foot = l.removeFromBottom(44).expanded(3, 0);
+        word.setBounds(foot.removeFromRight(foot.getWidth() / 2));
+        again.setBounds(foot);
         l.removeFromBottom(8);
         for (auto* c : { &length, &quality, &rate }) { c->setBounds(l.removeFromTop(36)); l.removeFromTop(6); }
         automatic.setBounds(l.removeFromTop(36));
@@ -488,7 +493,8 @@ struct ClipsPage : juce::Component
     Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
     Pill save { tx("Sauver le clip"), Pill::Look::grad };
     std::atomic<bool> dropped { false };  // the video being made is no longer wanted: said here, it stops at the next picture
-    std::function<void()> onChange, onSave, onLongest, onBestOf;
+    Pill again { "Killcam" };
+    std::function<void()> onChange, onSave, onReplay, onLongest, onBestOf;
     vx::WordEar ear;                      // it only listens while the clips record, and only once a word was taught
     std::unique_ptr<WordView> wordView;
     std::function<void(const juce::File&)> onRename, onShare, onEdit;

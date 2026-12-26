@@ -42,6 +42,10 @@ struct ClipBuffer
         if (video.empty() && !p.key) return;
         const auto oldest = p.t - keep;
         video.push_back(std::move(p));
+        drop(oldest);
+    }
+    void drop(int64_t oldest)  // what is older, as far as the next full picture allows
+    {
         for (;;)
         {
             const auto next = std::find_if(video.begin() + 1, video.end(), [](const Packet& q) { return q.key; });

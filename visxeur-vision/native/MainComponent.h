@@ -12,6 +12,7 @@
 #include "Backup.h"
 #include "Clips.h"
 #include "BestCard.h"
+#include "Killcam.h"
 #include "Live.h"
 #include "Presence.h"
 #include "Wheel.h"
@@ -122,6 +123,7 @@ private:
     void scale(const juce::String& device);
     void reviewPanel();
     void updateRecorder();
+    void replay();
     void saveClip(bool alone = false);
     void renameClip(const juce::File& f);
     void shareClip(const juce::File& f);
@@ -204,6 +206,7 @@ private:
     std::array<juce::Image, 2> scenes;                        // small pictures for the forum and the games: by day, in the dark
     juce::StringArray met;                                    // games whose official profile was already offered
     struct { juce::String exe, name; std::vector<juce::File> clips; bool making = false; } match;  // the last game played, and what was kept of it
+    std::unique_ptr<ui::Killcam> killcam;                     // over the game: the last seconds again, slowed
     std::unique_ptr<ui::BestCard> bestCard;                   // on the screen once the game is closed: its best-of
     std::unique_ptr<vv::Presence> discord;                    // the player's Discord profile says what they play, if they want
     juce::String onDiscord;                                   // the game it says
@@ -334,7 +337,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.22";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.23";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

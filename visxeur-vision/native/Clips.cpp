@@ -584,7 +584,8 @@ struct Recorder::Impl
         screen.outH = juce::jmin(settings.height, screen.h) & ~1;
         screen.outW = juce::roundToInt((float) screen.outH * shape) & ~1;
         Encoder enc;
-        if (!screen.makePool(fps) || !enc.open(screen.manager.Get(), screen.vendor, false, screen.outW, screen.outH, fps, clipBitrate(screen.outH, fps)))
+        const bool soft = juce::SystemStats::getEnvironmentVariable("VXOPTIC_SOFT_VIDEO", {}).isNotEmpty();  // the build machine has no graphics card
+        if (!screen.makePool(fps) || !enc.open(soft ? nullptr : screen.manager.Get(), screen.vendor, soft, screen.outW, screen.outH, fps, clipBitrate(screen.outH, fps)))
         {
             fail(vxlang::tx("Ta carte graphique n'a pas de puce vidéo utilisable. Sans elle, les clips feraient perdre trop de FPS."));
             return;
@@ -706,7 +707,7 @@ juce::String Recorder::device() const { return impl->device; }
 juce::String Recorder::encoder() const { const std::lock_guard<std::mutex> l(impl->lock); return impl->encoder; }
 juce::String Recorder::error() const { const std::lock_guard<std::mutex> l(impl->lock); return impl->error; }
 
-void Recorder::save(const juce::File& mp4, std::function<void(bool)> done)
+void Recorder::save(const juce::File& mp4, std::function<void(bool)> done, int last)
 {
     if (impl->saving.exchange(true)) return;  // the previous one is still being written
     // The pieces are shared, not copied: taking them is instant and the recording goes on
@@ -719,6 +720,7 @@ void Recorder::save(const juce::File& mp4, std::function<void(bool)> done)
         w = impl->outW; h = impl->outH;
         s = impl->settings;
     }
+    if (last > 0 && !b.video.empty()) b.drop(b.video.back().t - last * kSecond);
     std::thread([i = impl.get(), b = std::move(b), w, h, s, mp4, done]
     {
         bool ok = false;
@@ -1313,8 +1315,9 @@ bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how)
 
 struct ClipPlayer::Impl
 {
-    explicit Impl(const juce::File& f) : file(f) {}
+    Impl(const juce::File& f, int w) : file(f), wide(w) {}
     const juce::File file;
+    const int wide;
     ClipPlayer* owner = nullptr;  // message thread only
     std::thread worker;
     std::mutex lock;
@@ -1418,7 +1421,7 @@ struct ClipPlayer::Impl
             || FAILED(r->GetPresentationAttribute((DWORD) MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &len))) return false;
         size = { (int) w, (int) h };
         seconds = (double) len.uhVal.QuadPart / (double) kSecond;
-        const double k = std::min(1.0, 640.0 / std::max(w, h));
+        const double k = std::min(1.0, (double) wide / std::max(w, h));
         shown = { juce::roundToInt(w * k / 2) * 2, juce::roundToInt(h * k / 2) * 2 };
         r->SetStreamSelection((DWORD) MF_SOURCE_READER_ALL_STREAMS, FALSE);
         return SUCCEEDED(r->SetStreamSelection(video, TRUE)) && SUCCEEDED(r->SetCurrentMediaType(video, nullptr, nv12Type(shown.x, shown.y).Get()));
@@ -1448,7 +1451,7 @@ struct ClipPlayer::Impl
     }
 };
 
-ClipPlayer::ClipPlayer(const juce::File& f) : impl(std::make_shared<Impl>(f))
+ClipPlayer::ClipPlayer(const juce::File& f, int wide) : impl(std::make_shared<Impl>(f, wide))
 {
     impl->owner = this;
     impl->worker = std::thread([i = impl.get(), w = std::weak_ptr<Impl>(impl)] { if (auto self = w.lock()) i->run(std::move(self)); });
@@ -1885,7 +1888,7 @@ bool Recorder::heard() { const juce::File f(juce::SystemStats::getEnvironmentVar
 juce::String Recorder::device() const { return impl->device; }
 juce::String Recorder::encoder() const { return impl->running ? "NVIDIA H.264 Encoder MFT" : ""; }
 juce::String Recorder::error() const { return {}; }
-void Recorder::save(const juce::File& f, std::function<void(bool)> done) { f.create(); juce::MessageManager::callAsync([done] { done(true); }); }
+void Recorder::save(const juce::File& f, std::function<void(bool)> done, int) { f.create(); juce::MessageManager::callAsync([done] { done(true); }); }
 bool shrinkClip(const juce::File& from, const juce::File& to, juce::int64, double& seconds, int) { seconds = 30; return from.copyFileTo(to); }
 bool filterClip(const juce::File& from, const juce::File& to, const Reel& how)
 {
@@ -1911,7 +1914,7 @@ struct ClipPlayer::Impl : juce::Timer
         const double t = playing ? cut.source(owner.position()) : wanted;
         if (!playing) stopTimer();
         const int w = 1100, x = (int) (t * 5);
-        auto img = scene.getClippedImage({ x, 40, w, w * 9 / 16 }).rescaled(640, 360).convertedToFormat(juce::Image::RGB);
+        auto img = scene.getClippedImage({ x, 40, w, w * 9 / 16 }).rescaled(wide, wide * 9 / 16).convertedToFormat(juce::Image::RGB);
         if (filter)
         {
             juce::Image::BitmapData d(img, juce::Image::BitmapData::readWrite);
@@ -1925,8 +1928,9 @@ struct ClipPlayer::Impl : juce::Timer
         }
         if (owner.onPicture) owner.onPicture(img);
     }
-    explicit Impl(ClipPlayer& o) : owner(o) {}
+    Impl(ClipPlayer& o, int w) : owner(o), wide(w) {}
     ClipPlayer& owner;
+    const int wide;
     juce::Image scene = juce::ImageFileFormat::loadFrom(BinaryData::rust_jour_jpg, (size_t) BinaryData::rust_jour_jpgSize);
     std::vector<int16_t> sound;
     std::shared_ptr<const Table> filter;
@@ -1934,7 +1938,7 @@ struct ClipPlayer::Impl : juce::Timer
     bool playing = false;
     double wanted = 0, startedAt = 0, started = 0;
 };
-ClipPlayer::ClipPlayer(const juce::File&) : impl(std::make_shared<Impl>(*this))
+ClipPlayer::ClipPlayer(const juce::File&, int wide) : impl(std::make_shared<Impl>(*this, wide))
 {
     juce::Random r(3);
     for (int i = 0; i < kRate * 30; ++i)

@@ -66,6 +66,17 @@ inline std::vector<Moment> moments(const std::vector<int16_t>& pcm, double secon
     return out;
 }
 
+// What a player just killed wants to see again: the last strong moment of the last seconds, about as strong as the strongest, slowed
+inline Cut killCut(const std::vector<int16_t>& pcm, double seconds)
+{
+    const auto all = moments(pcm, seconds);
+    double at = std::max(0.0, seconds - 2.5);
+    float strongest = 0;
+    for (auto& m : all)
+        if (m.force > 0 && m.at > seconds - 14 && (strongest == 0 || (m.at > at && m.force > strongest - 5))) { at = m.at; strongest = std::max(strongest, m.force); }
+    return { std::max(0.0, at - 3.5), std::min(seconds, at + 2), at - 0.7, at + 0.7, 0.35 };
+}
+
 // ---------------------------------------------------------------- The music
 
 struct Beat { double length = 0.46, first = 0; };  // seconds from one beat to the next, and the first beat of a bar

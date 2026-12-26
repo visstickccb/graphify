@@ -860,6 +860,7 @@ MainComponent::MainComponent()
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
     clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
     clipsPage->onSave = [this] { saveClip(); };
+    clipsPage->onReplay = [this] { replay(); };
     clipsPage->ear.onWord = [this](const juce::String&) { if (clipsPage->wordView == nullptr) saveClip(); };
     clipsPage->onLongest = [this] { askPremium(tx("Les clips de 3 minutes sont réservés aux Boosters et au Premium."), 1); };
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
@@ -1413,10 +1414,10 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::again, "Killcam", tx("Tu meurs ? Appuie sur F11 : tes dernières secondes repassent au ralenti, par-dessus le jeu."), tx("Voir mes clips"), [this] { selectTab(6); } },
             { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
             { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } },
-            { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } },
-            { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } } }
+            { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1713,21 +1714,23 @@ void MainComponent::scale(const juce::String& device)
 void MainComponent::updateRecorder()
 {
     auto& p = *clipsPage;
-    const auto key = [this] { return keysPage->keys.count("clip") ? keysPage->keys.at("clip").toUpperCase() : juce::String(); };
+    const auto with = [this](const juce::String& name, const char* id) { const auto k = keysPage->keys.find(id); return k == keysPage->keys.end() ? name : name + "  (" + k->second.toUpperCase() + ")"; };
     if (!p.on.getToggleState() || barred || fpsQuit != nullptr)
     {
         if (recorder.isRunning() || recording.seconds > 0) recorder.stop();
         recording.seconds = 0;
         p.ear.rest(true);
         p.save.setEnabled(false);
+        p.again.setEnabled(false);
         p.say(fpsQuit != nullptr ? tx("En pause pendant le test FPS.") : tx("Arrêté : rien n'est capturé."), false);
         return;
     }
-    if (!props->getBoolValue("clipKeyGiven", false))  // F8 to start with, unless it is taken
+    for (auto& [id, first] : std::initializer_list<std::pair<juce::String, juce::String>> { { "clip", "F8" }, { "killcam", "F11" } })  // to start with, unless it is taken
     {
-        props->setValue("clipKeyGiven", true);
-        const bool taken = std::any_of(keysPage->keys.begin(), keysPage->keys.end(), [](auto& k) { return k.second == "F8"; });
-        if (!taken && keysPage->keys.count("clip") == 0) { keysPage->keys["clip"] = "F8"; save(); }
+        if (props->getBoolValue(id + "KeyGiven", false)) continue;
+        props->setValue(id + "KeyGiven", true);
+        const bool taken = std::any_of(keysPage->keys.begin(), keysPage->keys.end(), [&first = first](auto& k) { return k.second == first; });
+        if (!taken && keysPage->keys.count(id) == 0) { keysPage->keys[id] = first; save(); }
     }
     const auto screen = p.screen();
     if (!recorder.isRunning() && recording.seconds > 0 && recorderFailed.isEmpty())
@@ -1745,10 +1748,12 @@ void MainComponent::updateRecorder()
     p.ear.rest(wait || !recorder.isRunning());
     // A shout or a fight: five more seconds, then the clip is kept; the next one starts where it ends
     const auto now = juce::Time::getMillisecondCounter();
-    if (recorder.heard() && autoAt == 0 && now >= autoFree) autoAt = now + 5000;
+    if (recorder.heard() && autoAt == 0 && now >= autoFree && killcam == nullptr) autoAt = now + 5000;
     if (autoAt != 0 && now >= autoAt) saveClip(true);
     p.save.setEnabled(recorder.isRunning());
-    p.save.setButtonText(key().isEmpty() ? juce::String(tx("Sauver le clip")) : tx("Sauver le clip  (") + key() + ")");
+    p.again.setEnabled(recorder.isRunning());
+    p.save.setButtonText(with(tx("Sauver le clip"), "clip"));
+    p.again.setButtonText(with("Killcam", "killcam"));
     if (recorderFailed.isNotEmpty()) p.say(recorderFailed, true);
     else p.say((wait ? tx("Prêt : ça démarre quand un jeu passe en plein écran.") : tx("Enregistre les ") + juce::String(p.s.seconds) + tx(" dernières secondes."))
                + "\n" + juce::String(vv::clipMemory(p.s.seconds, p.s.height, p.s.fps)) + tx(" Mo de mémoire au plus")
@@ -1776,6 +1781,27 @@ void MainComponent::saveClip(bool alone)
         else if (self->isShowing()) self->dialog("Clip", tx("Rien à enregistrer pour l'instant : joue quelques secondes d'abord. Si ça continue, vérifie la place sur ton disque."), { "OK" });
         if (self->tab == 6) self->clipsPage->refresh();
     });
+}
+
+// The last seconds again, over the game. Again: it closes
+void MainComponent::replay()
+{
+    if (killcam != nullptr) { killcam->leave(); return; }
+    if (!recorder.isRunning()) { tell("killcam", tx("Clips arrêtés : active-les dans VX Optic")); return; }
+    const auto file = juce::File::createTempFile(".mp4");
+    juce::Component::SafePointer<MainComponent> self(this);
+    recorder.save(file, [self, file](bool ok)
+    {
+        if (self == nullptr || !ok || self->killcam != nullptr)
+        {
+            file.deleteFile();
+            if (self != nullptr && !ok) self->tell("killcam", tx("Rien à revoir pour l'instant"));
+            return;
+        }
+        const auto& keys = self->keysPage->keys;
+        self->killcam = std::make_unique<ui::Killcam>(file, keys.count("killcam") ? keys.at("killcam").toUpperCase() : juce::String());
+        self->killcam->onEnd = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->killcam = nullptr; }); };
+    }, 16);
 }
 
 void MainComponent::colouredClip(const juce::String& line)
@@ -2993,6 +3019,7 @@ void MainComponent::find()
     using P = ui::PerformancePage;
     auto side = [this](int which) { return [this, which] { selectTab(4); performancePage->show(which); }; };
     add("Best-of", "Clips", tx("montage vidéo tiktok musique rythme edit compilation meilleurs moments"), "video", [this] { selectTab(6); bestOf(); });
+    add("Killcam", "Clips", tx("mort revoir ralenti replay tué"), "play", [this] { selectTab(6); replay(); });
     add(tx("Mot magique"), "Clips", tx("voix micro parler dire mot sauver le clip"), "mic", [this] { selectTab(6); clipsPage->openWord(); });
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
     add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));
@@ -3351,6 +3378,7 @@ std::vector<ui::Deed> MainComponent::deeds() const
         { "less", tx("Plus doux"), tx("Intensité ") + juce::String(juce::roundToInt(strengthOf(selected) * 100.0f)) + " %", "down", juce::Colour(0xffb3a1ff) },
         { "last", tx("Profil précédent"), tx(names().contains(previous) ? previous : customName()), "back", juce::Colour(0xff7fd0ff) },
         { "clip", tx("Sauver le clip"), tx("Garder ce moment"), "clip", juce::Colour(0xffff7ac0), recorder.isRunning() },
+        { "killcam", "Killcam", tx("Revoir au ralenti"), "play", juce::Colour(0xffff5c6c), killcam != nullptr },
         { "fps", tx("Test FPS"), fpsQuit != nullptr ? tx("Arrêter") : tx("20 secondes"), "gauge", juce::Colour(0xff5fd0c5), fpsQuit != nullptr },
         { "cross", tx("Réticule"), aims ? tx("Cacher") : tx("Afficher"), "cross", juce::Colour(0xff5ee6a8), aims } };
     for (auto& n : names())
@@ -3486,6 +3514,7 @@ void MainComponent::act(const juce::String& id)
         if (recorder.isRunning()) saveClip();
         else tell(id, tx("Clips arrêtés : active-les dans VX Optic"));
     }
+    else if (id == "killcam") replay();
     else if (id == "fps") askFps();
     else if (id.startsWith("x:"))
     {

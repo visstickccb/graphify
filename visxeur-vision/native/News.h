@@ -12,7 +12,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best, again };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -44,6 +44,7 @@ struct NewsPage : juce::Component
     void forget()
     {
         eyes = video = game = whole = air = {};
+        death = {};
         rough = liked = nightPicture = {};
         cards_ = {};
         marks.clear();
@@ -125,7 +126,7 @@ private:
         const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
         const bool whole_ = has(strength_) || has(potato) || has(update) || has(cross);
         juce::Image rust;
-        if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum) || has(best)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
+        if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum) || has(best) || has(again)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
         auto pair = [&](int w, int h, float across)
         {
             const auto evening = nightfall(part(rust, w, h, across), 0.72f);
@@ -147,6 +148,7 @@ private:
             const auto tunnel = load(BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize);
             shots = { part(rust, p.getWidth(), p.getHeight(), 0.6f), with(part(tunnel, p.getWidth(), p.getHeight(), 0.5f), vivid), part(rust, p.getWidth(), p.getHeight(), 0.1f), part(rust, p.getWidth(), p.getHeight(), 0.95f) };
         }
+        if (has(again)) death = part(rust, a.getWidth() - 36, (a.getWidth() - 36) * 9 / 16, 0.6f);
         if (has(look))
         {
             const int w = a.getWidth() - 32, h = a.getHeight() / 2 - 22;
@@ -366,6 +368,43 @@ private:
             g.drawImage(shots[(size_t) (all / shot) % shots.size()], p.withSizeKeepingCentre(p.getWidth() * k, p.getHeight() * k));
             g.setColour(juce::Colours::white.withAlpha(vv::flashAt(since)));
             g.fillRect(p);
+        }
+        else if (i == again)  // the last seconds again, slowed on the shot
+        {
+            const double at = std::fmod(now(), 5.2);  // of these, 1.4 to 4 are slowed
+            const bool slowed = at > 1.4 && at < 4.0;
+            const juce::Colour red(0xffff5c6c);
+            const auto p = a.withSizeKeepingCentre((float) death.getWidth() + 6.0f, (float) death.getHeight() + 43.0f);
+            juce::Path screen;
+            screen.addRoundedRectangle(p, corner(14.0f));
+            boxShadow(g, p, 14.0f, 0.5f, 20, 6);
+            juce::Graphics::ScopedSaveState s(g);
+            g.reduceClipRegion(screen);
+            g.setColour(slowed ? red : juce::Colour(0xff121419));
+            g.fillRect(p);
+            const auto pic = p.withTrimmedBottom(40.0f).reduced(3.0f, 0.0f).withTrimmedTop(3.0f);
+            {
+                juce::Graphics::ScopedSaveState t_(g);
+                g.reduceClipRegion(pic.toNearestInt());
+                const float k = 1.04f + 0.05f * (float) (slowed ? 1.4 + (at - 1.4) * 0.35 : at > 4 ? at - 1.69 : at);
+                g.drawImage(death, pic.withSizeKeepingCentre(pic.getWidth() * k, pic.getHeight() * k));
+            }
+            auto line = p.withTop(pic.getBottom());
+            g.setColour(juce::Colour(0xff121419));
+            g.fillRect(line);
+            line = line.reduced(14.0f, 0.0f);
+            g.setColour(red.withAlpha(0.55f + 0.45f * (float) std::cos(at * 6.0)));
+            g.fillEllipse(line.removeFromLeft(9.0f).withSizeKeepingCentre(9.0f, 9.0f));
+            g.setColour(text);
+            g.setFont(font(13.5f, true));
+            g.drawText("KILLCAM", line.withTrimmedLeft(8.0f), juce::Justification::centredLeft, false);
+            const auto bar = line.withTrimmedLeft(86.0f).withSizeKeepingCentre(line.getWidth() - 86.0f, 4.0f);
+            g.setColour(juce::Colours::white.withAlpha(0.14f));
+            g.fillRoundedRectangle(bar, 2.0f);
+            g.setColour(red.withAlpha(0.45f));
+            g.fillRect(bar.withLeft(bar.getX() + bar.getWidth() * (float) (1.4 / 5.2)).withRight(bar.getX() + bar.getWidth() * (float) (4 / 5.2)));
+            g.setColour(slowed ? red : text);
+            g.fillRoundedRectangle(bar.withWidth(juce::jmax(4.0f, bar.getWidth() * (float) (at / 5.2))), 2.0f);
         }
         else if (i == word)  // a word said three times, then it does the job
         {
@@ -683,6 +722,7 @@ private:
     NightScene night;
     juce::Image nightPicture;
     std::vector<juce::Image> shots;  // of the best-of
+    juce::Image death;               // seen again
     juce::Random dice;
     WheelLook turn;
     double hidden = 0;

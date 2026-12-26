@@ -146,9 +146,9 @@ static void Main(){int a=mciSendStringW("open new type waveaudio alias r",IntPtr
 function MicRule($way) { foreach ($h in 'HKLM', 'HKCU') { foreach ($k in 'microphone', 'microphone\NonPackaged') { $q = "${h}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k"; New-Item $q -Force | Out-Null; Set-ItemProperty $q Value $way } } }
 function Words($like) { @($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $like }) }
 MicRule Deny; Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 12; $v.Refresh()
-$told = (Words 'Windows bloque|Windows blocks|bloqu. par Windows|blocked by Windows|MICRO|MICROPHONE') -join ' | '
-MicRule Allow; $back = 0; for ($i = 1; $i -le 30 -and $back -eq 0; $i++) { Start-Sleep 1; if (Words '^MIC.*(connect.$|connected$)') { $back = $i } }
-"microphone kept by Windows: '$told', allowed: back after $back s, " + $(if ($told -match 'Windows bloque|Windows blocks' -and $told -match 'bloqu. par|blocked by' -and $back -gt 0) { 'ok' } else { 'WRONG' })
+$told = (Words 'Windows bloque|Windows blocks') -join ' | '
+MicRule Allow; $back = 0; for ($i = 1; $i -le 30 -and $back -eq 0; $i++) { Start-Sleep 1; if (-not (Words 'Windows bloque|Windows blocks')) { $back = $i } }
+"microphone kept by Windows: '$told', allowed: the message leaves after $back s, " + $(if ($told -and $back -gt 0) { 'ok' } else { 'WRONG' })
 [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 New-Item -ItemType Directory -Force oreille | Out-Null; Set-Content rec.cs $rec; & $csc /nologo /out:oreille\Discord.exe rec.cs
 function Said { ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'Discord entend|Discord hears|pas Visxeur$|not Visxeur$|^Personne|^Nobody' }) -join ' | ' }

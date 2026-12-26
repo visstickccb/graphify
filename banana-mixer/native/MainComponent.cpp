@@ -2307,7 +2307,15 @@ void MainComponent::askEars()
 // Windows' privacy settings: said once, with the button that opens them. Allowed again, the microphone comes back at the next look
 void MainComponent::micBarred(bool now)
 {
-    if (!now) { if (std::exchange(micBar, 0) > 0) lost = 0; return; }
+    if (!now)
+    {
+        const int was = std::exchange(micBar, 0);
+        if (was > 0) lost = 0;
+        if (was < 2) return;
+        bubble.say(juce::Colour(0xff5ee6a8), [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, tx("Micro autorisé par Windows"), 2500);
+        if (auto* d = juce::Component::getCurrentlyModalComponent(); d != nullptr && d->getName() == tx("Windows bloque ton micro")) d->exitModalState(0);
+        return;
+    }
     micBar = juce::jmax(1, micBar);
     if (!isShowing() && micBar == 1)
     {

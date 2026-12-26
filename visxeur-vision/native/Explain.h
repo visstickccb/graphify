@@ -22,7 +22,7 @@ inline const Explained& explained(int tab)
           "« Remettre celui d'avant » te rend ta flèche d'origine quand tu veux." },
         { 6, "Clips", "Garde les dernières secondes de ta partie. Quand il se passe un truc, tu les enregistres.",
           { "Allume « Enregistrement des clips ».", "Joue normalement.", "Une belle action ? Appuie sur ta touche de clip, ou sur « Sauver le clip »." },
-          "« Mot magique » : dis ton mot, et le clip est sauvé. « Monter un best-of » : l'appli coupe tes clips sur le rythme d'une musique, toute seule." },
+          "« Killcam » : tes dernières secondes repassent au ralenti, par-dessus le jeu. « Mot magique » : dis ton mot, et le clip est sauvé. « Monter un best-of » : l'appli coupe tes clips sur le rythme d'une musique, toute seule." },
         { 8, "Live", "Montre ton filtre à tes viewers. Sans ça, un logiciel de live filme le jeu sans tes couleurs.",
           { "Clique sur « Ouvrir VX Live ».", "Dans ton logiciel de live, ajoute une « Capture de fenêtre » et choisis « VX Live ».", "Retire l'ancienne capture du jeu. C'est tout." },
           "L'image se fige en live ? Mets ton jeu en « plein écran fenêtré »." },

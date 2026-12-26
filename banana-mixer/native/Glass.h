@@ -28,6 +28,7 @@ struct GlassDialog : juce::Component
     GlassDialog(juce::Component& host, const juce::String& title, const juce::String& message,
                 const juce::StringArray& buttons, const Fields& fields)
     {
+        setName(title);
         // Frosted backdrop: shrink, blur, and draw it back stretched (cheap, and smoother than a full-size blur)
         const auto snap = host.createComponentSnapshot(host.getLocalBounds(), true, 1.0f);
         frosted = snap.rescaled(juce::jmax(1, snap.getWidth() / 8), juce::jmax(1, snap.getHeight() / 8), juce::Graphics::mediumResamplingQuality);

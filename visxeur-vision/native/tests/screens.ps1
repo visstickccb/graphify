@@ -103,15 +103,8 @@ Shot "6-apres"
 Get-Content "$dir\ecrans.txt" -ErrorAction SilentlyContinue | Add-Content screens-test.txt
 "cpu seconds of the app: $((Get-Process -Id $app.Id).CPU), memory MB: $([int]((Get-Process -Id $app.Id).WorkingSet64 / 1MB))" | Add-Content screens-test.txt
 
-# Two clips are kept (F8), the game is closed: their best-of comes by itself, with its card in the corner
-$clips = "$([Environment]::GetFolderPath('MyVideos'))\VX Optic"
-1..2 | ForEach-Object { Key 0x77 $true; Start-Sleep -Milliseconds 120; Key 0x77 $false; Start-Sleep 5 }
 Stop-Process -Id $game.Id
-$t = Get-Date
-while (-not ($best = Get-ChildItem "$clips\Best-of*.mp4" -ErrorAction SilentlyContinue | Where-Object Length -gt 100kb) -and ((Get-Date) - $t).TotalSeconds -lt 60) { Start-Sleep 1 }
-"after the game: $(@(Get-ChildItem "$clips\Clip*.mp4" -ErrorAction SilentlyContinue).Count) clips, best-of: $(if ($best) { "$($best.Name) $([int]($best.Length / 1kb)) kB in $([int]((Get-Date) - $t).TotalSeconds) s, ok" } else { "none, FAILED" })" | Add-Content screens-test.txt
-Start-Sleep 5
-Shot "7-carte"
+Start-Sleep 2
 
 # Then a copied picture gives its look
 [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))

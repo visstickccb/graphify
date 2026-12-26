@@ -311,6 +311,8 @@ int main()
         if (i > 13 * 60) assert(held >= 10 * kSecond && held < 12 * kSecond + kSecond / 10);
     }
     assert(b.game.size() < 60 * 14);
+    b.drop(b.video.back().t - 4 * kSecond);  // a part of it only
+    assert(b.video.front().key && b.video.back().t - b.video.front().t >= 4 * kSecond && b.video.back().t - b.video.front().t < 7 * kSecond && b.game.size() < 60 * 8);
 
     // Sound: pieces that wobble by a few ms are joined without a hole, real silence stays, two sources add up without wrapping
     std::deque<Sound> one { { 0, piece }, { kSecond / 60 + 20000, piece }, { kSecond / 2, piece } }, loud;
@@ -786,6 +788,14 @@ int main()
         auto m = moments(clip, 30);
         assert(m.size() >= 2 && std::abs(m[0].at - 21) < 0.3 && std::abs(m[1].at - 8) < 0.3 && m[0].force > m[1].force);
         assert(moments(quiet(30), 30).size() == 1 && moments({}, 12)[0].at == 8 && moments({}, 2)[0].at == 0);  // nothing stands out: just before the end
+
+        const auto kill = killCut(clip, 30);  // the shots at 21 s, not the weaker ones at 8 s: before, slowed, and a little after
+        assert(std::abs(kill.start - 17.5) < 0.3 && std::abs(kill.end - 23) < 0.3 && kill.source(kill.length() / 2) > 19 && std::abs(kill.length() - (5.5 + 1.4 / 0.35 - 1.4)) < 0.01);
+        auto twice = quiet(20);  // two fights as loud as each other: the last one killed
+        shoot(twice, 9, 0.6, 9000);
+        shoot(twice, 16, 0.6, 8000);
+        assert(std::abs(killCut(twice, 20).slowFrom - 15.3) < 0.3);
+        for (double s : { 0.0, 1.0, 4.0, 20.0 }) { const auto c = killCut({}, s); assert(c.start >= 0 && c.end <= s && c.end >= c.start && c.length() < 9); }
 
         const auto own = ownMusic(60);
         assert(std::abs(beatOf(own).length - kOwnBeat) < 0.0005);
