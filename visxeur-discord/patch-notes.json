@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.8.1",
+  "fichier": "v2.8.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.8.1\n- **⚡ Plus rapide** : l'appli s'ouvre plus vite, et changer de micro ou de casque ne la fige plus\n- **Réparé** : quand Windows refuse d'ouvrir ton micro, l'appli reste fluide pendant qu'elle réessaie\n- Si l'appli plante, le rapport dit maintenant où exactement : c'est réparé plus vite"
+  ]
+ },
+ {
   "id": "audio-2.8.0",
   "fichier": "v2.8.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

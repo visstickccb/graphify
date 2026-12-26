@@ -44,12 +44,18 @@ public static class Robot {
     foreach (var k in keys.Reverse()) keybd_event(k, (byte) MapVirtualKeyW(k, 0), 2, UIntPtr.Zero);
   }
   static readonly Dictionary<int, string> where = new Dictionary<int, string>();
-  // What the window's thread is doing: the return addresses found on its stack, as "file+0x..." (tests/crash.py gives them names)
-  static string Stack(IntPtr h) {
-    uint pid; var t = OpenThread(0x4A, false, GetWindowThreadProcessId(h, out pid)); if (t == IntPtr.Zero) return "";
+  // What the window's thread is doing, then our own threads: one of them may be what it waits for
+  static string Stacks(IntPtr h) {
+    uint pid, mine = GetWindowThreadProcessId(h, out pid); var said = new StringBuilder(Stack(mine)); var exe = Path.GetFileName(app.MainModule.FileName) + "+"; app.Refresh();
+    foreach (ProcessThread t in app.Threads) { if ((uint) t.Id == mine) continue; var s = Stack((uint) t.Id); if (s.Contains(exe)) said.AppendLine("      -- another thread").Append(string.Join("", s.Split('\n').Take(16).Select(l => l + "\n"))); }
+    return said.ToString();
+  }
+  // The return addresses found on a thread's stack, as "file+0x..." (tests/crash.py gives them names)
+  static string Stack(uint id) {
+    var t = OpenThread(0x4A, false, id); if (t == IntPtr.Zero) return "";
     var raw = Marshal.AllocHGlobal(1232 + 16); var c = new IntPtr((raw.ToInt64() + 15) & ~15L); for (int i = 0; i < 1232; i += 4) Marshal.WriteInt32(c, i, 0); Marshal.WriteInt32(c, 0x30, 0x100003);
     SuspendThread(t); bool ok = GetThreadContext(t, c); long at = Marshal.ReadInt64(c, 0x98), now = Marshal.ReadInt64(c, 0xF8); var stack = new byte[32768]; IntPtr got;
-    if (ok) for (int i = 0; i < stack.Length; i += 4096) { var page = new byte[4096]; if (ReadProcessMemory(app.Handle, new IntPtr(at + i), page, new IntPtr(4096), out got)) page.CopyTo(stack, i); }
+    if (ok) for (int i = 0; i < stack.Length; i += 256) { var part = new byte[256]; if (!ReadProcessMemory(app.Handle, new IntPtr(at + i), part, new IntPtr(256), out got)) break; part.CopyTo(stack, i); }
     ResumeThread(t); CloseHandle(t); Marshal.FreeHGlobal(raw); if (!ok) return "";
     var files = app.Modules.Cast<ProcessModule>().Select(m => new { m.ModuleName, from = m.BaseAddress.ToInt64(), to = m.BaseAddress.ToInt64() + m.ModuleMemorySize }).ToList(); var said = new StringBuilder(); int shown = 0;
     for (int i = -8; i < stack.Length && shown < 70; i += 8) {
@@ -63,7 +69,7 @@ public static class Robot {
     while (true) {
       var h = main; int at = step; IntPtr r; var t = Stopwatch.StartNew();
       if (h != IntPtr.Zero && SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 300, out r) == IntPtr.Zero && !app.HasExited) {
-        try { var s = Stack(h); lock (frozen) where[at] = s; } catch (Exception e) { lock (frozen) where[at] = e.Message; }
+        try { var s = Stacks(h); lock (frozen) where[at] = s; } catch (Exception e) { lock (frozen) where[at] = e.Message; }
         SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 15000, out r);
       }
       if (t.ElapsedMilliseconds > 250) lock (frozen) frozen[at] = t.ElapsedMilliseconds;
