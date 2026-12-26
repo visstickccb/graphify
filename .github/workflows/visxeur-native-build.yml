@@ -41,6 +41,14 @@ jobs:
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "voice test: no answer" }
           Get-Content voice-test.txt
           if ($p.ExitCode -ne 0) { throw "voice test failed" }
+      # Real voices: the magic word of one person is recognised, their other words are not. Also stops a release whose network has learnt nothing
+      - name: Words test
+        shell: pwsh
+        run: |
+          $p = Start-Process out\VisxeurAudio.exe "--words-test banana-mixer\native\tests\words.ul" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "words test: no answer" }
+          Get-Content words-test.txt
+          if ($p.ExitCode -ne 0) { throw "words test failed" }
       - name: Trial on this Windows, with a virtual sound card
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}
         shell: pwsh
