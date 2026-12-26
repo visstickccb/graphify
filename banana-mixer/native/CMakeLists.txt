@@ -8,6 +8,17 @@ FetchContent_Declare(juce
     GIT_TAG 8.0.4
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(juce)
+# Each time a sound device opens, JUCE asks Windows about 3 to 64 channels in every rate and format: some 5,000 questions, up to
+# 1.5 s of frozen window. Visxeur uses two channels
+set(WASAPI ${juce_SOURCE_DIR}/modules/juce_audio_devices/native/juce_WASAPI_windows.cpp)
+file(READ ${WASAPI} code)
+if(NOT code MATCHES "maxNumChannelsToQuery = 2;")
+    string(REPLACE "static_cast<int> (AudioChannelSet::maxChannelsOfNamedLayout)" "2" code "${code}")
+    if(NOT code MATCHES "maxNumChannelsToQuery = 2;")
+        message(FATAL_ERROR "JUCE changed: queryMaxNumChannels is not where it was")
+    endif()
+    file(WRITE ${WASAPI} "${code}")
+endif()
 
 # RNNoise v0.1.1 (Xiph, BSD-3, model weights included) for the antibruit. It has no CMake build and uses C99
 # variable-length arrays that MSVC lacks: the five VLAs get a fixed size (largest real length is 1728).
