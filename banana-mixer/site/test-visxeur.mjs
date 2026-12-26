@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\nexport { vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\nexport { vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -903,6 +903,20 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const [ri, png] = await page("/visxeur/reticule.png?c=VXC1-0.12"); assert.deepEqual([ri.status, ...png.slice(0, 4)], [200, 137, 80, 78, 71]);
   assert.equal((await page("/visxeur/reticule.png?c=x"))[0].status, 404);
   assert.ok((await mod.vxPanel(env)).visites.at(-1).reticule >= 3, "visits are counted");
+}
+{ // Sensitivity: the known ratios between games, and advice only when a sensitivity really is faster
+  const M = mod.vxSensi(), dans = (de, s, vers, fov = 90) => M.arrondir(vers, s * M.tour(de, fov) / M.tour(vers, fov));
+  assert.deepEqual([dans(0, 0.4, 1), dans(1, 1, 0), dans(0, 0.4, 3), dans(1, 1, 2), dans(1, 1.5, 2, 75), dans(1, 1, 7), dans(1, 1, 5)], [1.27, 0.314, 5, 0.163, 0.293, 4, 3.33]);
+  assert.equal(M.cm(0.4 * M.tour(0, 90), 800).toFixed(1), "40.8");
+  const tirs = (temps) => M.PAS.flatMap((x) => Array.from({ length: 12 }, (_, k) => ({ x, cible: k, t: temps(x, k) * (1 + ((k * 7 + x * 10) % 5 - 2) / 25) })));
+  const c = M.conseil(tirs((x, k) => 600 + k * 20 + 200 * (x + 0.5) ** 2));
+  assert.ok(c && Math.abs(c.x + 0.5) < 0.2 && c.gain > 0.03 && c.gain < 0.15, JSON.stringify(c));
+  assert.equal(M.conseil(tirs((x, k) => 600 + k * 20 + 200 * x * x)), null, "already the best one");
+  assert.equal(M.conseil(tirs(() => 600)), null); assert.equal(M.conseil([]), null);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin); return (await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u)).text(); };
+  const [f, e, m] = [await page("/visxeur/sensi?t=640"), await page("/visxeur/sens"), await page("/visxeur/sensi?t=%3Cb%3E")];
+  assert.ok(f.includes("640 ms par cible. Et toi ?") && e.includes('lang="en"') && !m.includes("<b>\"") && !m.includes("NaN") && [f, e].every((h) => !/undefined|\[object/.test(h.split("<script>")[0])));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).sensi, 3);
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

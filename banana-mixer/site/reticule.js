@@ -205,7 +205,7 @@ const VX_RETICULE = {
   apercu: ["Ton réticule, dans tous tes jeux", "Your crosshair, in every game"],
   recu: ["Je te passe mon réticule", "Here's my crosshair"],
   resume: ["Colle un code Valorant ou CS2, même un vieux code CSGO-, et prends-le pour l'autre jeu. Gratuit, sans compte.", "Paste a Valorant or CS2 code, even an old CSGO- one, and take it to the other game. Free, no account."],
-  telecharger: ["Télécharger", "Download"], defi: ["Défi", "Challenge"], langue: ["English", "Français"],
+  telecharger: ["Télécharger", "Download"], sensi: ["Sensi", "Sens"], langue: ["English", "Français"],
   h1: ["Ton réticule, dans tous tes jeux.", "Your crosshair, in every game."],
   intro: ["Colle le code d'un jeu, prends celui de l'autre.", "Paste one game's code, take the other's."],
   colle: ["Un code Valorant, CS2, ou un vieux CSGO-…", "A Valorant or CS2 code, or an old CSGO-…"],
@@ -248,7 +248,7 @@ async function vxReticule(env, request, url) {
     "<title>" + x.titre + "</title>" + apercu + '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a id="langue" href="' + adresses[1 - en] + suite + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/defi">' + x.defi + '</a><a href="/visxeur/telecharger">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a id="langue" href="' + adresses[1 - en] + suite + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["sensi", "sens"][en] + '">' + x.sensi + '</a><a href="/visxeur/telecharger">' + x.telecharger + "</a></nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<form id="coller"><input id="code" aria-label="' + x.colle + '" placeholder="' + x.colle + '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600"><button>' + x.lire + '</button></form><p id="dit" role="status"></p>' +
     '<div class="atelier"><div><div class="scene" id="scene"><canvas id="grand" role="img" aria-label="' + x.apercu + '"></canvas></div><p class="legende">' + x.reelle + '</p><div class="fonds" id="fonds">' +
@@ -389,5 +389,5 @@ const VX_CSS_RETICULE = [
   "#partager{height:52px;margin-top:8px;background:var(--creux);color:var(--t)}button:hover{filter:brightness(1.1)}",
   ".questions{max-width:680px;margin:56px 0 72px}h3{margin:26px 0 4px;font-size:18px}.questions p{margin:0;color:var(--d)}",
   "@media(max-width:900px){.atelier{grid-template-columns:minmax(0,1fr)}.scene{height:300px}}",
-  "@media(max-width:620px){header,main{padding:0 16px}nav{gap:16px;font-size:15px}h1{margin-top:20px}.fonds{gap:8px}.fonds span{height:68px}.sortie{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.sortie code{grid-column:1/3;grid-row:2}#coller button{padding:0 18px}}",
+  "@media(max-width:620px){header,main{padding:0 16px}nav{gap:16px;font-size:15px}h1{margin-top:20px}.fonds{gap:8px}.fonds span{height:68px}.sortie{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.sortie code{grid-column:1/3;grid-row:2}#coller button{padding:0 18px}}@media(max-width:380px){nav{gap:12px;font-size:14px}}",
 ].join("");
