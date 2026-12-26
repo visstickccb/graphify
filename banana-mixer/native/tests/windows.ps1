@@ -28,18 +28,23 @@ function Press($b) { if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePa
 Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxDiscord" val="essai"/></PROPERTIES>'
 $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 5
 $pressed = Press (Button $v 'Installer', 'Install'); $t = Get-Date; $took = -1
+$voice = 'deviceType="Windows Audio" audioOutputDeviceName="(?!CABLE In 16)([^"]*VB-Audio Virtual Cable[^"]*)"'  # "CABLE Input", or "Speakers" until Windows restarts
 $said = ''; "  Windows' sound: $((Get-Service Audiosrv).Status)"
 while (((Get-Date) - $t).TotalSeconds -lt 90) {
   $now = ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name, $_.Current.HelpText } | Where-Object { $_ }) -join ' | '
   if ($now -ne $said) { $said = $now; "  $('{0:N1}' -f ((Get-Date) - $t).TotalSeconds) s: $now" }
-  if (Select-String "$dir\VisxeurAudio.settings" -Pattern 'audioOutputDeviceName="CABLE Input' -Quiet) { $took = ((Get-Date) - $t).TotalSeconds; break }; Start-Sleep -Milliseconds 500 }
+  if (Select-String "$dir\VisxeurAudio.settings" -Pattern $voice -Quiet) { $took = ((Get-Date) - $t).TotalSeconds; break }; Start-Sleep -Milliseconds 500 }
 if ($took -lt 0) { "  Windows' sound: $((Get-Service Audiosrv).Status), installer still there: $([bool](Get-Process VBCABLE_Setup_x64 -ErrorAction Ignore))"; Get-PnpDevice -Class AudioEndpoint -ErrorAction Ignore | ForEach-Object { "  endpoint: $($_.FriendlyName) $($_.Status)" }; Get-CimInstance Win32_SoundDevice | ForEach-Object { "  card: $($_.Name) $($_.Status)" }; Select-String "$dir\VisxeurAudio.settings" -Pattern 'DEVICESETUP|audioDevices|monitorDevice' | ForEach-Object { "  $($_.Line.Trim())" } }
 Start-Sleep 2; Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $img = New-Object Drawing.Bitmap $screen.Width, $screen.Height; [Drawing.Graphics]::FromImage($img).CopyFromScreen(0, 0, 0, 0, $img.Size); $img.Save("$PWD\out\guide.png")
 $later = Press (Button $v 'Plus tard', 'Later'); Start-Sleep 1; $met = Select-String "$dir\VisxeurAudio.settings" -Pattern 'name="metSetup" val="1"' -Quiet
 [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
-"first steps: pressed $pressed, CABLE Input taken after $('{0:N1}' -f $took) s, closed $later, remembered $met, " + $(if ($pressed -and $took -ge 0 -and $later -and $met) { 'ok' } else { 'WRONG' })
+"first steps: pressed $pressed, '$((Select-String "$dir\VisxeurAudio.settings" -Pattern $voice).Matches.Groups[1].Value)' taken after $('{0:N1}' -f $took) s, closed $later, remembered $met, " + $(if ($pressed -and $took -ge 0 -and $later -and $met) { 'ok' } else { 'WRONG' })
 if ($took -lt 0) { exit 0 }  # nothing below works without it
+# Windows restarted and the cable has another name: it is found again
+$s = Get-Content "$dir\VisxeurAudio.settings" -Raw; Set-Content "$dir\VisxeurAudio.settings" ($s -replace 'audioOutputDeviceName="[^"]*"', 'audioOutputDeviceName="CABLE, before (VB-Audio Virtual Cable)"')
+$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 6; [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
+"cable renamed: $(if (Select-String "$dir\VisxeurAudio.settings" -Pattern $voice -Quiet) { 'found again, ok' } else { 'WRONG' })"
 Get-CimInstance Win32_SoundDevice | ForEach-Object { "sound card: $($_.Name) $($_.Status)" }
 
 # The sound of a video and of a 5.1 file, read by Windows alone (this Windows is a server: its media part is not always there)

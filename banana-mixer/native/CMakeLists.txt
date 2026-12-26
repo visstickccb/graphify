@@ -55,6 +55,7 @@ juce_add_binary_data(VisxeurData SOURCES assets/logo.png assets/remote.html ${SO
 target_sources(VisxeurAudio PRIVATE Main.cpp MainComponent.cpp Platform.cpp Bubble.cpp Crash.cpp)
 target_compile_definitions(VisxeurAudio PRIVATE
     VX_OPTIC_PALETTE=1 VX_ACCENT=0xffff7ac0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
+    JUCE_DIRECTSOUND=0  # it always claims one device, "Primary Sound Driver": on a PC with none yet, the app stayed on it for good
     JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1
     JUCE_APPLICATION_NAME_STRING="Visxeur Audio" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 # Source files are UTF-8 (accented French labels)

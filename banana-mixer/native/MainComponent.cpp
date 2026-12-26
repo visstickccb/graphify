@@ -1598,6 +1598,16 @@ const ui::Explained& explained(int tab)
 
 static bool sharedBool(const juce::String& key);
 
+// One end of VB-CABLE among these devices: "CABLE Input", "CABLE Output". Just installed, Windows calls the first one "Speakers (VB-Audio Virtual Cable)", in
+// its own language, until it restarts. "CABLE In 16 Ch" is another way in
+static juce::String cableEnd(const juce::StringArray& names, const char* known)
+{
+    for (const auto* k : { known, "VB-Audio Virtual Cable" })
+        for (auto& n : names)
+            if (n.containsIgnoreCase(k) && !n.containsIgnoreCase("16 Ch")) return n;
+    return {};
+}
+
 MainComponent::MainComponent()
 {
     setOpaque(true);
@@ -1771,11 +1781,20 @@ MainComponent::MainComponent()
 
     // Restore the last devices
     auto saved = juce::parseXML(props->getValue("audioDevices"));
+    const auto& types = deviceManager.getAvailableDeviceTypes();
+    if (const auto was = saved != nullptr ? saved->getStringAttribute("audioOutputDeviceName") : juce::String(); was == "Primary Sound Driver") saved = nullptr;  // what 2.8 kept on a PC that had no device yet
+    else if (was.containsIgnoreCase("CABLE") && !types.isEmpty())  // Windows gives the cable another name when it restarts: opened under a missing one, the microphone would go back to the default too
+    {
+        const auto outs = types[0]->getDeviceNames(false);
+        const auto in = cableEnd(outs, "CABLE Input");
+        if (!outs.contains(was) && in.isNotEmpty()) saved->setAttribute("audioOutputDeviceName", in);
+    }
     setAudioChannels(2, 2, saved.get());
     monitorDevice = props->getValue("monitorDevice");
     monitorVolume = (float) props->getDoubleValue("monitorVolume", 1.0);
-    if (const auto& types = deviceManager.getAvailableDeviceTypes(); deviceManager.getCurrentDeviceTypeObject() == nullptr && !types.isEmpty())
-        deviceManager.setCurrentAudioDeviceType(types[0]->getTypeName(), false);  // nothing plugged in yet: else what comes later would never be seen
+    if (monitorDevice == "Primary Sound Driver") monitorDevice.clear();
+    if (deviceManager.getCurrentAudioDeviceType().isEmpty() && !types.isEmpty())
+        deviceManager.setCurrentAudioDeviceType(types[0]->getTypeName(), false);  // nothing plugged in yet
     pickDevices(saved == nullptr);
     deviceManager.addChangeListener(this);
     if (!props->containsKey("metSetup")) props->setValue("metSetup", saved != nullptr && chosen.outputDeviceName.containsIgnoreCase("CABLE"));  // who had it all before never sees the first steps
@@ -1786,30 +1805,37 @@ MainComponent::MainComponent()
     startTimerHz(30);
 }
 
-// At start, or when the first device of this PC comes. first: nothing was ever chosen, so "CABLE Input" if VB-CABLE is installed
-void MainComponent::pickDevices(bool first)
+// Real headphones, Windows' own first; never the cable, which Windows takes as its default when it is installed
+void MainComponent::pickPhones()
+{
+    auto* type = deviceManager.getCurrentDeviceTypeObject();
+    if (type == nullptr || (monitorDevice.isNotEmpty() && !monitorDevice.containsIgnoreCase("CABLE"))) return;
+    monitorDevice.clear();
+    for (auto& n : type->getDeviceNames(false))
+        if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
+}
+
+// At start, or when the first device of this PC comes. cable: nothing was chosen yet, so it is taken if it is there
+void MainComponent::pickDevices(bool cable)
 {
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     if (type == nullptr) return;
     const auto outs = type->getDeviceNames(false);
-    if (monitorDevice.isEmpty() && type->getDefaultDeviceIndex(false) >= 0)
-        monitorDevice = outs[type->getDefaultDeviceIndex(false)];
-    if (monitorDevice.containsIgnoreCase("CABLE"))  // Windows default taken by VB-CABLE: real headphones instead
-        for (auto& n : outs)
-            if (!n.containsIgnoreCase("CABLE")) { monitorDevice = n; break; }
+    pickPhones();
     auto setup = deviceManager.getAudioDeviceSetup();
     const auto before = setup;
-    if (first && setup.outputDeviceName.isEmpty()) setup.outputDeviceName = outs[0];
-    if (first)
-        for (auto& n : outs)
-            if (n.containsIgnoreCase("CABLE Input")) { setup.outputDeviceName = n; break; }
+    if (setup.outputDeviceName.isEmpty()) setup.outputDeviceName = outs[0];
+    if (const auto in = cableEnd(outs, "CABLE Input"); cable && in.isNotEmpty())
+    {
+        setup.outputDeviceName = in;
+        picked = true;
+    }
     // Once Visxeur is the Windows mic, "default input" is CABLE Output: that would loop our own output back in
     if (setup.inputDeviceName.isEmpty() || setup.inputDeviceName.containsIgnoreCase("CABLE"))
         for (auto& n : type->getDeviceNames(true))
             if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
     if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
     chosen = setup;
-    picked = picked || first;
 }
 
 // Something was plugged in or out: the lists show it
@@ -1818,6 +1844,12 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster*)
     if (chosen.inputDeviceName.isEmpty() && chosen.outputDeviceName.isEmpty())
     {
         pickDevices(true);
+        openMonitor();
+    }
+    else if (chosen.outputDeviceName.containsIgnoreCase("CABLE") && !there(chosen.outputDeviceName, false)) takeCable();  // Windows gave it another name
+    if (monitorDevice.isEmpty())
+    {
+        pickPhones();
         openMonitor();
     }
     refreshDeviceLists();
@@ -2039,7 +2071,7 @@ void MainComponent::askPremium(const juce::String& why, int tier)
 // ---------------------------------------------------------------- VB-CABLE
 
 // Downloads the official driver pack from vb-audio.com (not bundled: VB-Audio's licence), runs its setup (Windows asks for admin rights),
-// then watches the device list for "CABLE Input" and selects it. No restart: Windows shows it a few seconds later
+// then watches the device list for it and selects it. No restart: Windows shows it a few seconds later
 void MainComponent::installCable()
 {
     if (takeCable() || cableBusy.exchange(true)) return;
@@ -2094,26 +2126,23 @@ void MainComponent::sayCable(ui::Cable c)
     if (setupView != nullptr) setupView->setCable(c);
 }
 
-// The voice goes to "CABLE Input", if Windows has it
+// The voice goes into the cable, if Windows has it
 bool MainComponent::takeCable()
 {
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     if (type == nullptr) return false;
     type->scanForDevices();
-    for (auto& n : type->getDeviceNames(false))
-        if (n.containsIgnoreCase("CABLE Input"))
-        {
-            if (monitorDevice.isEmpty()) monitorDevice = chosen.outputDeviceName;
-            chosen.outputDeviceName = n;
-            picked = true;
-            deviceManager.setAudioDeviceSetup(chosen, true);
-            openMonitor();
-            refreshDeviceLists();
-            routePcSound(false);
-            saveSettings();
-            return true;
-        }
-    return false;
+    const auto in = cableEnd(type->getDeviceNames(false), "CABLE Input");
+    if (in.isEmpty() || cableEnd(type->getDeviceNames(true), "CABLE Output").isEmpty()) return false;  // its two ends do not come at the same moment
+    if (monitorDevice.isEmpty() && !chosen.outputDeviceName.containsIgnoreCase("CABLE")) monitorDevice = chosen.outputDeviceName;
+    chosen.outputDeviceName = in;
+    picked = true;
+    deviceManager.setAudioDeviceSetup(chosen, true);
+    openMonitor();
+    refreshDeviceLists();
+    routePcSound(false);
+    saveSettings();
+    return true;
 }
 
 // ---------------------------------------------------------------- Equalizer APO
@@ -2192,9 +2221,8 @@ void MainComponent::routePcSound(bool force)
 {
     if (barred) return;
     const auto winName = [](bool input) { return juce::String::fromUTF8(vx::defaultDeviceName(input).c_str()); };
-    const auto setup = deviceManager.getAudioDeviceSetup();
 
-    const auto casque = monitorDevice.isNotEmpty() ? monitorDevice : setup.outputDeviceName;
+    const auto casque = monitorDevice.isNotEmpty() ? monitorDevice : chosen.outputDeviceName;
     auto out = winName(false);
     if (out != casque && (force || pcAuto) && casque.isNotEmpty() && !casque.containsIgnoreCase("CABLE")
         && (force || out.containsIgnoreCase("CABLE")) && vx::setDefaultDevice(casque.toStdString(), false))
@@ -2202,10 +2230,8 @@ void MainComponent::routePcSound(bool force)
 
     // The mic every app should use: the cable's recording side, if Visxeur actually plays into the cable
     juce::String micVx;
-    if (setup.outputDeviceName.containsIgnoreCase("CABLE"))
-        if (auto* type = deviceManager.getCurrentDeviceTypeObject())
-            for (auto& n : type->getDeviceNames(true))
-                if (n.containsIgnoreCase("CABLE Output")) { micVx = n; break; }
+    if (chosen.outputDeviceName.containsIgnoreCase("CABLE"))
+        if (auto* type = deviceManager.getCurrentDeviceTypeObject()) micVx = cableEnd(type->getDeviceNames(true), "CABLE Output");
     auto in = winName(true);
     if (micVx.isNotEmpty() && in != micVx && (force || pcAuto) && vx::setDefaultDevice(micVx.toStdString(), true))
         in = winName(true);
@@ -2571,9 +2597,9 @@ void MainComponent::applyDevices()
 // Headphones on the same device as the output (no virtual cable): the output itself carries the monitor mix
 void MainComponent::openMonitor()
 {
-    const bool same = monitorDevice.isEmpty() || monitorDevice == chosen.outputDeviceName;
+    const bool same = monitorDevice == chosen.outputDeviceName || (monitorDevice.isEmpty() && !chosen.outputDeviceName.containsIgnoreCase("CABLE"));
     mainIsMonitor.store(same);
-    if (same)
+    if (same || monitorDevice.isEmpty())
     {
         monitor.close();
         return;
@@ -2615,7 +2641,7 @@ void MainComponent::watchSound()
     auto* type = deviceManager.getCurrentDeviceTypeObject();
     const bool dead = speed < 0.2 || speed > 3.0, otherOut = open.outputDeviceName != chosen.outputDeviceName;
     const bool otherMic = open.inputDeviceName != chosen.inputDeviceName || (dev != nullptr && open.inputDeviceName.isNotEmpty() && dev->getActiveInputChannels().isZero());
-    const bool noPhones = !mainIsMonitor.load() && !monitor.isOpen();
+    const bool noPhones = !mainIsMonitor.load() && monitorDevice.isNotEmpty() && !monitor.isOpen();
     if (type != nullptr && (dead || otherOut || otherMic || noPhones)) type->scanForDevices();
     const bool out = there(chosen.outputDeviceName, false), mic = there(chosen.inputDeviceName, true);
     const bool main = (dead && (out || mic)) || (otherOut && out) || (otherMic && mic);

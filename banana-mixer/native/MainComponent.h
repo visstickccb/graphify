@@ -59,7 +59,8 @@ private:
     void refreshDeviceLists();
     void applyDevices();
     void openMonitor();
-    void pickDevices(bool first);
+    void pickPhones();
+    void pickDevices(bool cable);
     void changeListenerCallback(juce::ChangeBroadcaster*) override;
     void loadSettings();
     void saveSettings();
