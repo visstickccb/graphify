@@ -37,6 +37,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_configs (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, titre TEXT, micro TEXT, casque TEXT, reglages TEXT, cree INTEGER, installs INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_visites (jour TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (jour, type))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_defis (jour TEXT, jeu TEXT, score INTEGER, n INTEGER DEFAULT 0, PRIMARY KEY (jour, jeu, score))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_duels (code TEXT PRIMARY KEY, graine INTEGER, cree INTEGER, cle_a TEXT, cle_b TEXT, vu_a INTEGER, vu_b INTEGER, etat_a TEXT, etat_b TEXT, depart INTEGER, gagnant TEXT, suite TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avis (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, app TEXT, version TEXT, note INTEGER, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
@@ -245,7 +246,7 @@ async function visxeur(env, request, url) {
     await vxCompter(env, ["optic", "cross", "envoi"].includes(d.app) ? d.app : "audio");  // envoi : le lien de la page, envoyé d'un téléphone vers le PC
     return json({ ok: true });
   }
-  if (/^\/visxeur\/defi(\/score)?$/.test(url.pathname)) return vxDefi(env, request, url);
+  if (/^\/visxeur\/defi(\/score|\/duel)?$/.test(url.pathname)) return vxDefi(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });

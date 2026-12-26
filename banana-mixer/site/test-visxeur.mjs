@@ -390,6 +390,35 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   await call("POST", "/visxeur/telecharger/clic", { body: { app: "envoi" } });
   const auj = (await mod.vxPanel(env)).visites.at(-1);
   assert.deepEqual([auj.defi, auj.envoi, auj.audio], [6, 1, 1]);
+  // Live duel: a link joined once, a start only when both are there, the first to fall loses, one shared revenge
+  const duel = (body, header = true) => call("POST", "/visxeur/defi/duel", { body, header }), etat = (x, e = {}) => duel({ action: "etat", code: x.code, cle: x.cle, etat: Object.assign({ score: 0, vies: 3, nuit: 0, envois: 0 }, e) }).then(r => r.data);
+  assert.equal((await duel({ action: "creer" }, false)).status, 403);
+  const da = (await duel({ action: "creer" })).data;
+  assert.ok(/^[A-Z0-9]{5}$/.test(da.code) && da.graine > 0);
+  assert.deepEqual([(await etat(da)).la, (await etat(da)).dans], [false, null]);
+  db.exec("UPDATE vx_duels SET vu_a = vu_a - 9000");  // still in their messages when the friend arrives
+  const db2 = (await duel({ action: "rejoindre", code: da.code })).data;
+  assert.equal(db2.graine, da.graine);
+  assert.equal((await duel({ action: "rejoindre", code: da.code })).status, 409);
+  assert.equal((await etat(db2)).dans, null);
+  assert.equal((await etat(da, { vies: 0 })).gagne, null);  // nobody falls before the start
+  assert.ok((await etat(db2)).dans > 3000);
+  db.exec("UPDATE vx_duels SET depart = depart - 6000");
+  assert.deepEqual((await etat(da, { score: 900, vies: 2, envois: 1 })).autre, { score: 0, vies: 3, nuit: 0, envois: 0 });
+  const vu = await etat(db2, { score: 300, vies: 0 });
+  assert.deepEqual([vu.autre, vu.gagne], [{ score: 900, vies: 2, nuit: 0, envois: 1 }, false]);
+  assert.equal((await etat(da, { vies: 0 })).gagne, true);  // the second to fall has still won
+  assert.equal((await duel({ action: "etat", code: da.code, cle: "AAAAAAAAAA", etat: {} })).status, 404);
+  for (const e of [{ score: -1 }, { vies: 1.5 }, { nuit: "1" }, { envois: 2e6 }]) assert.equal((await duel({ action: "etat", code: da.code, cle: da.cle, etat: Object.assign({ score: 0, vies: 3, nuit: 0, envois: 0 }, e) })).status, 400);
+  const rev = (await duel({ action: "creer", revanche: da.code, cle: da.cle })).data;
+  assert.deepEqual([(await etat(db2)).suite, (await duel({ action: "creer", revanche: da.code, cle: db2.cle })).data], [rev.code, { suite: rev.code }]);
+  assert.equal((await duel({ action: "rejoindre", code: rev.code })).status, 200);
+  await etat(rev); db.exec("UPDATE vx_duels SET depart = depart - 40000, vu_b = vu_b - 20000 WHERE code = '" + rev.code + "'");
+  assert.equal((await etat(rev)).gagne, true);  // the other one left
+  assert.ok((await page("/visxeur/defi?duel=" + da.code))[1].includes('"duel":"' + da.code + '"') && (await page("/visxeur/defi?duel=<b>ab"))[1].includes('"duel":null'));
+  db.exec("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 300) INSERT INTO vx_duels (code, cree) SELECT 'X' || i, " + Date.now() + " FROM k");
+  assert.equal((await duel({ action: "creer" })).status, 429);
+  db.exec("DELETE FROM vx_duels");
   console.log("daily challenge ok");
   // Panel "Application": forum figures split per app
   const cro = await call("POST", "/visxeur/api/forum", { bearer: ceoTok, body: { type: "cross", titre: "Point rouge", reglages: { shape: 1, hue: 0 } } });
