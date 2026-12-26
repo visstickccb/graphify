@@ -96,6 +96,7 @@ private:
         auto clean = std::make_unique<Denoise>();  // its own: the words stay the same whatever the effects are set to, and a keyboard is no word
         words::Down down;
         words::Cutter cut;
+        words::Doze doze;
         cut.said = [this](const words::Picture& p)
         {
             const auto print = net.of(p);
@@ -109,11 +110,8 @@ private:
             if (const double now = rate; now != fs) { fs = now; clean->prepare(fs); down.prepare(fs); cut.clear(); }
             x.clear();
             fifo.read(fifo.getNumReady()).forEach([&](int at) { x.push_back(ring[(size_t) at]); });
-            for (float v : x)
-            {
-                holdPeak(level, std::abs(v));
-                down.push(clean->process(v, 1.0), [&](float y) { cut.push(&y, 1); });
-            }
+            for (float v : x) holdPeak(level, std::abs(v));
+            doze.push(x, [&](float v) { down.push(clean->process(v, 1.0), [&](float y) { cut.push(&y, 1); }); });
         }
     }
     void said(const words::Print& p)

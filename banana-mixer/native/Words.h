@@ -12,7 +12,7 @@
 // All on this PC. Without JUCE (tested in tests/words_test.cpp)
 namespace vx::words
 {
-constexpr float kFire = 0.72f, kSame = 0.55f;  // how alike to be the word, and for two takes to be the same one: measured on 120 people
+constexpr float kFire = 0.63f, kSame = 0.50f;  // how alike to be the word, and for two takes to be the same one: measured on 120 people
 constexpr int kRate = 16000, kHop = 160, kWin = 400, kFft = 512, kMel = 32, kFrames = 98, kSize = 96;
 using Print = std::array<float, kSize>;      // what a word looks like, length 1
 using Picture = std::array<uint8_t, kFrames * kMel>;  // one second of sound
@@ -217,6 +217,31 @@ private:
     std::array<double, 4> h {};
     std::array<std::array<double, 3>, 3> k {};
     std::array<std::array<double, 2>, 3> z {};
+};
+
+// Nobody talks most of the time: nothing is worked out then. What came just before is kept, a word starts softly
+class Doze
+{
+public:
+    template <class Hear> void push(const std::vector<float>& x, Hear&& hear)  // a few hundredths of a second at a time
+    {
+        if (x.empty()) return;
+        double e = 1e-8;
+        for (float v : x) e += (double) v * v / (double) x.size();
+        const auto loud = (float) (10.0 * std::log10(e));
+        floor = std::min(loud, floor + 0.1f);
+        if (loud > std::max(floor + 5.0f, -65.0f)) awake = 24;
+        before.push_back(x);
+        if (awake == 0) { if (before.size() > 6) before.erase(before.begin()); return; }
+        --awake;
+        for (auto& b : before) for (float v : b) hear(v);
+        before.clear();
+    }
+
+private:
+    std::vector<std::vector<float>> before;
+    float floor = -60.0f;
+    int awake = 0;
 };
 
 // Cuts what the microphone hears into things said on their own: a silence, something short, a silence
