@@ -18,6 +18,7 @@
 #include "Overclock.h"
 #include "Ping.h"
 #include "Checkup.h"
+#include "Montage.h"
 #include "../../../banana-mixer/native/Match.h"
 #include <memory>
 #include <random>
@@ -772,6 +773,77 @@ int main()
         assert(lost(p, Check::port) == -1 && lost(p, Check::battery) == 20);
         p.freeGb = 3; p.hdd = 1; p.windowsOff = 6; p.ramGb = 4; p.ramUsed = 99; p.driverDays = 999; p.upDays = 90;
         assert(scoreOf(checkup(p)) == 5 && lost(p, Check::disk) == 15 && lost(p, Check::windows) == 10);
+    }
+
+    // The best-of: where the action is, the beat, what is shown when
+    {
+        std::mt19937 dice(5);
+        auto quiet = [&](double seconds) { std::vector<int16_t> x((size_t) (seconds * kRate) * 2); for (auto& v : x) v = (int16_t) ((int) (dice() % 401) - 200); return x; };
+        auto shoot = [&](std::vector<int16_t>& x, double at, double seconds, int level) { for (auto i = (size_t) (at * kRate) * 2; i < (size_t) ((at + seconds) * kRate) * 2 && i < x.size(); ++i) x[i] = (int16_t) ((int) (dice() % (unsigned) (2 * level)) - level); };
+        auto clip = quiet(30);
+        shoot(clip, 8, 0.6, 6000);
+        shoot(clip, 21, 1.0, 15000);
+        auto m = moments(clip, 30);
+        assert(m.size() >= 2 && std::abs(m[0].at - 21) < 0.3 && std::abs(m[1].at - 8) < 0.3 && m[0].force > m[1].force);
+        assert(moments(quiet(30), 30).size() == 1 && moments({}, 12)[0].at == 8 && moments({}, 2)[0].at == 0);  // nothing stands out: just before the end
+
+        const auto own = ownMusic(60);
+        assert(std::abs(beatOf(own).length - kOwnBeat) < 0.0005);
+        auto rock = quiet(40);  // a kick on the first and third beats, a snare on the others, at 110 a minute, from 0.3 s on
+        for (int k = 0; 0.3 + k * 60.0 / 110 < 39; ++k)
+            for (size_t i = 0; i < kRate / 5; ++i)
+            {
+                const double t = (double) i / kRate, fade = std::exp(-t * 25);
+                const auto v = (int16_t) (k % 2 == 0 ? 16000 * fade * std::sin(2 * 3.14159265 * 55 * t) : fade * ((int) (dice() % 16001) - 8000));
+                const auto at = ((size_t) ((0.3 + k * 60.0 / 110) * kRate) + i) * 2;
+                rock[at] = rock[at + 1] = (int16_t) (rock[at] + v);
+            }
+        const auto b = beatOf(rock);
+        assert(std::abs(b.length - 60.0 / 110) < 0.0005 && std::abs(std::remainder(b.first - 0.3, 120.0 / 110)) < 0.03);
+        assert(beatOf({}).length > 0.3 && beatOf(quiet(9)).length > 0.3);
+        auto rising = own;  // softly for sixteen bars, then all of it: the video begins there
+        for (size_t i = 0; i < rising.size(); ++i) if (i < (size_t) (kOwnBeat * 64 * kRate) * 2) rising[i] = (int16_t) (rising[i] / 6);
+        assert(std::abs(dropOf(rising, { kOwnBeat, 0 }, 15) - kOwnBeat * 64) < 0.1);
+        assert(dropOf(own, { kOwnBeat, 0 }, 70) == 0);  // shorter than the video
+
+        std::vector<std::vector<Moment>> found { m, { { 20, 90 }, { 5, 8 } }, {}, { { 2, 7 } } };
+        const std::vector<double> lengths { 30, 30, 1, 30 };
+        for (const double beat : { 0.34, kOwnBeat, 0.9 })
+            for (const double seconds : { 15.0, 30.0, 60.0 })
+            {
+                const auto shots = planBestOf(found, lengths, beat, seconds);
+                assert(shots.size() >= 2 && shots.front().clip == 1 && shots.front().cut.speed == 0.5);
+                double t = 0;
+                for (auto& s : shots)
+                {
+                    assert(s.cut.start >= 0 && s.cut.end <= lengths[(size_t) s.clip] + 1e-9 && s.cut.end > s.cut.start && s.clip != 2);
+                    t += s.cut.length();
+                    assert(std::abs(std::remainder(t, beat * 4)) < 1e-6);  // each cut opens a bar
+                }
+                assert(t < seconds * 1.4);
+            }
+        assert(planBestOf({ {}, {} }, { 0, 0 }, 0.5, 30).empty() && planBestOf({ { { 0.5, 9 } } }, { 1.2 }, 0.5, 30).empty());
+
+        std::vector<std::vector<Moment>> twins { { { 25, 9 }, { 10, 5 } }, { { 15.2, 9 }, { 28, 6 } } };
+        dropTwins(twins, { 100, 110 });  // the second clip was saved ten seconds after the first one
+        assert(twins[0].size() == 2 && twins[1].size() == 1 && twins[1][0].at == 28);
+
+        const auto mix = mixBestOf({ cutSound(clip, { 20, 22 }), cutSound(clip, { 1, 3 }) }, own);
+        assert(mix.size() == (size_t) (4 * kRate) * 2 && std::abs(mix.back()) < 40);
+        assert(mixBestOf({ cutSound(clip, { 20, 22 }) }, {}).size() == (size_t) (2 * kRate) * 2 && mixBestOf({}, own).empty());
+
+        std::vector<uint8_t> in(64 * 36 * 3 / 2, 100), out(36 * 64 * 3 / 2, 0);
+        const Nv12 pic { in.data(), in.data() + 64 * 36, 64, 64, 36 };
+        for (const bool bands : { false, true })
+        {
+            Scene s;
+            s.bands = bands;
+            paintBestOf(pic, s, out.data(), 36, 64, [&](const std::vector<std::pair<Nv12, Pane>>& panes) { for (auto& [n, p] : panes) draw(n, p, out.data(), 36, 64, 0, 64); });
+            assert(out[32 * 36 + 18] == 100 && (bands ? out[0] < 70 : out[0] == 100));
+            s.sinceCut = 0;
+            paintBestOf(pic, s, out.data(), 36, 64, [&](const std::vector<std::pair<Nv12, Pane>>& panes) { for (auto& [n, p] : panes) draw(n, p, out.data(), 36, 64, 0, 64); });
+            assert(out[32 * 36 + 18] > 165);  // the flash
+        }
     }
 
     std::puts("filter ok");

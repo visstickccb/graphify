@@ -866,6 +866,7 @@ MainComponent::MainComponent()
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
     clipsPage->onEdit = [this](const juce::File& f) { editClip(f); };
+    clipsPage->onBestOf = [this] { bestOf(); };
     addChildComponent(*clipsPage);
     livePage = std::make_unique<ui::LivePage>(*props, live);
     livePage->onStart = [this] { shareLook(); };
@@ -1412,6 +1413,7 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::best, "Best-of", tx("L'appli trouve l'action dans tes clips et monte la vidéo toute seule, sur le rythme. Prête pour TikTok."), tx("Monter un best-of"), [this] { selectTab(6); bestOf(); } },
             { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } },
             { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } },
             { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } } }
@@ -1880,6 +1882,37 @@ void MainComponent::editClip(const juce::File& f)
         });
     };
     clipsPage->edit(std::move(e));
+}
+
+void MainComponent::bestOf()
+{
+    if (clipsPage->isMaking()) { dialog(tx("Vidéo en cours"), tx("Une vidéo est déjà en préparation, attends la fin."), { "OK" }); return; }
+    if (!clipsPage->hasClips()) { dialog("Best-of", tx("Il te faut au moins un clip. Allume « Enregistrement des clips », joue, et reviens : l'appli s'occupe du montage."), { "OK" }); return; }
+    clipsPage->openBest([this](const juce::File& f)
+    {
+        const auto look = clipLook(f);
+        return look == vv::defaults() ? nullptr : std::make_shared<const vv::Table>(vv::matrix(look), vv::ramp(look));
+    }, account->opens(1));
+    auto* view = clipsPage->bestView();
+    juce::Component::SafePointer<MainComponent> self(this);
+    view->onClose = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->clipsPage->closeBest(); }); };  // not from inside its own button
+    view->onReserved = [this] { askPremium(tx("Enlever la signature à la fin du best-of est réservé aux Boosters et au Premium."), 1); };
+    view->onMake = [this](const vv::BestOf& how)
+    {
+        if (clipsPage->isMaking()) return;
+        clipsPage->make(ui::ClipsPage::dir().getChildFile(ui::ClipTile::kBest + juce::Time::getCurrentTime().formatted("%Y-%m-%d")), how, vv::makeBestOf, "", [this](const juce::File& made)
+        {
+            const bool ok = made != juce::File();
+            tell("clip", ok ? tx("Ton best-of est prêt") : tx("La vidéo n'a pas pu être faite"));
+            if (ok)
+            {
+                clipsPage->closeBest();
+                dialog(tx("Ton best-of est prêt"), tx("Il est à côté de tes clips, prêt à poster. Il ne te plaît pas ? Change les clips, la durée ou la musique, et recommence."),
+                       { tx("Regarder"), tx("Voir dans le dossier"), tx("Fermer") }, [made](int r, const juce::StringArray&) { if (r == 1) made.startAsProcess(); if (r == 2) made.revealToUser(); });
+            }
+            else dialog("Best-of", tx("Cette vidéo n'a pas pu être faite. Vérifie que tes clips et ta musique se lisent bien, et qu'il reste de la place sur ton disque."), { "OK" });
+        });
+    };
 }
 
 void MainComponent::sendClip(const juce::File& f, const juce::String& title)
@@ -2922,6 +2955,7 @@ void MainComponent::find()
         if (b->tab >= 0) add(tx(ui::explained(b->tab).title), tx("Page"), tx(ui::explained(b->tab).what), b->icon.toRawUTF8(), [this, t = b->tab] { selectTab(t); });
     using P = ui::PerformancePage;
     auto side = [this](int which) { return [this, which] { selectTab(4); performancePage->show(which); }; };
+    add("Best-of", "Clips", tx("montage vidéo tiktok musique rythme edit compilation meilleurs moments"), "video", [this] { selectTab(6); bestOf(); });
     add(tx("Mot magique"), "Clips", tx("voix micro parler dire mot sauver le clip"), "mic", [this] { selectTab(6); clipsPage->openWord(); });
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
     add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));

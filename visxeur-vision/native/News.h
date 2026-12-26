@@ -1,6 +1,7 @@
 #pragma once
 #include "CheckView.h"
 #include "ClipsPage.h"
+#include "Montage.h"
 #include "SightPage.h"
 #include "PointerPage.h"
 #include "CrossPage.h"
@@ -11,7 +12,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -124,7 +125,7 @@ private:
         const auto load = [](const char* d, int n) { return juce::ImageFileFormat::loadFrom(d, (size_t) n).convertedToFormat(juce::Image::RGB); };
         const bool whole_ = has(strength_) || has(potato) || has(update) || has(cross);
         juce::Image rust;
-        if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
+        if (whole_ || has(vision) || has(reel) || has(live) || has(look) || has(forum) || has(best)) rust = load(BinaryData::rust_jour_jpg, BinaryData::rust_jour_jpgSize);
         auto pair = [&](int w, int h, float across)
         {
             const auto evening = nightfall(part(rust, w, h, across), 0.72f);
@@ -141,6 +142,11 @@ private:
             if (marks.empty()) for (int i = 0; i <= 12; ++i) marks.push_back(reelMark((float) i / 12.0f));
         }
         if (has(live)) air = { part(rust, p.getWidth(), p.getHeight(), 0.6f), with(part(rust, p.getWidth(), p.getHeight(), 0.6f), vivid) };
+        if (has(best))
+        {
+            const auto tunnel = load(BinaryData::rust_tunnel_jpg, BinaryData::rust_tunnel_jpgSize);
+            shots = { part(rust, p.getWidth(), p.getHeight(), 0.6f), with(part(tunnel, p.getWidth(), p.getHeight(), 0.5f), vivid), part(rust, p.getWidth(), p.getHeight(), 0.1f), part(rust, p.getWidth(), p.getHeight(), 0.95f) };
+        }
         if (has(look))
         {
             const int w = a.getWidth() - 32, h = a.getHeight() / 2 - 22;
@@ -338,6 +344,28 @@ private:
                 if (k == 0) { g.setFont(font(14.0f, true)); g.drawText("Saturation", r, juce::Justification::centredLeft, false); }
                 else g.fillRoundedRectangle(r.withWidth(r.getWidth() * (k == 1 ? 0.6f : 0.42f)).withSizeKeepingCentre(r.getWidth() * (k == 1 ? 0.6f : 0.42f), 8.0f), 4.0f);
             }
+        }
+        else if (i == best)  // a video cut on the beat, as the app makes them
+        {
+            const double all = now(), shot = 2 * vv::kOwnBeat, since = std::fmod(all, shot), beat = std::fmod(all, vv::kOwnBeat);
+            const auto p = phone(a);
+            for (int k = 0; k < 14; ++k)  // the music, on both sides
+            {
+                const float away = (float) (k / 2 + 1) * 13.0f, tall = a.getHeight() * (0.10f + 0.32f * (float) (std::exp(-beat * 6) * (0.55 + 0.45 * std::sin(k * 2.4 + std::floor(all / vv::kOwnBeat)))));
+                const float x = k % 2 == 0 ? p.getX() - 6.0f - away : p.getRight() + 6.0f + away;
+                if (x < a.getX() + 8.0f || x > a.getRight() - 8.0f) continue;
+                g.setColour(cyan.withAlpha(0.75f - 0.09f * (float) (k / 2)));
+                g.fillRoundedRectangle(juce::Rectangle<float>(5.0f, tall).withCentre({ x, a.getCentreY() }), 2.5f);
+            }
+            juce::Path screen;
+            screen.addRoundedRectangle(p, 16.0f);
+            boxShadow(g, p, 16.0f, 0.5f, 20, 6);
+            juce::Graphics::ScopedSaveState s(g);
+            g.reduceClipRegion(screen);
+            const float k = vv::closerAt(since, beat);
+            g.drawImage(shots[(size_t) (all / shot) % shots.size()], p.withSizeKeepingCentre(p.getWidth() * k, p.getHeight() * k));
+            g.setColour(juce::Colours::white.withAlpha(vv::flashAt(since)));
+            g.fillRect(p);
         }
         else if (i == word)  // a word said three times, then it does the job
         {
@@ -654,6 +682,7 @@ private:
     std::vector<juce::Image> marks;       // the words of the vertical video, coming in
     NightScene night;
     juce::Image nightPicture;
+    std::vector<juce::Image> shots;  // of the best-of
     juce::Random dice;
     WheelLook turn;
     double hidden = 0;

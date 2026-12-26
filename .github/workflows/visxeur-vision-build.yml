@@ -19,6 +19,9 @@ on:
       - "banana-mixer/native/Crash.*"
       - "banana-mixer/native/Finder.h"
       - "banana-mixer/native/Match.h"
+      - "banana-mixer/native/Words.h"
+      - "banana-mixer/native/WordView.h"
+      - "banana-mixer/native/assets/mots.bin"
       - ".github/workflows/visxeur-vision-build.yml"
 
 permissions:

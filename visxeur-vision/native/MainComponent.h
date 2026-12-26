@@ -128,6 +128,7 @@ private:
     void colouredClip(const juce::String& line);  // "saturation hue<tab>file": what Windows already put in its pictures
     void makeReel(const juce::File& f, bool vertical);
     void editClip(const juce::File& f);
+    void bestOf();
     void sendClip(const juce::File& f, const juce::String& title);
     bool sending = false;
     void addMenu();
@@ -329,7 +330,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.20";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.21";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

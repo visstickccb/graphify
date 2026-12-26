@@ -1,6 +1,6 @@
 #include "ClipsPage.h"
 #include "Preview.h"
-#include "Reel.h"
+#include "Montage.h"
 
 #if JUCE_WINDOWS
 #ifndef NOMINMAX
@@ -927,6 +927,93 @@ std::vector<int16_t> readSound(const juce::File& f)
     return out;
 }
 
+// A video being made picture by picture, its sound ready beforehand
+struct Film
+{
+    ComPtr<IMFSinkWriter> writer;
+    DWORD v = 0, s = 0;
+    int fps = 30;
+    int64_t tick = 0;            // pictures written
+    std::vector<int16_t> sound;  // of the whole video
+    size_t heard = 0;            // how far it is written
+
+    juce::String open(const juce::File& to, int w, int h, int rate, int bitrate, int soundBytes)
+    {
+        fps = rate;
+        to.deleteFile();
+        if (FAILED(MFCreateSinkWriterFromURL(to.getFullPathName().toWideCharPointer(), nullptr, nullptr, &writer))
+            || FAILED(writer->AddStream(videoType(MFVideoFormat_H264, w, h, fps, bitrate).Get(), &v))
+            || FAILED(writer->SetInputMediaType(v, videoType(MFVideoFormat_NV12, w, h, fps, 0).Get(), nullptr))) return "encoder";
+        if (soundBytes > 0 && (FAILED(writer->AddStream(audioType(MFAudioFormat_AAC, (UINT32) soundBytes).Get(), &s)) || FAILED(writer->SetInputMediaType(s, audioType(MFAudioFormat_PCM, kRate * 4).Get(), nullptr)))) return "sound";
+        return FAILED(writer->BeginWriting()) ? "begin" : juce::String();
+    }
+
+    // This picture until that tick, with the sound that goes with it
+    bool show(IMFMediaBuffer* picture, int64_t last)
+    {
+        for (; tick < last; ++tick)
+        {
+            const auto t = tick * kSecond / fps;
+            for (const size_t piece = kRate / 10; heard < sound.size() / 2 && (int64_t) heard * kSecond / kRate <= t;)
+            {
+                const auto n = std::min(piece, sound.size() / 2 - heard);
+                ComPtr<IMFSample> x;
+                ComPtr<IMFMediaBuffer> b;
+                BYTE* p = nullptr;
+                if (FAILED(MFCreateSample(&x)) || FAILED(MFCreateMemoryBuffer((DWORD) n * 4, &b)) || FAILED(b->Lock(&p, nullptr, nullptr))) return false;
+                std::memcpy(p, sound.data() + heard * 2, n * 4);
+                b->Unlock();
+                b->SetCurrentLength((DWORD) n * 4);
+                x->AddBuffer(b.Get());
+                x->SetSampleTime((int64_t) heard * kSecond / kRate);
+                x->SetSampleDuration((int64_t) n * kSecond / kRate);
+                if (FAILED(writer->WriteSample(s, x.Get()))) return false;
+                heard += n;
+            }
+            ComPtr<IMFSample> x;
+            if (FAILED(MFCreateSample(&x)) || FAILED(x->AddBuffer(picture))) return false;
+            x->SetSampleTime(t);
+            x->SetSampleDuration(kSecond / fps);
+            if (FAILED(writer->WriteSample(v, x.Get()))) return false;
+        }
+        return true;
+    }
+
+    // The kept part of a clip, until that tick of the video: on each tick the clip's newest picture at that moment, so a slowed part shows each of its
+    // pictures longer. change paints it, t being the made video's; moves: again on each tick, not only on a new picture. "" when all went well
+    juce::String add(IMFSourceReader* r, const Cut& c, int64_t total, const std::function<bool(ComPtr<IMFSample>& picture, int pitch, int64_t t)>& change, bool moves)
+    {
+        const auto video = (DWORD) MF_SOURCE_READER_FIRST_VIDEO_STREAM;
+        const auto begun = tick;
+        ComPtr<IMFSample> held;
+        int pitch = 0;
+        if (c.start > 0 && !goTo(r, c.start)) return "seek";
+        auto until = [&](int64_t last)
+        {
+            while (held != nullptr && tick < last)
+            {
+                ComPtr<IMFMediaBuffer> picture;
+                auto made = held;
+                if (!change(made, pitch, tick * kSecond / fps) || FAILED(made->GetBufferByIndex(0, &picture)) || !show(picture.Get(), moves ? tick + 1 : last)) return false;
+            }
+            return true;
+        };
+        for (DWORD flags = 0; (flags & MF_SOURCE_READERF_ENDOFSTREAM) == 0;)
+        {
+            LONGLONG t = 0;
+            ComPtr<IMFSample> x;
+            if (FAILED(r->ReadSample(video, 0, nullptr, &flags, &t, &x))) return "read";
+            if (x == nullptr) continue;
+            const double at = (double) t / (double) kSecond;
+            if (at > c.start && !until(std::min(total, begun + (int64_t) std::ceil(c.made(at) * fps - 1e-3)))) return "picture";
+            held = x;
+            if ((pitch = pitchOf(r)) == 0) return "layout";
+            if (at >= c.end) break;
+        }
+        return !until(total) || tick == begun ? "picture" : juce::String();
+    }
+};
+
 // One pass over a clip: decoded, changed, compressed again; the sound follows. "" when all went well
 static juce::String recode(const juce::File& from, const juce::File& to, const std::function<Remake(int w, int h, int fps, double seconds)>& plan)
 {
@@ -949,73 +1036,16 @@ static juce::String recode(const juce::File& from, const juce::File& to, const s
     const auto pcm = audioType(MFAudioFormat_PCM, kRate * 4);
     const bool hasSound = SUCCEEDED(r->SetCurrentMediaType(sound, nullptr, pcm.Get())) || job.cut != nullptr;
 
-    ComPtr<IMFSinkWriter> writer;
-    DWORD v = 0, s = 0;
-    to.deleteFile();
-    if (FAILED(MFCreateSinkWriterFromURL(to.getFullPathName().toWideCharPointer(), nullptr, nullptr, &writer))
-        || FAILED(writer->AddStream(videoType(MFVideoFormat_H264, job.width, job.height, job.fps, job.bitrate).Get(), &v))
-        || FAILED(writer->SetInputMediaType(v, nv12.Get(), nullptr))) return "encoder";
-    if (hasSound && (FAILED(writer->AddStream(audioType(MFAudioFormat_AAC, (UINT32) job.soundBytes).Get(), &s)) || FAILED(writer->SetInputMediaType(s, pcm.Get(), nullptr)))) return "sound";
-    if (FAILED(writer->BeginWriting())) return "begin";
+    Film film;
+    if (const auto e = film.open(to, job.width, job.height, job.fps, job.bitrate, hasSound ? job.soundBytes : 0); e.isNotEmpty()) return e;
+    const auto& writer = film.writer;
+    const auto v = film.v, s = film.s;
 
     if (job.cut != nullptr)
     {
-        // The cut video has a picture on each tick: the clip's newest at that moment, so a slowed part shows each of its pictures longer
-        const auto& c = *job.cut;
-        const auto kept = cutSound(readSound(from), c);
-        const auto total = (int64_t) std::floor(c.length() * job.fps + 1e-6);
+        film.sound = cutSound(readSound(from), *job.cut);
         r->SetStreamSelection(sound, FALSE);
-        if (c.start > 0 && !goTo(r.Get(), c.start)) return "seek";
-        int64_t tick = 0;
-        size_t heard = 0;
-        ComPtr<IMFSample> held;
-        int heldPitch = 0;
-        auto showUntil = [&](int64_t last)
-        {
-            if (held == nullptr || tick >= last) return true;
-            ComPtr<IMFMediaBuffer> picture;
-            if (!job.change(held, heldPitch, tick * kSecond / job.fps) || FAILED(held->GetBufferByIndex(0, &picture))) return false;
-            for (; tick < last; ++tick)
-            {
-                const auto t = tick * kSecond / job.fps;
-                for (const size_t piece = kRate / 10; heard < kept.size() / 2 && (int64_t) heard * kSecond / kRate <= t;)
-                {
-                    const auto n = std::min(piece, kept.size() / 2 - heard);
-                    ComPtr<IMFSample> x;
-                    ComPtr<IMFMediaBuffer> b;
-                    BYTE* p = nullptr;
-                    if (FAILED(MFCreateSample(&x)) || FAILED(MFCreateMemoryBuffer((DWORD) n * 4, &b)) || FAILED(b->Lock(&p, nullptr, nullptr))) return false;
-                    std::memcpy(p, kept.data() + heard * 2, n * 4);
-                    b->Unlock();
-                    b->SetCurrentLength((DWORD) n * 4);
-                    x->AddBuffer(b.Get());
-                    x->SetSampleTime((int64_t) heard * kSecond / kRate);
-                    x->SetSampleDuration((int64_t) n * kSecond / kRate);
-                    if (FAILED(writer->WriteSample(s, x.Get()))) return false;
-                    heard += n;
-                }
-                ComPtr<IMFSample> x;
-                if (FAILED(MFCreateSample(&x)) || FAILED(x->AddBuffer(picture.Get()))) return false;
-                x->SetSampleTime(t);
-                x->SetSampleDuration(kSecond / job.fps);
-                if (FAILED(writer->WriteSample(v, x.Get()))) return false;
-            }
-            return true;
-        };
-        for (DWORD flags = 0; (flags & MF_SOURCE_READERF_ENDOFSTREAM) == 0;)
-        {
-            LONGLONG t = 0;
-            ComPtr<IMFSample> x;
-            if (FAILED(r->ReadSample(video, 0, nullptr, &flags, &t, &x))) return "read";
-            if (x == nullptr) continue;
-            const double at = (double) t / (double) kSecond;
-            if (at > c.start && !showUntil(std::min(total, (int64_t) std::ceil(c.made(at) * job.fps - 1e-3)))) return "picture";
-            held = x;
-            heldPitch = pitchOf(r.Get());
-            if (heldPitch == 0) return "layout";
-            if (at >= c.end) break;
-        }
-        if (!showUntil(total) || tick == 0) return "picture";
+        if (const auto e = film.add(r.Get(), *job.cut, (int64_t) std::floor(job.cut->length() * job.fps + 1e-6), job.change, false); e.isNotEmpty()) return e;
         return SUCCEEDED(writer->Finalize()) ? juce::String() : juce::String("finish");
     }
 
@@ -1182,6 +1212,100 @@ bool editClip(const juce::File& from, const juce::File& to, const Edit& how)
     SetThreadPriority(GetCurrentThread(), priority);
     if (error.isEmpty()) return true;
     juce::Logger::writeToLog("edit clip: " + error);
+    to.deleteFile();
+    return false;
+}
+
+// Opened to be read picture by picture: its size
+static ComPtr<IMFSourceReader> picturesOf(const juce::File& f, UINT32& w, UINT32& h)
+{
+    const auto video = (DWORD) MF_SOURCE_READER_FIRST_VIDEO_STREAM;
+    ComPtr<IMFAttributes> a;
+    ComPtr<IMFSourceReader> r;
+    ComPtr<IMFMediaType> native;
+    MFCreateAttributes(&a, 1);
+    a->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
+    if (FAILED(MFCreateSourceReaderFromURL(f.getFullPathName().toWideCharPointer(), a.Get(), &r)) || FAILED(r->GetNativeMediaType(video, 0, &native)) || FAILED(MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &w, &h))
+        || h == 0 || FAILED(r->SetCurrentMediaType(video, nullptr, nv12Type().Get()))) return {};
+    r->SetStreamSelection((DWORD) MF_SOURCE_READER_ALL_STREAMS, FALSE);
+    r->SetStreamSelection(video, TRUE);
+    return r;
+}
+
+static juce::String bestOf(const juce::File& to, const BestOf& how)
+{
+    auto step = [&](double at) { return !how.progress || how.progress((float) at); };
+    std::vector<std::vector<Moment>> found;
+    std::vector<double> lengths, starts;
+    for (size_t i = 0; i < how.clips.size(); ++i)
+    {
+        if (!step(0.2 * (double) i / (double) how.clips.size())) return "stopped";
+        const auto pcm = readSound(how.clips[i]);
+        const double seconds = (double) pcm.size() / 2 / kRate;
+        found.push_back(seconds > 1 ? moments(pcm, seconds) : std::vector<Moment>());  // the app's clips always have a sound, be it silent
+        lengths.push_back(seconds);
+        starts.push_back((double) how.clips[i].getLastModificationTime().toMilliseconds() / 1000 - seconds);
+    }
+    dropTwins(found, starts);
+    auto music = how.music != juce::File() ? readSound(how.music) : how.own ? ownMusic(how.seconds + 8) : std::vector<int16_t>();
+    if (how.music != juce::File() && music.size() < kRate * 10) return "music";
+    const auto beat = how.music != juce::File() ? beatOf(music) : Beat { how.own ? kOwnBeat : 0.5, 0 };
+    const auto shots = planBestOf(found, lengths, beat.length, how.seconds);
+    if (shots.empty()) return "no moment";
+    const double seconds = lengthOf(shots);
+    if (how.music != juce::File()) music.erase(music.begin(), music.begin() + std::min((int64_t) music.size(), (int64_t) (dropOf(music, beat, seconds) * kRate) * 2));
+    std::vector<std::vector<int16_t>> parts(shots.size());
+    for (size_t c = 0; c < how.clips.size(); ++c)
+    {
+        std::vector<int16_t> pcm;
+        for (size_t i = 0; i < shots.size(); ++i)
+            if (shots[i].clip == (int) c) { if (pcm.empty()) pcm = readSound(how.clips[c]); parts[i] = cutSound(pcm, shots[i].cut); }
+        if (!step(0.2 + 0.1 * (double) c / (double) how.clips.size())) return "stopped";
+    }
+
+    const bool upright = how.shape != Edit::same;
+    const int W = upright ? 1080 : 1920, H = upright ? 1920 : 1080, fps = upright ? 30 : 60;
+    Film film;
+    film.sound = mixBestOf(parts, music);
+    if (const auto e = film.open(to, W, H, fps, clipBitrate(1080, 60), 20000); e.isNotEmpty()) return e;
+    double from = 0;  // of this shot, in the video
+    for (auto& shot : shots)
+    {
+        UINT32 w = 0, h = 0;
+        const auto r = picturesOf(how.clips[(size_t) shot.clip], w, h);
+        if (r == nullptr) return "open";
+        const auto e = film.add(r.Get(), shot.cut, (int64_t) std::llround((from + shot.cut.length()) * fps), [&](ComPtr<IMFSample>& picture, int pitch, int64_t at)
+        {
+            const double t = (double) at / (double) kSecond;
+            if (!step(0.3 + 0.7 * t / seconds)) return false;
+            return repaint(picture, pitch, (int) w, (int) h, W, H, [&](const Nv12& source, uint8_t* q)
+            {
+                Scene s;
+                s.bands = how.shape == Edit::bands;
+                s.filter = how.filters.empty() ? nullptr : how.filters[(size_t) shot.clip].get();
+                s.sinceBeat = std::fmod(t, beat.length);
+                if (from > 0) s.sinceCut = std::max(0.0, t - from);
+                paintBestOf(source, s, q, W, H, [&](auto& panes) { drawAll(panes, q, W, H); });
+                if (how.title.isValid() && t < beat.length * 4) stampImage(how.title, q, W, H, H * 15 / 100);
+                if (how.mark.isValid() && t > seconds - beat.length * 4) stampImage(how.mark, q, W, H, H * 82 / 100);
+            });
+        }, true);
+        if (e.isNotEmpty()) return e;
+        from += shot.cut.length();
+    }
+    return SUCCEEDED(film.writer->Finalize()) ? juce::String() : juce::String("finish");
+}
+
+bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how)
+{
+    const Session session;
+    if (!session.ok) return false;
+    const auto priority = GetThreadPriority(GetCurrentThread());
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    const auto error = bestOf(to, how);
+    SetThreadPriority(GetCurrentThread(), priority);
+    if (error.isEmpty()) return true;
+    juce::Logger::writeToLog("best-of: " + error);
     to.deleteFile();
     return false;
 }
@@ -1431,8 +1555,8 @@ static bool hasTrack(IMFSourceReader* r, const GUID& kind)
     return false;
 }
 
-// A made-up clip through the encoder, the buffer and the file; paint fills picture number i (NV12)
-static juce::String makeClip(const juce::File& mp4, int w, int h, int seconds, int keep, bool tone, const std::function<void(BYTE*, int i)>& paint, size_t& pictures, int64_t& length)
+// A made-up clip through the encoder, the buffer and the file; paint fills picture number i (NV12). loudAt: quiet but for one second there
+static juce::String makeClip(const juce::File& mp4, int w, int h, int seconds, int keep, bool tone, const std::function<void(BYTE*, int i)>& paint, size_t& pictures, int64_t& length, double loudAt = -1)
 {
     constexpr int fps = 30;
     ClipBuffer b;
@@ -1456,7 +1580,7 @@ static juce::String makeClip(const juce::File& mp4, int w, int h, int seconds, i
         s->SetSampleDuration(kSecond / fps);
         if (FAILED(enc.feed(s.Get()))) return "encode " + juce::String(i);
         auto pcm = std::make_shared<std::vector<int16_t>>();
-        for (int k = 0; k < kRate / fps; ++k) { const auto x = (int16_t) ((tone ? 8000 : 0) * std::sin((i * kRate / fps + k) * 0.0576)); pcm->push_back(x); pcm->push_back(x); }
+        for (int k = 0; k < kRate / fps; ++k) { const double now = (double) (i * kRate / fps + k) / kRate, loud = loudAt < 0 ? (tone ? 8000 : 0) : now >= loudAt && now < loudAt + 1 ? 16000 : 500; const auto x = (int16_t) (loud * std::sin((i * kRate / fps + k) * 0.0576)); pcm->push_back(x); pcm->push_back(x); }
         b.game.push_back({ i * kSecond / fps, pcm });
     }
     enc.mft->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
@@ -1597,6 +1721,48 @@ static juce::String editTest(const juce::File& dir, const juce::File& night)
     return {};
 }
 
+// Three clips, each of its own grey, with one loud second each: the loudest one opens the video, the next one ends it, all of it on the beat
+static juce::String bestTest(const juce::File& dir)
+{
+    BestOf how;
+    size_t n = 0;
+    int64_t length = 0;
+    const int grey[] { 60, 180, 120 };
+    for (int c = 0; c < 3; ++c)
+    {
+        const auto f = dir.getChildFile("best-" + juce::String(c) + ".mp4");
+        if (const auto e = makeClip(f, 640, 360, 8, 8, true, [&](BYTE* p, int) { std::memset(p, grey[c], 640 * 360); std::memset(p + 640 * 360, 128, 640 * 180); }, n, length, 5.5 - 0.5 * c); e.isNotEmpty()) return "best-of clip: " + e;
+        f.setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::hours(9 - c));
+        how.clips.push_back(f);
+    }
+    const auto song = dir.getChildFile("best.wav"), made = dir.getChildFile("best-of.mp4");
+    const auto music = ownMusic(20);
+    std::vector<float> one;
+    for (size_t i = 0; i < 20 * 44100; ++i) one.push_back((float) music[(size_t) ((double) i * kRate / 44100) * 2] / 32768.0f);
+    const auto wav = chimeWav(one);
+    song.replaceWithData(wav.data(), wav.size());
+    how.seconds = 15;
+    how.title = ui::captionImage("BEST-OF", { 1080, 1920 });
+    how.mark = ui::bestMark();
+    juce::String report;
+    for (const bool own : { true, false })
+    {
+        if (!own) { how.music = song; how.shape = Edit::same; }
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        if (!makeBestOf({}, made, how)) return "best-of";
+        const auto took = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000;
+        std::vector<std::pair<double, double>> seen;
+        const int fps = own ? 30 : 60;
+        if (const auto e = halves(made, own ? 1080 : 1920, own ? 1920 : 1080, seen); e.isNotEmpty()) return "best-of: " + e;
+        const double lasts = (double) seen.size() / fps, wanted = kOwnBeat * 20, heard = (double) readSound(made).size() / 2 / kRate;
+        auto at = [&](double t) { return seen[(size_t) (t * fps)].first; };
+        report << juce::String(lasts, 2) << " s, sound " << juce::String(heard, 2) << " s, greys " << juce::String(at(2.8), 0) << " " << juce::String(at(5.2), 0) << " " << juce::String(at(7.2), 0) << ", made in " << juce::String(took, 1) << " s; ";
+        if (std::abs(lasts - wanted) > 0.08 || std::abs(heard - wanted) > 0.12 || std::abs(at(2.8) - 60) > 5 || std::abs(at(5.2) - 120) > 5 || std::abs(at(7.2) - 180) > 5) return "best-of: " + report;
+    }
+    dir.getChildFile("best-test.txt").replaceWithText(report);
+    return {};
+}
+
 juce::String clipSelfTest(const juce::File& mp4)
 {
     const Session session;
@@ -1701,7 +1867,8 @@ juce::String clipSelfTest(const juce::File& mp4)
     how.progress = [](float) { return false; };  // stopped on the way: nothing is left behind
     if (filterClip(dark, copy, how) || copy.exists()) return "copy: not stopped";
     mp4.getSiblingFile("reel-test.txt").replaceWithText(levels + "\n" + juce::String(shown) + " pictures (" + juce::String((double) length / kSecond, 1) + " s) in " + juce::String(took / 1000.0, 1) + " s\n");
-    return editTest(mp4.getParentDirectory(), dark);
+    if (const auto e = editTest(mp4.getParentDirectory(), dark); e.isNotEmpty()) return e;
+    return bestTest(mp4.getParentDirectory());
 }
 }
 
@@ -1731,6 +1898,11 @@ bool editClip(const juce::File& from, const juce::File& to, const Edit& how)
 {
     for (int i = 0; i < 20; ++i) { juce::Thread::sleep(100); if (how.progress && !how.progress((float) i / 20.0f)) return false; }
     return from.copyFileTo(to);
+}
+bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how)
+{
+    for (int i = 0; i < 30; ++i) { juce::Thread::sleep(100); if (how.progress && !how.progress((float) i / 30.0f)) return false; }
+    return !how.clips.empty() && how.clips.front().copyFileTo(to);
 }
 // Thirty seconds of a slow walk through one of the app's own pictures, with two loud moments
 struct ClipPlayer::Impl : juce::Timer
@@ -1791,7 +1963,7 @@ void ClipPlayer::play(double made, const Cut& c)
 void ClipPlayer::stop() { impl->playing = false; impl->stopTimer(); }
 bool ClipPlayer::isPlaying() const { return impl->playing; }
 double ClipPlayer::position() const { return impl->startedAt + (juce::Time::getMillisecondCounterHiRes() - impl->started) / 1000; }
-juce::Image videoThumbnail(const juce::File&) { return {}; }
+juce::Image videoThumbnail(const juce::File& f) { return juce::ImageFileFormat::loadFrom(f); }  // on Linux builds, for testing only: a "clip" is a picture
 void savedSound() {}
 // On Linux builds, for testing only: the microphone is what is added at the end of the file VXOPTIC_MIC (16 bits, one voice)
 std::function<void(std::vector<float>&)> micReader()

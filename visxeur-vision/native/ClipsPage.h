@@ -1,5 +1,5 @@
 #pragma once
-#include "ClipEditor.h"
+#include "BestOfView.h"
 #include "Wheel.h"
 #include "WordView.h"
 
@@ -34,8 +34,8 @@ inline juce::Image reelMark(float k)
 
 struct ClipTile : juce::Component
 {
-    explicit ClipTile(const juce::File& f) : file(f), made(f.getFileName().contains(kReel) || f.getFileName().contains(kFiltered) || f.getFileName().contains(kEdited)) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
-    static constexpr const char *kReel = " - TikTok", *kFiltered = " - avec filtre", *kEdited = " - montage";  // ends of the names of the videos made from a clip
+    explicit ClipTile(const juce::File& f) : file(f), made(f.getFileName().contains(kReel) || f.getFileName().contains(kFiltered) || f.getFileName().contains(kEdited) || f.getFileName().startsWith(kBest)) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    static constexpr const char *kReel = " - TikTok", *kFiltered = " - avec filtre", *kEdited = " - montage", *kBest = "Best-of ";  // ends (and the beginning) of the names of the videos made from a clip
     // Over the picture, at the bottom: 0 Modifier, 1 Avant / après
     juce::Rectangle<float> button(int i) const
     {
@@ -192,6 +192,9 @@ struct ClipsPage : juce::Component
         momentary(word);
         word.setToggleState(ear.has("clip"), juce::dontSendNotification);
         word.onClick = [this] { openWord(); };
+        momentary(montage);
+        montage.setToggleState(true, juce::dontSendNotification);
+        montage.onClick = [this] { if (onBestOf) onBestOf(); };
         momentary(folder);
         folder.onClick = [] { dir().createDirectory(); dir().revealToUser(); };
         screens.lit = [this](const juce::String& d) { return d == device; };
@@ -199,7 +202,7 @@ struct ClipsPage : juce::Component
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(6);
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &word, &folder, &view, &none })
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &word, &montage, &folder, &view, &none })
             addAndMakeVisible(c);
         styleLabel(heard, 12.0f, muted, false, juce::Justification::topLeft);
         heard.setMinimumHorizontalScale(1.0f);
@@ -224,6 +227,7 @@ struct ClipsPage : juce::Component
         {
             if (self == nullptr) return;
             self->made = at;
+            if (self->best != nullptr) self->best->told(at);
             for (auto& t : self->tiles) if (t->file == self->making) { t->done = at; t->repaint(); }
         };
         show(0.0f);
@@ -343,6 +347,7 @@ struct ClipsPage : juce::Component
                         if (self == nullptr) return;
                         self->thumbs[f.getFullPathName()] = img;
                         for (auto& tile : self->tiles) if (tile->file == f) { tile->thumb = img; tile->repaint(); }
+                        if (self->best != nullptr) self->best->repaint();
                     });
                 });
             }
@@ -350,6 +355,7 @@ struct ClipsPage : juce::Component
             tiles.push_back(std::move(t));
         }
         none.setVisible(tiles.empty());
+        montage.setVisible(hasClips());
         resized();
     }
 
@@ -405,6 +411,26 @@ struct ClipsPage : juce::Component
     void closeWord() { wordView = nullptr; word.setToggleState(ear.has("clip"), juce::dontSendNotification); }
     void visibilityChanged() override { if (!isVisible()) closeWord(); }
 
+    // The best-of, over the whole page: the clips as they were recorded, newest first; those of this week are taken, the ten last ones when there are few
+    void openBest(BestOfView::Filter filter, bool free)
+    {
+        juce::Array<juce::File> files;
+        int week = 0;
+        for (auto& t : tiles)
+            if (!t->made && files.size() < 40)
+            {
+                files.add(t->file);
+                week += t->file.getLastModificationTime() > juce::Time::getCurrentTime() - juce::RelativeTime::days(7) ? 1 : 0;
+            }
+        best = std::make_unique<BestOfView>(files, juce::jlimit(juce::jmin(10, files.size()), 20, week), [this](const juce::File& f) { return thumbOf(f); }, std::move(filter), free);
+        addAndMakeVisible(*best);
+        best->setBounds(getLocalBounds());
+        best->grabKeyboardFocus();
+    }
+    void closeBest() { best = nullptr; }
+    bool hasClips() const { return std::any_of(tiles.begin(), tiles.end(), [](auto& t) { return !t->made; }); }  // recorded, not made from others
+    BestOfView* bestView() const { return best.get(); }
+
     // The editor, over the whole page
     void edit(std::unique_ptr<ClipEditor> e)
     {
@@ -420,6 +446,7 @@ struct ClipsPage : juce::Component
         auto r = getLocalBounds();
         if (editor != nullptr) editor->setBounds(r);
         if (wordView != nullptr) wordView->setBounds(r);
+        if (best != nullptr) best->setBounds(r);
         heading.setBounds(r.removeFromTop(36));
         sub.setBounds(r.removeFromTop(22));
         r.removeFromTop(18);
@@ -444,7 +471,9 @@ struct ClipsPage : juce::Component
         screens.setBounds(l.withHeight(juce::jmin(150, l.getHeight())));
         screens.setVisible(screens.getHeight() > 50);
         auto q = right.reduced(18, 14);
-        folder.setBounds(q.removeFromTop(40).removeFromRight(160));
+        auto head = q.removeFromTop(40);
+        folder.setBounds(head.removeFromRight(160));
+        montage.setBounds(head.removeFromLeft(juce::jmin(220, head.getWidth())));
         q.removeFromTop(10);
         view.setBounds(q);
         none.setBounds(q);
@@ -457,7 +486,7 @@ struct ClipsPage : juce::Component
     juce::String device;
     Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
     Pill save { tx("Sauver le clip"), Pill::Look::grad };
-    std::function<void()> onChange, onSave, onLongest;
+    std::function<void()> onChange, onSave, onLongest, onBestOf;
     vx::WordEar ear;                      // it only listens while the clips record, and only once a word was taught
     std::unique_ptr<WordView> wordView;
     std::function<void(const juce::File&)> onRename, onShare, onEdit;
@@ -472,7 +501,7 @@ private:
     Choice quality { tx("Qualité"), { "720p", "1080p" }, [this](int i) { s.height = i ? 1080 : 720; changed(); } };
     Choice rate { tx("Images"), { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
     ScreenMap screens;
-    Pill folder { tx("Ouvrir le dossier") }, word { tx("Mot magique"), Pill::Look::chan };
+    Pill folder { tx("Ouvrir le dossier") }, montage { tx("Monter un best-of"), Pill::Look::grad }, word { tx("Mot magique"), Pill::Look::chan };
     Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<ClipTile>> tiles;
@@ -483,5 +512,6 @@ private:
     std::atomic<bool> leaving { false };
     juce::ThreadPool pool { 1 }, maker { 1 };
     std::unique_ptr<ClipEditor> editor;
+    std::unique_ptr<BestOfView> best;
 };
 }

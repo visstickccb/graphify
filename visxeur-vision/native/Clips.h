@@ -90,6 +90,20 @@ struct Edit
 inline juce::Point<int> editSize(int shape, int w, int h) { return shape == Edit::same ? juce::Point<int>(w & ~1, h & ~1) : juce::Point<int>(1080, 1920); }
 bool editClip(const juce::File& from, const juce::File& to, const Edit& how);  // slow, not on the message thread
 
+// A video made of the strong moments of several clips, cut on the beat of a music (Montage.h)
+struct BestOf
+{
+    std::vector<juce::File> clips;        // in the order they were recorded
+    double seconds = 30;                  // about: it ends on a bar
+    int shape = Edit::zoomed;             // `same` is 1920 x 1080
+    bool own = true;                      // the app's music, unless there is another one
+    juce::File music;
+    std::vector<std::shared_ptr<const Table>> filters;  // one for each clip, or none at all
+    juce::Image title, mark;              // over the first bar and the last one, as wide as the video
+    std::function<bool(float)> progress;  // 0..1; false stops there
+};
+bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how);  // slow, not on the message thread; the first file is only there to look like the others
+
 // The clip being edited: its pictures (640 wide at most) and its sound. Every callback comes on the message thread
 class ClipPlayer
 {
