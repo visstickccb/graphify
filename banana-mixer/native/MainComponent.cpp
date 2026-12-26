@@ -2957,6 +2957,7 @@ void MainComponent::openRemote()
 void MainComponent::openWord(const juce::String& to, const juce::String& name)
 {
     if (barred) return;
+    wordView = nullptr;  // before the new one: on its way out it lets go of the ear
     wordView = std::make_unique<ui::WordView>(*ear, board, to, name);
     wordView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)]
     {
