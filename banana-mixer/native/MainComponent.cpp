@@ -1809,6 +1809,7 @@ void MainComponent::pickDevices(bool first)
             if (!n.containsIgnoreCase("CABLE")) { setup.inputDeviceName = n; break; }
     if (setup != before) deviceManager.setAudioDeviceSetup(setup, true);
     chosen = setup;
+    picked = picked || first;
 }
 
 // Something was plugged in or out: the lists show it
@@ -2104,6 +2105,7 @@ bool MainComponent::takeCable()
         {
             if (monitorDevice.isEmpty()) monitorDevice = chosen.outputDeviceName;
             chosen.outputDeviceName = n;
+            picked = true;
             deviceManager.setAudioDeviceSetup(chosen, true);
             openMonitor();
             refreshDeviceLists();
@@ -2524,7 +2526,14 @@ void MainComponent::saveSettings()
     for (auto& [k, a] : floatParams(mixer, board.gainDb)) props->setValue(k, (double) a->load());
     for (auto& [k, a] : boolParams(mixer)) props->setValue(k, a->load());
     game->save();
-    if (auto xml = deviceManager.createStateXml()) props->setValue("audioDevices", xml.get());
+    auto xml = deviceManager.createStateXml();
+    if (picked && chosen.outputDeviceName.isNotEmpty())  // the manager only knows what it managed to open: a choice stays, even for a device that sleeps right now
+    {
+        if (xml == nullptr) (xml = std::make_unique<juce::XmlElement>("DEVICESETUP"))->setAttribute("deviceType", deviceManager.getCurrentAudioDeviceType());
+        xml->setAttribute("audioOutputDeviceName", chosen.outputDeviceName);
+        xml->setAttribute("audioInputDeviceName", chosen.inputDeviceName);
+    }
+    if (xml != nullptr) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
     props->setValue("monitorVolume", monitorVolume);
     props->setValue("tab", currentTab);
@@ -2549,7 +2558,7 @@ void MainComponent::refreshDeviceLists()
 
 void MainComponent::applyDevices()
 {
-    chosen.useDefaultInputChannels = chosen.useDefaultOutputChannels = true;
+    chosen.useDefaultInputChannels = chosen.useDefaultOutputChannels = picked = true;
     const auto err = deviceManager.setAudioDeviceSetup(chosen, true);
     openMonitor();
     refreshDeviceLists();

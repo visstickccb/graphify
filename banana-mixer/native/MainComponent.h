@@ -127,6 +127,7 @@ private:
     juce::String monitorDevice;
     float monitorVolume = 1.0f;  // headphone monitor level (0..1), what you hear only
     juce::AudioDeviceManager::AudioDeviceSetup chosen;  // the player's devices: the manager moves to others when Windows hides them for a moment
+    bool picked = false;  // chosen comes from the player or from a first start, not from what the manager fell back on
 
     juce::Label brand;
     ui::Pill listen { ui::tx("S'écouter"), ui::Pill::Look::grad };

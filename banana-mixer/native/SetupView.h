@@ -176,7 +176,7 @@ private:
         install.setVisible(!ok[1]);
         install.setEnabled(!working);
         install.setAlpha(working ? 0.45f : 1.0f);
-        install.setHelpText(cableWords(cable));  // painted, so said here for a screen reader
+        install.setDescription(cableWords(cable));  // painted, so said here for a screen reader
         install.setButtonText(working ? tx("Installation…") : cable == Cable::missing ? tx("Installer") : tx("Réessayer"));
         heard.setVisible(played && !ok[2]);
         play.setVisible(true);
