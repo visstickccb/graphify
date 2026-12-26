@@ -556,7 +556,7 @@ bool writeClip(const juce::File& file, const std::vector<Packet>& video, const s
 struct Recorder::Impl
 {
     std::thread worker;
-    std::atomic<bool> quit { false }, paused { false }, running { false }, saving { false }, measuring { false }, strong { false };
+    std::atomic<bool> quit { false }, paused { false }, running { false }, saving[2] { false, false }, measuring { false }, strong { false };
     std::atomic<int> measured { -1 };  // for Eye: middle << 8 | bright, -1 once it is taken
     mutable std::mutex lock;  // everything below
     ClipBuffer buffer;
@@ -678,7 +678,7 @@ Recorder::Recorder() : impl(std::make_unique<Impl>()) {}
 Recorder::~Recorder()
 {
     stop();
-    while (impl->saving) Sleep(20);  // a clip being written ends first
+    while (impl->saving[0] || impl->saving[1]) Sleep(20);  // a clip being written ends first
 }
 
 void Recorder::start(const juce::String& device, const ClipSettings& s)
@@ -709,7 +709,8 @@ juce::String Recorder::error() const { const std::lock_guard<std::mutex> l(impl-
 
 void Recorder::save(const juce::File& mp4, std::function<void(bool)> done, int last)
 {
-    if (impl->saving.exchange(true)) return;  // the previous one is still being written
+    const int kind = last > 0;  // the replay does not stop a clip from being kept, nor the other way round
+    if (impl->saving[kind].exchange(true)) return;  // the previous one is still being written
     // The pieces are shared, not copied: taking them is instant and the recording goes on
     ClipBuffer b;
     int w, h;
@@ -721,7 +722,7 @@ void Recorder::save(const juce::File& mp4, std::function<void(bool)> done, int l
         s = impl->settings;
     }
     if (last > 0 && !b.video.empty()) b.drop(b.video.back().t - last * kSecond);
-    std::thread([i = impl.get(), b = std::move(b), w, h, s, mp4, done]
+    std::thread([i = impl.get(), kind, b = std::move(b), w, h, s, mp4, done]
     {
         bool ok = false;
         {
@@ -735,7 +736,7 @@ void Recorder::save(const juce::File& mp4, std::function<void(bool)> done, int l
             }
         }
         juce::MessageManager::callAsync([done, ok] { done(ok); });
-        i->saving = false;
+        i->saving[kind] = false;
     }).detach();
 }
 

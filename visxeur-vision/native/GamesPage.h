@@ -10,15 +10,35 @@
 
 namespace ui
 {
+inline juce::File steamFolder()
+{
+#if JUCE_WINDOWS
+    return juce::WindowsRegistry::getValue("HKEY_CURRENT_USER\\Software\\Valve\\Steam\\SteamPath");
+#else
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Steam");
+#endif
+}
+// A file or folder of a game of Steam, on whichever drive it is. {}: not here
+inline juce::File inSteam(const juce::String& path)
+{
+    const auto steam = steamFolder();
+    if (!steam.isDirectory()) return {};
+    auto libraries = vv::steamLibraries(steam.getChildFile("steamapps/libraryfolders.vdf").loadFileAsString().toStdString());
+    libraries.push_back(steam.getFullPathName().toStdString());
+    for (auto& l : libraries)
+        if (const auto folder = juce::String::fromUTF8(l.c_str()); juce::File::isAbsolutePath(folder))
+            if (const auto f = juce::File(folder).getChildFile("steamapps/common/" + path); f.exists()) return f;
+    return {};
+}
+
 // Where each game keeps its settings. On Linux builds: the same folders under ~/.config, to try the page
 inline juce::File gameFile(const juce::String& game, vv::Format f)
 {
     const auto roaming = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_WINDOWS
     const auto local = juce::File::getSpecialLocation(juce::File::windowsLocalAppData);
-    const juce::File steam(juce::WindowsRegistry::getValue("HKEY_CURRENT_USER\\Software\\Valve\\Steam\\SteamPath"));
 #else
-    const auto local = roaming, steam = roaming.getChildFile("Steam");
+    const auto local = roaming;
 #endif
     auto newest = [](const juce::Array<juce::File>& accounts, const juce::StringArray& inside)  // one folder per account: the one that played last
     {
@@ -36,15 +56,9 @@ inline juce::File gameFile(const juce::String& game, vv::Format f)
     if (f == vv::Format::fivem) return roaming.getChildFile("CitizenFX/fivem.cfg");
     if (f == vv::Format::ini) return local.getChildFile("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
     if (f == vv::Format::roblox) return local.getChildFile("Roblox/GlobalBasicSettings_13.xml");
-    if (!steam.isDirectory()) return {};
     if (f == vv::Format::source || f == vv::Format::convar)
-        return newest(steam.getChildFile("userdata").findChildFiles(juce::File::findDirectories, false), { f == vv::Format::source ? "730/local/cfg/cs2_video.txt" : "730/local/cfg/cs2_user_convars_0_slot0.vcfg" });
-    auto libraries = vv::steamLibraries(steam.getChildFile("steamapps/libraryfolders.vdf").loadFileAsString().toStdString());
-    libraries.push_back(steam.getFullPathName().toStdString());
-    for (auto& l : libraries)
-        if (const auto path = juce::String::fromUTF8(l.c_str()); juce::File::isAbsolutePath(path))
-            if (const auto cfg = juce::File(path).getChildFile("steamapps/common/Rust/cfg/client.cfg"); cfg.existsAsFile()) return cfg;
-    return {};
+        return newest(steamFolder().getChildFile("userdata").findChildFiles(juce::File::findDirectories, false), { f == vv::Format::source ? "730/local/cfg/cs2_video.txt" : "730/local/cfg/cs2_user_convars_0_slot0.vcfg" });
+    return inSteam("Rust/cfg/client.cfg");
 }
 
 // A game's settings files: what they say, and what VX Optic changed in them. Written while the game is closed, and given back to the byte
@@ -462,6 +476,8 @@ struct GamesPage : juce::Component
     std::function<void(juce::Graphics&, const juce::String& cross, juce::Rectangle<float>)> drawCrosshair;
     std::function<void(const Game&)> onRemove;
     std::function<void()> onAdd;
+    struct Extra : juce::Component { explicit Extra(int h) : tall(h) {} virtual void refresh() = 0; const int tall; };
+    std::function<std::unique_ptr<Extra>(const juce::String& program)> extraFor;  // what this game alone can do
 
     // Looks again at what is on this PC, then shows it
     void refresh()
@@ -521,6 +537,8 @@ struct GamesPage : juce::Component
         if (aim == nullptr) sens = nullptr;
         else if (sens == nullptr || &sens->game != aim) addAndMakeVisible(*(sens = std::make_unique<SensPanel>(*aim, props)));
         if (sens != nullptr) sens->refresh();
+        if (const auto now = g != nullptr ? g->program : juce::String(); now != extraOf && (extra = extraFor(extraOf = now)) != nullptr) addAndMakeVisible(*extra);
+        if (extra != nullptr) extra->refresh();
         const auto set = g != nullptr ? setFor(g->program) : Set();
         rows[itsFilter]->value = tx(set.filter);
         rows[itsCross]->value = tx(set.cross);
@@ -546,6 +564,7 @@ struct GamesPage : juce::Component
         repaint();
     }
 
+    void refreshExtra() { if (extra != nullptr && isShowing()) extra->refresh(); }
     void forget() { for (auto& r : rows) r->draw = nullptr; }  // out of sight: refresh() makes the pictures again
 
     void lock(bool on) { for (auto& r : rows) { r->locked = on; r->repaint(); } }
@@ -627,12 +646,14 @@ struct GamesPage : juce::Component
         title = d.removeFromTop(58);
         remove.setBounds(title.removeFromRight(36).withSizeKeepingCentre(36, 36));
         d.removeFromTop(16);
-        const int side = (d.getWidth() - 24) / 3, under = 12 + 40 + 14 + (tune != nullptr ? tune->height() : 0) + (sens != nullptr ? 44 : 0);
-        auto cards = d.removeFromTop(juce::jlimit(112, side + 24, d.getHeight() - under));
+        const int side = (d.getWidth() - 24) / 3, under = 12 + 40 + 14 + (tune != nullptr ? tune->height() : 0) + (sens != nullptr ? 44 : 0) + (extra != nullptr ? extra->tall : 0);
+        const bool tight = d.getHeight() < 112 + under;  // a small window: the switches before the sentence
+        auto cards = d.removeFromTop(juce::jlimit(tight ? 96 : 112, side + 24, d.getHeight() - under + (tight ? 54 : 0)));
         for (auto& p : rows) { p->setBounds(cards.removeFromLeft(side)); cards.removeFromLeft(12); }
         d.removeFromTop(12);
-        said.setBounds(d.removeFromTop(40));
-        d.removeFromTop(14);
+        said.setBounds(tight ? juce::Rectangle<int>() : d.removeFromTop(40));
+        if (!tight) d.removeFromTop(14);
+        if (extra != nullptr) extra->setBounds(d.removeFromTop(juce::jmin(extra->tall, d.getHeight() - under + 66 + extra->tall)));
         if (sens != nullptr) sens->setBounds(d.removeFromTop(44));
         if (tune != nullptr) tune->setBounds(d.removeFromTop(tune->height()));
     }
@@ -664,6 +685,8 @@ private:
     std::array<std::unique_ptr<PickCard>, 3> rows { std::make_unique<PickCard>("sliders", tx("Filtre")), std::make_unique<PickCard>("cross", tx("Réticule")), std::make_unique<PickCard>("stretch", tx("Résolution")) };
     std::unique_ptr<TunePanel> tune;
     std::unique_ptr<SensPanel> sens;
+    std::unique_ptr<Extra> extra;
+    juce::String extraOf;
     juce::Rectangle<int> left, right, title;
 };
 }

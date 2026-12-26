@@ -843,6 +843,27 @@ MainComponent::MainComponent()
         cross->drawNamed(g, name, r);
     };
     gamesPage->onAdd = [this] { addGame(); };
+    cs2 = std::make_unique<vv::Cs2>(*props);
+    cs2->onSay = [self = juce::Component::SafePointer<MainComponent>(this)](const vv::GameSays& said)
+    {
+        if (self == nullptr || self->cs2 == nullptr || !self->cs2->isOn()) return;
+        self->gamesPage->refreshExtra();
+        const auto out = self->moments.hear(said, juce::Time::getMillisecondCounterHiRes() / 1000);
+        if (out.kills > 0) self->cs2Streak(out.kills);
+        if (out.back) { ++self->lives; if (self->killcam != nullptr) self->killcam->leave(); }
+        // The fall is part of it
+        if (out.died && self->props->getBoolValue("cs2Killcam") && self->recorder.isRunning())
+            juce::Timer::callAfterDelay(1200, [self, life = self->lives] { if (self != nullptr && self->lives == life && self->killcam == nullptr) self->replay(); });
+    };
+    gamesPage->extraFor = [this](const juce::String& program) -> std::unique_ptr<ui::GamesPage::Extra>
+    {
+        if (program != vv::gameKey("cs2.exe")) return nullptr;
+        return std::make_unique<ui::Cs2Panel>(*cs2, *props, [this]
+        {
+            hearCs2();
+            if (cs2->isOn() && !cs2->write()) dialog("CS2", tx("Le dossier de CS2 refuse le fichier. Ouvre Steam une fois, puis réessaie."), { "OK" });
+        });
+    };
     gamesPage->onRemove = [this](const ui::Game& g)
     {
         dialog(tx("Retirer ") + g.name + " ?", tx("Le jeu reste sur ton PC. VX Optic oublie seulement ce que tu as réglé pour lui."), { tx("Retirer"), tx("Annuler") }, [this, game = g.program](int r, const juce::StringArray&)
@@ -860,6 +881,7 @@ MainComponent::MainComponent()
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
     clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
     clipsPage->onSave = [this] { saveClip(); };
+    hearCs2();
     clipsPage->onReplay = [this] { replay(); };
     clipsPage->ear.onWord = [this](const juce::String&) { if (clipsPage->wordView == nullptr) saveClip(); };
     clipsPage->onLongest = [this] { askPremium(tx("Les clips de 3 minutes sont réservés aux Boosters et au Premium."), 1); };
@@ -1414,10 +1436,10 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::kills, tx("CS2 : 3 kills, clip gardé"), tx("CS2 prévient VX Optic, par la voie officielle de Valve : tes gros rounds se gardent tout seuls, et ta mort passe en killcam."), tx("Voir mes jeux"), [this] { selectTab(10); } },
             { ui::NewsPage::again, "Killcam", tx("Tu meurs ? Appuie sur F11 : tes dernières secondes repassent au ralenti, par-dessus le jeu."), tx("Voir mes clips"), [this] { selectTab(6); } },
             { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
-            { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } },
-            { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } } }
+            { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1748,7 +1770,7 @@ void MainComponent::updateRecorder()
     p.ear.rest(wait || !recorder.isRunning());
     // A shout or a fight: five more seconds, then the clip is kept; the next one starts where it ends
     const auto now = juce::Time::getMillisecondCounter();
-    if (recorder.heard() && autoAt == 0 && now >= autoFree && killcam == nullptr) autoAt = now + 5000;
+    if (recorder.heard() && autoAt == 0 && now >= autoFree && killcam == nullptr && !(cs2->talks() && props->getBoolValue("cs2Clip"))) autoAt = now + 5000;
     if (autoAt != 0 && now >= autoAt) saveClip(true);
     p.save.setEnabled(recorder.isRunning());
     p.again.setEnabled(recorder.isRunning());
@@ -1760,23 +1782,42 @@ void MainComponent::updateRecorder()
                + (recorder.encoder().isNotEmpty() ? tx("  ·  puce vidéo de la carte") : juce::String()), false);
 }
 
-void MainComponent::saveClip(bool alone)
+// CS2 tells the rounds only when something here wants them
+void MainComponent::hearCs2()
+{
+    if (!props->getBoolValue("cs2Clip") && !props->getBoolValue("cs2Killcam"))
+    {
+        if (!cs2->isOn()) return;
+        cs2->stop();
+        vv::Cs2::file().deleteFile();
+        return;
+    }
+    cs2->start();
+    if (!clipsPage->on.getToggleState()) clipsPage->on.setToggleState(true, juce::sendNotification);  // nothing to keep nor to show again without the last seconds
+}
+
+void MainComponent::cs2Streak(int kills)
+{
+    if (props->getBoolValue("cs2Clip")) saveClip(true, kills > 4 ? juce::String("Ace") : juce::String(kills) + " kills");
+}
+
+void MainComponent::saveClip(bool alone, const juce::String& what)
 {
     if (!recorder.isRunning()) return;
     autoAt = 0;
     autoFree = juce::Time::getMillisecondCounter() + (juce::uint32) juce::jmax(1, recording.seconds - 5) * 1000;
     juce::Component::SafePointer<MainComponent> self(this);
-    const auto file = ui::ClipsPage::newFile(alone);
+    const auto file = ui::ClipsPage::newFile(what.isNotEmpty() ? "CS2 " + what + " " : alone ? ui::ClipsPage::kAuto : "Clip ");
     // shortcut: the effect of this moment, for the whole clip; to be kept picture by picture if filters are changed often while recording
     const auto& there = display.copied();
     if (vv::matrix(there) != vv::matrix(vv::defaults()))
         colouredClip(juce::String((vv::saturationFactor(there) - 1.0f) * 100.0f, 2) + " " + juce::String(there[vv::hue], 2) + "\t" + file.getFileName());
-    recorder.save(file, [self, alone, file, inGame = playing.isNotEmpty()](bool ok)
+    recorder.save(file, [self, alone, what, file, inGame = playing.isNotEmpty()](bool ok)
     {
         if (self == nullptr || (alone && !ok)) return;
         if (ok && inGame) self->match.clips.push_back(file);
         if (alone) ui::ClipsPage::tidy();
-        self->tell("clip", ok ? (alone ? tx("Gros moment : clip sauvé") : tx("Clip sauvé")) : tx("Rien à sauver pour l'instant"));
+        self->tell("clip", ok ? (what.isNotEmpty() ? what + tx(" : clip sauvé") : alone ? tx("Gros moment : clip sauvé") : tx("Clip sauvé")) : tx("Rien à sauver pour l'instant"));
         if (ok) vv::savedSound();
         else if (self->isShowing()) self->dialog("Clip", tx("Rien à enregistrer pour l'instant : joue quelques secondes d'abord. Si ça continue, vérifie la place sur ton disque."), { "OK" });
         if (self->tab == 6) self->clipsPage->refresh();
@@ -2435,6 +2476,7 @@ void MainComponent::timerCallback()
     if (following && isShowing()) showPreview();  // the window is open on another screen: its eye follows the game's
     if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
+    if (cs2->isOn()) if (const int kills = moments.quiet(juce::Time::getMillisecondCounterHiRes() / 1000); kills > 0) cs2Streak(kills);
     if (ticks % 30 == 0 && !barred) watchGames();
     if (ticks % 30 == 0) tellDiscord();
     if ((offered.first.isNotEmpty() || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
@@ -3023,6 +3065,7 @@ void MainComponent::find()
     add(tx("Mot magique"), "Clips", tx("voix micro parler dire mot sauver le clip"), "mic", [this] { selectTab(6); clipsPage->openWord(); });
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
     add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));
+    add(tx("Clips et killcam automatiques dans CS2"), tx("Jeux"), tx("counter strike kills ace mort clip tout seul"), "play", [this] { selectTab(10); });
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });
     add(tx("La même sensi dans tous tes jeux"), tx("Jeux"), tx("sensibilité souris convertir rust valorant cs2 apex fortnite visée"), "cross", [this] { selectTab(10); });
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));

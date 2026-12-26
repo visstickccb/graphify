@@ -12,7 +12,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best, again };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best, again, kills };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -405,6 +405,31 @@ private:
             g.fillRect(bar.withLeft(bar.getX() + bar.getWidth() * (float) (1.4 / 5.2)).withRight(bar.getX() + bar.getWidth() * (float) (4 / 5.2)));
             g.setColour(slowed ? red : text);
             g.fillRoundedRectangle(bar.withWidth(juce::jmax(4.0f, bar.getWidth() * (float) (at / 5.2))), 2.0f);
+        }
+        else if (i == kills)  // three down, and the clip is kept
+        {
+            const char* them[] { "Kilo", "Nox", "Zed" };
+            const juce::Colour red(0xffff5c6c);
+            const float w = juce::jmin(a.getWidth() - 48.0f, 230.0f);
+            auto r = a.withSizeKeepingCentre(w, 3 * 44.0f + 56.0f);
+            for (int k = 0; k < 3; ++k)
+            {
+                const float in = ease((t - 0.4 - 0.6 * k) / 0.22) * out;
+                const auto row = r.removeFromTop(44.0f).withTrimmedBottom(8.0f).translated(24.0f * (1.0f - in), 0.0f);
+                if (in <= 0.0f) continue;
+                g.setColour(juce::Colour(0xff121419).withAlpha(in));
+                g.fillRoundedRectangle(row, corner(9.0f));
+                g.setColour(red.withAlpha(0.85f * in));
+                g.drawRoundedRectangle(row.reduced(0.75f), corner(9.0f), 1.5f);
+                const auto line = row.reduced(14.0f, 0.0f);
+                g.setFont(font(14.0f, true));
+                g.setColour(cyan.withAlpha(in));
+                g.drawText(tx("Toi"), line, juce::Justification::centredLeft, false);
+                g.setColour(juce::Colour(0xffffc857).withAlpha(in));
+                g.drawText(them[k], line, juce::Justification::centredRight, false);
+                drawIcon(g, "cross", line.withSizeKeepingCentre(18.0f, 18.0f), text.withAlpha(in), 1.8f);
+            }
+            badge(g, { a.getCentreX(), r.getBottom() - 20.0f }, "3 kills" + tx(" : clip sauvé"), cyan, ease((t - 2.4) / 0.25) * out);
         }
         else if (i == word)  // a word said three times, then it does the job
         {

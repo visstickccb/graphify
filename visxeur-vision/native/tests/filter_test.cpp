@@ -1,5 +1,6 @@
 #include <string>
 // g++ -std=c++17 -I.. tests/filter_test.cpp -o filter_test && ./filter_test
+#include "Moments.h"
 #include "Filter.h"
 #include "Auto.h"
 #include "Modes.h"
@@ -866,6 +867,31 @@ int main()
             paintBestOf(pic, s, out.data(), 36, 64, [&](const std::vector<std::pair<Nv12, Pane>>& panes) { for (auto& [n, p] : panes) draw(n, p, out.data(), 36, 64, 0, 64); });
             assert(out[32 * 36 + 18] > 165);  // the flash
         }
+    }
+
+    // The moments of a round of CS2
+    {
+        const vv::GameSays live { true, true, true, 0 };
+        auto kills = [&](int k) { auto b = live; b.kills = k; return b; };
+        vv::Moments m;
+        assert(m.hear(live, 0).back && !m.hear(live, 1).back);
+        assert(m.hear(kills(1), 10).kills == 0 && m.hear(kills(2), 12).kills == 0 && m.quiet(30) == 0);  // two: not a streak
+        assert(m.hear(kills(3), 31).kills == 0 && m.quiet(33) == 0 && m.quiet(36.1) == 3 && m.quiet(40) == 0);  // once
+        assert(m.hear(kills(4), 50).kills == 0);
+        auto out = m.hear({ true, false, true, 4 }, 52);  // dead two seconds later: the clip does not wait
+        assert(out.kills == 4 && out.died && !out.back && m.quiet(60) == 0);
+        out = m.hear({ false, true, true, 2 }, 61);  // now watching someone else: their kills are not ours
+        assert(!out.died && !out.back && out.kills == 0);
+        out = m.hear(live, 80);  // next round
+        assert(out.back && out.kills == 0);
+        out = m.hear({ false, true, true, 0 }, 90);  // death missed between two messages: already watching someone
+        assert(out.died && !m.hear({ false, true, true, 0 }, 91).died);
+        m.hear(live, 100);
+        m.hear(kills(5), 110);
+        assert(m.hear(live, 112).kills == 5 && m.quiet(200) == 0);  // the round ended right after the ace
+        // Deathmatch, warm-up: the count never goes back and one comes back at once
+        vv::Moments d;
+        assert(d.hear({ true, true, false, 9 }, 0).kills == 0 && !d.hear({ true, false, false, 9 }, 1).died && d.quiet(100) == 0);
     }
 
     std::puts("filter ok");

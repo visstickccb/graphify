@@ -271,7 +271,7 @@ struct ClipsPage : juce::Component
         files.removeIf([](const juce::File& f) { return ClipTile(f).made; });
         for (int i = kKept; i < files.size(); ++i) files[i].moveToTrash();
     }
-    static juce::File newFile(bool alone = false) { return dir().getNonexistentChildFile((alone ? kAuto : "Clip ") + juce::Time::getCurrentTime().formatted("%Y-%m-%d %Hh%Mm%S"), ".mp4"); }
+    static juce::File newFile(const juce::String& start = "Clip ") { return dir().getNonexistentChildFile(start + juce::Time::getCurrentTime().formatted("%Y-%m-%d %Hh%Mm%S"), ".mp4"); }
 
     void changed()
     {

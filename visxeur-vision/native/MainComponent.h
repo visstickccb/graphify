@@ -16,6 +16,7 @@
 #include "Live.h"
 #include "Presence.h"
 #include "Wheel.h"
+#include "Cs2.h"
 
 namespace ui
 {
@@ -124,7 +125,9 @@ private:
     void reviewPanel();
     void updateRecorder();
     void replay();
-    void saveClip(bool alone = false);
+    void saveClip(bool alone = false, const juce::String& what = {});  // what: the moment it shows, when the game says it
+    void hearCs2();
+    void cs2Streak(int kills);
     void renameClip(const juce::File& f);
     void shareClip(const juce::File& f);
     vv::Values clipLook(const juce::File& f) const;
@@ -276,6 +279,9 @@ private:
     std::unique_ptr<ui::CrossPage> cross;
     std::unique_ptr<vx::Backup> backup;  // after the two above: it reads both
     vv::Recorder recorder;
+    vv::Moments moments;  // of the round of CS2
+    int lives = 0;        // in CS2: the replay of a death does not come once back in the game
+    std::unique_ptr<vv::Cs2> cs2;
     vv::Eye eye { recorder };
     bool fpsWanted = false;                       // the FPS test starts as soon as a game fills the screen
     std::shared_ptr<std::atomic<bool>> fpsQuit;   // the test under way (null: none), and how to end it
@@ -337,7 +343,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.23";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.24";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;
