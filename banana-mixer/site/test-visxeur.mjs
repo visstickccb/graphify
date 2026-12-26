@@ -891,6 +891,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   lit("CStjQxaVZjDKWA7vTiHBq8N6PXJpqLZTssAsTWaPLneU8m", "CS2", { shape: 3, size: 6, thickness: 2, gap: 3, dot: 2, outline: 1, opacity: 50, hue: 180 });  // made at 1440, shown at 1080
   lit("CS2mtVaqqSwDmoFddYh5d3uEmnyEEK8S9rJifWcCQGWRoN", "CS2", { shape: 2, size: 11, thickness: 2, hue: 0 });
   lit("CSGO-94fXZ-RZrO4-NsB4B-nepKt-fjmwG", "CS:GO", { shape: 3, size: 5, thickness: 1, gap: 1, dot: 1, outline: 1, opacity: 78, hue: 193 });
+  lit("Mon viseur : <https://x.dev/visxeur/reticule?c=VXC1-2.14.3>", "VX Optic", { shape: 2, size: 14, thickness: 3 });
   for (const mal of ["0;P", "0;P;0b;0;1b;0", "CSyAqUtN69wWNvDFi89hfa9qHCnj5JURoPsvD99oC8V6wM", "CSGO-94fXZ", "VXC1-<b>", ";".repeat(5000)]) assert.equal(M.lire(mal, 1080), null);
   const v = M.base(); v[1] = 4; v[3] = 2; v[9] = 0; M.teinter(v, 0, 255, 255);
   assert.equal(M.versValorant(v).code, "0;P;c;5;h;0;0l;4;0o;2;0a;1;0f;0;1b;0");

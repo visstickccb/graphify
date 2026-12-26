@@ -570,6 +570,7 @@ private:
     void cardMenu(const juce::String& name)
     {
         juce::PopupMenu m;
+        m.addItem(7, tx("Copier le lien, avec l'image"));
         m.addItem(5, tx("Copier le code"));
         m.addItem(1, tx("Exporter…"));
         m.addItem(6, tx("Renommer…"), findUser(name) != nullptr);
@@ -585,6 +586,11 @@ private:
             {
                 juce::SystemClipboard::copyTextToClipboard(aim::toCode(valuesOf(name)));
                 say(tx("Code copié"), tx("Envoie-le à tes amis : ils cliquent sur « Coller un code » et ils ont ton réticule. L'image perso n'est pas dans le code."));
+            }
+            if (r == 7)
+            {
+                juce::SystemClipboard::copyTextToClipboard(juce::String(vx::Account::site) + "/visxeur/" + tx("reticule") + "?c=" + aim::toCode(valuesOf(name)));
+                say(tx("Lien copié"), tx("Colle-le sur Discord : l'image de ton réticule s'affiche. Tes amis le reprennent pour Valorant, CS2 ou VX Optic, sans rien installer."));
             }
             if (r != 2) return;
             dialog(tx("Supprimer le réticule ?"), tx("« ") + name + tx(" » sera supprimé de cet ordinateur."), { tx("Supprimer"), tx("Annuler") }, [this, name](int b, const juce::StringArray&)

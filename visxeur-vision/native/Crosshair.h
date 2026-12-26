@@ -277,6 +277,7 @@ inline const char* readCode(const std::string& pasted, float screen, Values& out
 {
     std::string code;
     for (char c : pasted) if (!std::isspace((unsigned char) c) && c != '"' && c != '`') code += c;
+    if (const auto at = code.find("?c="); at != std::string::npos) code = code.substr(at + 3, code.find_first_of("&#>)", at + 3) - at - 3);  // the link of the online maker
     if (code.size() > 400) return nullptr;
     return fromCode(code, out) ? "VX" : fromValorant(code, out) ? "Valorant" : fromCounterStrike(code, screen, out) ? "CS2" : nullptr;
 }

@@ -137,7 +137,7 @@ function vxMire() {
 
   // Ce que le joueur a copié, d'où que ça vienne
   function lire(colle, ecran) {
-    const code = String(colle).replace(/[\s"\x60]/g, "");
+    const code = String(colle).replace(/[\s"\x60]/g, "").replace(/^.*\?c=([^&#>)]*).*$/, "$1");
     if (code.length > 400) return null;
     for (const [jeu, v] of [["VX Optic", () => deVX(code)], ["Valorant", () => deValorant(code)], [code.startsWith("CSGO-") ? "CS:GO" : "CS2", () => deCS2(code, ecran)]]) { const r = v(); if (r) return { jeu, v: r }; }
     return null;

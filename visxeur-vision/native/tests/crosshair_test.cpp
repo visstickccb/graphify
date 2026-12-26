@@ -52,6 +52,9 @@ int main()
     auto from = [&](const char* code, float screen = 1080) { const char* f = aim::readCode(code, screen, back); return std::string(f != nullptr ? f : ""); };
     assert(from("0;P;c;5;h;0;0l;4;0o;2;0a;1;0f;0;1b;0") == "Valorant");
     assert(is({ { aim::shape, 0 }, { aim::size, 4 }, { aim::thickness, 2 }, { aim::gap, 2 }, { aim::opacity, 100 }, { aim::outline, 0 }, { aim::dot, 0 }, { aim::hue, 180 }, { aim::saturation, 100 } }));
+    assert(from("Mon viseur : <https://x.dev/visxeur/reticule?c=VXC1-2.14.3>") == "VX" && is({ { aim::shape, 2 }, { aim::size, 14 }, { aim::thickness, 3 } }));
+    assert(from("https://x.dev/visxeur/crosshair?c=VXC1-0.9&utm=1") == "VX" && is({ { aim::shape, 0 }, { aim::size, 9 } }));
+    assert(from("https://x.dev/visxeur/reticule?c=").empty());
     assert(from(" 0;s;1;P;c;8;u;FF8000FF;o;1;d;1;z;3;0b;0;1t;1;1l;5;1o;1;1a;0.5;S;c;1;o;0 \n") == "Valorant");  // outer lines alone, own colour, the sniper part left out
     assert(is({ { aim::size, 5 }, { aim::thickness, 1 }, { aim::gap, 1 }, { aim::opacity, 50 }, { aim::outline, 1 }, { aim::outlineOpacity, 100 }, { aim::dot, 3 }, { aim::hue, 30 }, { aim::brightness, 100 } }));
     assert(from("0;P;h;0;d;1;z;4;0b;0;1b;0") == "Valorant" && is({ { aim::shape, 1 }, { aim::size, 8 }, { aim::saturation, 0 } }));  // a dot, white
