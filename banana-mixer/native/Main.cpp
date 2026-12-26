@@ -100,7 +100,8 @@ public:
                     const juce::String head("HTTP/1.1 200 OK\r\nContent-Length: 2000000\r\nConnection: close\r\n\r\nMZ");
                     s->write(head.toRawUTF8(), head.length());
                     const std::vector<char> rest((size_t) bytes - 2);
-                    for (size_t at = 0; at < rest.size(); at += 50000) if (s->write(rest.data() + at, (int) juce::jmin((size_t) 50000, rest.size() - at)) < 0) return;
+                    for (size_t at = 0; at < rest.size() && !threadShouldExit();)  // after read(), a write no longer waits for room: ask first, or the site itself cuts the file
+                        if (s->waitUntilReady(false, 100) == 1) at += (size_t) juce::jmax(0, s->write(rest.data() + at, (int) juce::jmin((size_t) 50000, rest.size() - at)));
                     s->waitUntilReady(true, 1000);  // the other side has read it all and closed
                 }
                 juce::String url() const { return "http://127.0.0.1:" + juce::String(door.getBoundPort()) + "/"; }

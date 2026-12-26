@@ -757,7 +757,7 @@ const VX_DL_DIT = {
   pied: ["Premium vient du rôle Premium sur le Discord Visxeur.", "Premium comes from the Premium role on the Visxeur Discord."],
   installer: ["Installer %s", "Install %s"], arrive: ["%s se télécharge. La suite :", "%s is downloading. Next:"],
   ouvre: ["<b>Ouvre %s</b>, en haut à droite de ton navigateur ou dans Téléchargements. S'il le retient, choisis « Conserver ».", "<b>Open %s</b>, at the top right of your browser or in Downloads. If it holds the file back, choose “Keep”."],
-  bleu: ["<b>Windows montre un écran bleu ?</b> C'est normal : il le montre pour les applis sans signature payante. Deux clics et c'est passé.", "<b>Windows shows a blue screen?</b> That's normal: it does so for apps without a paid signature. Two clicks and it's gone."],
+  bleu: ["<b>Windows affiche ce message bleu ?</b> C'est normal : il l'affiche pour les applis sans signature payante. Deux clics et c'est passé.", "<b>Windows shows this blue message?</b> That's normal: it shows it for apps without a paid signature. Two clicks and it's gone."],
   compte: ["<b>Connecte ton compte Discord</b> : l'appli ne s'utilise pas sans.", "<b>Sign in with Discord</b>: the app needs it."],
   protege: ["Windows a protégé votre ordinateur", "Windows protected your PC"], empeche: ["Microsoft Defender SmartScreen a empêché le démarrage d'une application non reconnue.", "Microsoft Defender SmartScreen prevented an unrecognized app from starting."],
   infos: ["Informations complémentaires", "More info"], non: ["Ne pas exécuter", "Don't run"], executer: ["Exécuter quand même", "Run anyway"], application: ["Application :", "App:"], editeur: ["Éditeur : Éditeur inconnu", "Publisher: Unknown publisher"],
