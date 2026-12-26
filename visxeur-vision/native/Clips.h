@@ -99,7 +99,7 @@ struct BestOf
     bool own = true;                      // the app's music, unless there is another one
     juce::File music;
     std::vector<std::shared_ptr<const Table>> filters;  // one for each clip, or none at all
-    juce::Image title, mark;              // over the first bar and the last one, as wide as the video
+    juce::Image title, mark;              // over the first bar and the last one, centred
     std::function<bool(float)> progress;  // 0..1; false stops there
 };
 bool makeBestOf(const juce::File&, const juce::File& to, const BestOf& how);  // slow, not on the message thread; the first file is only there to look like the others

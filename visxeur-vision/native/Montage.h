@@ -8,7 +8,12 @@
 // music, and what is shown when, so that each cut and each shot falls on a beat
 namespace vv
 {
-struct Moment { double at = 0; float force = 0; };  // seconds of the clip; dB above what this clip usually sounds like
+struct Moment
+{
+    double at = 0;    // seconds of the clip
+    float force = 0;  // dB above what this clip usually sounds like
+    std::vector<float> loud {}, wave {};  // the three seconds around it: how loud, 100 times a second, and the sound itself, 6000 times a second
+};
 
 // The strong moments of a clip, strongest first, at least 3 s apart. The player saves a clip just after the action: at equal strength the later one wins
 inline std::vector<Moment> moments(const std::vector<int16_t>& pcm, double seconds)
@@ -36,6 +41,25 @@ inline std::vector<Moment> moments(const std::vector<int16_t>& pcm, double secon
         std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.force > b.force; });
         for (auto& m : all)
             if (std::none_of(out.begin(), out.end(), [&](auto& o) { return std::abs(o.at - m.at) < 3; })) out.push_back(m);
+    }
+    for (auto& m : out)
+    {
+        const auto from = (size_t) (std::max(0.0, m.at - 1.5) * kRate), to = std::min(pcm.size() / 2, from + 3 * kRate);
+        float mean = 0;
+        for (size_t i = from; i + 480 <= to; i += 480)
+        {
+            float sum = 0;
+            for (size_t k = i; k < i + 480; k += 8)
+            {
+                float x = 0;
+                for (size_t j = k; j < k + 8; ++j) x += (float) (pcm[j * 2] + pcm[j * 2 + 1]);
+                m.wave.push_back(x / 8);
+                sum += x * x;
+            }
+            m.loud.push_back(std::log10(sum + 1));
+            mean += m.loud.back();
+        }
+        for (auto& x : m.loud) x -= mean / (float) m.loud.size();
     }
     if (out.empty()) out.push_back({ std::max(0.0, seconds - 4), 0 });  // nothing stands out, or no sound: just before the key was pressed
     return out;
@@ -299,14 +323,31 @@ inline std::vector<int16_t> mixBestOf(const std::vector<std::vector<int16_t>>& p
     return out;
 }
 
-// Two clips kept one after the other show the same seconds: a moment already in an earlier one is dropped. starts: when each clip begins, in seconds
-inline void dropTwins(std::vector<std::vector<Moment>>& found, const std::vector<double>& starts)
+// The same scene, kept in two clips? Its loudness first (cut short at the start of a clip, it may come early), then the sound itself: two bursts of the same gun are alike, not equal
+inline bool sameScene(const Moment& a, const Moment& b)
+{
+    auto alike = [](const std::vector<float>& x, const std::vector<float>& y, int lag)
+    {
+        double xx = 0, yy = 0, xy = 0;
+        for (int i = std::max(0, -lag); i < (int) x.size() && i + lag < (int) y.size(); ++i) { const double p = x[(size_t) i], q = y[(size_t) (i + lag)]; xx += p * p; yy += q * q; xy += p * q; }
+        return xx > 0 && yy > 0 ? xy / std::sqrt(xx * yy) : 0.0;
+    };
+    double most = 0.8;
+    int at = 1000;
+    for (int lag = -150; lag <= 150; ++lag) if (const double k = alike(a.loud, b.loud, lag); k > most) { most = k; at = lag; }
+    if (at == 1000) return false;
+    for (int lag = at * 60 - 90; lag <= at * 60 + 90; ++lag) if (std::abs(alike(a.wave, b.wave, lag)) > 0.6) return true;
+    return false;
+}
+
+// Two clips kept one after the other show the same seconds: a moment already in an earlier one is dropped
+inline void dropTwins(std::vector<std::vector<Moment>>& found)
 {
     for (size_t c = 1; c < found.size(); ++c)
         found[c].erase(std::remove_if(found[c].begin(), found[c].end(), [&](auto& m)
         {
             for (size_t o = 0; o < c; ++o)
-                for (auto& x : found[o]) if (std::abs(starts[o] + x.at - starts[c] - m.at) < 1.5) return true;
+                for (auto& x : found[o]) if (sameScene(x, m)) return true;
             return false;
         }), found[c].end());
 }

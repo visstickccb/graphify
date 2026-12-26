@@ -40,8 +40,11 @@ public:
         if (commandLine.contains("--clip-test"))  // the build machine: writes a clip and reads it back, no window
         {
             const auto dir = juce::File::getCurrentWorkingDirectory();
+            juce::FileLogger log(dir.getChildFile("clip-test.txt"), {}, 0);  // with what the tests measured
+            juce::Logger::setCurrentLogger(&log);
             const auto error = vv::clipSelfTest(dir.getChildFile("clip-test.mp4"));
-            dir.getChildFile("clip-test.txt").replaceWithText(error.isEmpty() ? "ok" : error);
+            juce::Logger::setCurrentLogger(nullptr);
+            log.logMessage(error.isEmpty() ? "ok" : error);
             setApplicationReturnValue(error.isEmpty() ? 0 : 1);
             quit();
             return;

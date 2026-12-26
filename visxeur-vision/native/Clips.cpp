@@ -1236,7 +1236,7 @@ static juce::String bestOf(const juce::File& to, const BestOf& how)
 {
     auto step = [&](double at) { return !how.progress || how.progress((float) at); };
     std::vector<std::vector<Moment>> found;
-    std::vector<double> lengths, starts;
+    std::vector<double> lengths;
     for (size_t i = 0; i < how.clips.size(); ++i)
     {
         if (!step(0.2 * (double) i / (double) how.clips.size())) return "stopped";
@@ -1244,9 +1244,8 @@ static juce::String bestOf(const juce::File& to, const BestOf& how)
         const double seconds = (double) pcm.size() / 2 / kRate;
         found.push_back(seconds > 1 ? moments(pcm, seconds) : std::vector<Moment>());  // the app's clips always have a sound, be it silent
         lengths.push_back(seconds);
-        starts.push_back((double) how.clips[i].getLastModificationTime().toMilliseconds() / 1000 - seconds);
     }
-    dropTwins(found, starts);
+    dropTwins(found);
     auto music = how.music != juce::File() ? readSound(how.music) : how.own ? ownMusic(how.seconds + 8) : std::vector<int16_t>();
     if (how.music != juce::File() && music.size() < kRate * 10) return "music";
     const auto beat = how.music != juce::File() ? beatOf(music) : Beat { how.own ? kOwnBeat : 0.5, 0 };
@@ -1732,7 +1731,6 @@ static juce::String bestTest(const juce::File& dir)
     {
         const auto f = dir.getChildFile("best-" + juce::String(c) + ".mp4");
         if (const auto e = makeClip(f, 640, 360, 8, 8, true, [&](BYTE* p, int) { std::memset(p, grey[c], 640 * 360); std::memset(p + 640 * 360, 128, 640 * 180); }, n, length, 5.5 - 0.5 * c); e.isNotEmpty()) return "best-of clip: " + e;
-        f.setLastModificationTime(juce::Time::getCurrentTime() - juce::RelativeTime::hours(9 - c));
         how.clips.push_back(f);
     }
     const auto song = dir.getChildFile("best.wav"), made = dir.getChildFile("best-of.mp4");
@@ -1759,7 +1757,7 @@ static juce::String bestTest(const juce::File& dir)
         report << juce::String(lasts, 2) << " s, sound " << juce::String(heard, 2) << " s, greys " << juce::String(at(2.8), 0) << " " << juce::String(at(5.2), 0) << " " << juce::String(at(7.2), 0) << ", made in " << juce::String(took, 1) << " s; ";
         if (std::abs(lasts - wanted) > 0.08 || std::abs(heard - wanted) > 0.12 || std::abs(at(2.8) - 60) > 5 || std::abs(at(5.2) - 120) > 5 || std::abs(at(7.2) - 180) > 5) return "best-of: " + report;
     }
-    dir.getChildFile("best-test.txt").replaceWithText(report);
+    juce::Logger::writeToLog("best-of: " + report);
     return {};
 }
 

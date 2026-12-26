@@ -824,9 +824,17 @@ int main()
             }
         assert(planBestOf({ {}, {} }, { 0, 0 }, 0.5, 30).empty() && planBestOf({ { { 0.5, 9 } } }, { 1.2 }, 0.5, 30).empty());
 
-        std::vector<std::vector<Moment>> twins { { { 25, 9 }, { 10, 5 } }, { { 15.2, 9 }, { 28, 6 } } };
-        dropTwins(twins, { 100, 110 });  // the second clip was saved ten seconds after the first one
-        assert(twins[0].size() == 2 && twins[1].size() == 1 && twins[1][0].at == 28);
+        // The second clip was saved seven seconds and a bit after the first one, its sound a little changed: the burst at 21 s is in both. Another burst alike is not the same
+        std::vector<int16_t> later(clip.begin() + (int64_t) (7.123 * kRate) * 2, clip.end());
+        auto rest = quiet(7.123);
+        shoot(rest, 3, 1.0, 15000);
+        later.insert(later.end(), rest.begin(), rest.end());
+        for (auto& x : later) x = (int16_t) (x * 0.8 + (int) (dice() % 301) - 150);
+        std::vector<std::vector<Moment>> twins { m, moments(later, 30), moments(quiet(30), 30), moments({}, 30) };
+        assert(twins[1].size() >= 3);
+        const auto had = twins[1].size();
+        dropTwins(twins);
+        assert(twins[0].size() == m.size() && twins[1].size() == had - 2 && std::abs(twins[1][0].at - (30 - 7.123 + 3)) < 0.3 && twins[2].size() == 1 && twins[3].size() == 1);
 
         const auto mix = mixBestOf({ cutSound(clip, { 20, 22 }), cutSound(clip, { 1, 3 }) }, own);
         assert(mix.size() == (size_t) (4 * kRate) * 2 && std::abs(mix.back()) < 40);
