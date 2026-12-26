@@ -356,22 +356,22 @@ struct Activated final : IActivateAudioInterfaceCompletionHandler, IAgileObject
 };
 }
 
-std::vector<std::string> vx::soundPrograms()
+// Each sound the programs have open, this app's own aside. To play: eRender, or to listen: eCapture
+template <class Found> static void eachSound(EDataFlow way, Found found)
 {
     Com com;
-    std::set<std::string> found;
     const auto all = processes();
     Ptr<IMMDeviceEnumerator> devices { enumerator() };
-    Ptr<IMMDeviceCollection> outputs;
+    Ptr<IMMDeviceCollection> ends;
     UINT n = 0;
-    if (devices.p == nullptr || FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &outputs.p)) || FAILED(outputs->GetCount(&n))) return {};
+    if (devices.p == nullptr || FAILED(devices->EnumAudioEndpoints(way, DEVICE_STATE_ACTIVE, &ends.p)) || FAILED(ends->GetCount(&n))) return;
     for (UINT d = 0; d < n; ++d)
     {
         Ptr<IMMDevice> device;
         Ptr<IAudioSessionManager2> manager;
         Ptr<IAudioSessionEnumerator> sessions;
         int count = 0;
-        if (FAILED(outputs->Item(d, &device.p)) || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**) &manager.p))
+        if (FAILED(ends->Item(d, &device.p)) || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**) &manager.p))
             || FAILED(manager->GetSessionEnumerator(&sessions.p)) || FAILED(sessions->GetCount(&count))) continue;
         for (int s = 0; s < count; ++s)
         {
@@ -382,10 +382,25 @@ std::vector<std::string> vx::soundPrograms()
             if (FAILED(sessions->GetSession(s, &one.p)) || FAILED(one->GetState(&state)) || state == AudioSessionStateExpired
                 || FAILED(one->QueryInterface(__uuidof(IAudioSessionControl2), (void**) &more.p)) || more->IsSystemSoundsSession() == S_OK
                 || FAILED(more->GetProcessId(&pid)) || pid == 0 || pid == GetCurrentProcessId()) continue;
-            if (const auto it = all.find(pid); it != all.end()) found.insert(it->second.exe);
+            if (const auto it = all.find(pid); it != all.end()) found(it->second.exe, device.p, state);
         }
     }
+}
+
+std::vector<std::string> vx::soundPrograms()
+{
+    std::set<std::string> found;
+    eachSound(eRender, [&](const std::string& exe, IMMDevice*, AudioSessionState) { found.insert(exe); });
     return { found.begin(), found.end() };
+}
+
+std::vector<vx::Ear> vx::listeners()
+{
+    std::set<std::pair<std::string, std::string>> found;
+    eachSound(eCapture, [&](const std::string& exe, IMMDevice* mic, AudioSessionState state) { if (state == AudioSessionStateActive) found.insert({ exe, nameOf(mic) }); });
+    std::vector<Ear> ears;
+    for (auto& [exe, mic] : found) ears.push_back({ exe, mic });
+    return ears;
 }
 
 uint32_t vx::findProgram(const std::string& exe)
@@ -914,6 +929,18 @@ vx::ApoDone vx::setUpApo(const std::string& installer, void* window, const std::
 #else
 // On Linux, for testing the interface only: the program is whatever plays into the test sound server's "appli" output
 std::vector<std::string> vx::soundPrograms() { return { "chrome.exe", "Discord.exe", "Spotify.exe" }; }
+// VISXEUR_EARS: a file with one "Discord.exe=microphone" by line
+std::vector<vx::Ear> vx::listeners()
+{
+    std::vector<Ear> ears;
+    char line[400];
+    const char* file = std::getenv("VISXEUR_EARS");
+    FILE* f = file != nullptr ? fopen(file, "r") : nullptr;
+    while (f != nullptr && fgets(line, sizeof line, f) != nullptr)
+        if (const std::string l(line); l.find('=') != std::string::npos) ears.push_back({ l.substr(0, l.find('=')), l.substr(l.find('=') + 1, l.find('\n') - l.find('=') - 1) });
+    if (f != nullptr) fclose(f);
+    return ears;
+}
 uint32_t vx::findProgram(const std::string& exe) { return exe == "chrome.exe" ? 0 : 1; }
 struct vx::Levels::Impl { bool speaks = false; explicit Impl(const std::string&) {} };
 void vx::Levels::set(float, bool duck) { impl->speaks = duck && std::getenv("VISXEUR_TALK") != nullptr; }

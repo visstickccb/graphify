@@ -222,6 +222,7 @@ struct ClipsPage : juce::Component
     {
         const auto to = f.getSiblingFile(f.getFileNameWithoutExtension() + end + ".mp4").getNonexistentSibling();
         making = f;
+        dropped = false;
         juce::Component::SafePointer<ClipsPage> self(this);
         auto show = [self](float at)
         {
@@ -231,12 +232,12 @@ struct ClipsPage : juce::Component
             for (auto& t : self->tiles) if (t->file == self->making) { t->done = at; t->repaint(); }
         };
         show(0.0f);
-        maker.addJob([self, f, to, how, work, show, finished, last = -1, quit = &leaving]() mutable
+        maker.addJob([self, f, to, how, work, show, finished, last = -1, quit = &leaving, drop = &dropped]() mutable
         {
             how.progress = [&](float at)
             {
                 if (const int now = (int) (at * 100.0f); now != std::exchange(last, now)) juce::MessageManager::callAsync([show, at] { show(at); });
-                return !*quit;
+                return !*quit && !*drop;
             };
             const bool ok = work(f, to, how);
             if (*quit) return;
@@ -486,6 +487,7 @@ struct ClipsPage : juce::Component
     juce::String device;
     Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
     Pill save { tx("Sauver le clip"), Pill::Look::grad };
+    std::atomic<bool> dropped { false };  // the video being made is no longer wanted: said here, it stops at the next picture
     std::function<void()> onChange, onSave, onLongest, onBestOf;
     vx::WordEar ear;                      // it only listens while the clips record, and only once a word was taught
     std::unique_ptr<WordView> wordView;

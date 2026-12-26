@@ -11,6 +11,7 @@
 #include "AccountSheet.h"
 #include "Backup.h"
 #include "Clips.h"
+#include "BestCard.h"
 #include "Live.h"
 #include "Presence.h"
 #include "Wheel.h"
@@ -129,6 +130,7 @@ private:
     void makeReel(const juce::File& f, bool vertical);
     void editClip(const juce::File& f);
     void bestOf();
+    void bestOfMatch();
     void sendClip(const juce::File& f, const juce::String& title);
     bool sending = false;
     void addMenu();
@@ -201,6 +203,8 @@ private:
     std::pair<juce::String, juce::String> offered;            // game and exe whose official profile is still to be offered
     std::array<juce::Image, 2> scenes;                        // small pictures for the forum and the games: by day, in the dark
     juce::StringArray met;                                    // games whose official profile was already offered
+    struct { juce::String exe, name; std::vector<juce::File> clips; bool making = false; } match;  // the last game played, and what was kept of it
+    std::unique_ptr<ui::BestCard> bestCard;                   // on the screen once the game is closed: its best-of
     std::unique_ptr<vv::Presence> discord;                    // the player's Discord profile says what they play, if they want
     juce::String onDiscord;                                   // the game it says
     juce::int64 discordSince = 0, discordSeen = 0;            // when that game began, and was last in front
@@ -330,7 +334,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.21";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.22";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

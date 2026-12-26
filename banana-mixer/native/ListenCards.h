@@ -9,7 +9,7 @@ namespace ui
 inline juce::String programName(const juce::String& exe)
 {
     const auto n = exe.upToFirstOccurrenceOf("|", false, false).upToLastOccurrenceOf(".", false, false);
-    return n.substring(0, 1).toUpperCase() + n.substring(1);
+    return n.equalsIgnoreCase("RustClient") ? "Rust" : n.startsWithIgnoreCase("obs") ? "OBS" : n.substring(0, 1).toUpperCase() + n.substring(1);
 }
 
 // A card with a picture that lights up with the sound, a title, a line that says what is going on, and room for the buttons

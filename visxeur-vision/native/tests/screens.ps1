@@ -58,7 +58,7 @@ Start-Sleep 4  # the settings are written a few seconds after the last change
 Stop-Process -Id $app.Id
 Select-String -Path "$dir\VisxeurVision.settings" -Pattern 'name="(selected|vision|news)"' | ForEach-Object { "first start: " + $_.Line.Trim() } | Set-Content first-start-test.txt
 
-'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.6"/><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
+'<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="news" val="1.6"/><VALUE name="vision" val="1"/><VALUE name="auto" val="1"/><VALUE name="clipOn" val="1"/><VALUE name="clipSeconds" val="15"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 $app = Start-Process $Exe -PassThru
 Start-Sleep 5
 Shot "0-nouveautes"
@@ -103,10 +103,17 @@ Shot "6-apres"
 Get-Content "$dir\ecrans.txt" -ErrorAction SilentlyContinue | Add-Content screens-test.txt
 "cpu seconds of the app: $((Get-Process -Id $app.Id).CPU), memory MB: $([int]((Get-Process -Id $app.Id).WorkingSet64 / 1MB))" | Add-Content screens-test.txt
 
-# The game is closed, then a copied picture gives its look
+# Two clips are kept (F8), the game is closed: their best-of comes by itself, with its card in the corner
+$clips = "$([Environment]::GetFolderPath('MyVideos'))\VX Optic"
+1..2 | ForEach-Object { Key 0x77 $true; Start-Sleep -Milliseconds 120; Key 0x77 $false; Start-Sleep 5 }
 Stop-Process -Id $game.Id
+$t = Get-Date
+while (-not ($best = Get-ChildItem "$clips\Best-of*.mp4" -ErrorAction SilentlyContinue | Where-Object Length -gt 100kb) -and ((Get-Date) - $t).TotalSeconds -lt 60) { Start-Sleep 1 }
+"after the game: $(@(Get-ChildItem "$clips\Clip*.mp4" -ErrorAction SilentlyContinue).Count) clips, best-of: $(if ($best) { "$($best.Name) $([int]($best.Length / 1kb)) kB in $([int]((Get-Date) - $t).TotalSeconds) s, ok" } else { "none, FAILED" })" | Add-Content screens-test.txt
 Start-Sleep 5
-Start-Sleep 1
+Shot "7-carte"
+
+# Then a copied picture gives its look
 [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile($night))
 "clipboard has a picture: $([System.Windows.Forms.Clipboard]::ContainsImage())" | Add-Content screens-test.txt
 Key 0x11 $true; Key 0x56 $true; Start-Sleep -Milliseconds 200; Key 0x56 $false; Key 0x11 $false  # held as a finger does: the app looks at Ctrl when it handles the V

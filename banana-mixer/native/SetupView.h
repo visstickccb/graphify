@@ -1,5 +1,6 @@
 #pragma once
 #include "Controls.h"
+#include "Ears.h"
 #include "Icons.h"
 #include "Soundboard.h"
 
@@ -81,6 +82,15 @@ struct SetupView : juce::Component
     }
     void setCable(Cable c) { cable = c; ok[1] = c == Cable::ready; show(); }
 
+    // The voice chat that listens now: the only real proof
+    void setEars(const std::vector<Hearing>& all)
+    {
+        const auto was = chat;
+        chat = !all.empty() && all.front().chat ? all.front().right ? all.front().who + tx(" t'entend, avec tes effets.") : all.front().who + tx(" écoute un autre micro. ") + hearingHelp(all.front()) : juce::String();
+        astray = chat.isNotEmpty() && !all.front().right;
+        if (chat != was) repaint();
+    }
+
     // 30 times a second. peak: the loudest the microphone gave since the last time
     void refresh(float peak)
     {
@@ -100,7 +110,7 @@ struct SetupView : juce::Component
         static const char* icons[] { "mic", "chat", "head" };
         const juce::String names[] { tx("Ton micro"), tx("Le micro de Visxeur"), tx("Ton casque") };
         const juce::String words[] { ok[0] ? tx("On t'entend bien.") : allow.isVisible() ? tx("Rien n'arrive. Choisis un autre micro dans la liste, ou autorise-le dans Windows.") : tx("Dis quelque chose : la barre doit bouger."),
-                                     cableWords(cable), ok[2] ? tx("Le son arrive au bon endroit.") : played ? tx("Tu l'as entendu ? Sinon, choisis un autre casque dans la liste.") : tx("Appuie sur le bouton : tu dois entendre quatre notes.") };
+                                     ok[1] && chat.isNotEmpty() ? chat : cableWords(cable), ok[2] ? tx("Le son arrive au bon endroit.") : played ? tx("Tu l'as entendu ? Sinon, choisis un autre casque dans la liste.") : tx("Appuie sur le bouton : tu dois entendre quatre notes.") };
         for (int i = 0; i < 3; ++i)
         {
             const auto card = cards[i].toFloat();
@@ -117,7 +127,7 @@ struct SetupView : juce::Component
             g.setColour(text);
             g.setFont(font(17.0f, true));
             g.drawText(names[i], r.removeFromTop(26.0f), juce::Justification::centredLeft, true);
-            g.setColour(i == 1 && (cable == Cable::refused || cable == Cable::failed) ? hot : muted);
+            g.setColour(i == 1 && (cable == Cable::refused || cable == Cable::failed || (ok[1] && astray)) ? hot : muted);
             g.setFont(font(13.5f));
             g.drawFittedText(words[i], r.toNearestInt(), juce::Justification::topLeft, 2, 1.0f);
         }
@@ -206,7 +216,8 @@ private:
 
     vx::Soundboard& board;
     Cable cable = Cable::missing;
-    bool ok[3] {}, played = false;
+    bool ok[3] {}, played = false, astray = false;
+    juce::String chat;
     int loud = 0, still = 0;
     float level = 0.0f;
     juce::Rectangle<int> cards[3], bar;

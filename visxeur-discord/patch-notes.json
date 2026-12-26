@@ -1,5 +1,21 @@
 [
  {
+  "id": "audio-2.11.0",
+  "fichier": "v2.11.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.11\n**👂 Qui t'écoute ?**\n- « Mes potes n'entendent pas mes effets » : maintenant l'appli te dit pourquoi\n- Onglet Sortie : tu vois **en direct** les programmes qui écoutent un micro (Discord, ton jeu, OBS…), et s'ils entendent Visxeur ou ton micro tout nu\n- Discord est réglé sur le mauvais micro ? Une bulle te prévient, et la page te dit quoi changer\n- L'écran « Vérifier mon installation » confirme quand Discord t'entend pour de vrai\n- L'appli lit seulement qui écoute : elle n'enregistre rien et ne touche pas à Discord"
+  ]
+ },
+ {
+  "id": "optic-1.22.0",
+  "fichier": "optic-v1.22.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.22\n**🏁 Tu fermes ton jeu, ton best-of est prêt**\n- Garde au moins 2 clips pendant ta partie : avec ta touche, ton mot magique ou le clip auto\n- Quand tu fermes le jeu, la vidéo **se monte toute seule** : l'action, le rythme, le ralenti, le nom du jeu au début\n- Une carte arrive dans le coin de l'écran : regarde-la, ou prends le fichier pour TikTok\n- **Rien ne se monte pendant que tu joues.** Tu relances un jeu ? Ça s'arrête, et ça reprend à la fin\n- Tu n'en veux pas ? Page Clips, « Monter un best-of », « Tout seul après une partie »"
+  ]
+ },
+ {
   "id": "optic-1.21.0",
   "fichier": "optic-v1.21.0/VXOptic.exe",
   "logo": "logo-optic.png",

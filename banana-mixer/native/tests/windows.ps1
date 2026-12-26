@@ -139,6 +139,18 @@ Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="side" val="-1.0"
   $(if ($start -eq '100 60 -1' -and $idle -eq $start -and $talk -eq '30 18 100' -and $after -eq $start -and $crash -eq $talk -and $left -and $healed -eq '100 60 100' -and $gone -and $game -eq '100 60 10' -and $end -eq $healed) { 'ok' } else { 'WRONG' })
 Stop-Process $c -Force -ErrorAction SilentlyContinue
 
+# "Qui t'ecoute": a stand-in for Discord records the default microphone, and the page says that it hears Visxeur; nobody once it is gone
+$rec = 'using System;using System.Runtime.InteropServices;class R{[DllImport("winmm.dll",CharSet=CharSet.Unicode)]static extern int mciSendStringW(string c,IntPtr r,int n,IntPtr w);
+static void Main(){int a=mciSendStringW("open new type waveaudio alias r",IntPtr.Zero,0,IntPtr.Zero),b=mciSendStringW("record r",IntPtr.Zero,0,IntPtr.Zero);System.IO.File.WriteAllText("ecoute.txt",a+" "+b);System.Threading.Thread.Sleep(90000);}}'
+New-Item -ItemType Directory -Force oreille | Out-Null; Set-Content rec.cs $rec; & $csc /nologo /out:oreille\Discord.exe rec.cs
+function Said { ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'Discord entend|Discord hears|pas Visxeur$|not Visxeur$|^Personne|^Nobody' }) -join ' | ' }
+Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 8; $v.Refresh(); $alone = Said
+$c = Start-Process .\oreille\Discord.exe -PassThru -WindowStyle Hidden; Start-Sleep 6; $with = Said
+$v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $v.Refresh(); $cost = ($v.TotalProcessorTime.TotalSeconds - $cpu) * 10
+Stop-Process $c -Force; Start-Sleep 5; $then = Said; [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
+"who listens: alone '$alone', Discord records ($(Get-Content ecoute.txt)) '$with', gone '$then', cpu $('{0:N2}' -f $cost) %, " +
+  $(if ($alone -match 'Personne|Nobody' -and $with -match 'Discord (entend|hears) Visxeur' -and $then -match 'Personne|Nobody') { 'ok' } else { 'WRONG' })
+
 # The phone as a remote, asked for through the network's own address: a sound plays, the microphone closes, a wrong key gets nothing, off means nobody listens
 New-Item -ItemType Directory -Force "$dir\clips" | Out-Null; Copy-Item "$PSScriptRoot\..\assets\sons\gong.ogg" "$dir\clips\gong.ogg"
 $key = 'EssaiEssaiEssaiEssai22'; $h = @{ 'X-Cle' = $key }

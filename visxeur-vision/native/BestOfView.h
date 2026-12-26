@@ -84,6 +84,7 @@ struct BestOfView : juce::Component
         sign.detail = tx("« Monté tout seul par VX Optic », à la fin");
         sign.setToggleState(true, juce::dontSendNotification);
         sign.onClick = [this] { if (!sign.getToggleState() && !unsigned_) { sign.setToggleState(true, juce::dontSendNotification); if (onReserved) onReserved(); } };
+        after.detail = tx("Dès 2 clips, quand tu fermes ton jeu");
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(6);
@@ -92,7 +93,7 @@ struct BestOfView : juce::Component
             tiles.push_back(std::make_unique<Tile>(*this, f, (int) tiles.size() < taken));
             grid.addAndMakeVisible(*tiles.back());
         }
-        for (auto* c : std::initializer_list<juce::Component*> { &back, &heading, &sub, &count, &view, &length, &format, &music, &song, &wordsTitle, &words, &coloured, &sign, &go }) addAndMakeVisible(c);
+        for (auto* c : std::initializer_list<juce::Component*> { &back, &heading, &sub, &count, &view, &length, &format, &music, &song, &wordsTitle, &words, &coloured, &sign, &after, &go }) addAndMakeVisible(c);
         length.set(1); format.set(2); chose(0);
         counted();
         setWantsKeyboardFocus(true);
@@ -159,8 +160,11 @@ struct BestOfView : juce::Component
         coloured.setBounds(q.removeFromTop(36));
         q.removeFromTop(12);
         sign.setBounds(q.removeFromTop(36));
+        q.removeFromTop(12);
+        after.setBounds(q.removeFromTop(36));
     }
 
+    Switch after { tx("Tout seul après une partie") };
     std::function<void()> onClose, onReserved;
     std::function<void(const vv::BestOf&)> onMake;
 

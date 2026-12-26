@@ -1413,7 +1413,7 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
-            { ui::NewsPage::best, "Best-of", tx("L'appli trouve l'action dans tes clips et monte la vidéo toute seule, sur le rythme. Prête pour TikTok."), tx("Monter un best-of"), [this] { selectTab(6); bestOf(); } },
+            { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
             { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } },
             { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } },
             { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } } }
@@ -1766,9 +1766,10 @@ void MainComponent::saveClip(bool alone)
     const auto& there = display.copied();
     if (vv::matrix(there) != vv::matrix(vv::defaults()))
         colouredClip(juce::String((vv::saturationFactor(there) - 1.0f) * 100.0f, 2) + " " + juce::String(there[vv::hue], 2) + "\t" + file.getFileName());
-    recorder.save(file, [self, alone](bool ok)
+    recorder.save(file, [self, alone, file, inGame = playing.isNotEmpty()](bool ok)
     {
         if (self == nullptr || (alone && !ok)) return;
+        if (ok && inGame) self->match.clips.push_back(file);
         if (alone) ui::ClipsPage::tidy();
         self->tell("clip", ok ? (alone ? tx("Gros moment : clip sauvé") : tx("Clip sauvé")) : tx("Rien à sauver pour l'instant"));
         if (ok) vv::savedSound();
@@ -1896,6 +1897,8 @@ void MainComponent::bestOf()
     auto* view = clipsPage->bestView();
     juce::Component::SafePointer<MainComponent> self(this);
     view->onClose = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->clipsPage->closeBest(); }); };  // not from inside its own button
+    view->after.setToggleState(props->getBoolValue("clipBest", true), juce::dontSendNotification);
+    view->after.onClick = [this, view] { props->setValue("clipBest", view->after.getToggleState()); };
     view->onReserved = [this] { askPremium(tx("Enlever la signature à la fin du best-of est réservé aux Boosters et au Premium."), 1); };
     view->onMake = [this](const vv::BestOf& how)
     {
@@ -1913,6 +1916,39 @@ void MainComponent::bestOf()
             else dialog("Best-of", tx("Cette vidéo n'a pas pu être faite. Vérifie que tes clips et ta musique se lisent bien, et qu'il reste de la place sur ton disque."), { "OK" });
         });
     };
+}
+
+// Every 3 s out of a game: is the last one closed for good (not Alt + Tab)? Then its clips become a video by themselves
+void MainComponent::bestOfMatch()
+{
+    if (match.clips.size() < 2 || barred || !props->getBoolValue("clipBest", true) || clipsPage->isMaking() || vv::runningPrograms().contains(match.exe)) return;
+    vv::BestOf how;
+    for (auto& f : std::exchange(match.clips, {})) if (f.existsAsFile()) how.clips.push_back(f);  // the automatic ones only stay for a while
+    const int n = (int) how.clips.size();
+    if (n < 2) return;
+    how.title = ui::captionImage(match.name.toUpperCase(), vv::editSize(how.shape, 1920, 1080));
+    how.mark = ui::bestMark();
+    match.making = true;
+    const auto name = ui::ClipTile::kBest + juce::File::createLegalFileName(match.name).removeCharacters(".") + juce::Time::getCurrentTime().formatted(" %Y-%m-%d");
+    clipsPage->make(ui::ClipsPage::dir().getChildFile(name), how, vv::makeBestOf, "", [this, n, clips = how.clips, exe = match.exe, game = match.name](const juce::File& made)
+    {
+        match.making = false;
+        if (made == juce::File())
+        {
+            if (clipsPage->dropped && match.exe == exe) match.clips.insert(match.clips.begin(), clips.begin(), clips.end());  // the same game again: with the clips it will add
+            return;
+        }
+        juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this), made, game, n]
+        {
+            juce::MessageManager::callAsync([self, made, game, n, picture = vv::videoThumbnail(made)]
+            {
+                if (self == nullptr || self->playing.isNotEmpty()) return;
+                self->bestCard = std::make_unique<ui::BestCard>(made, picture, game, n);
+                self->bestCard->onLeave = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->bestCard = nullptr; }); };
+                vv::savedSound();
+            });
+        });
+    });
 }
 
 void MainComponent::sendClip(const juce::File& f, const juce::String& title)
@@ -3136,14 +3172,20 @@ void MainComponent::seeGame()
         playingExe = front.isEmpty() ? juce::String() : vv::frontProgram().toLowerCase();
         if (playing.isNotEmpty() && front.isEmpty()) tellUpdate();
         playing = front.isEmpty() ? juce::String() : ui::raw(vv::gameOf(playingExe.toStdString(), cls.toStdString()).c_str());
-        if (playing.isNotEmpty()) gamesPage->remember(playingExe, playing);
+        if (playing.isNotEmpty())
+        {
+            gamesPage->remember(playingExe, playing);
+            if (match.exe != playingExe) match = { playingExe, playing, {}, match.making };
+            if (match.making) clipsPage->dropped = true;  // the PC is for the game: once more when it ends
+            bestCard = nullptr;
+        }
         vv::calmBackground(playing.isNotEmpty() && props->getBoolValue("calm"));
     }
     if (fpsQuit != nullptr && playing != fpsGame) stopFps(tx("Test arrêté : le jeu n'était plus en plein écran."));
     else if (fpsWanted && playing.isNotEmpty()) startFps();
     const auto t = juce::Time::getMillisecondCounterHiRes();
     const double since = std::exchange(looked, t);
-    if (playing.isEmpty()) return;
+    if (playing.isEmpty()) return bestOfMatch();
     unsaved += juce::jlimit(0.0, 6.0, (t - since) / 1000.0);  // the PC may have slept
     if (unsaved >= 60.0)
     {

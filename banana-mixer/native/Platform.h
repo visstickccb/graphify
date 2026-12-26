@@ -42,6 +42,10 @@ bool soundOf(const std::string& pathUtf8, double seconds, std::vector<int16_t>& 
 std::vector<std::string> soundPrograms();
 uint32_t findProgram(const std::string& exe);
 
+// The programs that listen to a microphone right now, and the name of that microphone. Takes a moment, not on the UI thread
+struct Ear { std::string exe, mic; };
+std::vector<Ear> listeners();
+
 // "Jeu ↔ Potes" (Balance.h): the volumes of the other programs, in Windows' own mixer. On its own thread, asleep when both are off.
 // file: where each program's own volume is kept while another is in place; they are given back when both are off, at the end, or at the next start after a crash
 class Levels

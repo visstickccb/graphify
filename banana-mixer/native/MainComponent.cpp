@@ -450,17 +450,13 @@ struct OutPage : juce::Component
                           "devient le micro de Windows : Discord, jeux, OBS, navigateur l'utilisent sans rien régler."),
                        juce::dontSendNotification);
         styleLabel(routeTitle, 16.0f, text, true);
-        routeTitle.setText(tx("Le trajet du son"), juce::dontSendNotification);
-        static const char* lines[] {
-            "Ton micro  ›  Visxeur (effets, voix, soundboard)  ›  CABLE Input  ›  micro de Windows « CABLE Output » (Discord, jeux…)",
-            "Spotify, jeux, notifications  ›  Windows  ›  Casque",
-            "S'écouter (bouton en haut, touche F)  ›  ta voix traitée  ›  Casque" };
-        for (int i = 0; i < 3; ++i)
+        routeTitle.setText(tx("Qui t'écoute en ce moment"), juce::dontSendNotification);
+        for (auto& l : route)
         {
-            styleLabel(route[i], 14.0f, i == 0 ? text : muted);
-            route[i].setText(tx(lines[i]), juce::dontSendNotification);
-            routeCard.addAndMakeVisible(route[i]);
+            styleLabel(l, 14.0f, muted);
+            routeCard.addAndMakeVisible(l);
         }
+        setEars({});
         for (auto* c : std::initializer_list<juce::Component*> { &pcTitle, &pcStatus, &micStatus, &pcNote, &fixBtn, &autoBtn, &soundBtn })
             pcCard.addAndMakeVisible(c);
         routeCard.addAndMakeVisible(routeTitle);
@@ -486,6 +482,27 @@ struct OutPage : juce::Component
         duck.onClick = [this] { side.onValueChange(); };
         addAndMakeVisible(sideCard);
         for (auto* c : std::initializer_list<juce::Component*> { &sideTitle, &sideGame, &sideFriends, &side, &duck }) sideCard.addAndMakeVisible(c);
+    }
+
+    // Three lines: the first who hears the wrong microphone gets the next one, to say what to do
+    void setEars(const std::vector<Hearing>& all)
+    {
+        const auto line = [this](int i, const juce::String& t, juce::Colour c)
+        {
+            if (route[i].getText() != t) route[i].setText(t, juce::dontSendNotification);
+            route[i].setColour(juce::Label::textColourId, c);
+        };
+        int at = 0;
+        bool helped = false;
+        for (size_t i = 0; i < all.size() && at < 3; ++i)
+        {
+            if (at == 2 && all.size() - i > 1) { line(at++, tx("et d'autres programmes : ") + juce::String((int) (all.size() - i)), muted); break; }
+            line(at++, all[i].right ? juce::String::fromUTF8("✓  ") + all[i].who + tx(" entend Visxeur, avec tes effets")
+                                    : all[i].who + tx(" écoute « ") + all[i].mic + tx(" », pas Visxeur"), all[i].right ? cyan : juce::Colour(0xffffb545));
+            if (!all[i].right && !helped && at < 3) { helped = true; line(at++, hearingHelp(all[i]), text); }
+        }
+        if (all.empty()) line(at++, tx("Personne. Va dans un vocal Discord ou lance ton jeu : tu verras ici s'ils entendent Visxeur, ou ton micro tout nu."), muted);
+        while (at < 3) line(at++, {}, muted);
     }
 
     void setSide(float v, bool lowers)
@@ -1597,7 +1614,7 @@ const ui::Explained& explained(int tab)
           { "Prends un son dans « Sons prêts », ou ajoute un fichier.", "Donne-lui une touche ou un mot magique.", "Appuie dessus ou dis-le, même en jeu." },
           "« Attrape ça » récupère les 30 dernières secondes de Discord." },
         { 2, "Sortie", "Dit à Visxeur quel micro et quel casque utiliser.",
-          { "Choisis ton vrai micro et ton casque.", "Installe VB-CABLE d'un clic s'il manque.", "Dans Discord, prends « CABLE Output » comme micro." },
+          { "Choisis ton vrai micro et ton casque.", "Installe VB-CABLE d'un clic s'il manque.", "Dans Discord, laisse le micro sur « Par défaut »." },
           "Tes potes trop bas ? « Jeu ou potes » les met devant, ou baisse le jeu quand ils parlent." },
         { 5, "Forum", "Les réglages et les soundboards de la communauté.",
           { "Regarde les récents ou les populaires.", "Clique sur « Installer » : c'est chez toi.", "« Config » et « Soundboard » partagent les tiens." },
@@ -2249,7 +2266,7 @@ void MainComponent::routePcSound(bool force)
         out = winName(false);
 
     // The mic every app should use: the cable's recording side, if Visxeur actually plays into the cable
-    juce::String micVx;
+    micVx.clear();
     if (chosen.outputDeviceName.containsIgnoreCase("CABLE"))
         if (auto* type = deviceManager.getCurrentDeviceTypeObject()) micVx = cableEnd(type->getDeviceNames(true), "CABLE Output");
     auto in = winName(true);
@@ -2262,6 +2279,28 @@ void MainComponent::routePcSound(bool force)
                tx("Windows n'a pas accepté le changement. Dans les paramètres son de Windows, choisis « ") + casque
                    + tx(" » en sortie et « CABLE Output » en entrée."),
                { "OK" });
+}
+
+// Who listens, and to what. Discord set on the bare microphone is the usual reason why friends hear no effect, and nothing said it: told once per start
+void MainComponent::askEars()
+{
+    if (jobs.getNumJobs() > 0) return;
+    jobs.addJob([self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        juce::MessageManager::callAsync([self, ears = vx::listeners()]
+        {
+            if (self == nullptr || self->barred) return;
+            const auto all = ui::hearings(ears, self->micVx);
+            self->outPage->setEars(all);
+            if (self->setupView != nullptr) self->setupView->setEars(all);
+            if (self->deaf < 0) return;
+            const auto bad = std::find_if(all.begin(), all.end(), [](auto& h) { return h.chat && !h.right; });
+            self->deaf = bad != all.end() && self->micVx.isNotEmpty() ? self->deaf + 1 : 0;
+            if (self->deaf < 2 || (self->isShowing() && (self->currentTab == 2 || self->setupView != nullptr))) return;  // seen twice: Windows may just be changing its microphone
+            self->deaf = -1;
+            self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, bad->who + tx(" n'entend pas Visxeur : ouvre l'onglet Sortie"), 6000);
+        });
+    });
 }
 
 // ---------------------------------------------------------------- Forum
@@ -3076,6 +3115,7 @@ void MainComponent::find()
     add(tx("Volume du casque"), tx("Sortie"), tx("son écoute périphérique"), "head", [this] { selectTab(2); });
     add(tx("Jeu ou potes"), tx("Sortie"), tx("volume discord baisser quand on me parle équilibre musique"), "pad", [this] { selectTab(2); });
     add(tx("Vérifier mon installation"), tx("Sortie"), tx("discord m'entend pas installer vb-cable micro casque étapes"), "check", [this] { selectTab(2); openSetup(); });
+    add(tx("Qui t'écoute en ce moment"), tx("Sortie"), tx("discord m'entend pas effets micro brut jeu obs"), "mic", [this] { selectTab(2); });
     add(tx("Micro et casque utilisés"), tx("Sortie"), tx("périphérique entrée sortie câble"), "mic", [this] { selectTab(2); });
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
@@ -3157,6 +3197,7 @@ void MainComponent::timerCallback()
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
+    if (ticks % (isShowing() && (currentTab == 2 || setupView != nullptr) ? 60 : 450) == 0) askEars();  // every 2 s where it is written, 15 s elsewhere
     if (!isShowing()) return;
     if (remoteView != nullptr) remoteView->refresh();
     if (setupView != nullptr) setupView->refresh(micPeak);
