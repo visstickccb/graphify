@@ -1,0 +1,458 @@
+[
+ [
+  "PATCH",
+  "/channels/1578930909946581002",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1584938291017424947",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930913901940836",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930923829727457",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "103079217152"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930911041294438",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930911926550752",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930913088110693",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930916229906613",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1585042227338551296",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1585084763759190089",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1581094400451285182",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1581029739085176944",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1581349642166341712",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930914132496491",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930915353305158",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1579076668742443088",
+  {
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647424"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1585084760559063063",
+  {
+   "topic": "Les TikTok de @vssstick dès leur sortie, et les contenus des Streamers.",
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    },
+    {
+     "id": "1585084756213637315",
+     "type": 0,
+     "allow": "2048",
+     "deny": "0"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191",
+  {
+   "topic": "Les avis des acheteurs, avec la commande /review.",
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930924823777320",
+  {
+   "topic": "Un bug, une question ? Ouvre un ticket.",
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "103079217152"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930925545463941",
+  {
+   "topic": "Réservé aux Acheteurs, aux Premium et aux Boosters.",
+   "permission_overwrites": [
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237648384"
+    },
+    {
+     "id": "1578937198676541520",
+     "type": 0,
+     "allow": "309237648384",
+     "deny": "0"
+    },
+    {
+     "id": "1579610610432217209",
+     "type": 0,
+     "allow": "309237648384",
+     "deny": "0"
+    },
+    {
+     "id": "1580993369331470487",
+     "type": 0,
+     "allow": "309237648384",
+     "deny": "0"
+    },
+    {
+     "id": "1578930907983777853",
+     "type": 0,
+     "allow": "1024",
+     "deny": "0"
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930924823777320/messages/1578947085254922353",
+  {
+   "flags": 32768,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://support.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Un bug, une question, un souci de grade ? **Ouvre un ticket** : un fil privé, rien qu'entre toi et le Staff.\n\n:vxbot: Un bot pour ton serveur, ou une démo ? Même bouton, puis **Bot sur mesure**\n:vxcoche: Acheteur, Premium ou Booster ? Ton espace privé : <#1578930925545463941>"
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 1,
+         "custom_id": "ticket",
+         "label": "Ouvrir un ticket",
+         "emoji": {
+          "name": "🎫"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit",
+  [
+   "support.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191/messages/1578947083132739615",
+  {
+   "flags": 32768,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://avis.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Tu as acheté Visstick Bot pour ton serveur ? Dis ce qui t'aide le plus et ce qui manque avec la commande **/review**. Ton avis s'affiche ici.\n-# Réservé au rôle Acheteur. Tu peux la taper dans <#1578930925545463941>. La refaire remplace ton avis."
+      }
+     ]
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit",
+  [
+   "avis.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930925545463941/messages/1578947088316899329",
+  {
+   "flags": 32768,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://clients.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Salon réservé aux **Acheteurs**, aux **Premium** et aux **Boosters** : aide à l'installation, questions, idées d'amélioration.\n\n**Ne partage jamais tes clés, ton token ou tes mots de passe ici, même avec le Staff.**"
+      }
+     ]
+    }
+   ]
+  },
+  "Droits : seul le Creator écrit",
+  [
+   "clients.jpg"
+  ]
+ ]
+]

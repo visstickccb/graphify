@@ -1,0 +1,276 @@
+[
+ {
+  "id": "audio-2.8.0",
+  "fichier": "v2.8.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.8\n**📱 Ton téléphone devient ta télécommande**\n- Bouton « Télécommande » dans Soundboard : vise le QR code avec ton téléphone, rien à installer\n- Lance tes sons, change de voix, coupe ton micro, fais dire une phrase, attrape un moment de Discord\n- Tout reste sur ton Wi-Fi, et c'est toi qui l'allumes : éteinte, personne ne peut s'y connecter\n**🎙️ Couper son micro**\n- **Réparé** : la touche M coupe aussi les micros qui arrivent sur les deux entrées"
+  ]
+ },
+ {
+  "id": "optic-1.19.0",
+  "fichier": "optic-v1.19.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.19\n**💬 Ton jeu sur ton profil Discord**\n- Pendant que tu joues, tes potes voient ton jeu et ton profil VX Optic, avec un bouton pour avoir l'appli\n- C'est toi qui décides : l'appli te demande une fois, et ça s'enlève quand tu veux dans « Partager »\n- Rien d'autre n'est montré, et ça disparaît quand tu fermes le jeu"
+  ]
+ },
+ {
+  "id": "optic-1.18.0",
+  "fichier": "optic-v1.18.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.18\n**🎯 La même sensi dans tous tes jeux**\n- Dans l'onglet Jeux : « Comme dans un autre jeu… » lit ta sensi dans Rust, Valorant, CS2 ou Apex et te donne la même visée ailleurs\n- Rust et Apex : c'est réglé tout seul, et ta sensi d'avant revient d'un clic\n- Valorant, CS2, Fortnite, Overwatch, Call of Duty, Rainbow Six : le bon chiffre est copié, tu n'as plus qu'à le mettre\n**🔗 Partage ton réticule par un lien**\n- « Copier le lien, avec l'image » : colle-le sur Discord, ton réticule s'affiche\n- Tes amis le reprennent pour Valorant, CS2 ou VX Optic, sans rien installer"
+  ]
+ },
+ {
+  "id": "audio-2.7.0",
+  "fichier": "v2.7.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.7\n**🎬 Tes vidéos dans la soundboard**\n- Glisse un clip TikTok, un MP4 ou un MOV : son son devient une touche, sans rien installer\n- Les ciseaux s'ouvrent tout seuls pour garder le bon moment\n- La fenêtre ne se fige plus pendant l'import\n**🎙️ Antibruit pour tous les micros**\n- Il marche maintenant avec les micros en 44,1 ou 96 kHz et les casques Bluetooth\n- **Réparé** : la voix ne sonne plus métallique quand l'antibruit n'est pas à fond"
+  ]
+ },
+ {
+  "id": "optic-1.17.0",
+  "fichier": "optic-v1.17.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.17\n**🎮 Nouvelle page « Jeux »**\n- Tes jeux apparaissent tout seuls, avec leur vraie icône\n- Pour chacun : son filtre, son réticule et sa résolution, montrés en image\n- Le mode potato et la FOV sont au même endroit\n- Tout se met en place quand tu lances le jeu, et revient comme avant quand tu le fermes\n- **Réparé** : PC éteint en pleine partie, le réticule du jeu ne reste plus affiché au démarrage suivant"
+  ]
+ },
+ {
+  "id": "audio-2.6.0",
+  "fichier": "v2.6.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.6\n**👣 Entendre les pas** (Égaliseur → Son du jeu)\n- Un clic : les pas et les rechargements ressortent, les explosions et les moteurs prennent moins de place\n- **Seulement en jeu** : le réglage s'allume quand ton jeu prend tout l'écran et se coupe sur le bureau, ta musique garde son vrai son"
+  ]
+ },
+ {
+  "id": "optic-1.16.0",
+  "fichier": "optic-v1.16.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.16\n**🩺 Le bilan de ton PC** (Performance → Bilan)\n- Ton PC noté sur 100, avec ce qui freine tes jeux et quoi faire\n- Écran bloqué à 60 Hz, écran branché au mauvais endroit, mémoire trop lente, disque plein, vieux pilote… il regarde tout\n- Plusieurs choses se règlent d'un clic, et ta note monte\n- **Image à poster** : montre ta note à tes potes"
+  ]
+ },
+ {
+  "id": "audio-2.5.0",
+  "fichier": "v2.5.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.5\n**🎮 Jeu ou potes** (page Sortie)\n- Un seul curseur : à gauche le jeu passe devant, à droite c'est tes potes sur Discord\n- **Baisse quand on me parle** : un pote parle, le jeu et la musique baissent, puis remontent tout seuls\n- Tes volumes de Windows reviennent comme avant quand tu l'éteins ou que tu fermes l'appli"
+  ]
+ },
+ {
+  "id": "optic-1.15.0",
+  "fichier": "optic-v1.15.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.15\n**🔎 Tout trouver**\n- **Ctrl + K** (ou la loupe en haut) et tu écris ce que tu cherches : un réglage, un profil, une page. Entrée, tu y es\n- Une faute de frappe ? Il trouve quand même\n\n**📶 Test réseau** (Performance → Réseau)\n- Ça lague ? En 6 secondes, tu sais si ça vient de ton Wi-Fi, de ta box ou d'Internet\n- Ton ping vers Paris, Londres, Francfort, Stockholm et la Virginie : tu sais quelle région choisir dans ton jeu\n\n**👑 Nouveaux grades** : **Co-Creator** et **Investisseur**, avec leur couleur dans l'appli"
+  ]
+ },
+ {
+  "id": "audio-2.4.0",
+  "fichier": "v2.4.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.4\n**🎙️ La touche du micro, comme tu veux**\n- Maintenir pour couper, appuyer pour couper puis rouvrir, ou maintenir pour parler\n- Une bulle te dit si ton micro est coupé ou ouvert, même en jeu\n- Tu parles alors qu'il est coupé ? L'appli te prévient\n\n**🔊 Sons au même volume**\n- Fini le son qui hurle après celui qu'on n'entend pas : la soundboard les met au même niveau\n\n**🔎 Tout trouver**\n- **Ctrl + K** : une voix, un son, un réglage, une page"
+  ]
+ },
+ {
+  "id": "optic-1.14.0",
+  "fichier": "optic-v1.14.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.14\n**💛 Nouveau pour les Premium**\n- **Résolution automatique** : lie ton étiré à un jeu. Tu le lances, l'écran passe en 4:3. Tu le fermes, il redevient normal\n- Thème **Or** et curseur **Éclair**\n\n**💜 Nouveau pour les Boosters** (et les Premium)\n- **Clips de 3 minutes**\n- Thème **Galaxie** et curseur **Étoile**\n\n**🔒 Plus clair**\n- Un petit cadenas montre ce qui est réservé. Clique dessus, l'appli te dit quel grade l'ouvre\n- Rien n'est retiré : tout ce que tu avais, tu le gardes"
+  ]
+ },
+ {
+  "id": "audio-2.3.3",
+  "fichier": "v2.3.3/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.3.3\n**🎨 Deux nouveaux thèmes**\n- **Galaxie** pour les Boosters et les Premium, **Or** pour les Premium\n- Le même thème suit dans VX Optic"
+  ]
+ },
+ {
+  "id": "optic-1.13.0",
+  "fichier": "optic-v1.13.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.13\n**Réticule, tout neuf**\n- Tu le vois en grand sur une vraie partie, et à sa vraie taille\n- **Valorant et CS2** : colle le code de ton réticule, tu as le même dans tes autres jeux\n- Clique dans l'image : il s'ouvre comme quand tu tires\n- Une touche ou une part de la roue rapide pour chaque réticule\n- Dans le forum, une liste **Réticules** : tu les vois avant de les installer\n\n**Clips**\n- Première fois ? La page te dit quoi faire et s'allume d'un clic"
+  ]
+ },
+ {
+  "id": "optic-1.12.0",
+  "fichier": "optic-v1.12.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.12.0\n**📡 VX Live réparé**\n- **Aperçu en direct** : une fois VX Live ouvert, tu vois dans l'appli exactement ce que voient tes viewers\n- Marche aussi sur les PC à **deux cartes graphiques**, comme beaucoup de portables\n- Deux écrans ? Il filme tout seul celui où ton filtre est allumé\n- Si Windows bloque l'image, l'appli te dit pourquoi et quoi faire",
+   "**📈 Test FPS : la preuve, pas une promesse**\n- Onglet **Performance**, puis **Test FPS** : joue 20 secondes, change tes réglages et recommence\n- Tes vrais FPS **avant et après**, avec la courbe, le plus long gel et une image à poster\n- Rien n'est mis dans le jeu : l'appli compte les images que ton écran affiche",
+   "**🚀 Un PC prêt à jouer en un clic**\n- **Tout optimiser** : Mode Jeu, enregistrement Xbox coupé, hautes performances, souris sans accélération et Hz max de ton écran\n- Navigateurs et launchers laissent le processeur au jeu, et les effets de Windows peuvent se couper\n- **Tout remettre comme avant** te rend tes réglages d'origine\n- **🥔 Mode potato** : **Rust, FiveM, Fortnite, Roblox, CS2, Minecraft Java et GTA V Legacy** au plus léger, avec le **FOV** (Rust, FiveM) et les **FPS max** (Roblox). Ferme le jeu avant\n- La page ne montre que les jeux installés sur ton PC",
+   "**🖱️ Ton curseur, partout dans Windows**\n- Nouvel onglet **Curseur** : 6 formes, ta couleur, ta taille et un contour\n- Il reste après un redémarrage, même appli fermée, et ne prend **aucun FPS**\n\n**⚡ Plus léger**\n- Environ **40 Mo** de mémoire appli ouverte, au lieu de 53\n- **Performance** et **Clips** s'ouvrent sans attendre",
+   "## Visxeur Audio 2.3.1\n**🔊 Égaliseur et bass boost**\n- Nouvel onglet **Égaliseur** : 13 curseurs, ou **FFFF**, **Bass boost** et **Basses à fond** en un clic, sans grésiller\n- Deux côtés : **Son du jeu** (tout ce que tu entends) et **Ton micro**. Chacun a son bouton et sa touche, même en pleine partie\n- Son du jeu : l'appli installe et règle **Equalizer APO** (gratuit) toute seule. Tu utilises Peace ? Un bouton le coupe\n- Garde tes réglages sous un nom, ils te suivent sur ton compte",
+   "**🎧 Casque et micro**\n- **Volume du casque** : règle ce que **toi** tu entends, sans changer ce que Discord entend\n- Le micro et le casque choisis deviennent ceux **par défaut de Windows**\n- Casque débranché ou son de Windows relancé ? Tout revient tout seul",
+   "## Dans les deux applis\n- **🎨 6 thèmes** avec la palette en haut : Nuit, Terminal, Néon, Océan, Braise et Sakura. **Terminal** : fond noir et lignes de code vertes\n- **❓ Tout est expliqué** : le **?** raconte chaque page en 3 étapes, et chaque bouton dit à quoi il sert\n- La page de connexion ne fige plus sur les petits PC\n- Les mises à jour sont trouvées même si ton internet arrive après l'appli\n\n## Sur le Discord\n- **/clip** suivi d'un lien : ton clip part dans <#1578930922185687271>"
+  ]
+ },
+ {
+  "id": "optic-1.11.0",
+  "fichier": "optic-v1.11.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.11\n**🎨 Choisis ton thème**\n- La **palette** en haut de l'appli : Nuit, Terminal, Néon, Océan, Braise ou Sakura\n- **Terminal** : fond noir, lignes de code vertes, démarrage comme un vrai terminal, et chaque page se tape toute seule\n- Ton thème est le même dans Visxeur Audio\n\n**❓ Tout est expliqué**\n- Le **?** en haut raconte chaque page : à quoi elle sert, et comment faire en 3 étapes\n- Laisse ta souris sur un curseur : il te dit ce qu'il change, en une phrase\n\n**⚡ Plus léger**\n- Environ **40 Mo** de mémoire quand l'appli est ouverte, au lieu de 53\n- Les images des nouveautés ne sont chargées que si tu les regardes, et rendues dès que tu fermes la fenêtre\n- Dans Terminal, la pluie de code s'arrête dès que tu quittes l'appli : rien ne bouge pendant que tu joues"
+  ]
+ },
+ {
+  "id": "audio-2.3.0",
+  "fichier": "v2.3.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.3\n**🎨 Choisis ton thème**\n- La **palette** en haut : Nuit, Terminal, Néon, Océan, Braise ou Sakura\n- Tu peux en changer en plein vocal : ta voix ne se coupe pas\n- C'est le même thème que dans VX Optic\n\n**❓ Tout est expliqué**\n- Le **?** en haut raconte chaque page en 3 étapes : Mixeur, Effets, Égaliseur, Voix, Soundboard, Sortie et Forum"
+  ]
+ },
+ {
+  "id": "optic-1.10.0",
+  "fichier": "optic-v1.10.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.10\n**🖱️ Ton curseur, partout dans Windows**\n- Nouvel onglet **Curseur** : anneau et point, anneau, point, croix, flèche ou losange\n- Ta couleur, ta taille, l'épaisseur et un contour pour le voir sur tous les fonds\n- Passe ta souris sur l'image pour l'essayer, puis **Mettre ce curseur**\n- Il reste après un redémarrage, même appli fermée, et ne prend **aucun FPS**\n- **Remettre celui d'avant** te rend ton ancien curseur en un clic\n\n**📈 Test FPS plus juste**\n- Une horloge ou une notification qui bouge pendant un gel ne le coupe plus en deux : tu vois sa vraie durée\n\n**💬 Bulles d'aide**\n- Laisse ta souris sur un bouton : l'appli t'explique à quoi il sert"
+  ]
+ },
+ {
+  "id": "audio-2.2.4",
+  "fichier": "v2.2.4/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.4\n- Laisse ta souris sur un bouton : l'appli t'explique à quoi il sert"
+  ]
+ },
+ {
+  "id": "optic-1.9.0",
+  "fichier": "optic-v1.9.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.9\n**📈 Test FPS : la preuve, pas une promesse**\n- Onglet **Performance**, puis **Test FPS** : lance le test, retourne en jeu et joue 20 secondes\n- Change tes réglages (**Tout optimiser**, **mode potato**), refais le test : tes vrais FPS **avant et après**, avec la courbe, les moments les plus lents et le plus long gel\n- Une **image à poster** avec ton gain, et une touche si tu veux (onglet **Raccourcis**)\n- Rien n'est mis dans le jeu : l'appli compte les images que ton écran affiche\n\n**⚡ Plus fluide**\n- La page de connexion ne fige plus sur les petits PC\n- Les onglets **Performance** et **Clips** s'ouvrent sans attendre"
+  ]
+ },
+ {
+  "id": "audio-2.2.3",
+  "fichier": "v2.2.3/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.3\n- La page de connexion ne fige plus sur les petits PC"
+  ]
+ },
+ {
+  "id": "optic-1.8.0",
+  "fichier": "optic-v1.8.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.8\n**🥔 Mode potato : tes jeux au plus léger en un clic**\n- **Rust, FiveM, Fortnite et Roblox** : ombres, effets et textures au minimum, sans fouiller dans les menus (onglet **Performance**, puis **Jeux**)\n- **FOV** 70, 80 ou 90 sur Rust et FiveM, **FPS max** 120, 144 ou 240 sur Roblox\n- Ferme le jeu avant de cliquer. Tu coupes, tes réglages d'avant reviennent\n\n**🚀 Tout optimiser va plus loin**\n- Les navigateurs et les launchers laissent le processeur au jeu pendant que tu joues\n- Les effets de Windows peuvent se couper, utile sur un petit PC\n- **Tout remettre comme avant** corrigé : il ne touche plus à ce que tu avais déjà réglé toi-même dans Windows"
+  ]
+ },
+ {
+  "id": "optic-1.7.1",
+  "fichier": "optic-v1.7.1/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.7.1\n**🚀 Tout optimiser en un clic**\n- Nouveau bouton **Tout optimiser** dans l'onglet Performance : Mode Jeu, enregistrement Xbox coupé, alimentation hautes performances et souris sans accélération, d'un seul clic\n- Il prend aussi le **Hz max** de ton écran s'il tourne en dessous\n- **Réversible** : le même bouton devient **Tout remettre comme avant** et rend tes réglages d'origine"
+  ]
+ },
+ {
+  "id": "audio-2.2.2",
+  "fichier": "v2.2.2/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.2\n**🎧 Le volume du casque, à toi de choisir**\n- Un curseur **Volume du casque** dans l'onglet Sortie : règle ce que **toi** tu entends, sans changer ce que Discord entend\n- Quand tu choisis ton micro et ton casque dans Visxeur, ils deviennent **automatiquement les périphériques par défaut de Windows**"
+  ]
+ },
+ {
+  "id": "audio-2.2.1",
+  "fichier": "v2.2.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2.1\n**⚡ Le bass boost du jeu s'installe tout seul**\n- Active **Son du jeu** : l'appli télécharge, installe et règle **Equalizer APO** (gratuit) elle-même\n- Tu acceptes juste la fenêtre de Windows, une seule fois\n- Casque changé ? Un clic sur **L'activer** et c'est reparti"
+  ]
+ },
+ {
+  "id": "audio-2.2.0",
+  "fichier": "v2.2.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.2\n**🎮 Le bass boost sur le son du jeu**\n- L'onglet **Égaliseur** a maintenant deux côtés : **Son du jeu** (tout ce que tu entends dans ton casque) et **Ton micro**\n- Chacun a son bouton **Activé / Désactivé** et sa touche, même en pleine partie\n- **FFFF**, **Bass boost**, **Basses à fond** et tes réglages marchent des deux côtés, sans retard\n- Tu utilises Peace ? Un bouton le coupe, pour que les deux ne s'ajoutent pas"
+  ]
+ },
+ {
+  "id": "audio-2.1.0",
+  "fichier": "v2.1.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.1\n**🔊 Le gros son bass boost**\n- Nouvel onglet **Égaliseur** : 13 curseurs et un volume, jusqu'à 30 dB chacun\n- 3 réglages prêts en un clic : **FFFF**, **Bass boost** et **Basses à fond**\n- Garde les tiens sous un nom, ils te suivent sur ton compte\n- Une touche pour l'allumer et l'éteindre en pleine partie\n- **Sans saturer** : les basses sans le grésillement"
+  ]
+ },
+ {
+  "id": "audio-2.0.2",
+  "fichier": "v2.0.2/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0.2\n**🔔 Mises à jour à l'écran**\n- Nouvelle version ? Visxeur Audio te le dit en haut de l'écran, même en pleine partie\n- Tu l'installes quand tu veux, d'un clic"
+  ]
+ },
+ {
+  "id": "audio-2.0.1",
+  "fichier": "v2.0.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0.1\n**🔐 Connexion Discord obligatoire**\n- Comme VX Optic, Visxeur Audio s'utilise maintenant avec ton compte Discord : un clic, et c'est fait\n- Ton grade et tes réglages te suivent sur tous tes PC\n- Pas encore connecté ? Ton micro passe quand même sur Discord, sans les effets"
+  ]
+ },
+ {
+  "id": "optic-1.7.0",
+  "fichier": "optic-v1.7.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.7\nTon filtre se voit enfin en live.",
+   "**🔴 VX Live**\n- Tes viewers voient ton filtre sur **TikTok LIVE Studio**, OBS et Discord\n- Onglet **Live**, un clic sur « Ouvrir VX Live », puis choisis cette fenêtre dans ton logiciel de live\n- 720p ou 1080p, 30 ou 60 images par seconde\n- Fermée, elle ne prend rien à ton PC",
+   "**🔔 Mises à jour à l'écran**\n- Nouvelle version ? VX Optic te le dit même en pleine partie\n- Tu l'installes quand tu veux, d'un clic",
+   "**🔐 Connexion Discord obligatoire**\n- VX Optic s'utilise maintenant avec ton compte Discord : un clic, et c'est fait\n- Ton grade et tes réglages te suivent sur tous tes PC"
+  ]
+ },
+ {
+  "id": "audio-2.0.0",
+  "fichier": "v2.0.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.0\nLa plus grosse mise à jour depuis le début.",
+   "**🎭 Un vrai changeur de voix**\n- Plus de 20 voix : Féminine, Masculine, Enfant, Robot, Démon, Autotune, Chorale, Alien, Talkie, Cathédrale…\n- Ta voix reste naturelle, même très grave ou très aiguë\n- **Cabine d'essai** : dis une phrase, écoute-toi avec chaque voix avant d'aller en vocal\n- Une touche par voix, pour changer en pleine partie",
+   "**⚡ Attrape ça**\n- Un pote sort une phrase culte sur Discord ? Une touche, et elle est dans ta soundboard\n- L'appli trouve la phrase toute seule, les **ciseaux** servent à l'ajuster\n- Tout reste sur ton PC. Préviens tes potes quand c'est activé",
+   "**✨ Réglage magique**\n- Tais-toi 3 secondes, parle 6 secondes : ton micro est réglé\n- Compare avant / après d'un clic\n\n**🎵 Ta musique dans ton micro**\n- Spotify, YouTube ou une autre appli : tes potes l'entendent avec ta voix\n- Elle baisse toute seule quand tu parles",
+   "**Gratuit** : voix Grave, cabine d'essai, Attrape ça, réglage magique et musique\n**Premium** : toutes les voix et la soundboard sans limite"
+  ]
+ },
+ {
+  "id": "optic-1.6.2",
+  "fichier": "optic-v1.6.2/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.6.2 et Visxeur Audio 1.2.1\n- **Ton grade suit ton rôle Discord** : dès que ton rôle change, l'appli change aussi, sans te reconnecter\n- **Staff** : saturation et vibrance jusqu'à 150"
+  ]
+ },
+ {
+  "id": "optic-1.6.1",
+  "fichier": "optic-v1.6.1/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.6.1\n**Tes couleurs**\n- **Copier un look** : montre une image dont tu aimes les couleurs, l'appli trouve les réglages\n- **Intensité du profil** : un seul curseur, aussi sur une touche ou dans la roue\n- **Ctrl+Z** pour revenir en arrière\n- Saturation et vibrance : jusqu'à 150 en Premium, 120 en Streamer\n- **Mode daltonien**",
+   "**Tes jeux**\n- Ton jeu est reconnu, son profil officiel t'est proposé\n- **Ta semaine de jeu** : ton temps sur chaque jeu, avec une image à poster\n\n**Partager**\n- Un code court pour donner ton profil à un ami\n- Une image avant / après, prête à poster\n- Ton filtre dans OBS, pour tes lives\n- Dans le forum, tu vois ce que fait un profil avant de l'installer\n\n**Clips**\n- **Clip auto** : tu cries ou ça tire fort, l'appli garde le clip toute seule\n- **Éditeur** : coupe, ralenti et texte",
+   "**Plus fluide**\n- Tout suit ton écran, de 60 à 240 Hz\n- Les listes glissent, les curseurs répondent mieux\n- Fenêtre fermée, l'appli ne se réveille plus pour rien",
+   "## Visxeur Audio 1.2\n- Écris une phrase : une voix la lit dans ton micro\n- **Sons prêts** : une bibliothèque de sons, à prendre en un clic",
+   "## Dans les deux applis\n- Français ou anglais, avec les drapeaux en haut\n- Tes réglages gardés sur ton compte, d'un PC à l'autre\n- Invite un ami : 24 h de Premium pour vous deux\n- Nouveau grade **Streamer**",
+   "## Sur le Discord\n- **Tickets** : un souci, une question ? Ouvre un fil privé avec le Staff dans <#1578930924823777320>\n- Invite des amis et gagne du Premium : <#1585084763759190089>"
+  ]
+ }
+]

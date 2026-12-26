@@ -1,0 +1,156 @@
+[
+ [
+  "PATCH",
+  "/channels/1581029739085176944/messages/1585334679366668443",
+  {
+   "flags": 32768,
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 10,
+     "content": "<@&1578930908805726341>"
+    },
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://patch-notes.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "## VX Optic 1.6.1\n**Tes couleurs**\n- **Copier un look** : montre une image dont tu aimes les couleurs, l'appli trouve les réglages\n- **Intensité du profil** : un seul curseur, aussi sur une touche ou dans la roue\n- **Ctrl+Z** pour revenir en arrière\n- Saturation et vibrance : jusqu'à 150 en Premium, 120 en Streamer\n- **Mode daltonien**"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-optic.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "**Tes jeux**\n- Ton jeu est reconnu, son profil officiel t'est proposé\n- **Ta semaine de jeu** : ton temps sur chaque jeu, avec une image à poster\n\n**Partager**\n- Un code court pour donner ton profil à un ami\n- Une image avant / après, prête à poster\n- Ton filtre dans OBS, pour tes lives\n- Dans le forum, tu vois ce que fait un profil avant de l'installer\n\n**Clips**\n- **Clip auto** : tu cries ou ça tire fort, l'appli garde le clip toute seule\n- **Éditeur** : coupe, ralenti et texte"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "**Plus fluide**\n- Tout suit ton écran, de 60 à 240 Hz\n- Les listes glissent, les curseurs répondent mieux\n- Fenêtre fermée, l'appli ne se réveille plus pour rien"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "## Visxeur Audio 1.2\n- Écris une phrase : une voix la lit dans ton micro\n- **Sons prêts** : une bibliothèque de sons, à prendre en un clic"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "## Dans les deux applis\n- Français ou anglais, avec les drapeaux en haut\n- Tes réglages gardés sur ton compte, d'un PC à l'autre\n- Invite un ami : 24 h de Premium pour vous deux\n- Nouveau grade **Streamer**"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "## Sur le Discord\n- **Tickets** : un souci, une question ? Ouvre un fil privé avec le Staff dans <#1578930924823777320>\n- Invite des amis et gagne du Premium : <#1585084763759190089>"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "patch-notes.jpg",
+   "logo-optic.png"
+  ]
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330128102236220"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330129742336065"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330130559967344"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330131759530084"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330133110235146"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330134322249829"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330137770102986"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330138831397068"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330140064522402"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330143017181276"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330145777029150"
+ ],
+ [
+  "DELETE",
+  "/guilds/1578928497005568204/roles/1585330146855100567"
+ ]
+]

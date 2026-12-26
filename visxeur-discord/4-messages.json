@@ -1,0 +1,290 @@
+[
+ [
+  "PATCH",
+  "/channels/1578930911041294438/messages/1578947060915376160",
+  {
+   "flags": 32768,
+   "content": "",
+   "embeds": [],
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://bienvenue.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "Deux applis Windows gratuites pour jouer mieux, avec un seul compte. Et des bots Discord faits pour ton serveur."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### VX Optic\nTon écran, prêt pour jouer.\n:vxfiltre: Filtre de lumière et de couleurs\n:vxreticule: Réticule à ton goût\n:vxclips: Clips avec une seule touche\n:vxecran: Résolution étirée et performance"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-optic.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": false,
+       "spacing": 1
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### Visxeur Audio\nTa voix, propre et à ta façon.\n:vxmicro: Clavier et ventilo effacés\n:vxvoix: Voix modifiées en direct\n:vxsons: Soundboard en jeu et sur Discord"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-audio.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": false,
+       "spacing": 1
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### Visstick Bot\nLe bot Discord et le site qui rangent tout ton staff FiveM au même endroit.\n:vxbot: Tout est dans <#1578930914132496491>"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-vx.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "Lis <#1578930911926550752>, puis viens dire bonjour dans <#1578930918461018296>. Une question ? <#1578930924823777320>"
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 5,
+         "label": "Télécharger les applis",
+         "url": "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger",
+         "emoji": {
+          "name": "📥"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "bienvenue.jpg",
+   "logo-optic.png",
+   "logo-audio.png",
+   "logo-vx.png"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930911926550752/messages/1578947073040973904",
+  {
+   "flags": 32768,
+   "content": "",
+   "embeds": [],
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://reglement.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "**1.** Respect pour tout le monde : pas d'insultes, de harcèlement ni de propos discriminatoires.\n**2.** Pas de spam ni de pub sans autorisation (sauf dans <#1578930919891411055> pour présenter ton serveur).\n**3.** Pas de contenu NSFW, choquant ou illégal.\n**4.** Pas de leak, de revente ni de partage des fichiers Visstick Bot.\n**5.** Les demandes d'aide vont dans <#1578930924823777320>, pas en DM au Staff.\n**6.** Le Staff a le dernier mot sur la modération."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "-# En restant sur le serveur, tu acceptes ces règles."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "reglement.jpg"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1581094400451285182/messages/1581371789500747920",
+  {
+   "flags": 32768,
+   "content": "",
+   "embeds": [],
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://telechargement.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### VX Optic\n:vxfiltre: Filtre de lumière et de couleurs, avec des profils prêts à jouer\n:vxreticule: Réticule au centre de l'écran\n:vxclips: Tes dernières secondes de jeu gardées avec une touche\n:vxecran: Résolution étirée\n:vxtouches: Macros et raccourcis\n:vxperf: Réglages Windows, NVIDIA et AMD"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-optic.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": false,
+       "spacing": 1
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### Visxeur Audio\n:vxmicro: Antibruit : clavier, ventilo et souffle disparaissent\n:vxvoix: Voix Grave, Monstre, Aigu, Chipmunk ou UHQ\n:vxsons: Tes sons sur la touche de ton choix, en jeu et sur Discord"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-audio.png"
+        }
+       }
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 5,
+         "label": "Télécharger",
+         "url": "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger",
+         "emoji": {
+          "name": "📥"
+         }
+        }
+       ]
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Les rangs\n**Basic** : gratuit. 3 sons, voix Grave, couleurs jusqu'à 50, réticule, clips, résolution et performance.\n**Booster** : 5 sons, voix UHQ, compresseur, couleurs jusqu'à 62, clips de 3 minutes, thème Galaxie et curseur Étoile.\n**Premium** : tout, couleurs jusqu'à 150, résolution étirée automatique par jeu, thème Or, curseur Éclair, plus le forum pour publier tes configs, soundboards et profils.\n**Streamer** : comme Premium, couleurs jusqu'à 120, pour ceux qui créent du contenu.\n:vxcoche: Même compte et même rang dans les deux applis. Connecte-toi avec Discord et ton rôle est reconnu."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Installation\n**1.** Lance le fichier téléchargé.\n**2.** Visxeur Audio : clique sur « Installer VB-CABLE automatiquement », redémarre, puis choisis ton micro et ton casque dans l'onglet **Sortie**.\n**3.** VX Optic : choisis un profil, puis **Activer le filtre**."
+      },
+      {
+       "type": 10,
+       "content": "-# Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même.\n-# Réticule : mets ton jeu en fenêtré sans bordure. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : à tes risques.\n-# C'est la seule page officielle, ne télécharge pas ailleurs. Un bug, une idée ? <#1578930924823777320>"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "telechargement.jpg",
+   "logo-optic.png",
+   "logo-audio.png"
+  ]
+ ],
+ [
+  "PATCH",
+  "/channels/1578930913088110693/messages/1578947075549429872",
+  {
+   "content": "🎉 **Le Discord Visxeur est ouvert !**\nTu connais des joueurs, ou des staffs FiveM ? Envoie-leur le lien 👇\nhttps://discord.gg/G4hnhakaYt",
+   "allowed_mentions": {
+    "parse": []
+   }
+  }
+ ]
+]

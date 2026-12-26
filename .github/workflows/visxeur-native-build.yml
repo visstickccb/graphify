@@ -1,0 +1,111 @@
+name: Visxeur Audio - native build (C++ / JUCE)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "banana-mixer/native/**"
+      - ".github/workflows/visxeur-native-build.yml"
+
+permissions:
+  contents: write  # publishes the release the app updates itself from
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find Visual Studio (MSVC compiler)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Ninja
+        run: choco install ninja --no-progress -y
+      - name: Configure (fetches JUCE)
+        shell: cmd
+        run: cmake -S banana-mixer\native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build Release
+        shell: cmd
+        run: cmake --build build --target VisxeurAudio
+      - name: Keep the exe
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "Visxeur*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Visxeur exe not found" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName out\VisxeurAudio.exe
+      - name: Voice test
+        shell: pwsh
+        run: |
+          $p = Start-Process out\VisxeurAudio.exe "--voice-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "voice test: no answer" }
+          Get-Content voice-test.txt
+          if ($p.ExitCode -ne 0) { throw "voice test failed" }
+      - name: Trial on this Windows, with a virtual sound card
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        run: |
+          banana-mixer\native\tests\windows.ps1 | Tee-Object trial.txt
+          if (Select-String trial.txt -Pattern 'WRONG$' -CaseSensitive) { throw 'a check above says WRONG' }
+      # A robot that clicks, drags and types anywhere in the app, as no player would: it must neither die nor freeze
+      - name: Robot
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          visxeur-vision\native\tests\robot.ps1 -Exe out\VisxeurAudio.exe -App VisxeurAudio -Seconds 200 2>&1 | Tee-Object robot-test.txt
+          $died = [bool] (Select-String robot-test.txt -Pattern "WRONG$" -CaseSensitive)
+          $map = Get-ChildItem build -Recurse -Filter "V*.map" | Select-Object -First 1
+          if ($died) { "=== with the names of our functions"; python visxeur-vision\native\tests\crash.py $map.FullName robot-test.txt; throw "the app died" }
+          if (-not (Select-String robot-test.txt -Pattern ", ok$" -Quiet)) { throw "the robot did not finish" }
+      # What players' own antivirus will say of this file
+      - name: Windows Defender
+        shell: pwsh
+        run: |
+          $exe = Get-Item out\VisxeurAudio.exe
+          (Get-Item $exe.FullName).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion, LegalCopyright
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (-not $mp) { "no Windows Defender on this machine: not checked"; exit 0 }
+          # Some of these machines have its service stopped: it is started, and asked again if it does not answer yet
+          foreach ($try in 1..4) {
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
+            $code = $LASTEXITCODE
+            $asleep = [bool] (Select-String -Path defender-test.txt -Pattern '0x800106ba' -Quiet)
+            if (-not $asleep) { break }
+            Start-Sleep 15
+          }
+          if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
+          if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VisxeurAudio-native-exe
+          path: out/*.exe
+          retention-days: 30
+      # What turns a player's crash report into names, for as long as this version may be on a PC
+      - name: Keep the table of functions
+        shell: pwsh
+        run: Get-ChildItem build -Recurse -Filter "V*.map" | Copy-Item -Destination out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map
+          path: out/*.map
+          retention-days: 90
+      # The app's update button reads releases/latest: one release per version, the exe as its asset
+      # "[essai]" in the commit message: built and tested, but what people download does not change
+      - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path banana-mixer\native\CMakeLists.txt -Pattern 'project\(VisxeurAudio VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          $exe = Get-ChildItem out -Filter *.exe | Select-Object -First 1
+          if ($exe.Name -ne 'VisxeurAudio.exe') { Copy-Item $exe.FullName out\VisxeurAudio.exe -Force }
+          gh release view "v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "v$v" out\VisxeurAudio.exe --clobber
+          } else {
+            gh release create "v$v" out\VisxeurAudio.exe --target $env:GITHUB_SHA --title "Visxeur Audio $v" --notes "Telecharge VisxeurAudio.exe. Les versions suivantes s'installent depuis le bouton de mise a jour de l'appli." --latest
+          }

@@ -1,0 +1,308 @@
+name: VX Optic - native build (C++ / JUCE)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "visxeur-vision/native/**"
+      - "banana-mixer/native/Theme.h"
+      - "banana-mixer/native/Glass.h"
+      - "banana-mixer/native/Forum.h"
+      - "banana-mixer/native/Account.h"
+      - "banana-mixer/native/AccountSheet.h"
+      - "banana-mixer/native/Icons.h"
+      - "banana-mixer/native/Lang.h"
+      - "banana-mixer/native/English.h"
+      - "banana-mixer/native/Flags.h"
+      - "banana-mixer/native/Skins.h"
+      - "banana-mixer/native/Bubble.*"
+      - "banana-mixer/native/Crash.*"
+      - "banana-mixer/native/Finder.h"
+      - "banana-mixer/native/Match.h"
+      - ".github/workflows/visxeur-vision-build.yml"
+
+permissions:
+  contents: write  # publishes the download
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find Visual Studio (MSVC compiler)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Ninja
+        run: choco install ninja --no-progress -y
+      - name: Every text has its English
+        run: python visxeur-vision/native/tests/lang.py
+      - name: Filter test
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\filter_test.cpp /Fe:filter_test.exe && filter_test.exe
+      - name: Crosshair test
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\crosshair_test.cpp /Fe:crosshair_test.exe && crosshair_test.exe
+      - name: Live test, compiled
+        shell: cmd
+        run: cl /nologo /std:c++20 /EHsc /utf-8 /Ivisxeur-vision\native visxeur-vision\native\tests\live_test.cpp /Fe:live_test.exe d3d11.lib dxgi.lib windowsapp.lib user32.lib gdi32.lib magnification.lib
+      - name: Configure (fetches JUCE)
+        shell: cmd
+        run: cmake -S visxeur-vision\native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build Release
+        shell: cmd
+        run: cmake --build build --target VisxeurVision
+      - name: Live test
+        shell: cmd
+        run: |
+          for /r build %%f in (VX*Optic*.exe) do copy /y "%%f" VXOptic-live.exe
+          live_test.exe %CD%\VXOptic-live.exe > live-test.txt & type live-test.txt
+          findstr /c:"live ok" live-test.txt
+      # Real Windows encoder, sound mixing and MP4 writer, read back with Windows' own decoder (no graphics card here)
+      - name: Clip test
+        shell: pwsh
+        run: |
+          if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne "Installed") { Install-WindowsFeature Server-Media-Foundation }
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--clip-test" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "clip test: no answer" }
+          Get-Content clip-test.txt
+          if ($p.ExitCode -ne 0) { throw "clip test failed" }
+      # A real F6 pressed on this machine: the macro must answer with real key presses
+      - name: Macro test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--macro-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "macro test: no answer" }
+          Get-Content macro-test.txt
+          if ($p.ExitCode -ne 0) { throw "macro test failed" }
+      # The whole screen filled with a dark then a light grey: Vision auto must read those very levels
+      - name: Eye test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--eye-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "eye test: no answer" }
+          Get-Content eye-test.txt
+          if ($p.ExitCode -ne 0) { throw "eye test failed" }
+      # A window that changes 30 times a second and freezes once: "Test FPS" must count just that
+      - name: FPS test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $wrong = 0
+          foreach ($try in 1..3) {  # a freeze seen together with the next picture does not happen each time
+            $p = Start-Process $exe.FullName "--fps-test" -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "FPS test: no answer" }
+            Get-Content fps-test.txt
+            if ($p.ExitCode -ne 0) { $wrong++ }
+          }
+          if ($wrong) { throw "FPS test failed $wrong times out of 3" }
+      # Windows' own mouse pointer: ours in place, read back as Windows draws it, then the one before again
+      - name: Pointer test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--pointer-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "pointer test: no answer" }
+          Get-Content pointer-test.txt
+          if ($p.ExitCode -ne 0) { throw "pointer test failed" }
+      # "Overclock" without a card to change: the second VX Optic, started as administrator, must say so and stop
+      - name: Overclock test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--tune-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "overclock test: no answer" }
+          Get-Content tune-test.txt
+          if ($p.ExitCode -ne 0) { throw "overclock test failed" }
+      # It dies on purpose, and its report must lead to the very function that did it: that is all a player's crash will leave us
+      - name: Crash test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $map = Get-ChildItem build -Recurse -Filter "V*.map" | Select-Object -First 1
+          $p = Start-Process $exe.FullName "--crash-test" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw "crash test: no answer" }
+          python visxeur-vision\native\tests\crash.py $map.FullName "$env:TEMP\VX Optic crash.txt" | Tee-Object crash-test.txt
+          Remove-Item "$env:TEMP\VX Optic crash.txt"
+          if (-not (Select-String crash-test.txt -Pattern "code 0xc0000005 at .*initialise@VisionApplication" -Quiet)) { throw "the crash report does not say where" }
+      # The "Performance" tab on a real Windows: each setting on then off, each game's file lighter then as it was, a browser held back then let go
+      - name: PC test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          $utf8 = New-Object System.Text.UTF8Encoding $false
+          function Put($path, $text, $encoding = $utf8) { New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null; [IO.File]::WriteAllText($path, $text, $encoding) }
+          New-Item -Force "HKCU:\Software\Valve\Steam" | Out-Null
+          Set-ItemProperty "HKCU:\Software\Valve\Steam" SteamPath ("$pwd/steam".Replace("\", "/"))
+          Put "$pwd\steam\steamapps\libraryfolders.vdf" ('"libraryfolders" { "0" { "path" "' + "$pwd\jeux é".Replace("\", "\\") + '" } }')
+          Put "$pwd\jeux é\steamapps\common\Rust\cfg\client.cfg" "effects.ao `"True`"`r`ngraphics.fov `"75`"`r`ngraphics.shadowquality `"2`"`r`ninput.sensitivity `"0.5`"`r`n"
+          Put "$env:APPDATA\CitizenFX\gta5_settings.xml" "<Settings>`r`n  <graphics>`r`n    <LodScale value=`"1.000000`" />`r`n    <ShadowQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
+          Put "$env:APPDATA\CitizenFX\fivem.cfg" "seta `"cl_drawFPS`" `"true`"`n"
+          Put "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini" "[ScalabilityGroups]`r`nsg.ShadowQuality=3`r`nPlayer=Zoé 😀`r`nbMotionBlur=True`r`n" ([Text.Encoding]::Unicode)
+          Put "$env:LOCALAPPDATA\Roblox\GlobalBasicSettings_13.xml" "<Properties>`n`t<int name=`"FramerateCap`">-1</int>`n`t<token name=`"SavedQualityLevel`">0</token>`n</Properties>`n"
+          Put "$pwd\steam\userdata\12345\730\local\cfg\cs2_video.txt" "`"video.cfg`"`n{`n`t`"setting.msaa_samples`"`t`t`"4`"`n`t`"setting.videocfg_shadow_quality`"`t`t`"2`"`n}`n"
+          Put (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Rockstar Games\GTA V\settings.xml") "<Settings>`r`n  <graphics>`r`n    <GrassQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
+          Put "$env:APPDATA\.minecraft\options.txt" "version:4325`r`nao:true`r`nparticles:0`r`nrenderDistance:16`r`n"
+          Put "$pwd\steam\userdata\12345\730\local\cfg\cs2_user_convars_0_slot0.vcfg" "`"config`"`n{`n`t`"convars`"`n`t{`n`t`t`"sensitivity`"`t`t`"1.250000`"`n`t}`n}`n"
+          Put "$env:LOCALAPPDATA\VALORANT\Saved\Config\joueur-eu\Windows\RiotUserSettings.ini" "[/Script/ShooterGame.ShooterGameUserSettings]`r`nEAresFloatSettingName::MouseSensitivity=0.400000006`r`n"
+          Put "$env:USERPROFILE\Saved Games\Respawn\Apex\local\settings.cfg" "m_acceleration `"0`"`nmouse_sensitivity `"2`"`n"
+          Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
+          $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
+          $born = $browser.PriorityClass  # it takes this machine's own, when that one is low
+          $browser.PriorityClass = "Normal"
+          $p = Start-Process $exe.FullName "--pc-test" -PassThru
+          $slow = $false
+          foreach ($i in 1..600) { $browser.Refresh(); if ($browser.PriorityClass -eq "BelowNormal") { $slow = $true }; if ($p.HasExited) { break }; Start-Sleep -Milliseconds 100 }
+          if (-not $p.HasExited) { $p.Kill(); throw "pc test: no answer" }
+          $browser.Refresh()
+          $after = $browser.PriorityClass
+          Stop-Process -Id $browser.Id
+          Get-Content pc-test.txt
+          "browser: started $born, set to Normal, held back $slow, then $after"
+          if ($p.ExitCode -ne 0 -or (Select-String pc-test.txt -Pattern "no file" -Quiet) -or -not $slow -or $after -ne "Normal") { throw "pc test failed" }
+      # What players' own antivirus will say of this file
+      - name: Windows Defender
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          (Get-Item $exe.FullName).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion, LegalCopyright
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (-not $mp) { "no Windows Defender on this machine: not checked"; exit 0 }
+          # Some of these machines have its service stopped: it is started, and asked again if it does not answer yet
+          foreach ($try in 1..4) {
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
+            $code = $LASTEXITCODE
+            $asleep = [bool] (Select-String -Path defender-test.txt -Pattern '0x800106ba' -Quiet)
+            if (-not $asleep) { break }
+            Start-Sleep 15
+          }
+          if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
+          if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
+      # The app needs a Discord account. Here: one from an earlier start, and the site out of reach, as on a PC without internet
+      # And with Windows' animation effects, which this machine has off: the app follows them, and nothing that moves would be measured
+      - name: A signed-in player
+        shell: pwsh
+        run: |
+          Add-Content "$env:windir\System32\drivers\etc\hosts" "`n127.0.0.1 visstick-communaute.visstickcb.workers.dev"
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint n, IntPtr v, uint f); [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] public static extern bool Ask(uint a, uint n, out int v, uint f); }'
+          $on = 0
+          [W]::Ask(0x1042, 0, [ref] $on, 0) | Out-Null; "animation effects before: $on"
+          [W]::SystemParametersInfo(0x103F, 0, [IntPtr] 1, 3) | Out-Null  # SPI_SETUIEFFECTS, then SPI_SETCLIENTAREAANIMATION
+          [W]::SystemParametersInfo(0x1043, 0, [IntPtr] 1, 3) | Out-Null
+          [W]::Ask(0x1042, 0, [ref] $on, 0) | Out-Null; "animation effects now: $on"
+          if (-not $on) { throw "the animation effects stay off" }
+      # Plays with the window by itself: how regular the pictures are and what they cost. Then again as on a small PC: a single core.
+      # Then in the theme that moves the most, "Terminal". Then without an account: the sign-in page covers everything, and its shadow, drawn again at each picture, once froze it for a second
+      - name: Fluid test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force "$env:APPDATA\VisxeurVision" | Out-Null
+          Add-Type 'using System.Runtime.InteropServices; public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }'
+          foreach ($run in "all-cores", "one-core", "terminal", "signed-out") {
+            $token = if ($run -eq "signed-out") { "" } else { '<VALUE name="vxToken" val="build"/>' }
+            "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES>$token<VALUE name=`"news`" val=`"1.11`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$env:APPDATA\VisxeurVision\VisxeurVision.settings"
+            $theme = "$env:APPDATA\Visxeur\theme.txt"
+            if ($run -eq "terminal") { New-Item -ItemType Directory -Force (Split-Path $theme) | Out-Null; "terminal" | Set-Content $theme } else { Remove-Item $theme -ErrorAction SilentlyContinue }
+            [M]::SetCursorPos(500, 420) | Out-Null  # over the window: "Terminal" only moves under the mouse
+            $p = Start-Process $exe.FullName "--fluid-test" -PassThru
+            if ($run -eq "one-core") { $p.ProcessorAffinity = 1 }
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "fluid test: no answer" }
+            "${run}:"
+            Copy-Item fluid-test.txt "$run-test.txt"
+            Get-Content fluid-test.txt
+            foreach ($line in Get-Content fluid-test.txt) {
+              if ($line -notmatch '^settle' -and $line -match '([0-9.]+) ms of processor' -and [double] $Matches[1] -gt 900) { throw "$run is drawn at a price no PC should pay: $line" }
+            }
+          }
+          # A PC with two graphics cards: the app must have asked for the one that drives the screen, else Windows refuses the copy of it
+          $card = (Get-ItemProperty "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" -ErrorAction SilentlyContinue).($exe.FullName)
+          "graphics card asked for: $card"
+          if ($card -notmatch "GpuPreference=1;") { throw "the app did not ask for the screen's own graphics card" }
+      - name: Pictures over a game
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        continue-on-error: true
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\screens.ps1 $exe.FullName
+      # The memory of this version next to the published one's: window open, closed, open again, and started in the tray
+      - name: Memory
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $last = (gh release list --limit 100 --json tagName,isDraft --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("optic-v")))][0].tagName')
+          gh release download $last --pattern VXOptic.exe --dir last
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\memory.ps1 -Exe (Resolve-Path last\VXOptic.exe).Path -Name $last
+          visxeur-vision\native\tests\memory.ps1 -Exe $exe.FullName -Name new
+          Get-Content memory-test.txt
+      # A robot that clicks, drags and types anywhere in the app, as no player would: it must neither die nor freeze
+      - name: Robot
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\robot.ps1 -Exe $exe.FullName -App VisxeurVision -Seconds 200 2>&1 | Tee-Object robot-test.txt
+          $died = [bool] (Select-String robot-test.txt -Pattern "WRONG$" -CaseSensitive)
+          $map = Get-ChildItem build -Recurse -Filter "V*.map" | Select-Object -First 1
+          if ($died) { "=== with the names of our functions"; python visxeur-vision\native\tests\crash.py $map.FullName robot-test.txt; throw "the app died" }
+          if (-not (Select-String robot-test.txt -Pattern ", ok$" -Quiet)) { throw "the robot did not finish" }
+      - name: Keep the exe
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "VX Optic exe not found" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName out\VXOptic.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VXOptic-exe
+          path: out/VXOptic.exe
+          retention-days: 30
+      # What turns a player's crash report into names, for as long as this version may be on a PC
+      - name: Keep the table of functions
+        shell: pwsh
+        run: Get-ChildItem build -Recurse -Filter "V*.map" | Copy-Item -Destination out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map
+          path: out/*.map
+          retention-days: 90
+      # "[essai]" in the commit message: built and tested, but what people download does not change.
+      # The exe and the test results go in a draft release, which only the repository's owner sees
+      - name: Keep the trial
+        if: ${{ always() && contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path (Get-ChildItem *-test.txt, *.png, reel.mp4, out\VXOptic.exe -ErrorAction SilentlyContinue) -DestinationPath essai.zip -Force
+          if (-not (gh release list --limit 200 --json tagName,isDraft --jq '.[] | select(.isDraft and .tagName == "essai") | .tagName')) {
+            gh release create essai --draft --target $env:GITHUB_SHA --title "essai" --notes "Brouillon de test, invisible du public."
+          }
+          gh release upload essai essai.zip --clobber
+      # Never "latest": Visxeur Audio's update button reads releases/latest and must keep finding its own exe
+      - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path visxeur-vision\native\CMakeLists.txt -Pattern 'project\(VisxeurVision VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          gh release view "optic-v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "optic-v$v" out\VXOptic.exe --clobber
+          } else {
+            gh release create "optic-v$v" out\VXOptic.exe --target $env:GITHUB_SHA --title "VX Optic $v" --notes "Telecharge VXOptic.exe (Windows 10/11, 64 bits)." --latest=false
+          }
