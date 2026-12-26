@@ -1929,8 +1929,9 @@ void MainComponent::bestOfMatch()
     how.title = ui::captionImage(match.name.toUpperCase(), vv::editSize(how.shape, 1920, 1080));
     how.mark = ui::bestMark();
     match.making = true;
+    juce::Component::SafePointer<MainComponent> self(this);
     const auto name = ui::ClipTile::kBest + juce::File::createLegalFileName(match.name).removeCharacters(".") + juce::Time::getCurrentTime().formatted(" %Y-%m-%d");
-    clipsPage->make(ui::ClipsPage::dir().getChildFile(name), how, vv::makeBestOf, "", [this, n, clips = how.clips, exe = match.exe, game = match.name](const juce::File& made)
+    clipsPage->make(ui::ClipsPage::dir().getChildFile(name), how, vv::makeBestOf, "", [this, self, n, clips = how.clips, exe = match.exe, game = match.name](const juce::File& made)
     {
         match.making = false;
         if (made == juce::File())
@@ -1938,7 +1939,7 @@ void MainComponent::bestOfMatch()
             if (clipsPage->dropped && match.exe == exe) match.clips.insert(match.clips.begin(), clips.begin(), clips.end());  // the same game again: with the clips it will add
             return;
         }
-        juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this), made, game, n]
+        juce::Thread::launch([self, made, game, n]
         {
             juce::MessageManager::callAsync([self, made, game, n, picture = vv::videoThumbnail(made)]
             {
