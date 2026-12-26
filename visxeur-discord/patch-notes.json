@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.8.0",
+  "fichier": "v2.8.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.8\n**📱 Ton téléphone devient ta télécommande**\n- Bouton « Télécommande » dans Soundboard : vise le QR code avec ton téléphone, rien à installer\n- Lance tes sons, change de voix, coupe ton micro, fais dire une phrase, attrape un moment de Discord\n- Tout reste sur ton Wi-Fi, et c'est toi qui l'allumes : éteinte, personne ne peut s'y connecter\n**🎙️ Couper son micro**\n- **Réparé** : la touche M coupe aussi les micros qui arrivent sur les deux entrées"
+  ]
+ },
+ {
   "id": "optic-1.19.0",
   "fichier": "optic-v1.19.0/VXOptic.exe",
   "logo": "logo-optic.png",

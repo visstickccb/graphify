@@ -16,6 +16,8 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <aclapi.h>
 #include <audioclient.h>
@@ -30,6 +32,7 @@
 #include <tlhelp32.h>
 #include <sapi.h>
 #pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "ws2_32.lib")
 
 namespace {
 const PROPERTYKEY kFriendlyName { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
@@ -950,6 +953,38 @@ bool vx::animationsOff() { return false; }
 bool vx::keyDown(int) { return false; }
 #endif
 
+#if !defined(_WIN32)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#define closesocket close
+#endif
+
+// Which address a message to the internet would leave from. Nothing is sent: "connecting" this kind of socket only picks the way
+std::string vx::wayOut()
+{
+#if defined(_WIN32)
+    WSADATA start;
+    if (WSAStartup(MAKEWORD(2, 2), &start) != 0) return {};
+#else
+    if (const char* said = std::getenv("VISXEUR_ADDRESS")) return said;
+#endif
+    std::string found;
+    const auto s = socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in to {}, me {};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(53);
+    inet_pton(AF_INET, "1.1.1.1", &to.sin_addr);
+    socklen_t size = sizeof me;
+    char text[INET_ADDRSTRLEN] {};
+    if (connect(s, (sockaddr*) &to, sizeof to) == 0 && getsockname(s, (sockaddr*) &me, &size) == 0 && inet_ntop(AF_INET, &me.sin_addr, text, sizeof text) != nullptr) found = text;
+    closesocket(s);
+#if defined(_WIN32)
+    WSACleanup();
+#endif
+    return found;
+}
 vx::Levels::Levels(const std::string& file) : impl(std::make_unique<Impl>(file)) {}
 vx::Levels::~Levels() = default;
 bool vx::Levels::speaking() const { return impl->speaks; }

@@ -13,6 +13,7 @@ std::string defaultDeviceName(bool input);                         // friendly n
 bool setDefaultDevice(const std::string& nameUtf8, bool input);  // makes it the Windows default for every role
 bool keyDown(int keyCode);  // key held anywhere in Windows, even while a game has the focus (soundboard binds)
 bool animationsOff();        // Windows' setting "animation effects"
+std::string wayOut();       // this PC's address on the network it goes out by ("192.168.1.20"), "" without one
 
 // Equalizer APO, the engine that changes what the PC plays (Apo.h): where it reads its settings ("" when it is not installed), whether the
 // default output goes through it, and whether it is recent enough for setUpApo() without its installer

@@ -4,6 +4,7 @@
 #include "../Balance.h"
 #include "../Dsp.h"
 #include "../Magic.h"
+#include "../Qr.h"
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -418,6 +419,15 @@ int main()
         for (auto& [who, own] : kept) assert(std::abs(back.at(who) - own) < 0.0002f);
         assert(vx::ownedFrom("").empty() && vx::ownedFrom("\n\nabc\n12\t\n").empty() && vx::ownedFrom("99999\tx").at("x") == 1.0f);
         std::puts("game and friends ok");
+    }
+    {   // The code of the phone: this very picture was read by another program (OpenCV), like 200 others made the same way
+        vx::QrCode q;
+        assert(vx::qrCode("http://192.168.1.20:47800/#ABCDEFGHJKLMNPQRSTUVWX", q) && !vx::qrCode(std::string(79, 'x'), q));
+        vx::qrCode("http://192.168.1.20:47800/#ABCDEFGHJKLMNPQRSTUVWX", q);
+        uint64_t sum = 1469598103934665603u;
+        for (auto& row : q) for (bool dot : row) sum = (sum ^ (uint64_t) dot) * 1099511628211u;
+        assert(sum == 3837803781393457577u);
+        std::puts("phone code ok");
     }
     std::puts("dsp ok");
 }

@@ -4,6 +4,7 @@
 #include "Dsp.h"
 #include "Soundboard.h"
 #include "Listen.h"
+#include "Remote.h"
 #include "Account.h"
 #include "AccountSheet.h"
 #include "Backup.h"
@@ -25,6 +26,7 @@ struct BoardPage;
 struct VoicePage;
 struct EqPage;
 class GameSound;
+struct RemoteView;
 }
 
 // Root component: own title bar (drag, minimise, maximise, close), left bar, pages, audio routing.
@@ -108,6 +110,7 @@ private:
     std::unique_ptr<vx::Levels> levels;   // "Jeu ou potes"
     std::unique_ptr<vx::Account> account;
     std::unique_ptr<vx::Backup> backup;
+    std::unique_ptr<vx::Remote> remote;   // the phone
 
     std::atomic<bool> barred { false };  // no Discord account: only its sign-in works, and the bare microphone passes (gate)
     std::atomic<bool> mainIsMonitor { false };  // no virtual cable: the output device is the headphones
@@ -142,9 +145,14 @@ private:
     int talked = 0;                       // speaking into a closed microphone: for how long, -1 once it was said
     std::array<std::atomic<float>, 2> heard {};  // the loudest of each input since the last look
     void micKey(bool typing);
+    void toggleMic();
+    bool both = false;                    // toggleMic closed the second input too
     void micMenu();
     void setMicKey(int code, int mode);
     void find();  // "Chercher", Ctrl + K
+    void openRemote();
+    void tellPhone();
+    void phoneAsks(const juce::var& what);
     bool muteCapture = false;  // the next key press becomes muteKey
     void showMuteKey();
     ui::CaptionButton minBtn { ui::CaptionButton::Kind::minimise }, maxBtn { ui::CaptionButton::Kind::maximise },
@@ -158,6 +166,8 @@ private:
     std::unique_ptr<ui::VoicePage> voicePage;
     std::unique_ptr<ui::EqPage> eqPage;
     std::unique_ptr<ui::ForumPage> forumPage;
+    std::unique_ptr<ui::RemoteView> remoteView;  // over the page, while it is open
+    ui::Pill phoneBtn { ui::tx("Télécommande"), ui::Pill::Look::chan };
     int currentTab = 0;
 
     juce::ComponentDragger dragger;

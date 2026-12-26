@@ -104,6 +104,23 @@ Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="side" val="-1.0"
   $(if ($start -eq '100 60 -1' -and $idle -eq $start -and $talk -eq '30 18 100' -and $after -eq $start -and $crash -eq $talk -and $left -and $healed -eq '100 60 100' -and $gone -and $game -eq '100 60 10' -and $end -eq $healed) { 'ok' } else { 'WRONG' })
 Stop-Process $c -Force -ErrorAction SilentlyContinue
 
+# The phone as a remote, asked for through the network's own address: a sound plays, the microphone closes, a wrong key gets nothing, off means nobody listens
+New-Item -ItemType Directory -Force "$dir\clips" | Out-Null; Copy-Item "$PSScriptRoot\..\assets\sons\gong.ogg" "$dir\clips\gong.ogg"
+$key = 'EssaiEssaiEssaiEssai22'; $h = @{ 'X-Cle' = $key }
+$ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -match '^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.' } | Select-Object -First 1).IPAddress; $url = "http://$($ip):47800"
+Set-Content "$dir\VisxeurAudio.settings" ($set -f "<VALUE name=`"remoteOn`" val=`"1`"/><VALUE name=`"remoteKey`" val=`"$key`"/>")
+$v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7
+function Phone($path, $what, $with = $h) { try { $r = Invoke-WebRequest "$url$path" -Headers $with -UseBasicParsing -TimeoutSec 14 -Method $(if ($what) { 'Post' } else { 'Get' }) -Body $what; if ($path -like '/etat*') { $r.Content | ConvertFrom-Json } else { $r.StatusCode } } catch { if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 'nobody' } } }
+$page = Phone '/'; $wrong = Phone '/etat?v=-1' $null @{ 'X-Cle' = 'non' }; Phone '/etat?v=-1' | Out-Null; Start-Sleep 1; $e = (Phone '/etat?v=-1').e; $n = @($e.sons.nom).IndexOf('gong')
+Phone '/faire' "{`"quoi`":`"son`",`"n`":$n,`"nom`":`"gong`"}" | Out-Null; Phone '/faire' '{"quoi":"micro"}' | Out-Null; Phone '/faire' '{"quoi":"voix","n":2}' | Out-Null; Start-Sleep 1
+$then = (Phone '/etat?v=-1').e; $plays = @($then.sons)[$n].la; $voice = @($then.voix)[2].la
+$v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; $s = 0; while ($s -lt 10) { Start-Sleep 1; $s++; if ($s % 5 -eq 0) { Phone '/etat?v=-1' | Out-Null } }; $v.Refresh(); $cost = ($v.TotalProcessorTime.TotalSeconds - $cpu) * 10
+$waiting = Start-Job { param($u, $k) try { Invoke-WebRequest "$u/etat?v=999" -Headers @{ 'X-Cle' = $k } -UseBasicParsing -TimeoutSec 20 | Out-Null } catch {} } -ArgumentList $url, $key; Start-Sleep 2
+$t = Get-Date; [E]::End($v.MainWindowHandle); $shut = $v.WaitForExit(20000); $took = ((Get-Date) - $t).TotalSeconds; if (-not $shut) { $v.Kill(); $v.WaitForExit() }; Stop-Job $waiting; Remove-Job $waiting -Force
+Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 6; $off = Phone '/'; $v.Kill(); $v.WaitForExit()
+"phone on $($url): page $page, wrong key $wrong, sounds $(@($e.sons).Count), gong plays $plays, mic closed $($then.coupe), voice $voice, cpu $('{0:N2}' -f $cost) %, closed $shut in $('{0:N1}' -f $took) s, then off: $off, " +
+  $(if ($page -eq 200 -and $wrong -eq 403 -and $plays -and $then.coupe -and -not $e.coupe -and $voice -and $shut -and $took -lt 5 -and $off -eq 'nobody') { 'ok' } else { 'WRONG' })
+
 # A newer version while the app is only near the clock: the line at the top of the screen. This copy asks a stand-in for GitHub
 $new = '{"tag_name":"v9.9.9","assets":[{"name":"VisxeurAudio.exe","browser_download_url":"https://github.com/visstickccb/graphify/releases/download/v9.9.9/VisxeurAudio.exe"}]}'
 New-Item -ItemType Directory -Force web, maj | Out-Null; [IO.File]::WriteAllText("$PWD\web\latest", $new)

@@ -10,6 +10,7 @@
 #include "Platform.h"
 #include "Icons.h"
 #include "Finder.h"
+#include "RemoteView.h"
 #include <algorithm>
 #include <functional>
 #include <utility>
@@ -956,10 +957,12 @@ struct Pad : juce::Component
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
+    static juce::Colour tintOf(int i) { return juce::Colour::fromHSV(std::fmod(0.86f + 0.13f * (float) i, 1.0f), 0.5f, 1.0f, 1.0f); }
+
     void paint(juce::Graphics& g) override
     {
         const auto r = getLocalBounds().toFloat().reduced(6.0f);
-        const auto tint = juce::Colour::fromHSV(std::fmod(0.86f + 0.13f * (float) index, 1.0f), 0.5f, 1.0f, 1.0f);
+        const auto tint = tintOf(index);
         const float dim = locked ? 0.45f : 1.0f;
         g.setColour(playing ? tint.withAlpha(0.16f) : over ? cardTop.brighter(0.06f) : cardTop);
         g.fillRoundedRectangle(r, 16.0f);
@@ -1045,7 +1048,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         readyBtn.setToggleState(true, juce::dontSendNotification);
         readyBtn.onClick = [this] { openLibrary(); };
         sayBtn.setToggleState(true, juce::dontSendNotification);
-        sayBtn.onClick = [this] { sayIt(); };
+        sayBtn.onClick = [this] { sayIt(phrase.getText()); };
         voiceBtn.onClick = [this] { chooseVoice(); };
         phrase.setFont(font(14.0f));
         phrase.setIndents(14, 0);
@@ -1054,7 +1057,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         phrase.setTextToShowWhenEmpty(tx("Écris une phrase : une voix la lit dans ton micro"), muted);
         for (int id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId })
             phrase.setColour(id, juce::Colours::transparentBlack);  // the rounded field is drawn by paint
-        phrase.onReturnKey = [this] { sayIt(); };
+        phrase.onReturnKey = [this] { sayIt(phrase.getText()); };
         showVoice();
         testBtn.onClick = [this] { if (board.testStatus() == 0) board.startTest(rate()); };
         testBtn.setTooltip(tx("Enregistre 5 s puis te les fait réécouter dans le casque"));
@@ -1182,9 +1185,10 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     // Read on another thread, then played like a sound of the board: Discord and the headphones hear it
-    void sayIt()
+    bool canSay() const { return !voices.empty(); }
+    void sayIt(const juce::String& asked)
     {
-        const auto words = phrase.getText().trim();
+        const auto words = asked.trim();
         if (words.isEmpty() || saying) return;
         saying = true;
         sayBtn.setEnabled(false);
@@ -1639,6 +1643,12 @@ MainComponent::MainComponent()
     addAndMakeVisible(helpBtn);
     findBtn.onClick = [this] { find(); };
     addAndMakeVisible(findBtn);
+    remote = std::make_unique<vx::Remote>(*props);
+    remote->onDo = [self = juce::Component::SafePointer<MainComponent>(this)](const juce::var& v) { if (self != nullptr) self->phoneAsks(v); };
+    ui::momentary(phoneBtn);
+    phoneBtn.setTooltip(tx("Tes sons, tes voix et ton micro sur ton téléphone"));
+    phoneBtn.onClick = [this] { openRemote(); };
+    phoneBtn.setToggleState(props->getBoolValue("remoteOn") && remote->start(), juce::dontSendNotification);
 
     vx::Account::installCrashHandler();
     account = std::make_unique<vx::Account>(*props);
@@ -1757,6 +1767,7 @@ MainComponent::MainComponent()
     }
     addAndMakeVisible(heading);
     addAndMakeVisible(sub);
+    addChildComponent(phoneBtn);  // over the page's title
 
     dress();
     createPages();
@@ -2417,6 +2428,8 @@ MainComponent::~MainComponent()
             && mic.isNotEmpty() && !mic.containsIgnoreCase("CABLE"))
             vx::setDefaultDevice(mic.toStdString(), true);
     }
+    remoteView = nullptr;
+    remote = nullptr;
     backup = nullptr;
     account = nullptr;
     saveSettings();
@@ -2673,6 +2686,8 @@ void MainComponent::resized()
     if (prompt != nullptr) prompt->setBounds(kRail + 24, 0, findBtn.getX() - 8 - kRail - 24, kHeader);
     auto body = getLocalBounds().withTrimmedLeft(kRail).withTrimmedTop(kHeader + 6).reduced(28, 0).withTrimmedBottom(20);
     forumPage->setBounds(body);
+    if (remoteView != nullptr) remoteView->setBounds(body);
+    phoneBtn.setBounds(body.withHeight(40).removeFromRight(150));
     heading.setBounds(body.removeFromTop(36));
     sub.setBounds(body.removeFromTop(22));
     body.removeFromTop(14);
@@ -2684,6 +2699,8 @@ void MainComponent::resized()
 void MainComponent::selectTab(int index)
 {
     currentTab = index;
+    remoteView = nullptr;
+    phoneBtn.setVisible(index == 3 || index == 4);
     static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, timbre, porte et compresseur." },
                                      { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
                                      { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" },
@@ -2814,6 +2831,75 @@ void MainComponent::micKey(bool typing)
     bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mute", box, ui::dark); }, tx("Tu parles, mais ton micro est coupé"), 3500);
 }
 
+// Both inputs, as the key does: some microphones come in on the two
+void MainComponent::toggleMic()
+{
+    auto &first = mixer.strips[0].mute, &second = mixer.strips[1].mute;
+    if (quiet || first.load())
+    {
+        quiet = false;
+        first.store(false);
+        if (std::exchange(both, false)) second.store(false);
+        return;
+    }
+    first.store(true);
+    if (!second.exchange(true)) both = true;
+}
+
+// ---------------------------------------------------------------- The phone as a remote (Remote.h)
+
+void MainComponent::openRemote()
+{
+    if (barred) return;
+    remoteView = std::make_unique<ui::RemoteView>(*remote);
+    remoteView->onPower = [this](bool on) { props->setValue("remoteOn", on); props->saveIfNeeded(); phoneBtn.setToggleState(on, juce::dontSendNotification); };
+    remoteView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->remoteView = nullptr; }); };  // not from inside its own button
+    addAndMakeVisible(*remoteView);
+    resized();
+}
+
+// What the phone shows (assets/remote.html)
+void MainComponent::tellPhone()
+{
+    auto css = [](juce::Colour c) { return "#" + c.toDisplayString(false); };
+    auto thing = [](std::initializer_list<std::pair<const char*, juce::var>> all)
+    {
+        auto* o = new juce::DynamicObject();
+        for (auto& [k, v] : all) o->setProperty(k, v);
+        return juce::var(o);
+    };
+    juce::Array<juce::var> sounds, voices;
+    if (!barred)
+    {
+        for (int i = 0; i < board.size(); ++i)
+            sounds.add(thing({ { "nom", board.clip(i).name }, { "teinte", css(ui::Pad::tintOf(i)) }, { "ferme", boardPage->pads[(size_t) i]->locked }, { "la", board.isPlaying(i) } }));
+        for (int i = 0; i < (int) ui::faces().size(); ++i)
+        {
+            const auto& f = ui::faces()[(size_t) i];
+            voices.add(thing({ { "nom", tx(f.name) }, { "teinte", css(juce::Colour(f.colour)) }, { "dessin", f.svg }, { "ferme", !voicePage->allowed(i) }, { "la", voicePage->active(i) } }));
+        }
+    }
+    remote->tell(juce::JSON::toString(thing({ { "en", vxlang::english().load() }, { "ferme", barred.load() }, { "coupe", quiet || mixer.strips[0].mute.load() }, { "attrape", boardPage->grab.on }, { "dire", boardPage->canSay() },
+        { "couleurs", thing({ { "fond", css(ui::bg) }, { "carte", css(ui::cardTop) }, { "texte", css(ui::text) }, { "gris", css(ui::muted) }, { "accent", css(ui::cyan) } }) },
+        { "sons", sounds }, { "voix", voices } }), true));
+}
+
+// Everything it may ask, checked again here: the phone only knows what it was shown a moment ago
+void MainComponent::phoneAsks(const juce::var& what)
+{
+    if (barred) return;
+    const auto it = what["quoi"].toString();
+    const int n = what["n"].isInt() ? (int) what["n"] : -1;
+    if (it == "micro") toggleMic();
+    if (it == "stop") board.stopAll();
+    if (it == "attrape") boardPage->catchIt(false);
+    if (it == "dire") boardPage->sayIt(what["texte"].toString().substring(0, 300));
+    if (it == "son")  // by its name too: a sound may have gone since
+        if (n >= 0 && n < board.size() && board.clip(n).name == what["nom"].toString() && !boardPage->pads[(size_t) n]->locked) boardPage->trigger(n);
+    if (it == "voix")
+        if (n >= 0 && n < (int) ui::faces().size() && voicePage->allowed(n)) voicePage->choose(voicePage->active(n) ? 0 : n);
+}
+
 // ---------------------------------------------------------------- "Chercher": everything the app has, by its name
 
 void MainComponent::find()
@@ -2839,6 +2925,7 @@ void MainComponent::find()
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
     add(tx("Attrape ça"), "Soundboard", tx("discord ami enregistrer dernières secondes"), "clip", [this] { selectTab(3); });
+    add(tx("Télécommande sur ton téléphone"), "Soundboard", tx("qr code wifi iphone android sons voix micro à distance"), "phone", [this] { openRemote(); });
     add(tx("Bass boost"), tx("Égaliseur"), tx("basses jeu casque"), "bass", [this] { selectTab(6); });
     add(tx("Entendre les pas"), tx("Égaliseur"), tx("bruits de pas ennemis jeu rust valorant cs2"), "bass", [this] { selectTab(6); });
     add(tx("Changer de thème"), tx("Appli"), tx("couleurs apparence terminal"), "palette", [this] { skinBtn.triggerClick(); });
@@ -2874,8 +2961,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     }
     if (c == 'm' || c == 'M')
     {
-        auto& m = mixer.strips[0].mute;
-        m.store(!m.load());
+        toggleMic();
         return true;
     }
     return false;
@@ -2896,6 +2982,7 @@ void MainComponent::timerCallback()
     }
     if (barred)
     {
+        if (ticks % 30 == 0 && remote->someone()) tellPhone();
         if (!toldBarred && ticks > 90 && !isShowing())  // started with Windows, straight near the clock
         {
             toldBarred = true;
@@ -2904,6 +2991,7 @@ void MainComponent::timerCallback()
         return;
     }
     watchCable();
+    if (ticks % 3 == 0 && remote->someone()) tellPhone();
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);
     voicePage->pollKeys(typing);
@@ -2914,6 +3002,7 @@ void MainComponent::timerCallback()
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (!isShowing()) return;
+    if (remoteView != nullptr) remoteView->refresh();
     if (currentTab == 0) mixPage->refresh();
     if (currentTab == 1 && fxPage->magic != nullptr) fxPage->magic->refresh();
     if (currentTab == 3) boardPage->refresh();
