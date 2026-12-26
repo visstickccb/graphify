@@ -3222,7 +3222,7 @@ void MainComponent::timerCallback()
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
-    if (ticks % (isShowing() && (currentTab == 2 || setupView != nullptr) ? 60 : 450) == 0) askEars();  // every 2 s where it is written, 15 s elsewhere
+    if (ticks % (micBar > 0 || (isShowing() && (currentTab == 2 || setupView != nullptr)) ? 60 : 450) == 0) askEars();  // every 2 s where it is written or while the microphone is awaited, 15 s elsewhere
     if (!isShowing()) return;
     if (remoteView != nullptr) remoteView->refresh();
     if (setupView != nullptr) setupView->refresh(micPeak);
