@@ -30,6 +30,7 @@ async function vxDefi(env, request, url) {
 // Duel en direct : deux joueurs, la même nuit en même temps. Le serveur garde l'état de chacun et dit qui tombe le premier.
 // shortcut: un aller-retour toutes les 2 s par joueur, d'où le plafond par jour ; passer à un Durable Object s'il est atteint
 const VX_DUELS_JOUR = 150, VX_DUEL_ABSENT = 15000;
+const vxDuelPlein = async env => (await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_duels WHERE cree > ?").bind(Date.now() - VX_JOUR_MS).first()).n >= VX_DUELS_JOUR;
 async function vxDuel(env, request) {
   if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
   const d = await request.json().catch(() => ({})), maintenant = Date.now(), tirer = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
@@ -37,7 +38,7 @@ async function vxDuel(env, request) {
   await vxTables(env);
   if (d.action === "creer") {
     await env.DB.prepare("DELETE FROM vx_duels WHERE cree < ?").bind(maintenant - VX_JOUR_MS).run();
-    if ((await env.DB.prepare("SELECT COUNT(*) AS n FROM vx_duels").first()).n >= VX_DUELS_JOUR) return json({ erreur: "Trop de duels aujourd'hui, réessaie demain." }, 429);
+    if (await vxDuelPlein(env)) return json({ erreur: "Trop de duels aujourd'hui, réessaie demain." }, 429);
     const code = tirer(5), cle = tirer(20), graine = 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 1e8;
     if (mot(d.revanche)) { // les deux peuvent demander la revanche en même temps : le premier la crée, l'autre la rejoint
       const mis = await env.DB.prepare("UPDATE vx_duels SET suite = COALESCE(suite, ?) WHERE code = ? AND (cle_a = ? OR cle_b = ?) RETURNING suite").bind(code, mot(d.revanche), mot(d.cle), mot(d.cle)).first();
@@ -48,7 +49,10 @@ async function vxDuel(env, request) {
   }
   const code = mot(d.code);
   if (d.action === "rejoindre") {
-    const cle = tirer(20), r = await env.DB.prepare("UPDATE vx_duels SET cle_b = ?, vu_b = ? WHERE code = ? AND cle_b IS NULL AND cree > ? RETURNING graine").bind(cle, maintenant, code, maintenant - 36e5).first();
+    // Une place est libre si personne ne l'a prise, ou si celui qui l'avait est parti avant le départ (page rechargée, lien rouvert ailleurs).
+    // Celle de « a » n'est à prendre que dans un duel lancé par /duel ; sinon elle est à celui qui a envoyé le lien
+    const cle = tirer(20), prendre = (x, libre) => env.DB.prepare("UPDATE vx_duels SET cle_" + x + " = ?, vu_" + x + " = ? WHERE code = ? AND depart IS NULL AND cree > ? AND (cle_" + x + " IS NULL" + libre + ") RETURNING graine").bind(cle, maintenant, code, maintenant - 36e5).first();
+    const r = await prendre("b", " OR vu_b < " + (maintenant - 20000)) || await prendre("a", "");
     return r ? json({ code, cle, graine: r.graine }) : json({ erreur: "Ce duel est déjà pris ou terminé." }, 409);
   }
   const r = await env.DB.prepare("SELECT * FROM vx_duels WHERE code = ?").bind(code).first(), cle = mot(d.cle), moi = r && cle && (cle === r.cle_a ? "a" : cle === r.cle_b ? "b" : ""), entier = x => Number.isInteger(x) && x >= 0 && x <= 1e6;
@@ -62,6 +66,18 @@ async function vxDuel(env, request) {
   const f = await env.DB.prepare("UPDATE vx_duels SET etat_" + moi + " = ?, vu_" + moi + " = ?, depart = COALESCE(depart, ?), gagnant = COALESCE(gagnant, ?) WHERE code = ? RETURNING depart, gagnant, suite").bind(JSON.stringify(champs), maintenant, depart, gagnant, code).first();
   const [score, vies, nuit, envois] = JSON.parse(r["etat_" + autre] || "[0,3,0,0]");
   return json({ dans: f.depart ? f.depart - maintenant : null, autre: { score, vies, nuit, envois }, gagne: f.gagnant ? f.gagnant === moi : null, suite: f.suite });
+}
+
+// /duel sur Discord : les deux premiers qui cliquent jouent. Tant qu'une place reste libre, la commande redonne le même duel
+async function vxDuelCmd(env, it) {
+  await vxTables(env);
+  const ouvert = await env.DB.prepare("SELECT code FROM vx_duels WHERE cle_a IS NULL AND cree > ? ORDER BY cree DESC LIMIT 1").bind(Date.now() - 6e5).first();
+  if (!ouvert && await vxDuelPlein(env)) return repondre(env, it, "Trop de duels aujourd'hui, réessaie demain.", false);
+  const code = ouvert ? ouvert.code : Array.from(crypto.getRandomValues(new Uint8Array(5)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
+  if (!ouvert) await env.DB.prepare("INSERT INTO vx_duels (code, graine, cree) VALUES (?, ?, ?)").bind(code, 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 1e8, Date.now()).run();
+  return discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { allowed_mentions: { parse: [] },
+    embeds: [{ color: 0xFF7AC0, title: ouvert ? "Un duel attend déjà un joueur" : "Duel en direct", description: "<@" + it.member.user.id + "> cherche un adversaire.\nLes deux premiers qui cliquent jouent la même nuit, en même temps. Le dernier debout gagne.", footer: { text: "Gratuit, sans compte, sur téléphone ou PC" } }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: "Prendre une place", url: env.URL_BOT + "/visxeur/defi?duel=" + code }] }] });
 }
 
 const VX_CSS_DEFI = `
@@ -625,7 +641,9 @@ function vxDefiPage(R) {
         duel.autre = r.autre; if (duel.gagne === null && r.gagne !== null) { duel.gagne = r.gagne; if (duel.fini) duel.fini(); }
         if (r.dans !== null && duel.depart === null) { duel.depart = performance.now() + r.dans; jouerNuit(d.graine, false, duel); }
         if (r.suite && $("#revanche")) $("#revanche").textContent = "Ton pote veut sa revanche. Accepter";
-      } catch (e) { /* une coupure passagère : on redemande au tour suivant */ }
+      } catch (e) { // une coupure passagère : on redemande au tour suivant ; un refus du site avant le départ : la place est à un autre
+        if (e.dit && !duel.j && duelActif === duel) return salon("Ta place est prise", "Tu es parti trop longtemps, quelqu'un d'autre joue ce duel.", [["Créer mon duel", "duel", () => defierEnDirect()], ["Retour", "", quitter]]);
+      }
       await Promise.race([attendre(2000), new Promise(f => { duel.reveil = f; })]);
     }
   }

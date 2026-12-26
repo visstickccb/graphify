@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\nexport { visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\nexport { vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -416,6 +416,25 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   await etat(rev); db.exec("UPDATE vx_duels SET depart = depart - 40000, vu_b = vu_b - 20000 WHERE code = '" + rev.code + "'");
   assert.equal((await etat(rev)).gagne, true);  // the other one left
   assert.ok((await page("/visxeur/defi?duel=" + da.code))[1].includes('"duel":"' + da.code + '"') && (await page("/visxeur/defi?duel=<b>ab"))[1].includes('"duel":null'));
+  // A friend who reloads before the start gets the seat back, never once it has started
+  const dc = (await duel({ action: "creer" })).data, dd = (await duel({ action: "rejoindre", code: dc.code })).data;
+  assert.equal((await duel({ action: "rejoindre", code: dc.code })).status, 409);
+  db.exec("UPDATE vx_duels SET vu_b = vu_b - 21000 WHERE code = '" + dc.code + "'");
+  const de = (await duel({ action: "rejoindre", code: dc.code })).data;
+  assert.ok(de.cle && de.cle !== dd.cle && (await duel({ action: "etat", code: dc.code, cle: dd.cle, etat: { score: 0, vies: 3, nuit: 0, envois: 0 } })).status === 404);
+  await etat(de); assert.ok((await etat(dc)).dans > 0);
+  db.exec("UPDATE vx_duels SET vu_b = vu_b - 21000 WHERE code = '" + dc.code + "'");
+  assert.equal((await duel({ action: "rejoindre", code: dc.code })).status, 409);
+  // /duel on Discord: the first two to click play, and a second command points at the open one
+  const bot = globalThis.__discord; let poste; globalThis.__discord = async (chemin, corps) => { poste = [chemin, corps]; return { ok: true, code: 200, data: {} }; };
+  const lance = async () => { await mod.vxDuelCmd(env, { application_id: "A", token: "T", member: { user: { id: "42" } } }); return new URL(poste[1].components[0].components[0].url).searchParams.get("duel"); };
+  const c1 = await lance(); assert.equal(poste[0], "/webhooks/A/T/messages/@original"); assert.equal(await lance(), c1);
+  const j1 = (await duel({ action: "rejoindre", code: c1 })).data;
+  assert.equal((await etat(j1)).dans, null); assert.equal(await lance(), c1);
+  const j2 = (await duel({ action: "rejoindre", code: c1 })).data;
+  assert.equal(j1.graine, j2.graine); assert.ok((await etat(j2)).dans > 0);
+  assert.equal((await duel({ action: "rejoindre", code: c1 })).status, 409); assert.notEqual(await lance(), c1);
+  globalThis.__discord = bot;
   db.exec("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 150) INSERT INTO vx_duels (code, cree) SELECT 'X' || i, " + Date.now() + " FROM k");
   assert.equal((await duel({ action: "creer" })).status, 429);
   db.exec("DELETE FROM vx_duels");
