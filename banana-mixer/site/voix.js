@@ -64,13 +64,13 @@ async function vxVoix(env, request, url) {
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + VX_CSS_VOIX + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/defi">' + x.defi + '</a><a href="/visxeur/telecharger">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/defi">' + x.defi + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
     '<main><h1 id="version">' + version + '</h1><p class="intro">' + x.intro + "</p>" +
     '<div class="cabine"><div><div class="scene"><canvas id="scene" aria-hidden="true"></canvas><video id="lecteur" controls playsinline hidden></video><p id="dit" role="status"></p>' +
     '<div id="depart"><button type="button" id="parler">' + dessin(VX_VOIX[0][5]) + "<span>" + x.parler + '</span></button><label id="ouvrir">' + x.ouvrir + '<input type="file" id="fichier" accept="audio/*,video/*"></label></div></div><div class="suite" id="fini" hidden><a id="garder">' + x.garder + '</a><button type="button" id="retour">' + x.retour + "</button></div></div>" +
     '<div class="choix"><div class="voix">' + VX_VOIX.map((d, i) => '<button type="button" data-i="' + i + '" style="--c:' + d[4] + '" aria-pressed="false" disabled>' + dessin(d[5]) + "<span>" + vxEsc(i ? d[2 + en] : x.moi) + "</span></button>").join("") + "</div>" +
     '<div class="suite" id="suite" hidden><button type="button" id="video">' + x.video + '</button><button type="button" id="son">' + x.son + '</button><button type="button" id="refaire">' + x.refaire + "</button></div></div></div>" +
-    '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/telecharger#audio">' + x.prendre + "</a></section>" +
+    '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#audio">' + x.prendre + "</a></section>" +
     '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p></section></main>" +
     "<script>(" + vxVoixPage + ")(" + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") + "; media-src blob:" }) });

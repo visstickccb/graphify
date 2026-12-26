@@ -248,7 +248,7 @@ async function vxReticule(env, request, url) {
     "<title>" + x.titre + "</title>" + apercu + '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a id="langue" href="' + adresses[1 - en] + suite + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["sensi", "sens"][en] + '">' + x.sensi + '</a><a href="/visxeur/telecharger">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a id="langue" href="' + adresses[1 - en] + suite + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["sensi", "sens"][en] + '">' + x.sensi + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<form id="coller"><input id="code" aria-label="' + x.colle + '" placeholder="' + x.colle + '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600"><button>' + x.lire + '</button></form><p id="dit" role="status"></p>' +
     '<div class="atelier"><div><div class="scene" id="scene"><canvas id="grand" role="img" aria-label="' + x.apercu + '"></canvas></div><p class="legende">' + x.reelle + '</p><div class="fonds" id="fonds">' +
@@ -257,7 +257,7 @@ async function vxReticule(env, request, url) {
     '<div class="couleurs" id="couleurs">' + [["#00ffff", "cyan"], ["#00ff00", "vert"], ["#ffff00", "jaune"], ["#ff00ff", "rose"], ["#ff0000", "rouge"], ["#ffffff", "blanc"]].map(c => '<button type="button" data-couleur="' + c[0] + '" style="background:' + c[0] + '" aria-label="' + c[0] + '"></button>').join("") + '<input type="color" id="couleur" aria-label="' + x.couleur + '"></div>' +
     [[1, 60], [2, 16], [3, 60], [4, 24], [5, 100], [9, 6]].map((r, i) => curseur(x.reglages[i], r[0], r[1])).join("") +
     '<label class="ecran"><span>' + x.ecran + '</span><select id="ecran">' + [720, 768, 900, 960, 1050, 1080, 1200, 1440, 1600, 2160].map(n => "<option" + (n === 1080 ? " selected" : "") + ">" + n + "</option>").join("") + "</select></label></div></div>" +
-    "<h2>" + x.prends + "</h2>" + sortie("valorant", "Valorant", x.ou[0]) + sortie("cs2", "Counter-Strike 2", x.ou[1]) + sortie("optic", '<a href="/visxeur/telecharger#optic">VX Optic</a>', x.ou[2]) +
+    "<h2>" + x.prends + "</h2>" + sortie("valorant", "Valorant", x.ou[0]) + sortie("cs2", "Counter-Strike 2", x.ou[1]) + sortie("optic", '<a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">VX Optic</a>', x.ou[2]) +
     '<button type="button" id="partager">' + x.partager + "</button>" +
     '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section></main>" +
     "<script>(" + vxReticulePage + ")((" + vxMire + ")()," + JSON.stringify({ code, adresse: adresses[en], copie: x.copie, copier: x.copier, lien: x.lien, lu: x.lu, refus: x.refus, perdu: x.perdu, sansValorant: x.sansValorant, sansCS2: x.sansCS2, rang: x.rang, reduit: x.reduit, ou: x.ou, partager: x.partager, recu: x.recu }) + ")</script></body></html>",

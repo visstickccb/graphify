@@ -71,7 +71,7 @@ async function vxSensibilite(env, request, url) {
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + VX_CSS_SENSI + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["reticule", "crosshair"][en] + '">' + x.reticule + '</a><a href="/visxeur/telecharger">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["reticule", "crosshair"][en] + '">' + x.reticule + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<div class="saisie"><label><span>' + x.jeu + '</span><select id="jeu">' + M.JEUX.map((j, i) => '<option value="' + i + '">' + j[0] + "</option>").join("") + "</select></label>" + champ("sens", x.sens, "0.4") + champ("dpi", x.dpi, "800") + champ("fov", x.fov, "90") + "</div>" +
     '<p id="tour" role="status"></p><div class="jeux" id="jeux">' + M.JEUX.map(j => "<div><span>" + j[0] + "</span><b></b><small></small></div>").join("") + "</div>" +

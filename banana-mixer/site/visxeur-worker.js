@@ -236,9 +236,9 @@ async function vxAppareil(env) {
 }
 
 async function visxeur(env, request, url) {
-  if (request.method === "GET" && (url.pathname === "/visxeur/telecharger" || url.pathname === "/visxeur/telecharger/")) {
+  if (request.method === "GET" && /^\/visxeur\/(telecharger|download)\/?$/.test(url.pathname)) {
     if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "vue");  // publique : ni compte ni cookie
-    return new Response(vxTelecharger(env), { headers: VX_ENTETES_DL });
+    return new Response(vxTelecharger(env, /download/.test(url.pathname) ? 1 : 0), { headers: VX_ENTETES_DL });
   }
   if (request.method === "POST" && url.pathname === "/visxeur/telecharger/clic") {
     if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
@@ -690,7 +690,7 @@ function vxPage(env) {
     VX_CORPS.replace("__BOT_ID__", env.BOT_ID).replace("__ADRESSE__", env.URL_BOT + "/connexion") + "</body></html>";
 }
 
-// ---------- Page publique de téléchargement : /visxeur/telecharger (aucun lien avec le panel ni les comptes) ----------
+// ---------- Page publique de téléchargement : /visxeur/telecharger, /visxeur/download en anglais (aucun lien avec le panel ni les comptes) ----------
 const VX_DEPOT = "visstickccb/graphify";
 // Visites de la page et clics sur « Télécharger » : un compteur par jour, aucune adresse IP ni donnée perso gardée
 const vxJour = t => new Date(t + 3600000).toISOString().slice(0, 10);
@@ -701,60 +701,110 @@ async function vxCompter(env, type) {
     await env.DB.prepare("INSERT INTO vx_visites (jour, type, n) VALUES (?, ?, 1) ON CONFLICT(jour, type) DO UPDATE SET n = n + 1").bind(vxJour(Date.now()), type).run();
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
-// Logos et captures : dans le dépôt, figés à une version publiée
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/v2.0.0/banana-mixer/site/images/";
+// Logos et captures : dans le dépôt, figés à un commit
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/fcd688b0ddf3e0cca2e3b35b1dbd81dc621250c8/banana-mixer/site/images/";
 const VX_APERCU = "https://raw.githubusercontent.com/" + VX_DEPOT + "/75b084d9b26f6221d1a236a81faf48a6030050f5/banana-mixer/site/images/apercu.jpg";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
+// Chaque texte en français puis en anglais
 const VX_LOGICIELS = {
   audio: {
-    nom: "Visxeur Audio", slogan: "Ta voix, propre et à ta façon.",
-    texte: "Nettoie ton micro, change ta voix et lance tes sons en direct, sur Discord, en jeu et en stream.",
-    points: [["Voix", "Féminine, Robot, Démon, Autotune… plus de 20, chacune sur sa touche."], ["Attrape ça", "Un pote sort une phrase culte ? Elle devient un son."], ["Réglage magique", "Parle 10 secondes, ton micro se règle tout seul."], ["Musique", "Spotify dans ton micro, qui baisse quand tu parles."], ["Soundboard", "Tes sons sur la touche de ton choix, même en jeu."], ["Antibruit", "Clavier, ventilo et souffle disparaissent."]],
-    gratuit: "3 sons, voix Grave, Attrape ça, musique et réglage magique.",
-    premium: "Sons illimités, toutes les voix, partage sur le forum.",
-    etapes: ["Lance VisxeurAudio.exe", "Connecte ton compte Discord : l'appli ne s'utilise pas sans", "Clique sur « Installer VB-CABLE automatiquement », puis redémarre ton PC", "Dans l'onglet Sortie, choisis ton micro et ton casque (point vert = connecté)", "Sur Discord, laisse ton micro sur « Par défaut »"],
+    nom: "Visxeur Audio", fichier: "VisxeurAudio.exe", slogan: ["Ta voix, propre et à ta façon.", "Your voice, clean and your way."],
+    texte: ["Nettoie ton micro, change ta voix et lance tes sons en direct, sur Discord, en jeu et en stream.", "Clean up your mic, change your voice and play your sounds live, on Discord, in games and on stream."],
+    points: [
+      [["Voix", "Voices"], ["Féminine, Robot, Démon, Autotune… plus de 20, chacune sur sa touche.", "Feminine, Robot, Demon, Autotune… more than 20, each on its own key."]],
+      [["Attrape ça", "Catch that"], ["Un pote sort une phrase culte ? Elle devient un son.", "A friend says something legendary? It becomes a sound."]],
+      [["Soundboard", "Soundboard"], ["Tes sons et tes vidéos sur la touche de ton choix, même en jeu.", "Your sounds and videos on the key you like, even in game."]],
+      [["Télécommande", "Remote"], ["Ton téléphone lance tes sons et change ta voix.", "Your phone plays your sounds and changes your voice."]],
+      [["Réglage magique", "Magic tuning"], ["Parle 10 secondes, ton micro se règle tout seul.", "Talk for 10 seconds, your mic tunes itself."]],
+      [["Antibruit", "Noise removal"], ["Clavier, ventilo et souffle disparaissent.", "Keyboard, fan and hiss are gone."]],
+    ],
+    gratuit: ["3 sons, voix Grave, Attrape ça, musique et réglage magique.", "3 sounds, the Deep voice, Catch that, music and magic tuning."],
+    premium: ["Sons illimités, toutes les voix, partage sur le forum.", "Unlimited sounds, every voice, sharing on the forum."],
+    etapes: [
+      ["<b>Clique sur « Installer VB-CABLE automatiquement »</b>, puis redémarre ton PC.", "<b>Click “Install VB-CABLE automatically”</b>, then restart your PC."],
+      ["<b>Choisis ton micro et ton casque</b> dans l'onglet Sortie. Sur Discord, laisse ton micro sur « Par défaut ».", "<b>Pick your mic and your headset</b> in the Output tab. On Discord, leave your mic on “Default”."],
+    ],
     lien: "https://github.com/" + VX_DEPOT + "/releases/latest/download/VisxeurAudio.exe",
   },
   // Liens de repli : le script de la page met le vrai fichier de la dernière version
   optic: {
-    nom: "VX Optic", slogan: "Ton écran, prêt pour jouer.",
-    texte: "Vois mieux dans le noir, change tout sans quitter la partie, garde tes meilleurs moments.",
-    points: [["Vision auto", "Le filtre suit la lumière du jeu, de jour comme de nuit."], ["Live", "Tes viewers voient ton filtre, sur TikTok, OBS et Discord."], ["Roue rapide", "Une touche en pleine partie pour changer de filtre."], ["Clips", "Ta dernière action enregistrée, prête pour TikTok."], ["Réticule", "Le tien, au centre de l'écran."], ["Performance", "Résolution étirée, réglages Windows et NVIDIA."]],
-    gratuit: "Vision auto jusqu'à 50 %, roue rapide, réticule, clips, résolution et performance.",
-    premium: "Saturation et vibrance jusqu'à 150, Vision auto au maximum, visibilité, tonalité, Mode nuit et Rust nuit. Résolution étirée automatique par jeu, thème Or et curseur Éclair.",
-    etapes: ["Lance VXOptic.exe", "Connecte ton compte Discord : l'appli ne s'utilise pas sans", "Active « Vision auto », ou choisis un profil", "En jeu, garde F9 enfoncé et pousse la souris pour changer de filtre"],
-    note: "Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.",
+    nom: "VX Optic", fichier: "VXOptic.exe", slogan: ["Ton écran, prêt pour jouer.", "Your screen, ready to play."],
+    texte: ["Vois mieux dans le noir, change tout sans quitter la partie, garde tes meilleurs moments.", "See better in the dark, change everything without leaving the match, keep your best moments."],
+    points: [
+      [["Vision auto", "Auto vision"], ["Le filtre suit la lumière du jeu, de jour comme de nuit.", "The filter follows the light of the game, day and night."]],
+      [["Jeux", "Games"], ["Filtre, réticule et résolution : chaque jeu garde les siens.", "Filter, crosshair and resolution: every game keeps its own."]],
+      [["Réticule et sensi", "Crosshair and sens"], ["Colle ton code Valorant ou CS2, et garde la même visée partout.", "Paste your Valorant or CS2 code, and keep the same aim everywhere."]],
+      [["Clips", "Clips"], ["Ta dernière action enregistrée, prête pour TikTok.", "Your last play recorded, ready for TikTok."]],
+      [["Live", "Live"], ["Tes viewers voient ton filtre, sur TikTok, OBS et Discord.", "Your viewers see your filter, on TikTok, OBS and Discord."]],
+      [["Performance", "Performance"], ["Bilan de ton PC, mode potato, résolution étirée.", "PC check-up, potato mode, stretched resolution."]],
+    ],
+    gratuit: ["Vision auto jusqu'à 50 %, roue rapide, réticule, clips, résolution et performance.", "Auto vision up to 50%, quick wheel, crosshair, clips, resolution and performance."],
+    premium: ["Saturation et vibrance jusqu'à 150, Vision auto au maximum, visibilité, tonalité, Mode nuit et Rust nuit. Résolution étirée automatique par jeu, thème Or et curseur Éclair.", "Saturation and vibrance up to 150, Auto vision at full strength, visibility, tone, Night mode and Rust night. Automatic stretched resolution per game, Gold theme and Lightning pointer."],
+    etapes: [["<b>Dis à quel jeu tu joues</b> : le filtre se règle tout seul. En partie, garde F9 enfoncé et pousse la souris pour en changer.", "<b>Say which game you play</b>: the filter sets itself. In a match, hold F9 and push the mouse to change it."]],
+    note: ["Le « fenêtré sans bordure » est le mode où tout marche le mieux. Avec le HDR de Windows activé, la luminosité ne s'applique pas. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : utilise le réticule à tes risques.", "“Borderless windowed” is the mode where everything works best. With Windows HDR on, brightness does not apply. Some anti-cheats dislike windows on top of the game: use the crosshair at your own risk."],
     lien: "https://github.com/" + VX_DEPOT + "/releases",
   },
+};
+const VX_DL_DIT = {
+  titre: ["Visxeur · Télécharger Visxeur Audio et VX Optic", "Visxeur · Download Visxeur Audio and VX Optic"],
+  h1: ["Le son et l'image, réglés pour jouer.", "Sound and picture, tuned to play."],
+  resume: ["Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", "Visxeur Audio: your voice and your sounds on Discord and in games. VX Optic: screen filter, clips and crosshair for your games. Free, for Windows."],
+  intro: ["Deux applis Windows gratuites, un seul compte.", "Two free Windows apps, one account."],
+  langue: ["English", "Français"], telecharger: ["Télécharger", "Download"], fenetre: ["Fenêtre de %s", "%s's window"], windows: ["Windows 10 et 11", "Windows 10 and 11"],
+  essai: ["Essaie les voix ici, avec la tienne", "Try the voices here, with your own"], gratuit: ["Gratuit", "Free"], premium: ["Premium", "Premium"],
+  pied: ["Premium vient du rôle Premium sur le Discord Visxeur.", "Premium comes from the Premium role on the Visxeur Discord."],
+  installer: ["Installer %s", "Install %s"], arrive: ["%s se télécharge. La suite :", "%s is downloading. Next:"],
+  ouvre: ["<b>Ouvre %s</b>, en haut à droite de ton navigateur ou dans Téléchargements. S'il le retient, choisis « Conserver ».", "<b>Open %s</b>, at the top right of your browser or in Downloads. If it holds the file back, choose “Keep”."],
+  bleu: ["<b>Windows montre un écran bleu ?</b> C'est normal : il le montre pour les applis sans signature payante. Deux clics et c'est passé.", "<b>Windows shows a blue screen?</b> That's normal: it does so for apps without a paid signature. Two clicks and it's gone."],
+  compte: ["<b>Connecte ton compte Discord</b> : l'appli ne s'utilise pas sans.", "<b>Sign in with Discord</b>: the app needs it."],
+  protege: ["Windows a protégé votre ordinateur", "Windows protected your PC"], empeche: ["Microsoft Defender SmartScreen a empêché le démarrage d'une application non reconnue.", "Microsoft Defender SmartScreen prevented an unrecognized app from starting."],
+  infos: ["Informations complémentaires", "More info"], non: ["Ne pas exécuter", "Don't run"], executer: ["Exécuter quand même", "Run anyway"], application: ["Application :", "App:"], editeur: ["Éditeur : Éditeur inconnu", "Publisher: Unknown publisher"],
+  dessin1: ["D'abord : Informations complémentaires", "First: More info"], dessin2: ["Puis : Exécuter quand même", "Then: Run anyway"],
+};
+// Ce que le script de la page écrit lui-même
+const VX_DL_JS_DIT = {
+  envoyer: ["M'envoyer le lien pour mon PC", "Send me the link for my PC"], surpc: ["Pour Windows 10 et 11 : ouvre le lien sur ton PC", "For Windows 10 and 11: open the link on your PC"],
+  ouvrir: ["À ouvrir sur mon PC :", "To open on my PC:"], copie: ["Lien copié", "Link copied"], copier: ["Copie ce lien :", "Copy this link:"], version: ["Version %s · Windows 10 et 11", "Version %s · Windows 10 and 11"],
 };
 // L'image et le texte qui s'affichent quand on colle le lien sur Discord, WhatsApp, X…
 const vxApercu = (titre, texte, adresse) => [["og:type", "website"], ["og:site_name", "Visxeur"], ["og:title", titre], ["og:description", texte], ["og:url", adresse], ["og:image", VX_APERCU], ["og:image:width", "1200"], ["og:image:height", "630"]]
   .map(x => '<meta property="' + x[0] + '" content="' + vxEsc(x[1]) + '">').join("") + '<meta name="description" content="' + vxEsc(texte) + '"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0b0c0f"><link rel="icon" href="' + VX_IMAGES + 'logo-optic.webp">';
 const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-function vxTelecharger(env) {
+function vxTelecharger(env, en = 0) {
+  const x = {}, js = {}, adresses = ["/visxeur/telecharger", "/visxeur/download"].map(p => env.URL_BOT + p), ici = (fr, an) => "/visxeur/" + [fr, an][en];
+  for (const k in VX_DL_DIT) x[k] = VX_DL_DIT[k][en];
+  for (const k in VX_DL_JS_DIT) js[k] = VX_DL_JS_DIT[k][en];
   const discord = /^https:\/\/[^\s"<>]+$/.test(env.INVITATION || "") ? env.INVITATION : "";
   const logo = (k, t) => '<img src="' + VX_IMAGES + "logo-" + k + '.webp" width="' + t + '" height="' + t + '" alt="">';
-  const bouton = (k, l) => '<a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener">Télécharger</a><small id="v-' + k + '">Windows 10 et 11</small>';
-  const produit = (k, l) => '<section class="produit" id="' + k + '"><div class="tete">' + logo(k, 56) + "<div><h2>" + l.nom + "</h2><p>" + l.slogan + "</p></div></div>" +
-    '<img class="capture" src="' + VX_IMAGES + k + '.webp" width="1300" height="820" alt="Fenêtre de ' + l.nom + '">' +
-    '<div class="bas"><div><p class="texte">' + l.texte + "</p>" + bouton(k, l) + (k === "audio" ? '<a class="essai" href="/visxeur/voix">Essaie les voix ici, avec la tienne</a>' : "") + "</div>" +
-    "<dl>" + l.points.map(p => "<div><dt>" + p[0] + "</dt><dd>" + p[1] + "</dd></div>").join("") + "</dl></div>" +
-    '<p class="offre"><b>Gratuit</b> ' + l.gratuit + '</p><p class="offre"><b class="prem">Premium</b> ' + l.premium + "</p>" +
-    "<details><summary>Installation</summary><ol>" + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
-    "<p>Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même." + (l.note ? " " + l.note : "") + "</p></details></section>";
-  return "<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
-    "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title>" + vxApercu("Le son et l'image, réglés pour jouer", "Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", env.URL_BOT + "/visxeur/telecharger") +
+  // Le message de Windows, dessiné : où cliquer, dans l'ordre
+  const alerte = (l, fin) => '<figure><div class="alerte" aria-hidden="true"><b>' + x.protege + "</b><p>" + x.empeche + (fin ? "<br><br>" + x.application + " " + l.fichier + "<br>" + x.editeur : '<br><u class="ici">' + x.infos + "</u>") + "</p>" +
+    "<div>" + (fin ? '<i class="ici">' + x.executer + "</i>" : "") + "<i>" + x.non + "</i></div></div><figcaption>" + (fin ? x.dessin2 : x.dessin1) + "</figcaption></figure>";
+  const produit = (k, l) => '<section class="produit" id="' + k + '"><div class="tete">' + logo(k, 56) + "<div><h2>" + l.nom + "</h2><p>" + l.slogan[en] + "</p></div></div>" +
+    '<img class="capture" src="' + VX_IMAGES + k + (en ? "-en" : "") + '.webp" width="2000" height="1257" alt="' + x.fenetre.replace("%s", l.nom) + '">' +
+    '<div class="bas"><div><p class="texte">' + l.texte[en] + '</p><a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener">' + x.telecharger + '</a><small id="v-' + k + '">' + x.windows + "</small>" +
+    (k === "audio" ? '<a class="essai" href="' + ici("voix", "voice") + '">' + x.essai + "</a>" : "") + "</div>" +
+    "<dl>" + l.points.map(p => "<div><dt>" + p[0][en] + "</dt><dd>" + p[1][en] + "</dd></div>").join("") + "</dl></div>" +
+    '<p class="offre"><b>' + x.gratuit + "</b> " + l.gratuit[en] + '</p><p class="offre"><b class="prem">' + x.premium + "</b> " + l.premium[en] + "</p>" +
+    '<details id="guide-' + k + '"><summary data-suite="' + x.arrive.replace("%s", l.nom) + '">' + x.installer.replace("%s", l.nom) + "</summary><ol>" +
+    "<li>" + x.ouvre.replace("%s", l.fichier) + "</li><li>" + x.bleu + '<div class="alertes">' + alerte(l, false) + alerte(l, true) + "</div></li><li>" + x.compte + "</li>" +
+    l.etapes.map(e => "<li>" + e[en] + "</li>").join("") + "</ol>" + (l.note ? "<p>" + l.note[en] + "</p>" : "") + "</details></section>";
+  const defi = en ? ["/visxeur/voice", "Your voice, Demon version.", "Say one sentence, hear it in 22 voices. Nothing to install."] : ["/visxeur/defi", "Quelqu'un te vise. Tu le vois ?", "Le défi du jour : survis à 5 nuits. Sans rien installer."];
+  return "<!doctype html>\n<html lang=\"" + ["fr", "en"][en] + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    "<title>" + x.titre + "</title>" + vxApercu(x.h1.slice(0, -1), x.resume, adresses[en]) +
+    '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="/visxeur/reticule">Réticule</a><a href="/visxeur/sensi">Sensi</a><a href="/visxeur/voix">Voix</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
-    '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
-    '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : survis à 5 nuits. Sans rien installer.</span></a>' +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + (en ? "" : '<a href="/visxeur/defi">Défi</a>') +
+    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + "</a>" +
+    '<a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
+    "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
+    '<a class="defi" href="' + defi[0] + '"><b>' + defi[1] + "</b><span>" + defi[2] + "</span></a>" +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
-    '<p class="pied">Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
-    "<script>" + VX_JS_DL + "</script></body></html>";
+    '<p class="pied">' + x.pied + "</p></main>" +
+    "<script>var DIT = " + JSON.stringify(js) + ";" + VX_JS_DL + "</script></body></html>";
 }
 
 const VX_CSS_DL = `
@@ -764,7 +814,7 @@ const VX_CSS_DL = `
 body{margin:0;color:var(--t);font:16px/1.55 Inter,system-ui,Segoe UI,sans-serif}
 header,main{max-width:1080px;margin:0 auto;padding:0 24px}
 header{display:flex;justify-content:space-between;align-items:center;height:72px}header b{font-size:18px}
-nav{display:flex;gap:24px}nav a{color:var(--d);text-decoration:none;font-weight:500}nav a:hover{color:var(--t)}
+nav{display:flex;flex-wrap:wrap;gap:6px 24px}nav a{color:var(--d);text-decoration:none;font-weight:500}nav a:hover{color:var(--t)}
 h1{margin:64px 0 12px;max-width:13em;font-size:clamp(34px,6vw,60px);line-height:1.08;font-weight:700;letter-spacing:-.03em}
 .intro{margin:0 0 56px;font-size:19px;color:var(--d)}
 .produit{background:var(--carte);border-radius:24px;padding:36px;margin-bottom:28px;scroll-margin-top:20px}
@@ -779,10 +829,16 @@ h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 small{display:block;margin-top:10px;font-size:13px;color:var(--d)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-weight:600}dd{margin:2px 0 0;color:var(--d);font-size:15px}
 .offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc857}
-details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;color:var(--t);font-weight:600}details ol{margin:12px 0;padding-left:20px}
+details{margin-top:24px;border-radius:16px;background:var(--fond);color:var(--d);scroll-margin-top:20px}summary{padding:18px 22px;cursor:pointer;color:var(--t);font-weight:600}
+details ol{margin:0;padding:4px 22px 6px;list-style:none;counter-reset:n}details li{position:relative;padding:0 0 22px 44px;counter-increment:n}details li b{color:var(--t);font-weight:600}details>p{margin:0;padding:0 22px 20px;font-size:14px}
+details li:before{content:counter(n);position:absolute;left:0;top:-1px;width:28px;height:28px;border-radius:50%;background:var(--a);color:#101114;font-weight:700;font-size:14px;line-height:28px;text-align:center}
+.suite{box-shadow:0 0 0 2px var(--a)}.suite summary{font-size:20px;letter-spacing:-.01em}
+.alertes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:760px;margin-top:16px}figure{margin:0}figcaption{margin-top:8px;font-size:14px;color:var(--t);font-weight:600}
+.alerte{display:flex;flex-direction:column;min-height:236px;padding:18px 18px 16px;background:#0a5fb4;color:#fff;font:13px/1.45 "Segoe UI",system-ui,sans-serif}.alerte b{color:#fff;font-size:18px;font-weight:400;line-height:1.25}.alerte p{flex:1;margin:10px 0 14px}
+.alerte div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}.alerte i{padding:6px 12px;border:2px solid #ffffff80;font-style:normal;white-space:nowrap}.alerte .ici{outline:3px solid #ffc857;outline-offset:3px}.alerte u.ici{display:inline-block;margin-top:10px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
 @media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav a[href^="#"]{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
-@media(max-width:420px){dl{grid-template-columns:1fr}}
+@media(max-width:620px){.alertes{grid-template-columns:minmax(0,1fr)}details ol{padding:4px 16px 6px}details li{padding-left:40px}}@media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
 
@@ -792,14 +848,18 @@ var DEPOT = "${VX_DEPOT}";
 // Un téléphone ne peut rien installer : le bouton y envoie le lien vers le PC
 var TELEPHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
 document.querySelectorAll(".telecharger").forEach(function (a) {
-  if (TELEPHONE) { a.textContent = "M'envoyer le lien pour mon PC"; document.getElementById(a.id.replace("dl-", "v-")).textContent = "Pour Windows 10 et 11 : ouvre le lien sur ton PC"; }
+  if (TELEPHONE) { a.textContent = DIT.envoyer; document.getElementById(a.id.replace("dl-", "v-")).textContent = DIT.surpc; }
   a.addEventListener("click", function (ev) {
     if (TELEPHONE) {
       ev.preventDefault();
-      var lien = location.origin + "/visxeur/telecharger";
-      if (navigator.share) navigator.share({ text: "À ouvrir sur mon PC :", url: lien }).catch(function () {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(lien).then(function () { a.textContent = "Lien copié"; }, function () { prompt("Copie ce lien :", lien); });
-      else prompt("Copie ce lien :", lien);
+      var lien = location.origin + location.pathname;
+      if (navigator.share) navigator.share({ text: DIT.ouvrir, url: lien }).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(lien).then(function () { a.textContent = DIT.copie; }, function () { prompt(DIT.copier, lien); });
+      else prompt(DIT.copier, lien);
+    } else {  // le fichier arrive : la suite s'ouvre au même moment
+      var guide = document.getElementById(a.id.replace("dl-", "guide-")), titre = guide.querySelector("summary");
+      guide.open = true; guide.className = "suite"; titre.textContent = titre.dataset.suite;
+      setTimeout(function () { guide.scrollIntoView({ block: "start" }); }, 300);
     }
     fetch("/visxeur/telecharger/clic", { method: "POST", keepalive: true, headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: JSON.stringify({ app: TELEPHONE ? "envoi" : a.id.replace("dl-", "") }) }).catch(function () {});
   });
@@ -823,7 +883,7 @@ fetch("https://api.github.com/repos/" + DEPOT + "/releases?per_page=100").then(f
     if (!d) return;
     if (TELEPHONE) return;
     document.getElementById("dl-" + x[0]).href = d.url;
-    document.getElementById("v-" + x[0]).textContent = "Version " + d.version + " · Windows 10 et 11";
+    document.getElementById("v-" + x[0]).textContent = DIT.version.replace("%s", d.version);
   });
 }).catch(function () {});
 `;

@@ -359,6 +359,14 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.ok(!html.includes("/visxeur/api") && !html.includes("Plantages") && !html.includes("vx_comptes"));
   assert.ok(dl.headers.get("Content-Security-Policy").includes("connect-src 'self' https://api.github.com"));
   assert.ok(html.includes(env.INVITATION));
+  // The same page in English: nothing left in French, its own links, and each language names the other. The code of both can be read by a browser
+  const an = await (await mod.visxeur(env, new Request("https://site/visxeur/download"), new URL("https://site/visxeur/download"))).text();
+  assert.ok(an.includes('<html lang="en">') && an.includes("Run anyway") && an.includes("optic-en.webp") && html.includes("Exécuter quand même") && !html.includes("optic-en.webp"));
+  assert.ok(!/undefined|\[object|%s(?! ·)/.test(an.replace(/<script>[^]*/, "") + html.replace(/<script>[^]*/, "")));
+  const reste = an.replace(/<(script|style)>[^]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/Français/g, "").match(/[A-Za-zà-ÿ']*[éèêàçùîô][A-Za-zà-ÿ']*|\b(tes|ton|le|la|les|des|une|pour|avec|dans)\b/g);
+  assert.equal(reste, null);
+  for (const h of [an, html]) { assert.equal((h.match(/hreflang="(fr|en)" href=/g) || []).length, 2); new Function(h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>"))); }
+  for (const c of ["/visxeur/voice", "/visxeur/sens", "/visxeur/crosshair"]) assert.ok(!(await (await mod.visxeur(env, new Request("https://site" + c, { headers: { "User-Agent": "bot" } }), new URL("https://site" + c))).text()).includes("/visxeur/telecharger"), c);
   console.log("download page ok");
   // Visits: a person counts once per page view, link-preview robots never, a click counts per software, a forged click is refused
   const vue = (ua) => mod.visxeur(env, new Request("https://site/visxeur/telecharger", { headers: { "User-Agent": ua } }), new URL("https://site/visxeur/telecharger"));
