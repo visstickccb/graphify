@@ -14,7 +14,7 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 
 juce_add_gui_app(VisxeurMods PRODUCT_NAME "VX Core" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(ModsData SOURCES assets/logo.png)
-target_sources(VisxeurMods PRIVATE Main.cpp MainComponent.cpp Mods.cpp DeskClock.cpp Layered.cpp Media.cpp TopBar.cpp)
+target_sources(VisxeurMods PRIVATE Main.cpp MainComponent.cpp Mods.cpp DeskClock.cpp Layered.cpp Media.cpp TopBar.cpp ${VISXEUR}/Crash.cpp)
 target_include_directories(VisxeurMods PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurMods PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0

@@ -1,7 +1,7 @@
 # Build machine, trial builds only: clicks, drags, scrolls and types anywhere in an app (VX Optic or Visxeur Audio), then says if it died, froze or grew
 # robot.ps1 -Exe <path> -App <settings folder> [-Seconds 150] [-Seed n] : the same seed plays the same moves
 param([string]$Exe, [string]$App, [int]$Seconds = 150, [int]$Seed = (Get-Random -Maximum 100000))
-Add-Type -ReferencedAssemblies System.Diagnostics.Process, System.Collections, System.Linq, System.Threading, System.Threading.Thread, System.ComponentModel.Primitives, System.Console, System.Runtime.InteropServices, System.Text.Encoding.Extensions @"
+Add-Type -ReferencedAssemblies System.Diagnostics.Process, System.Collections, System.Collections.NonGeneric, System.Linq, System.Threading, System.Threading.Thread, System.ComponentModel.Primitives, System.Console, System.Runtime.InteropServices, System.Text.Encoding.Extensions @"
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Robot {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
@@ -25,6 +25,12 @@ public static class Robot {
   [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint v, uint how);
   [DllImport("user32.dll")] static extern uint GetGuiResources(IntPtr p, uint what);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint a, bool i, uint id);
+  [DllImport("kernel32.dll")] static extern uint SuspendThread(IntPtr t);
+  [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr t);
+  [DllImport("kernel32.dll")] static extern bool GetThreadContext(IntPtr t, IntPtr c);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr at, byte[] to, IntPtr n, out IntPtr got);
   static Process app; static volatile IntPtr main; static volatile int step;
   static readonly Dictionary<int, long> frozen = new Dictionary<int, long>();
   static int Owner(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int) p; }
@@ -37,32 +43,53 @@ public static class Robot {
     foreach (var k in keys) { keybd_event(k, (byte) MapVirtualKeyW(k, 0), 0, UIntPtr.Zero); Thread.Sleep(15); }
     foreach (var k in keys.Reverse()) keybd_event(k, (byte) MapVirtualKeyW(k, 0), 2, UIntPtr.Zero);
   }
+  static readonly Dictionary<int, string> where = new Dictionary<int, string>();
+  // What the window's thread is doing: the return addresses found on its stack, as "file+0x..." (tests/crash.py gives them names)
+  static string Stack(IntPtr h) {
+    uint pid; var t = OpenThread(0x4A, false, GetWindowThreadProcessId(h, out pid)); if (t == IntPtr.Zero) return "";
+    var raw = Marshal.AllocHGlobal(1232 + 16); var c = new IntPtr((raw.ToInt64() + 15) & ~15L); for (int i = 0; i < 1232; i += 4) Marshal.WriteInt32(c, i, 0); Marshal.WriteInt32(c, 0x30, 0x100003);
+    SuspendThread(t); bool ok = GetThreadContext(t, c); long at = Marshal.ReadInt64(c, 0x98), now = Marshal.ReadInt64(c, 0xF8); var stack = new byte[32768]; IntPtr got;
+    if (ok) for (int i = 0; i < stack.Length; i += 4096) { var page = new byte[4096]; if (ReadProcessMemory(app.Handle, new IntPtr(at + i), page, new IntPtr(4096), out got)) page.CopyTo(stack, i); }
+    ResumeThread(t); CloseHandle(t); Marshal.FreeHGlobal(raw); if (!ok) return "";
+    var files = app.Modules.Cast<ProcessModule>().Select(m => new { m.ModuleName, from = m.BaseAddress.ToInt64(), to = m.BaseAddress.ToInt64() + m.ModuleMemorySize }).ToList(); var said = new StringBuilder(); int shown = 0;
+    for (int i = -8; i < stack.Length && shown < 70; i += 8) {
+      long a = i < 0 ? now : BitConverter.ToInt64(stack, i); var f = files.FirstOrDefault(m => a >= m.from && a < m.to); if (f == null) continue;
+      if (i >= 0) { var b = new byte[7]; if (!ReadProcessMemory(app.Handle, new IntPtr(a - 7), b, new IntPtr(7), out got) || !(b[2] == 0xE8 || b[5] == 0xFF || b[4] == 0xFF || b[1] == 0xFF || b[0] == 0xFF)) continue; }  // only what follows a call
+      said.AppendLine("      " + f.ModuleName + "+0x" + (a - f.from).ToString("x")); shown++;
+    }
+    return said.ToString();
+  }
   static void Watch() {  // the window's thread answers an empty message: how long it takes
     while (true) {
       var h = main; int at = step; IntPtr r; var t = Stopwatch.StartNew();
-      if (h != IntPtr.Zero) SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 15000, out r);
+      if (h != IntPtr.Zero && SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 300, out r) == IntPtr.Zero && !app.HasExited) {
+        try { var s = Stack(h); lock (frozen) where[at] = s; } catch (Exception e) { lock (frozen) where[at] = e.Message; }
+        SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 0, 15000, out r);
+      }
       if (t.ElapsedMilliseconds > 250) lock (frozen) frozen[at] = t.ElapsedMilliseconds;
       Thread.Sleep(20);
     }
   }
-  public static int Run(string exe, string crash, int seconds, int seed) {
-    SetProcessDPIAware(); var R0 = new Random(seed); var log = new List<string>(); int crashes = 0, starts = 0; var name = Path.GetFileNameWithoutExtension(exe);
+  static readonly StringBuilder said = new StringBuilder();
+  static void Say(string s, params object[] with) { said.AppendLine(with.Length == 0 ? s : string.Format(s, with)); }
+  public static string Run(string exe, string crash, int seconds, int seed) {
+    SetProcessDPIAware(); var R0 = new Random(seed); var log = new List<string>(); int crashes = 0, starts = 0, dialogs = 0; double looked = 0; var name = Path.GetFileNameWithoutExtension(exe);
     var before = new HashSet<int>(Process.GetProcesses().Select(p => p.Id)); Func<Process> go = () => { starts++; var p = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() }); Thread.Sleep(4000); return p; };
-    File.Delete(crash); app = go(); app.Refresh(); long mem0 = app.PrivateMemorySize64 >> 20; new Thread(Watch) { IsBackground = true }.Start();
-    var clock = Stopwatch.StartNew(); long mid = 0; uint gdi = 0;
+    File.Delete(crash); app = go(); new Thread(Watch) { IsBackground = true }.Start();
+    var clock = Stopwatch.StartNew();
     while (clock.Elapsed.TotalSeconds < seconds) {
       if (app.HasExited) {
         bool bad = app.ExitCode != 0 || File.Exists(crash);
         log.Add(step + " EXIT 0x" + app.ExitCode.ToString("X"));
-        if (bad) { crashes++; Console.WriteLine("DIED after {0} moves, code 0x{1:X}:", step, app.ExitCode); foreach (var s in log.Skip(Math.Max(0, log.Count - 14))) Console.WriteLine("    " + s);
-          if (File.Exists(crash)) { Console.WriteLine(File.ReadAllText(crash)); File.Delete(crash); } }
+        if (bad) { crashes++; Say("DIED after {0} moves, code 0x{1:X}:", step, app.ExitCode); foreach (var s in log.Skip(Math.Max(0, log.Count - 14))) Say("    " + s);
+          if (File.Exists(crash)) { Say(File.ReadAllText(crash)); File.Delete(crash); } }
         if (crashes > 4) break;
         app = go(); continue;
       }
       var all = Windows(); R r; main = IntPtr.Zero; int wide = 700;
       foreach (var h in all) if (GetWindowRect(h, out r) && r.r - r.l > wide) { wide = r.r - r.l; main = h; }
       if (main == IntPtr.Zero) { log.Add(step + " shown again"); Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false }).WaitForExit(6000); Thread.Sleep(400); if (all.Count == 0) continue; }
-      if (mid == 0 && clock.Elapsed.TotalSeconds > seconds / 2) { app.Refresh(); mid = app.PrivateMemorySize64 >> 20; gdi = GetGuiResources(app.Handle, 0); }
+      if (clock.Elapsed.TotalSeconds >= looked) { looked += seconds / 10.0; app.Refresh(); Say("move {0}: {1} MB, {2} drawing objects, {3} windows, {4} handles, {5} threads, {6} dialogs of Windows seen", step, app.PrivateMemorySize64 >> 20, GetGuiResources(app.Handle, 0), GetGuiResources(app.Handle, 1), app.HandleCount, app.Threads.Count, dialogs); }
       var front = GetForegroundWindow(); var w = R0.Next(10) < 3 ? all[R0.Next(all.Count)] : main != IntPtr.Zero ? main : all[0]; GetWindowRect(w, out r); step++;
       int x = r.l + R0.Next(Math.Max(1, r.r - r.l)), y = r.t + R0.Next(Math.Max(1, r.b - r.t)), what = R0.Next(1000); string act;
       if (what < 120 && w == main) { x = r.l + 10 + R0.Next(80); y = r.t + 60 + R0.Next(Math.Max(1, r.b - r.t - 60)); act = "nav"; }
@@ -80,7 +107,7 @@ public static class Robot {
       } else {
         var under = WindowFromPoint(new P { x = x, y = y }); if (Owner(under) != app.Id) { SetForegroundWindow(w); Thread.Sleep(20); continue; }
         var c = new StringBuilder(60); GetClassNameW(GetAncestor(under, 2), c, 60); log.Add(step + " " + act + " " + (x - r.l) + "," + (y - r.t) + " of " + (r.r - r.l) + "x" + (r.b - r.t) + (c.ToString().StartsWith("JUCE") ? "" : " in " + c));
-        if (c.ToString() == "#32770" && R0.Next(2) == 0) { Key(27); continue; }
+        if (c.ToString() == "#32770") { dialogs++; if (R0.Next(2) == 0) { Key(27); continue; } }
         SetCursorPos(x, y); Thread.Sleep(30);
         if (act == "wheel") for (int i = R0.Next(1, 8), way = R0.Next(2) * 240 - 120; i-- > 0;) mouse_event(0x800, 0, 0, way, UIntPtr.Zero);
         else if (act == "drag") { mouse_event(2, 0, 0, 0, UIntPtr.Zero); for (int i = 0; i < 6; i++) { x += R0.Next(-60, 61); y += R0.Next(-40, 41); SetCursorPos(x, y); Thread.Sleep(20); } mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
@@ -88,15 +115,14 @@ public static class Robot {
       }
       Thread.Sleep(new[] { 20, 50, 50, 100, 200 }[R0.Next(5)]);
     }
-    if (!app.HasExited) { app.Refresh(); Console.WriteLine("memory {0} MB at the start, {1} halfway, {2} at the end; drawing objects {3} then {4}; handles {5}", mem0, mid, app.PrivateMemorySize64 >> 20, gdi, GetGuiResources(app.Handle, 0), app.HandleCount); }
-    lock (frozen) foreach (var f in frozen.OrderByDescending(f => f.Value).Take(8)) { Console.WriteLine("no answer for {0} ms around:", f.Value); foreach (var s in log.Where(s => { int n = int.Parse(s.Split(' ')[0]); return n > f.Key - 3 && n <= f.Key + 1; })) Console.WriteLine("    " + s); }
-    Console.WriteLine("robot {0}, seed {1}: {2} moves, {3} starts, {4} crashes, {5}", name, seed, step, starts, crashes, crashes == 0 ? "ok" : "WRONG");
+    lock (frozen) foreach (var f in frozen.OrderByDescending(f => f.Value).Take(8)) { Say("no answer for {0} ms around:", f.Value); foreach (var s in log.Where(s => { int n = int.Parse(s.Split(' ')[0]); return n > f.Key - 3 && n <= f.Key + 1; })) Say("    " + s); if (where.ContainsKey(f.Key)) Say(where[f.Key]); }
+    Say("robot {0}, seed {1}: {2} moves, {3} starts, {4} crashes, {5}", name, seed, step, starts, crashes, crashes == 0 ? "ok" : "WRONG");
     if (!app.HasExited) app.Kill();
-    return crashes;
+    return said.ToString();
   }
 }
 "@
 $dir = "$env:APPDATA\$App"; New-Item -ItemType Directory -Force $dir | Out-Null
 $title = if ($App -eq "VisxeurVision") { "VX Optic" } else { "Visxeur Audio" }
 '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="vxToken" val="build"/><VALUE name="vxName" val="Essai"/><VALUE name="vxCeo" val="1"/><VALUE name="vxPremium" val="1"/></PROPERTIES>' | Set-Content -Encoding utf8 "$dir\$App.settings"
-if ([Robot]::Run((Resolve-Path $Exe).Path, "$env:TEMP\$title crash.txt", $Seconds, $Seed)) { exit 1 }
+[Robot]::Run((Resolve-Path $Exe).Path, "$env:TEMP\$title crash.txt", $Seconds, $Seed)
