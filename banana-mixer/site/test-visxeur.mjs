@@ -387,6 +387,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   assert.ok(hd.includes("J'ai fait 742 points".replace("'", "&#39;")) && hd.includes('"contre":742') && !hd.includes("vx_comptes"));
   new Function(hd.slice(hd.indexOf("<script>") + 8, hd.lastIndexOf("</script>")));  // the page's code can be read by a browser
   for (const x of ["100001", "-1", "a", "<b>", "9999999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
+  for (const [x, v] of [["", "false"], ["?video", '"nuit"'], ["?video=oreille", '"oreille"'], ["?video=<b>", '"nuit"']]) assert.ok((await page("/visxeur/defi" + x, "bot"))[1].includes('"video":' + v), x);
   await page("/visxeur/defi", "Discordbot/2.0");
   const score = (body, header = true) => call("POST", "/visxeur/defi/score", { body, header });
   assert.equal((await score({ jeu: "nuit", score: 500, premier: true }, false)).status, 403);

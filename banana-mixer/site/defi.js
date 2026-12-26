@@ -18,7 +18,7 @@ async function vxDefi(env, request, url) {
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "defi");
   const contre = /^\d{1,6}$/.test(url.searchParams.get("contre") || "") && Number(url.searchParams.get("contre")) <= VX_DEFI_JEUX.nuit ? Number(url.searchParams.get("contre")) : null;
   const duel = /^[A-Z0-9]{5}$/.test(url.searchParams.get("duel") || "") ? url.searchParams.get("duel") : null;
-  const reglages = { jour: vxJour(Date.now()), contre, duel, video: url.searchParams.has("video"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger" };
+  const reglages = { jour: vxJour(Date.now()), contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger" };
   return new Response("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
     "<title>Trouve celui qui te vise · Défi du jour Visxeur</title>" +
     vxApercu(duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?", duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte.", reglages.adresse) +
@@ -127,7 +127,7 @@ body{margin:0;color:var(--t);font:16px/1.5 Inter,system-ui,Segoe UI,sans-serif;-
 h2{margin:0 0 8px;font-size:27px;line-height:1.15;letter-spacing:-.025em}.page p.dit{margin:0 0 16px;color:var(--d)}
 .bloc{background:var(--carte);border-radius:22px;padding:26px 24px}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-#atelier{text-align:center}#atelier canvas{display:block;height:min(66vh,680px);aspect-ratio:9/16;margin:0 auto 22px;border-radius:22px;background:#05060a}#atelier .actions{max-width:420px;margin:0 auto}
+#atelier{text-align:center}#atelier canvas{display:block;height:min(66vh,680px);aspect-ratio:9/16;margin:0 auto 22px;border-radius:22px;background:#05060a}#atelier .actions{max-width:420px;margin:0 auto}#atelier .duo{margin:0}#atelier [aria-current]{outline:2px solid var(--t);outline-offset:-2px}
 @media(min-width:900px){.page.deux{grid-template-columns:1fr 1fr;align-items:start;padding-top:64px}}
 @media(prefers-reduced-motion:reduce){#clair.montre{transition:none}#cercle,.rate{animation-duration:.01s}}
 `;
@@ -143,7 +143,7 @@ const VX_CORPS_DEFI = `
   <div id="radar" hidden><p id="radar-dit" role="status"></p><svg viewBox="0 0 400 212" role="group" aria-label="D'où viennent les pas ?"></svg><button class="b" id="reecouter">Réécouter</button></div>
 </div></div>
 <main id="resultat" class="page deux" hidden></main>
-<main id="atelier" class="page" hidden><canvas id="film" width="1080" height="1920"></canvas><div class="actions"><button class="b fort" id="filmer">Créer la vidéo</button><a class="b fort" id="garder" hidden>Enregistrer la vidéo</a><button class="b" id="autre">Changer de nuits</button><button class="b" id="copier-texte">Copier la description</button><p class="dit" id="film-dit" role="status">19 secondes avec le son, au format TikTok. Garde cette page ouverte pendant la création.</p></div></main>
+<main id="atelier" class="page" hidden><canvas id="film" width="1080" height="1920"></canvas><div class="actions"><nav class="duo" aria-label="Modèle de vidéo"><a class="b" href="?video">Trouve le joueur</a><a class="b" href="?video=oreille">Écoute les pas</a></nav><button class="b fort" id="filmer">Créer la vidéo</button><a class="b fort" id="garder" hidden>Enregistrer la vidéo</a><button class="b" id="autre">Changer</button><button class="b" id="copier-texte">Copier la description</button><p class="dit" id="film-dit" role="status">Avec le son, au format TikTok. Garde cette page ouverte pendant la création.</p></div></main>
 `;
 
 // Tourne dans le navigateur du joueur : rien ici ne peut lire ce qui est au-dessus
@@ -292,8 +292,8 @@ function vxDefiPage(R) {
   }
   const PAS_DUREE = 3.4;
   // Quelqu'un approche à cet angle, dans le vent et les explosions au loin
-  function pas(c, vers, graine, angle, niveau) {
-    const r = hasard(graine), t0 = c.currentTime + .12, joues = [], fort = c.createGain();
+  function pas(c, vers, graine, angle, niveau, quand) {
+    const r = hasard(graine), t0 = (quand === undefined ? c.currentTime : quand) + .12, joues = [], fort = c.createGain();
     fort.gain.value = 2.2; fort.connect(vers); vers = fort;
     joues.push(bruit(c, vers, t0, PAS_DUREE, "lowpass", 260, .4, .05 + .045 * niveau, .5));
     for (let i = 0; i < niveau; i++) { const p = c.createStereoPanner(); p.pan.value = r() * 1.6 - .8; p.connect(vers); joues.push(bruit(c, p, t0 + .5 + r() * 2, .9, "lowpass", 130, .7, .3 + .1 * niveau, .012)); }
@@ -768,9 +768,18 @@ function vxDefiPage(R) {
   }
 
   // ----- La vidéo verticale -----
-  const FILM = 19, BORDS = [.14, .74, .76];
-  let nuits = [];
-  function tirer() { const g = Math.floor(Math.random() * 1e8); nuits = [nuit(g, 1, W, BORDS, 1), nuit(g + 1, 2, W, BORDS, 1)]; image($("#film").getContext("2d"), 1); }
+  const BORDS = [.14, .74, .76];
+  const ACCROCHES = { nuit: [["Quelqu'un\nte vise.", "Tu as\n5 secondes."], ["Il est\ndéjà là.", "Trouve-le."], ["T'es mort\nou pas ?", "5 secondes\npour le voir."]], oreille: [["Mets\nton casque.", "Il vient\nd'où ?"], ["Ferme\nles yeux.", "Il arrive\npar où ?"], ["Quelqu'un\napproche.", "Casque.\nMaintenant."]] };
+  let nuits = [], manches = [], accroche;
+  function tirer() {
+    const g = Math.floor(Math.random() * 1e8);
+    accroche = ACCROCHES[R.video][Math.floor(Math.random() * 3)];
+    nuits = R.video === "nuit" ? [nuit(g, 1, W, BORDS, 1), nuit(g + 1, 2, W, BORDS, 1)] : [];
+    if (!nuits.length) { const d = decor(g, 1, W, W, ""), f = toile(W, H, true); f.drawImage(d.fond.canvas, 0, 0); f.drawImage(d.devant.canvas, 0, 0); assombrir(f, d.teinte, g); allumer(f, d.lampes); nuits = [{ sombre: f.canvas }]; }  // personne à l'image : on écoute
+    // Deux endroits différents, jamais tout droit devant : au casque, c'est là qu'on se trompe
+    const a = [0, 1, 3, 4][g % 4]; manches = [{ zone: a, graine: g, niveau: 1 }, { zone: a < 2 ? 3 + g % 2 : g % 2, graine: g + 1, niveau: 4 }];
+    film.image($("#film").getContext("2d"), 1);
+  }
   function ecrire(g, texte, y, taille, couleur) {
     g.font = "800 " + taille + "px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     texte.split("\n").forEach((l, i) => { const h = y + i * taille * 1.08; g.shadowColor = "rgba(0,0,0,.65)"; g.shadowBlur = 34; g.fillStyle = couleur || "#fff"; g.fillText(l, W / 2, h); }); g.shadowBlur = 0;
@@ -794,21 +803,22 @@ function vxDefiPage(R) {
   function legende(g, texte) { ecrire(g, texte, 300, 128); ecrire(g, "Filtre VX Optic, Vision auto à 100 %", 410, 40, "#dfe3ec"); }
   function image(g, t) {
     g.fillStyle = "#05060a"; g.fillRect(0, 0, W, H);
-    if (t < 2.2) { g.drawImage(nuits[0].sombre, 0, 0, W, H); ecrire(g, t < 1.15 ? "Quelqu'un\nte vise." : "Tu as\n5 secondes.", 560, 142); }
+    if (t < 2.2) { g.drawImage(nuits[0].sombre, 0, 0, W, H); ecrire(g, accroche[t < 1.15 ? 0 : 1], 560, 142); }
     else if (t < 10) { chasse(g, nuits[0], t - 2.2, 5); if (t > 7.9) legende(g, "Il était là."); }
     else if (t < 11) ecrire(g, "Celui-là est\nplus dur.", H / 2 - 160, 128);
     else if (t < 16.2) { chasse(g, nuits[1], t - 11, 3.4); if (t > 15.1) legende(g, "Tu l'avais ?"); }
-    else {
-      const e = doux((t - 16.2) / .45), y = 640;
-      g.globalAlpha = e;
-      g.fillStyle = "#1a1d26"; g.beginPath(); g.roundRect(W / 2 - 120, y - 120, 240, 240, 56); g.fill();
-      g.strokeStyle = "#8ea6ff"; g.lineWidth = 25; g.lineCap = "round"; g.beginPath(); g.arc(W / 2, y, 65, .62, .62 + 5.36 * e); g.stroke(); g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, y, 21, 0, 7); g.fill();
-      ecrire(g, "Le défi du jour\nest en bio.", 930, 116); ecrire(g, "5 nuits. Tu tiens jusqu'où ?", 1210, 50, "#a3b0d6");
-      g.globalAlpha = 1;
-    }
+    else fin(g, t - 16.2, "#8ea6ff", "5 nuits. Tu tiens jusqu'où ?");
+  }
+  function fin(g, t, couleur, suite) {
+    const e = doux(t / .45), y = 640;
+    g.globalAlpha = e;
+    g.fillStyle = "#1a1d26"; g.beginPath(); g.roundRect(W / 2 - 120, y - 120, 240, 240, 56); g.fill();
+    g.strokeStyle = couleur; g.lineWidth = 25; g.lineCap = "round"; g.beginPath(); g.arc(W / 2, y, 65, .62, .62 + 5.36 * e); g.stroke(); g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, y, 21, 0, 7); g.fill();
+    ecrire(g, "Le défi du jour\nest en bio.", 930, 116); ecrire(g, suite, 1210, 50, "#a3b0d6");
+    g.globalAlpha = 1;
   }
   function bande(c, vers, t0) {
-    bruit(c, vers, t0, FILM, "lowpass", 240, .4, .09, .6);
+    bruit(c, vers, t0, FILMS.nuit.duree, "lowpass", 240, .4, .09, .6);
     const coup = (t, f) => { note(c, vers, t0 + t, .5, 58, f || .5); bruit(c, vers, t0 + t, .16, "lowpass", 420, .5, .25); };
     coup(.02, .7); coup(1.15, .7);
     [[2.2, 5], [11, 3.4]].forEach(([de, d]) => {
@@ -819,6 +829,53 @@ function vxDefiPage(R) {
     });
     coup(10.02, .7); [262, 392, 523].forEach((f, i) => note(c, vers, t0 + 16.3 + i * .07, 2.4, f, .11, "triangle"));
   }
+  // Les pas : on écoute, on répond en commentaire (A à E), puis le même son avec « Entendre les pas »
+  const PAS = { un: 2.6, dit1: 6.6, titre: 8.6, deux: 10, encore: 14, dit2: 18.6, fin: 21 };
+  function eventail(g, t, choisie) {
+    const y = 1290, c = "#ff7ab8";
+    for (let i = 0; i < 5; i++) {
+      const a = (ZONES[i][1] - 90 - 16.5) * Math.PI / 180, b = a + 33 * Math.PI / 180, m = (a + b) / 2, oui = i === choisie;
+      g.beginPath(); g.arc(W / 2, y, 470, a, b); g.arc(W / 2, y, 150, b, a, true); g.closePath();
+      g.fillStyle = oui ? c : "rgba(20,23,32,.82)"; g.fill(); g.lineWidth = 4; g.strokeStyle = oui ? c : "rgba(255,255,255,.28)"; g.stroke();
+      g.font = "800 92px Inter, system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = oui ? "#1b0b14" : "#fff";
+      g.fillText("ABCDE"[i], W / 2 + Math.cos(m) * 318, y + Math.sin(m) * 318 + 6);
+    }
+    // Une onde à chaque pas, la même dans tous les sens : elle ne donne pas la réponse
+    if (t >= 0) for (let i = 0; i < 7; i++) { const e = (t - .37 - i * .41) / .55; if (e > 0 && e < 1) { g.globalAlpha = (1 - e) * .8; g.lineWidth = 8; g.strokeStyle = "#fff"; g.beginPath(); g.arc(W / 2, y, 46 + 88 * e, 0, 7); g.stroke(); g.globalAlpha = 1; } }
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, y, 34, 0, 7); g.fill();
+  }
+  function casque(g, t) {
+    const x = W / 2, y = 1130, bat = Math.exp(-6 * (t % 1.3));
+    g.save(); g.translate(x, y); g.scale(1 + .05 * bat, 1 + .05 * bat); g.lineCap = "round"; g.strokeStyle = g.fillStyle = "#ff7ab8";
+    g.lineWidth = 34; g.beginPath(); g.arc(0, 0, 200, Math.PI, 0); g.stroke(); g.beginPath(); g.moveTo(-200, 0); g.lineTo(-200, 40); g.moveTo(200, 0); g.lineTo(200, 40); g.stroke();
+    for (const c of [-1, 1]) { g.beginPath(); g.roundRect(c * 186 - 52, 20, 104, 176, 46); g.fill(); g.lineWidth = 14; for (let i = 1; i < 4; i++) { g.globalAlpha = bat / i; g.beginPath(); g.arc(c * 186, 108, 70 + i * 48, c < 0 ? Math.PI - .55 : -.55, c < 0 ? Math.PI + .55 : .55); g.stroke(); } g.globalAlpha = 1; }
+    g.restore();
+  }
+  function imagePas(g, t) {
+    g.fillStyle = "#05060a"; g.fillRect(0, 0, W, H);
+    if (t >= PAS.fin) return fin(g, t - PAS.fin, "#ff7ab8", "5 bruits de pas. Tu fais combien ?");
+    g.drawImage(nuits[0].sombre, 0, 0, W, H);
+    const lettre = i => "ABCDE"[manches[i].zone] + ". " + ZONES[manches[i].zone][0] + ".";
+    if (t < PAS.un) { casque(g, t); return ecrire(g, accroche[t < 1.3 ? 0 : 1], 480, 142); }
+    if (t < PAS.dit1) { ecrire(g, "Il vient d'où ?", 420, 116); ecrire(g, "Écris la lettre en commentaire", 540, 46, "#dfe3ec"); return eventail(g, t - PAS.un); }
+    if (t < PAS.titre) { ecrire(g, lettre(0), 440, 100); return eventail(g, -1, manches[0].zone); }
+    if (t < PAS.deux) return ecrire(g, "Maintenant, avec\ndes explosions.", 560, 112);
+    if (t < PAS.encore) { ecrire(g, "Et là ?", 420, 128); return eventail(g, t - PAS.deux); }
+    if (t < PAS.dit2) { ecrire(g, "Le même son,\navec Visxeur Audio", 380, 92); ecrire(g, "« Entendre les pas » activé", 590, 46, "#ff9fcb"); return eventail(g, t - PAS.encore - .5); }
+    ecrire(g, lettre(1), 440, 100); eventail(g, -1, manches[1].zone);
+  }
+  function bandePas(c, vers, t0) {
+    const coup = t => { note(c, vers, t0 + t, .5, 58, .6); bruit(c, vers, t0 + t, .16, "lowpass", 420, .5, .25); }, oui = t => { note(c, vers, t0 + t, .16, 660, .16); note(c, vers, t0 + t + .08, .3, 990, .16); };
+    const marche = (m, t, dans) => pas(c, dans, m.graine, ZONES[m.zone][1], m.niveau, t0 + t);
+    coup(.02); coup(1.3); marche(manches[0], PAS.un, vers); oui(PAS.dit1); coup(PAS.titre);
+    marche(manches[1], PAS.deux, vers); marche(manches[1], PAS.encore + .5, egaliseur(c, vers)); oui(PAS.dit2);
+    [262, 392, 523].forEach((f, i) => note(c, vers, t0 + PAS.fin + i * .07, 2.2, f, .11, "triangle"));
+  }
+  const FILMS = { nuit: { duree: 19, image, bande, texte: "Tu l'as vu en combien de secondes ? 👀 Le défi du jour est en bio, dis ton score en commentaire. #gaming #rust #pcgaming #defi #fyp" },
+    oreille: { duree: 23.6, image: imagePas, bande: bandePas, texte: "Mets ton casque 🎧 et écris tes deux lettres en commentaire. Le défi du jour est en bio. #gaming #rust #casque #pcgaming #fyp" } }, film = FILMS[R.video];
+  // Au volume des autres TikTok : plus fort, les pointes arrondies au lieu d'être coupées
+  function plusFort(c, vers) { const g = c.createGain(), s = c.createWaveShaper(); g.gain.value = .5; s.oversample = "2x"; s.curve = Float32Array.from({ length: 2049 }, (_, i) => .92 * Math.tanh(5 * (i / 1024 - 1))); g.connect(s).connect(vers); return g; }
+  const bandeSon = (c, vers, t0) => film.bande(c, plusFort(c, vers), t0);
   function filmer() {
     const toile = $("#film"), g = toile.getContext("2d"), bouton = $("#filmer"), parole = $("#film-dit"), garder = $("#garder"), type = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1.42E028,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"].find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
     if (!type) { parole.textContent = "Ce navigateur ne sait pas créer de vidéo. Ouvre cette page avec Chrome ou Edge."; return; }
@@ -833,8 +890,8 @@ function vxDefiPage(R) {
     };
     bouton.disabled = $("#autre").disabled = true;
     const haut = c.createGain(); haut.connect(sortie); haut.connect(c.destination);
-    const t0 = c.currentTime + .15; image(g, 0); mag.start(); bande(c, haut, t0);
-    (function battre() { const t = c.currentTime - t0; if (t >= FILM) return mag.stop(); image(g, Math.max(0, t)); parole.textContent = "Création : encore " + Math.ceil(FILM - t) + " s, garde cette page ouverte."; requestAnimationFrame(battre); })();
+    const t0 = c.currentTime + .15; film.image(g, 0); mag.start(); bandeSon(c, haut, t0);
+    (function battre() { const t = c.currentTime - t0; if (t >= film.duree) return mag.stop(); film.image(g, Math.max(0, t)); parole.textContent = "Création : encore " + Math.ceil(film.duree - t) + " s, garde cette page ouverte."; requestAnimationFrame(battre); })();
   }
 
   // ----- Départ -----
@@ -842,9 +899,10 @@ function vxDefiPage(R) {
     $("#jeu").hidden = true; $("#atelier").hidden = false;
     document.fonts.load("800 100px Inter").then(tirer, tirer);
     $("#filmer").onclick = filmer;
-    $("#autre").onclick = () => { $("#garder").hidden = true; $("#filmer").hidden = false; $("#filmer").disabled = false; $("#film-dit").textContent = "Nouvelles nuits prêtes."; tirer(); };
-    $("#copier-texte").onclick = e => partager(e.currentTarget, "Tu l'as vu en combien de secondes ? 👀 Le défi du jour est en bio, dis ton score en commentaire. #gaming #rust #pcgaming #defi #fyp", R.adresse);
-    window.vxFilm = { image, bande, FILM, pas, egaliseur, nuit, nuits: () => nuits };  // pour fabriquer la même vidéo image par image (tests)
+    $("#autre").onclick = () => { $("#garder").hidden = true; $("#filmer").hidden = false; $("#filmer").disabled = false; $("#film-dit").textContent = "Nouvelle vidéo prête."; tirer(); };
+    $("#atelier nav").children[R.video === "nuit" ? 0 : 1].setAttribute("aria-current", "page");
+    $("#copier-texte").onclick = e => partager(e.currentTarget, film.texte, R.adresse);
+    window.vxFilm = { image: film.image, bande: bandeSon, FILM: film.duree, pas, egaliseur, nuit, nuits: () => nuits, manches: () => manches };  // pour fabriquer la même vidéo image par image (tests)
     return;
   }
   if (R.contre !== null) { const a = $("#appel"); a.textContent = "Ton pote a fait " + points(R.contre); a.hidden = false; }
