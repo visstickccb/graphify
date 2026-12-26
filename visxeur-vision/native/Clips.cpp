@@ -279,6 +279,8 @@ struct Tap
     }
 };
 
+}
+
 std::function<void(std::vector<float>&)> micReader()
 {
     struct Com
@@ -295,6 +297,8 @@ std::function<void(std::vector<float>&)> micReader()
     };
 }
 
+namespace
+{
 // ---------------------------------------------------------------- Screen
 
 struct Screen : ScreenCopy
