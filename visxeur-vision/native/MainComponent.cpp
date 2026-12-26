@@ -920,7 +920,7 @@ MainComponent::MainComponent()
     addChildComponent(*cross);
     for (auto& [id, key] : cross->takeKeys())  // the ones it had of its own, unless one here has that key
         if (keysPage->keys.count(id) == 0 && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [k = key](auto& o) { return o.second == k; })) keysPage->keys[id] = key;
-    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength", "pointerLook" };
+    static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength", "pointerLook", "onDiscord" };
     auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
     backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
     backup->beforeSave = [this] { save(); cross->settings(); };
@@ -2092,6 +2092,7 @@ void MainComponent::shareMenu()
     m.addItem(4, tx("Publier sur le forum  (Premium)"));
     m.addSeparator();
     m.addItem(5, tx("J'ai un code…"));
+    m.addItem(6, tx("Afficher mon jeu sur mon profil Discord"), true, props->getBoolValue("onDiscord"));
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&shareBtn).withStandardItemHeight(36), [this](int r) { share(r); });
 }
 
@@ -2107,6 +2108,7 @@ void MainComponent::share(int r)
     if (r == 3) exportObs();
     if (r == 4) forumShare();
     if (r == 5) useCode();
+    if (r == 6) showOnDiscord(!props->getBoolValue("onDiscord"));
 }
 
 void MainComponent::makeCode()
@@ -2335,8 +2337,20 @@ void MainComponent::timerCallback()
     if (refused && game.isEmpty() && isShowing()) { refused = false; askUnlock(); }
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (ticks % 30 == 0 && !barred) watchGames();
-    if (offered.first.isNotEmpty() && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
-        && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr) offerProfile();
+    if (ticks % 30 == 0) tellDiscord();
+    if ((offered.first.isNotEmpty() || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
+        && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr)
+    {
+        if (offered.first.isNotEmpty())
+        {
+            offerProfile();
+            if (!props->containsKey("onDiscord")) discordSeen = 0;  // one question at a time: the other after the next game
+        }
+        else
+            dialog(tx("Le montrer à tes potes ?"),
+                   tx("Quand tu joues, ton profil Discord peut afficher ton jeu, ton profil VX Optic et deux boutons : avoir l'appli, rejoindre notre Discord. Rien d'autre n'est montré, et ça s'enlève quand tu veux dans « Partager »."),
+                   { tx("Oui, l'afficher"), tx("Non merci") }, [this](int r, const juce::StringArray&) { showOnDiscord(r == 1); });
+    }
 }
 
 // Something that covers the page: it fades in
@@ -2946,6 +2960,7 @@ void MainComponent::find()
     add(tx("Créer un code à donner"), tx("Partager"), tx("profil ami"), "note", [this] { share(1); });
     add(tx("Image avant / après"), tx("Partager"), tx("photo poster"), "picture", [this] { share(2); });
     add(tx("Filtre pour OBS (live et vidéo)"), tx("Partager"), "lut cube stream", "live", [this] { share(3); });
+    add(tx("Afficher mon jeu sur mon profil Discord"), tx("Partager"), tx("statut joue à amis montrer cacher"), "note", [this] { shareBtn.triggerClick(); });
     add(tx("Ta semaine de jeu"), tx("Jeux"), tx("temps heures statistiques"), "star", [this] { openWeek(); });
     add(tx("Changer de thème"), tx("Appli"), tx("couleurs apparence terminal"), "palette", [this] { skinBtn->triggerClick(); });
     add(tx("Mon compte"), tx("Appli"), tx("discord premium déconnexion grade"), "lock", [this] { accountMenu(); });
@@ -3146,6 +3161,30 @@ void MainComponent::offerProfile()
                     return;
                 }
     });
+}
+
+void MainComponent::showOnDiscord(bool on)
+{
+    props->setValue("onDiscord", on);
+    tellDiscord();
+}
+
+// Every 3 s, right after the games: what the player's Discord profile says
+void MainComponent::tellDiscord()
+{
+    const auto t = juce::Time::currentTimeMillis();
+    if (playing.isNotEmpty() && !barred)
+    {
+        if (playing != onDiscord) { onDiscord = playing; discordSince = t; }
+        discordSeen = t;
+    }
+    else if (t - discordSeen > 120000) onDiscord = {};  // not at each Alt + Tab
+    if (onDiscord.isEmpty() || barred || !props->getBoolValue("onDiscord")) { discord = nullptr; return; }
+    if (discord == nullptr) discord = std::make_unique<vv::Presence>();
+    juce::StringPairArray links;
+    links.set(tx("Avoir VX Optic, c'est gratuit"), juce::String(vx::Account::site) + "/visxeur/telecharger");
+    links.set(tx("Rejoindre le Discord"), account->inviteUrl());
+    discord->show(onDiscord, active ? tx("Profil ") + tx(selected) : tx("Filtre en pause"), discordSince, links);
 }
 
 void MainComponent::openWeek()

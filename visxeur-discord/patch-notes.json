@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.19.0",
+  "fichier": "optic-v1.19.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.19\n**💬 Ton jeu sur ton profil Discord**\n- Pendant que tu joues, tes potes voient ton jeu et ton profil VX Optic, avec un bouton pour avoir l'appli\n- C'est toi qui décides : l'appli te demande une fois, et ça s'enlève quand tu veux dans « Partager »\n- Rien d'autre n'est montré, et ça disparaît quand tu fermes le jeu"
+  ]
+ },
+ {
   "id": "optic-1.18.0",
   "fichier": "optic-v1.18.0/VXOptic.exe",
   "logo": "logo-optic.png",

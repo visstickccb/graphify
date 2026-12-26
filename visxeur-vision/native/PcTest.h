@@ -117,6 +117,62 @@ juce::String pcSelfTest()
              << ", two cards " << (int) p.otherCard << ", wrong port " << (int) p.wrongPort << ", score " << vv::scoreOf(vv::checkup(p));
         say("this PC", (p.ramGb < 1 || p.freeGb < 1.0 || p.card.empty() || p.wrongPort ? "FAILED " : "ok ") + line);
     }
+    {
+        // A stand-in for Discord: an old one, that refuses the name, asks if we are there, then restarts
+        const juce::String pipe("vxoptic-test-");
+        juce::StringArray heard;
+        std::atomic<int> rounds { 0 };
+        std::thread fake([&]
+        {
+            for (int round = 0; round < 2; ++round)
+            {
+                juce::NamedPipe p;
+                for (int i = 0; i < 100 && !p.isOpen(); ++i) if (!p.createNewPipe(pipe + "0")) juce::Thread::sleep(50);
+                auto send = [&](int op, const juce::String& text) { juce::MemoryOutputStream m; m.writeInt(op); m.writeInt((int) text.getNumBytesAsUTF8()); m << text; p.write(m.getData(), (int) m.getDataSize(), 2000); };
+                auto hear = [&](int wanted) -> juce::var
+                {
+                    juce::int32 head[2] {};
+                    if (p.read(head, 8, 8000) != 8 || head[0] != wanted || head[1] < 0 || head[1] > 9999) { heard.add("no frame " + juce::String(wanted)); return {}; }
+                    std::string text((size_t) head[1], 0);
+                    p.read(text.data(), head[1], 2000);
+                    return juce::JSON::parse(juce::String::fromUTF8(text.data(), head[1]));
+                };
+                auto line = [](const juce::var& v) { const auto a = v["args"]["activity"]; return a["name"].toString() + "|" + a["details"].toString() + "|" + a["state"].toString() + "|" + juce::String(a["buttons"].size()); };
+                heard.add(hear(0)["client_id"].toString().length() > 16 ? "hello" : "no hello");
+                send(1, "{\"cmd\":\"DISPATCH\",\"evt\":\"READY\",\"nonce\":null}");
+                auto v = hear(1);
+                heard.add(line(v));
+                if (round == 0)
+                {
+                    send(3, "{\"n\":1}");
+                    heard.add("still there " + hear(4)["n"].toString());
+                    send(1, "{\"cmd\":\"SET_ACTIVITY\",\"evt\":\"ERROR\",\"nonce\":\"" + v["nonce"].toString() + "\"}");
+                    v = hear(1);
+                    heard.add(line(v));
+                }
+                send(1, "{\"cmd\":\"SET_ACTIVITY\",\"evt\":null,\"nonce\":\"" + v["nonce"].toString() + "\"}");
+                juce::Thread::sleep(300);  // read before it closes
+                p.close();
+                ++rounds;
+            }
+        });
+        juce::StringPairArray links;
+        links.set("a", "https://a");
+        links.set("b", "https://b");
+        auto status = std::make_unique<vv::Presence>(pipe);
+        for (int i = 0; i < 400 && rounds < 2; ++i)
+        {
+            status->show("Rust", rounds == 0 ? juce::String::fromUTF8("Profil \"\xc3\xa9\"") : "Profil " + juce::String(i), 1, links);
+            juce::Thread::sleep(50);
+        }
+        const auto t = juce::Time::getMillisecondCounter();
+        status = nullptr;
+        const auto quit = juce::Time::getMillisecondCounter() - t;
+        fake.join();
+        const auto all = heard.joinIntoString(", ");
+        const bool ok = heard.size() == 6 && all.startsWith(juce::String::fromUTF8("hello, VX Optic|Rust|Profil \"\xc3\xa9\"|2, still there 1, |Rust|Profil \"\xc3\xa9\"|2, hello, |Rust|Profil ")) && quit < 2500;
+        say("Discord status", (ok ? "ok " : "FAILED ") + all + ", gone in " + juce::String((int) quit) + " ms");
+    }
     vv::calmBackground(true);  // the workflow looks at a browser's priority meanwhile
     juce::Thread::sleep(3000);
     vv::calmBackground(false);

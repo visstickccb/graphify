@@ -12,6 +12,7 @@
 #include "Backup.h"
 #include "Clips.h"
 #include "Live.h"
+#include "Presence.h"
 #include "Wheel.h"
 
 namespace ui
@@ -98,6 +99,8 @@ private:
     void stopFps(const juce::String& why = {});
     void seeGame();
     void offerProfile();
+    void tellDiscord();
+    void showOnDiscord(bool on);
     void openWeek();
     const juce::Image& scene(bool dark);
     juce::Image halfThrough(const vv::Values& v);
@@ -197,6 +200,9 @@ private:
     std::pair<juce::String, juce::String> offered;            // game and exe whose official profile is still to be offered
     std::array<juce::Image, 2> scenes;                        // small pictures for the forum and the games: by day, in the dark
     juce::StringArray met;                                    // games whose official profile was already offered
+    std::unique_ptr<vv::Presence> discord;                    // the player's Discord profile says what they play, if they want
+    juce::String onDiscord;                                   // the game it says
+    juce::int64 discordSince = 0, discordSeen = 0;            // when that game began, and was last in front
     juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
     bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
