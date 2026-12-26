@@ -109,15 +109,15 @@ public:
         for (size_t i = 0; i < layers.size(); ++i)
         {
             const auto& l = layers[i];
-            // A thin layer then a wide one, with a way round when the size stays the same
-            if (l.groups() > 1 && l.high() == 3 && i + 1 < layers.size())
+            // Two layers that keep the size: what goes in is added to what comes out
+            const auto keeps = [](const Layer& k) { return k.high() == 3 && k.in() == k.out() && k.down() == 1 && k.along() == 1; };
+            if (i + 2 < layers.size() && keeps(l) && keeps(layers[i + 1]))
             {
-                auto y = run(layers[i + 1], run(l, x, true), true);
-                if (y.c == x.c && y.h == x.h && y.w == x.w) for (size_t k = 0; k < y.v.size(); ++k) y.v[k] += x.v[k];
+                auto y = run(layers[++i], run(l, x, true), true);
+                if (y.v.size() == x.v.size()) for (size_t k = 0; k < y.v.size(); ++k) y.v[k] += x.v[k];
                 x = std::move(y);
-                ++i;
             }
-            else x = run(l, x, l.high() == 5);
+            else x = run(l, x, l.high() != 2);  // the last one sees everything at once
         }
         Print out {};
         float len = 1e-9f;
