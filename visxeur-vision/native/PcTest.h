@@ -64,6 +64,23 @@ juce::String pcSelfTest()
             c->potato.setToggleState(false, juce::sendNotificationSync);
             say(c->game.name, !lighter ? "FAILED, no potato (" + c->note.getText() + ")" : !chosen ? "FAILED, no choice (" + c->note.getText() + ")" : files() != original ? "FAILED to come back" : "ok");
         }
+        // The sensitivity: read in each game that says it, written where it stays
+        for (auto& game : vv::sensGames())
+        {
+            if (*game.key == 0) continue;
+            ui::SensPanel c(game, props);
+            const double was = c.valueIn(game);
+            if (was <= 0) { say(juce::String("sens ") + game.name, "no file"); continue; }
+            if (!game.writes) { say(juce::String("sens ") + game.name, "ok, " + juce::String(was)); continue; }
+            juce::MemoryBlock before, after;
+            const auto file = ui::gameFile(game.name, game.format);
+            file.loadFileAsData(before);
+            c.write({ { game.key, "0.25", true } });
+            const bool set = c.valueIn(game) == 0.25;
+            c.write({});
+            file.loadFileAsData(after);
+            say(juce::String("sens ") + game.name, !set ? "FAILED, not written" : before != after ? "FAILED to come back" : "ok, " + juce::String(was));
+        }
     }
     dir.deleteRecursively();
    #if JUCE_WINDOWS

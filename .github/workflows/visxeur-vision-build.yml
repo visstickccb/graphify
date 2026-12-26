@@ -126,7 +126,7 @@ jobs:
           New-Item -Force "HKCU:\Software\Valve\Steam" | Out-Null
           Set-ItemProperty "HKCU:\Software\Valve\Steam" SteamPath ("$pwd/steam".Replace("\", "/"))
           Put "$pwd\steam\steamapps\libraryfolders.vdf" ('"libraryfolders" { "0" { "path" "' + "$pwd\jeux é".Replace("\", "\\") + '" } }')
-          Put "$pwd\jeux é\steamapps\common\Rust\cfg\client.cfg" "effects.ao `"True`"`r`ngraphics.fov `"75`"`r`ngraphics.shadowquality `"2`"`r`n"
+          Put "$pwd\jeux é\steamapps\common\Rust\cfg\client.cfg" "effects.ao `"True`"`r`ngraphics.fov `"75`"`r`ngraphics.shadowquality `"2`"`r`ninput.sensitivity `"0.5`"`r`n"
           Put "$env:APPDATA\CitizenFX\gta5_settings.xml" "<Settings>`r`n  <graphics>`r`n    <LodScale value=`"1.000000`" />`r`n    <ShadowQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
           Put "$env:APPDATA\CitizenFX\fivem.cfg" "seta `"cl_drawFPS`" `"true`"`n"
           Put "$env:LOCALAPPDATA\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini" "[ScalabilityGroups]`r`nsg.ShadowQuality=3`r`nPlayer=Zoé 😀`r`nbMotionBlur=True`r`n" ([Text.Encoding]::Unicode)
@@ -134,6 +134,9 @@ jobs:
           Put "$pwd\steam\userdata\12345\730\local\cfg\cs2_video.txt" "`"video.cfg`"`n{`n`t`"setting.msaa_samples`"`t`t`"4`"`n`t`"setting.videocfg_shadow_quality`"`t`t`"2`"`n}`n"
           Put (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Rockstar Games\GTA V\settings.xml") "<Settings>`r`n  <graphics>`r`n    <GrassQuality value=`"3`" />`r`n  </graphics>`r`n</Settings>`r`n"
           Put "$env:APPDATA\.minecraft\options.txt" "version:4325`r`nao:true`r`nparticles:0`r`nrenderDistance:16`r`n"
+          Put "$pwd\steam\userdata\12345\730\local\cfg\cs2_user_convars_0_slot0.vcfg" "`"config`"`n{`n`t`"convars`"`n`t{`n`t`t`"sensitivity`"`t`t`"1.250000`"`n`t}`n}`n"
+          Put "$env:LOCALAPPDATA\VALORANT\Saved\Config\joueur-eu\Windows\RiotUserSettings.ini" "[/Script/ShooterGame.ShooterGameUserSettings]`r`nEAresFloatSettingName::MouseSensitivity=0.400000006`r`n"
+          Put "$env:USERPROFILE\Saved Games\Respawn\Apex\local\settings.cfg" "m_acceleration `"0`"`nmouse_sensitivity `"2`"`n"
           Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
           $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
           $born = $browser.PriorityClass  # it takes this machine's own, when that one is low

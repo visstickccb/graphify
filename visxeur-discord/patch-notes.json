@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.18.0",
+  "fichier": "optic-v1.18.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.18\n**🎯 La même sensi dans tous tes jeux**\n- Dans l'onglet Jeux : « Comme dans un autre jeu… » lit ta sensi dans Rust, Valorant, CS2 ou Apex et te donne la même visée ailleurs\n- Rust et Apex : c'est réglé tout seul, et ta sensi d'avant revient d'un clic\n- Valorant, CS2, Fortnite, Overwatch, Call of Duty, Rainbow Six : le bon chiffre est copié, tu n'as plus qu'à le mettre\n**🔗 Partage ton réticule par un lien**\n- « Copier le lien, avec l'image » : colle-le sur Discord, ton réticule s'affiche\n- Tes amis le reprennent pour Valorant, CS2 ou VX Optic, sans rien installer"
+  ]
+ },
+ {
   "id": "audio-2.7.0",
   "fichier": "v2.7.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

@@ -12,7 +12,7 @@
 #include "Look.h"
 #include "Games.h"
 #include "LiveOrder.h"
-#include "GameTune.h"
+#include "Sens.h"
 #include "Fps.h"
 #include "Pointer.h"
 #include "Overclock.h"
@@ -671,6 +671,25 @@ int main()
             const auto wide = tune(cfg, Format::fivem, { { "profile_fpsFieldOfView", "90", true } }, v);
             assert(wide.find("seta \"profile_fpsFieldOfView\" \"90\"\n") != std::string::npos && giveBack(wide, Format::fivem, v) == cfg);
         }
+
+        // The same aim from one game to another, with the numbers the site gives (banana-mixer/site/test-visxeur.mjs)
+        const auto& aims = sensGames();
+        auto as = [&](size_t from, double value, size_t to, double fov) { return sameAim(aims[from], value, aims[to], fov); };
+        assert(as(1, 0.4, 2, 90) == 1.27 && as(1, 0.4, 0, 90) == 0.207 && as(1, 0.4, 0, 75) == 0.249 && as(1, 0.4, 4, 90) == 5.0 && as(0, 0.5, 3, 90) == 3.07 && as(2, 1.27, 1, 90) == 0.399);
+        assert(as(1, 0.0001, 7, 90) == 1);  // never 0
+        assert(sensOf("r5apex_dx12.exe") == &aims[3] && sensOf("fortniteclient") == &aims[4] && sensOf("robloxplayer") == nullptr);
+        {
+            const std::string cs2 = "\"config\"\n{\n\t\"convars\"\n\t{\n\t\t\"joy_yaw_sensitivity\"\t\t\"-1.500000\"\n\t\t\"sensitivity\"\t\t\"1.250000\"\n";
+            const std::string valorant = "[/Script/ShooterGame.ShooterGameUserSettings]\r\nEAresFloatSettingName::MouseSensitivityZoomed=0.875000\r\nEAresFloatSettingName::MouseSensitivity=0.144999996\r\n";
+            const std::string apex = "mouse_sensitivity_zoomed \"1.0\"\nmouse_sensitivity \"1.6\"\n";
+            size_t at = 0, length = 0;
+            assert(findValue(cs2, aims[2].format, aims[2].key, at, length) && cs2.substr(at, length) == "1.250000");
+            assert(findValue(valorant, aims[1].format, aims[1].key, at, length) && rounded(aims[1], std::stod(valorant.substr(at, length))) == 0.145);
+            std::vector<Given> v;
+            const auto same = tune(apex, aims[3].format, { { aims[3].key, "2.31", true } }, v);
+            assert(same == "mouse_sensitivity_zoomed \"1.0\"\nmouse_sensitivity \"2.31\"\n" && giveBack(same, aims[3].format, v) == apex);
+        }
+
         assert((steamLibraries("\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\Jeux\"\n") == std::vector<std::string> { "C:\\Program Files (x86)\\Steam", "D:\\Jeux" }));
         assert(steamLibraries("\"path\" \"C:").empty());
     }

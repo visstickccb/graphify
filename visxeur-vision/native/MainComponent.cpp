@@ -2927,6 +2927,7 @@ void MainComponent::find()
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
     add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });
+    add(tx("La même sensi dans tous tes jeux"), tx("Jeux"), tx("sensibilité souris convertir rust valorant cs2 apex fortnite visée"), "cross", [this] { selectTab(10); });
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
     add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));
     if (account->team()) add("Overclock", "Performance", tx("carte graphique MHz nvidia amd"), "flame", side(P::itsTune));

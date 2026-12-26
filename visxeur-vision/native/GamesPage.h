@@ -1,9 +1,10 @@
 #pragma once
 #include "ClipEditor.h"
+#include "Account.h"
 #include "Display.h"
 #include "Forum.h"
 #include "Games.h"
-#include "GameTune.h"
+#include "Sens.h"
 #include "Screens.h"
 #include "WeekPage.h"
 
@@ -19,6 +20,16 @@ inline juce::File gameFile(const juce::String& game, vv::Format f)
 #else
     const auto local = roaming, steam = roaming.getChildFile("Steam");
 #endif
+    auto newest = [](const juce::Array<juce::File>& accounts, const juce::StringArray& inside)  // one folder per account: the one that played last
+    {
+        juce::File last;
+        for (auto& account : accounts)
+            for (auto& name : inside)
+                if (const auto f = account.getChildFile(name); f.getLastModificationTime() > last.getLastModificationTime()) last = f;
+        return last;
+    };
+    if (game == "Apex Legends") return juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile("Saved Games/Respawn/Apex/local/settings.cfg");
+    if (game == "Valorant") return newest(local.getChildFile("VALORANT/Saved/Config").findChildFiles(juce::File::findDirectories, false), { "Windows/RiotUserSettings.ini", "WindowsClient/RiotUserSettings.ini" });
     if (game == "GTA V Legacy") return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("Rockstar Games/GTA V/settings.xml");
     if (f == vv::Format::minecraft) return roaming.getChildFile(".minecraft/options.txt");
     if (f == vv::Format::gta) return roaming.getChildFile("CitizenFX/gta5_settings.xml");
@@ -26,13 +37,8 @@ inline juce::File gameFile(const juce::String& game, vv::Format f)
     if (f == vv::Format::ini) return local.getChildFile("FortniteGame/Saved/Config/WindowsClient/GameUserSettings.ini");
     if (f == vv::Format::roblox) return local.getChildFile("Roblox/GlobalBasicSettings_13.xml");
     if (!steam.isDirectory()) return {};
-    if (f == vv::Format::source)  // one folder per Steam account: the one that played last
-    {
-        juce::File last;
-        for (auto& account : steam.getChildFile("userdata").findChildFiles(juce::File::findDirectories, false))
-            if (const auto cfg = account.getChildFile("730/local/cfg/cs2_video.txt"); cfg.getLastModificationTime() > last.getLastModificationTime()) last = cfg;
-        return last;
-    }
+    if (f == vv::Format::source || f == vv::Format::convar)
+        return newest(steam.getChildFile("userdata").findChildFiles(juce::File::findDirectories, false), { f == vv::Format::source ? "730/local/cfg/cs2_video.txt" : "730/local/cfg/cs2_user_convars_0_slot0.vcfg" });
     auto libraries = vv::steamLibraries(steam.getChildFile("steamapps/libraryfolders.vdf").loadFileAsString().toStdString());
     libraries.push_back(steam.getFullPathName().toStdString());
     for (auto& l : libraries)
@@ -41,10 +47,70 @@ inline juce::File gameFile(const juce::String& game, vv::Format f)
     return {};
 }
 
-// Lighter graphics for a game, and its FOV or its frame limit. Written in its own settings file while it is closed, and given back to the byte
+// A game's settings files: what they say, and what VX Optic changed in them. Written while the game is closed, and given back to the byte
+struct GameFiles
+{
+    juce::String game, exe;
+    juce::PropertiesFile& props;
+
+    bool read(vv::Format f, std::string& out, bool& wide) const
+    {
+        juce::MemoryBlock b;
+        if (!gameFile(game, f).loadFileAsData(b)) return false;
+        const auto* d = static_cast<const juce::uint8*>(b.getData());
+        wide = b.getSize() >= 2 && d[0] == 0xff && d[1] == 0xfe;  // Unreal writes UTF-16 when a name in the file has accents
+        out = wide ? juce::String::createStringFromData(b.getData(), (int) b.getSize()).toStdString() : std::string(static_cast<const char*>(b.getData()), b.getSize());
+        return true;
+    }
+
+    juce::String key(const juce::String& part) const { return "tune" + game + part; }
+    std::vector<vv::Given> kept(const juce::String& part) const
+    {
+        std::vector<vv::Given> out;
+        for (auto& line : juce::StringArray::fromLines(props.getValue(key(part))))
+            if (const auto p = juce::StringArray::fromTokens(line, "\t", ""); p.size() == 3) out.push_back({ p[0].toStdString(), p[1].toStdString(), p[2].toStdString() });
+        return out;
+    }
+    void keep(const juce::String& part, const std::vector<vv::Given>& given)
+    {
+        juce::StringArray lines;
+        for (auto& g : given) lines.add(juce::String(g.key) + "\t" + juce::String(g.before) + "\t" + juce::String(g.after));
+        if (lines.isEmpty()) props.removeValue(key(part)); else props.setValue(key(part), lines.joinIntoString("\n"));
+        props.saveIfNeeded();
+    }
+
+    // What was changed before goes back first, so the player's own values are never lost. Nothing wanted: it stops there.
+    // Answers what to say, and whether it went wrong
+    std::pair<juce::String, bool> set(vv::Format f, const juce::String& part, const std::vector<vv::Tweak>& wanted)
+    {
+        for (auto& p : vv::runningPrograms())
+            if (p.startsWith(exe)) return { tx("Ferme d'abord le jeu : il réécrit ses réglages en se fermant."), true };
+        std::string was;
+        bool wide = false;
+        if (!read(f, was, wide)) return {};
+        const auto old = kept(part);
+        std::vector<vv::Given> given;
+        auto now = vv::giveBack(was, f, old);
+        if (!wanted.empty()) now = vv::tune(now, f, wanted, given);
+        if (now == was && wanted.empty()) { keep(part, {}); return {}; }
+        if (now == was) return { tx("Déjà réglé comme ça dans le jeu."), false };
+        const auto file = gameFile(game, f);
+        const auto copy = props.getFile().getSiblingFile("jeux").getChildFile(game + " " + file.getFileName());  // the file as it was before VX Optic ever touched it
+        if (!copy.existsAsFile()) { copy.getParentDirectory().createDirectory(); file.copyFileTo(copy); }
+        keep(part, given);  // before the file: whatever happens next, the player's values are known
+        if (!(wide ? file.replaceWithText(juce::String::fromUTF8(now.c_str()), true, true, nullptr) : file.replaceWithData(now.data(), now.size())))
+        {
+            keep(part, old);
+            return { tx("Windows n'a pas laissé changer le fichier du jeu (il est peut-être en lecture seule)."), true };
+        }
+        return { wanted.empty() ? tx("Tes réglages d'avant sont revenus.") : tx("C'est fait. Lance le jeu pour le voir."), false };
+    }
+};
+
+// Lighter graphics for a game, and its FOV or its frame limit
 struct TunePanel : juce::Component
 {
-    TunePanel(const vv::GameTune& g, juce::PropertiesFile& p) : game(g), props(p)
+    TunePanel(const vv::GameTune& g, juce::PropertiesFile& p) : game(g), files { g.name, g.exe, p }
     {
         styleLabel(note, 12.5f, muted, false, juce::Justification::topLeft);
         note.setMinimumHorizontalScale(1.0f);
@@ -69,14 +135,14 @@ struct TunePanel : juce::Component
     {
         std::string file;
         bool wide = false;
-        const bool here = read(game.format, file, wide);
+        const bool here = files.read(game.format, file, wide);
         size_t at = 0, length = 0;
-        const auto given = kept("potato");
+        const auto given = files.kept("potato");
         potato.setToggleState(here && std::any_of(given.begin(), given.end(), [&](auto& g) { return vv::stillOurs(file, game.format, g, at, length); }), juce::dontSendNotification);
         potato.setEnabled(here);
         if (choice != nullptr)
         {
-            const bool there = read(game.choiceFormat, file, wide);
+            const bool there = files.read(game.choiceFormat, file, wide);
             int now = there ? 0 : -1;
             if (there && vv::findValue(file, game.choiceFormat, game.choice, at, length))
                 for (size_t i = 0; i < game.answers.size(); ++i)
@@ -100,65 +166,108 @@ struct TunePanel : juce::Component
         note.setBounds(r.withTrimmedTop(2));
     }
 
+    std::function<void()> onSet;
     const vv::GameTune& game;
     Switch potato { tx("Mode potato") };
     std::unique_ptr<Choice> choice;
     juce::Label note;
 
 private:
-    bool read(vv::Format f, std::string& out, bool& wide) const
+    void set(vv::Format f, const juce::String& part, const std::vector<vv::Tweak>& wanted) { const auto [said, bad] = files.set(f, part, wanted); refresh(said, bad); if (onSet) onSet(); }
+    GameFiles files;
+};
+
+// "Aim here as in another game": its sensitivity is read in its settings file, turned into this one's number, and written here or given to type in
+struct SensPanel : juce::Component
+{
+    SensPanel(const vv::SensGame& g, juce::PropertiesFile& p) : game(g), props(p)
     {
-        juce::MemoryBlock b;
-        if (!gameFile(game.name, f).loadFileAsData(b)) return false;
-        const auto* d = static_cast<const juce::uint8*>(b.getData());
-        wide = b.getSize() >= 2 && d[0] == 0xff && d[1] == 0xfe;  // Unreal writes UTF-16 when a name in the file has accents
-        out = wide ? juce::String::createStringFromData(b.getData(), (int) b.getSize()).toStdString() : std::string(static_cast<const char*>(b.getData()), b.getSize());
-        return true;
+        styleLabel(note, 13.5f, text, true);
+        note.setMinimumHorizontalScale(1.0f);
+        note.setBorderSize({});
+        momentary(copy);
+        copy.onClick = [this] { menu(); };
+        for (auto* c : std::initializer_list<juce::Component*> { &note, &copy }) addAndMakeVisible(c);
     }
 
-    juce::String key(const juce::String& part) const { return "tune" + juce::String(game.name) + part; }
-    std::vector<vv::Given> kept(const juce::String& part) const
+    void refresh(const juce::String& said = {}, bool bad = false)
     {
-        std::vector<vv::Given> out;
-        for (auto& line : juce::StringArray::fromLines(props.getValue(key(part))))
-            if (const auto p = juce::StringArray::fromTokens(line, "\t", ""); p.size() == 3) out.push_back({ p[0].toStdString(), p[1].toStdString(), p[2].toStdString() });
-        return out;
-    }
-    void keep(const juce::String& part, const std::vector<vv::Given>& given)
-    {
-        juce::StringArray lines;
-        for (auto& g : given) lines.add(juce::String(g.key) + "\t" + juce::String(g.before) + "\t" + juce::String(g.after));
-        if (lines.isEmpty()) props.removeValue(key(part)); else props.setValue(key(part), lines.joinIntoString("\n"));
-        props.saveIfNeeded();
+        const double now = valueIn(game);
+        note.setColour(juce::Label::textColourId, bad ? hot : text);
+        note.setText(said.isNotEmpty() ? said
+                     : now <= 0 ? tx("Ta sensi, la même que dans un autre jeu")
+                     : tx("Ta sensi : ") + shown(game, now) + (&game == rust() ? tx(", avec un FOV de ") + juce::String(rustFov()) : juce::String()), juce::dontSendNotification);
     }
 
-    // What was changed before goes back first, so the player's own values are never lost. Nothing wanted: it stops there
-    void set(vv::Format f, const juce::String& part, const std::vector<vv::Tweak>& wanted)
+    void resized() override
     {
-        for (auto& p : vv::runningPrograms())
-            if (p.startsWith(game.exe)) return refresh(tx("Ferme d'abord le jeu : il réécrit ses réglages en se fermant."), true);
-        std::string was;
+        auto r = getLocalBounds();
+        copy.setBounds(r.removeFromRight(214).withSizeKeepingCentre(214, 38));
+        note.setBounds(r.withTrimmedRight(12));
+    }
+
+    double valueIn(const vv::SensGame& g) const { return numberIn(g, g.key); }
+    void write(const std::vector<vv::Tweak>& wanted) { const auto [said, bad] = filesOf(game).set(game.format, "sens", wanted); refresh(said, bad); }
+    const vv::SensGame& game;
+
+private:
+    static const vv::SensGame* rust() { return &vv::sensGames().front(); }
+    static juce::String shown(const vv::SensGame& g, double value)
+    {
+        const juce::String s(vv::rounded(g, value), g.decimals);
+        return g.decimals > 0 ? s.trimCharactersAtEnd("0").trimCharactersAtEnd(".") : s;
+    }
+    GameFiles filesOf(const vv::SensGame& g) const { return { g.name, g.exe, props }; }
+
+    double numberIn(const vv::SensGame& g, const char* key) const
+    {
+        std::string file;
         bool wide = false;
-        if (!read(f, was, wide)) return refresh();
-        const auto old = kept(part);
-        std::vector<vv::Given> given;
-        auto now = vv::giveBack(was, f, old);
-        if (!wanted.empty()) now = vv::tune(now, f, wanted, given);
-        if (now == was && wanted.empty()) { keep(part, {}); return refresh(); }
-        if (now == was) return refresh(tx("Déjà réglé comme ça dans le jeu."));
-        const auto file = gameFile(game.name, f);
-        const auto copy = props.getFile().getSiblingFile("jeux").getChildFile(juce::String(game.name) + " " + file.getFileName());  // the file as it was before VX Optic ever touched it
-        if (!copy.existsAsFile()) { copy.getParentDirectory().createDirectory(); file.copyFileTo(copy); }
-        keep(part, given);  // before the file: whatever happens next, the player's values are known
-        if (!(wide ? file.replaceWithText(juce::String::fromUTF8(now.c_str()), true, true, nullptr) : file.replaceWithData(now.data(), now.size())))
+        size_t at = 0, length = 0;
+        double value = 0;
+        return *key != 0 && filesOf(g).read(g.format, file, wide) && vv::findValue(file, g.format, key, at, length) && vv::isNumber(file.substr(at, length), value) && value > 0 && value < 1000 ? value : 0;
+    }
+    double rustFov() const { const double fov = numberIn(*rust(), "graphics.fov"); return fov > 0 ? fov : 75; }  // 75: the game's own
+
+    // Our number is still in the file: the one from before, to put it back
+    juce::String before() const
+    {
+        std::string file;
+        bool wide = false;
+        size_t at = 0, length = 0;
+        if (const auto given = filesOf(game).kept("sens"); !given.empty() && filesOf(game).read(game.format, file, wide) && vv::stillOurs(file, game.format, given[0], at, length)) return given[0].before;
+        return {};
+    }
+
+    void menu()
+    {
+        juce::PopupMenu m;
+        std::vector<std::pair<const vv::SensGame*, double>> list;
+        for (auto& g : vv::sensGames())
+            if (const double value = valueIn(g); value > 0 && &g != &game)
+            {
+                list.push_back({ &g, vv::sameAim(g, value, game, rustFov()) });
+                m.addItem((int) list.size(), tx("Comme dans ") + g.name + " (" + shown(g, value) + tx(") : ") + shown(game, list.back().second) + tx(" ici"));
+            }
+        if (list.empty()) m.addItem(-1, tx("Rust, CS2, Apex ou Valorant : aucun autre sur ce PC"), false);
+        m.addSeparator();
+        if (const auto mine = before(); mine.isNotEmpty()) m.addItem(100, tx("Remettre ma sensi d'avant") + " (" + mine + ")");
+        m.addItem(101, tx("Trouver la mienne : une minute de tirs, en ligne"));
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&copy).withStandardItemHeight(32), [self = juce::Component::SafePointer<SensPanel>(this), list](int r)
         {
-            keep(part, old);
-            return refresh(tx("Windows n'a pas laissé changer le fichier du jeu (il est peut-être en lecture seule)."), true);
-        }
-        refresh(wanted.empty() ? tx("Tes réglages d'avant sont revenus.") : tx("C'est fait. Lance le jeu pour le voir."));
+            if (self == nullptr || r <= 0) return;
+            if (r == 101) { juce::URL(juce::String(vx::Account::site) + "/visxeur/" + tx("sensi")).launchInDefaultBrowser(); return; }
+            if (r == 100) return self->write({});
+            const auto value = shown(self->game, list[(size_t) r - 1].second);
+            if (self->game.writes && self->valueIn(self->game) > 0) return self->write({ { self->game.key, value.toStdString(), true } });
+            juce::SystemClipboard::copyTextToClipboard(value);
+            self->refresh(tx("C'est copié : mets ") + value + tx(" dans les réglages de ") + self->game.name + ".");
+        });
     }
 
     juce::PropertiesFile& props;
+    juce::Label note;
+    Pill copy { tx("Comme dans un autre jeu…"), Pill::Look::plain };
 };
 
 // A game of this PC
@@ -402,8 +511,16 @@ struct GamesPage : juce::Component
         const auto* g = current();
         const auto* its = g != nullptr ? tuneOf(g->program) : nullptr;
         if (its == nullptr) tune = nullptr;
-        else if (tune == nullptr || &tune->game != its) addAndMakeVisible(*(tune = std::make_unique<TunePanel>(*its, props)));
+        else if (tune == nullptr || &tune->game != its)
+        {
+            addAndMakeVisible(*(tune = std::make_unique<TunePanel>(*its, props)));
+            tune->onSet = [this] { if (sens != nullptr) sens->refresh(); };  // Rust turns faster with a wider FOV
+        }
         if (tune != nullptr) tune->refresh();
+        const auto* aim = g != nullptr ? vv::sensOf(g->program.toStdString()) : nullptr;
+        if (aim == nullptr) sens = nullptr;
+        else if (sens == nullptr || &sens->game != aim) addAndMakeVisible(*(sens = std::make_unique<SensPanel>(*aim, props)));
+        if (sens != nullptr) sens->refresh();
         const auto set = g != nullptr ? setFor(g->program) : Set();
         rows[itsFilter]->value = tx(set.filter);
         rows[itsCross]->value = tx(set.cross);
@@ -510,12 +627,13 @@ struct GamesPage : juce::Component
         title = d.removeFromTop(58);
         remove.setBounds(title.removeFromRight(36).withSizeKeepingCentre(36, 36));
         d.removeFromTop(16);
-        const int side = (d.getWidth() - 24) / 3, under = 12 + 40 + (tune != nullptr ? 14 + tune->height() : 0);
+        const int side = (d.getWidth() - 24) / 3, under = 12 + 40 + 14 + (tune != nullptr ? tune->height() : 0) + (sens != nullptr ? 44 : 0);
         auto cards = d.removeFromTop(juce::jlimit(112, side + 24, d.getHeight() - under));
         for (auto& p : rows) { p->setBounds(cards.removeFromLeft(side)); cards.removeFromLeft(12); }
         d.removeFromTop(12);
         said.setBounds(d.removeFromTop(40));
         d.removeFromTop(14);
+        if (sens != nullptr) sens->setBounds(d.removeFromTop(44));
         if (tune != nullptr) tune->setBounds(d.removeFromTop(tune->height()));
     }
 
@@ -545,6 +663,7 @@ private:
     std::vector<std::unique_ptr<GameRow>> games;
     std::array<std::unique_ptr<PickCard>, 3> rows { std::make_unique<PickCard>("sliders", tx("Filtre")), std::make_unique<PickCard>("cross", tx("Réticule")), std::make_unique<PickCard>("stretch", tx("Résolution")) };
     std::unique_ptr<TunePanel> tune;
+    std::unique_ptr<SensPanel> sens;
     juce::Rectangle<int> left, right, title;
 };
 }

@@ -12,13 +12,13 @@ namespace vv
 {
 struct Tweak { std::string key, value; bool force = false; };  // force: even when what is there is lower
 struct Given { std::string key, before, after; };              // what was replaced, to give it back ("" = there was no such line)
-enum class Format { rust, fivem, ini, gta, roblox, minecraft, source };
+enum class Format { rust, fivem, ini, gta, roblox, minecraft, source, convar };  // rust: Apex Legends too
 
 // Where a setting's value is in the file: "at" and its length
 inline bool findValue(const std::string& text, Format f, const std::string& key, size_t& at, size_t& length)
 {
     const std::string before = f == Format::rust ? key + " \"" : f == Format::fivem ? "seta \"" + key + "\" \"" : f == Format::ini ? key + "=" : f == Format::gta ? "<" + key + " value=\""
-                             : f == Format::minecraft ? key + ":" : f == Format::source ? "\"setting." + key + "\"\t\t\"" : "name=\"" + key + "\">";
+                             : f == Format::minecraft ? key + ":" : f == Format::source ? "\"setting." + key + "\"\t\t\"" : f == Format::convar ? "\"" + key + "\"\t\t\"" : "name=\"" + key + "\">";
     for (at = text.find(before); at != std::string::npos; at = text.find(before, at + 1))
     {
         if (at > 0 && std::strchr("\r\n \t\xBF", text[at - 1]) == nullptr) continue;  // the end of a longer name (\xBF: right after a byte order mark)

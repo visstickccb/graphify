@@ -13,7 +13,7 @@ inline const Explained& explained(int tab)
           "Vision auto s'occupe de tout : plus de lumière dans le noir, rien en plein jour." },
         { 10, "Jeux", "Tes jeux, et ce que VX Optic met en place tout seul pour chacun.",
           { "Clique sur un jeu dans la liste.", "Choisis son filtre, son réticule et sa résolution.", "Lance ton jeu : tout se met en place. Ferme-le : tout revient comme avant." },
-          "Le mode potato allège les graphismes d'un jeu pour gagner en fluidité. Il s'annule d'un clic." },
+          "« Comme dans un autre jeu… » te donne la même visée partout. Le mode potato allège les graphismes. Les deux s'annulent d'un clic." },
         { 5, "Réticule", "Affiche un viseur au centre de ton écran, par-dessus le jeu.",
           { "Choisis un modèle, ou colle ton code Valorant ou CS2.", "Règle sa taille, son épaisseur et sa couleur.", "Clique sur « Afficher le réticule »." },
           "Tu ne le vois pas en jeu ? Mets le jeu en « fenêtré sans bordure »." },
