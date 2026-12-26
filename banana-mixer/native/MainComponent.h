@@ -92,6 +92,8 @@ private:
     bool there(const juce::String& device, bool input) const;
     void routePcSound(bool force);
     void askEars();
+    void micBarred(bool now);
+    bool micWorks() const;
     void deviceStatus();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                 std::function<void(int, const juce::StringArray&)> done = {},
@@ -188,6 +190,7 @@ private:
     ui::Pill setupBtn { ui::tx("Vérifier mon installation"), ui::Pill::Look::chan };
     ui::Cable cable = ui::Cable::missing;
     juce::String micVx;    // Visxeur's microphone as Windows names it, "" without the cable
+    int micBar = 0;        // 0 allowed, 1 Windows refuses the microphone, 2 a bubble said it, 3 the window did
     int deaf = 0;          // how many looks in a row found Discord on another microphone, -1 once it was said
     float micPeak = 0.0f;  // the loudest of the microphone since the last look
     int currentTab = 0;

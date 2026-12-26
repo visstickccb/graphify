@@ -403,6 +403,21 @@ std::vector<vx::Ear> vx::listeners()
     return ears;
 }
 
+bool vx::micRefused()
+{
+    Com com;
+    Ptr<IMMDeviceEnumerator> en { enumerator() };
+    Ptr<IMMDevice> dev;
+    Ptr<IAudioClient> sound;
+    WAVEFORMATEX* format = nullptr;
+    HRESULT said = E_FAIL;
+    if (en.p != nullptr && SUCCEEDED(en->GetDefaultAudioEndpoint(eCapture, eConsole, &dev.p))
+        && SUCCEEDED(said = dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**) &sound.p)) && SUCCEEDED(said = sound->GetMixFormat(&format)))
+        said = sound->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 1000000, 0, format, nullptr);
+    CoTaskMemFree(format);
+    return said == E_ACCESSDENIED;
+}
+
 uint32_t vx::findProgram(const std::string& exe)
 {
     const auto all = processes();
@@ -940,6 +955,13 @@ std::vector<vx::Ear> vx::listeners()
         if (const std::string l(line); l.find('=') != std::string::npos) ears.push_back({ l.substr(0, l.find('=')), l.substr(l.find('=') + 1, l.find('\n') - l.find('=') - 1) });
     if (f != nullptr) fclose(f);
     return ears;
+}
+bool vx::micRefused()
+{
+    const char* file = std::getenv("VISXEUR_NO_MIC");
+    FILE* f = file != nullptr ? fopen(file, "r") : nullptr;
+    if (f != nullptr) fclose(f);
+    return f != nullptr;
 }
 uint32_t vx::findProgram(const std::string& exe) { return exe == "chrome.exe" ? 0 : 1; }
 struct vx::Levels::Impl { bool speaks = false; explicit Impl(const std::string&) {} };

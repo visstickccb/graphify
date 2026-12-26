@@ -45,6 +45,8 @@ uint32_t findProgram(const std::string& exe);
 // The programs that listen to a microphone right now, and the name of that microphone. Takes a moment, not on the UI thread
 struct Ear { std::string exe, mic; };
 std::vector<Ear> listeners();
+// Windows' privacy settings keep the microphone from every desktop program (it only answers "access denied")
+bool micRefused();
 
 // "Jeu ↔ Potes" (Balance.h): the volumes of the other programs, in Windows' own mixer. On its own thread, asleep when both are off.
 // file: where each program's own volume is kept while another is in place; they are given back when both are off, at the end, or at the next start after a crash

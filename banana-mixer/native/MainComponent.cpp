@@ -2285,11 +2285,12 @@ void MainComponent::routePcSound(bool force)
 void MainComponent::askEars()
 {
     if (jobs.getNumJobs() > 0) return;
-    jobs.addJob([self = juce::Component::SafePointer<MainComponent>(this)]
+    jobs.addJob([self = juce::Component::SafePointer<MainComponent>(this), works = micWorks()]
     {
-        juce::MessageManager::callAsync([self, ears = vx::listeners()]
+        juce::MessageManager::callAsync([self, ears = vx::listeners(), refused = !works && vx::micRefused()]
         {
             if (self == nullptr || self->barred) return;
+            self->micBarred(refused);
             const auto all = ui::hearings(ears, self->micVx);
             self->outPage->setEars(all);
             if (self->setupView != nullptr) self->setupView->setEars(all);
@@ -2301,6 +2302,22 @@ void MainComponent::askEars()
             self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, bad->who + tx(" n'entend pas Visxeur : ouvre l'onglet Sortie"), 6000);
         });
     });
+}
+
+// Windows' privacy settings: said once, with the button that opens them. Allowed again, the microphone comes back at the next look
+void MainComponent::micBarred(bool now)
+{
+    if (!now) { if (std::exchange(micBar, 0) > 0) lost = 0; return; }
+    micBar = juce::jmax(1, micBar);
+    if (!isShowing() && micBar == 1)
+    {
+        micBar = 2;
+        bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, tx("Windows bloque ton micro : ouvre Visxeur"), 6000);
+    }
+    if (!isShowing() || micBar == 3 || setupView != nullptr || sheet != nullptr || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return;
+    micBar = 3;
+    dialog(tx("Windows bloque ton micro"), tx("Personne ne peut t'entendre pour l'instant. Allume « Autoriser les applications de bureau à accéder à votre microphone », en bas de la page des réglages : Visxeur retrouve ton micro tout seul."),
+           { tx("Autoriser dans Windows"), tx("Plus tard") }, [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:privacy-microphone").launchInDefaultBrowser(); });
 }
 
 // ---------------------------------------------------------------- Forum
@@ -3370,6 +3387,12 @@ void MainComponent::reskin()
     });
 }
 
+bool MainComponent::micWorks() const
+{
+    auto* dev = deviceManager.getCurrentAudioDevice();
+    return dev != nullptr && dev->isOpen() && dev->isPlaying() && there(chosen.inputDeviceName, true) && dev->getActiveInputChannels().countNumberOfSetBits() > 0;
+}
+
 // Sortie tab: is each chosen device actually there and running?
 void MainComponent::deviceStatus()
 {
@@ -3377,8 +3400,8 @@ void MainComponent::deviceStatus()
     auto* dev = deviceManager.getCurrentAudioDevice();
     const bool running = dev != nullptr && dev->isOpen() && dev->isPlaying();
 
-    const bool micOk = running && there(chosen.inputDeviceName, true) && dev->getActiveInputChannels().countNumberOfSetBits() > 0;
-    tb.setStatus(0, micOk, micOk ? tx("connecté") : chosen.inputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté ou éteint"));
+    const bool micOk = micWorks();
+    tb.setStatus(0, micOk, micOk ? tx("connecté") : micBar > 0 ? tx("bloqué par Windows") : chosen.inputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté ou éteint"));
     const bool outOk = running && there(chosen.outputDeviceName, false);
     tb.setStatus(1, outOk, outOk ? tx("connecté") : chosen.outputDeviceName.isEmpty() ? tx("aucun choisi") : tx("non détecté"));
     const bool monOk = mainIsMonitor.load() ? outOk : monitor.isOpen() && there(monitorDevice, false);

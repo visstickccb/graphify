@@ -4,7 +4,7 @@
   "fichier": "v2.11.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",
   "textes": [
-   "## Visxeur Audio 2.11\n**👂 Qui t'écoute ?**\n- « Mes potes n'entendent pas mes effets » : maintenant l'appli te dit pourquoi\n- Onglet Sortie : tu vois **en direct** les programmes qui écoutent un micro (Discord, ton jeu, OBS…), et s'ils entendent Visxeur ou ton micro tout nu\n- Discord est réglé sur le mauvais micro ? Une bulle te prévient, et la page te dit quoi changer\n- L'écran « Vérifier mon installation » confirme quand Discord t'entend pour de vrai\n- L'appli lit seulement qui écoute : elle n'enregistre rien et ne touche pas à Discord"
+   "## Visxeur Audio 2.11\n**👂 Qui t'écoute ?**\n- « Mes potes n'entendent pas mes effets » : maintenant l'appli te dit pourquoi\n- Onglet Sortie : tu vois **en direct** les programmes qui écoutent un micro (Discord, ton jeu, OBS…), et s'ils entendent Visxeur ou ton micro tout nu\n- Discord est réglé sur le mauvais micro ? Une bulle te prévient, et la page te dit quoi changer\n- L'écran « Vérifier mon installation » confirme quand Discord t'entend pour de vrai\n- **Windows bloque ton micro ?** L'appli te le dit enfin, ouvre le bon réglage, et retrouve ton micro toute seule\n- L'appli lit seulement qui écoute : elle n'enregistre rien et ne touche pas à Discord"
   ]
  },
  {
