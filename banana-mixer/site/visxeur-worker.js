@@ -249,6 +249,7 @@ async function visxeur(env, request, url) {
   if (/^\/visxeur\/defi(\/score|\/duel)?$/.test(url.pathname)) return vxDefi(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -641,7 +642,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -739,7 +740,7 @@ function vxTelecharger(env) {
   const bouton = (k, l) => '<a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener">Télécharger</a><small id="v-' + k + '">Windows 10 et 11</small>';
   const produit = (k, l) => '<section class="produit" id="' + k + '"><div class="tete">' + logo(k, 56) + "<div><h2>" + l.nom + "</h2><p>" + l.slogan + "</p></div></div>" +
     '<img class="capture" src="' + VX_IMAGES + k + '.webp" width="1300" height="820" alt="Fenêtre de ' + l.nom + '">' +
-    '<div class="bas"><div><p class="texte">' + l.texte + "</p>" + bouton(k, l) + "</div>" +
+    '<div class="bas"><div><p class="texte">' + l.texte + "</p>" + bouton(k, l) + (k === "audio" ? '<a class="essai" href="/visxeur/voix">Essaie les voix ici, avec la tienne</a>' : "") + "</div>" +
     "<dl>" + l.points.map(p => "<div><dt>" + p[0] + "</dt><dd>" + p[1] + "</dd></div>").join("") + "</dl></div>" +
     '<p class="offre"><b>Gratuit</b> ' + l.gratuit + '</p><p class="offre"><b class="prem">Premium</b> ' + l.premium + "</p>" +
     "<details><summary>Installation</summary><ol>" + l.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol>" +
@@ -748,7 +749,7 @@ function vxTelecharger(env) {
     "<title>Visxeur · Télécharger Visxeur Audio et VX Optic</title>" + vxApercu("Le son et l'image, réglés pour jouer", "Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", env.URL_BOT + "/visxeur/telecharger") +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="/visxeur/reticule">Réticule</a><a href="/visxeur/sensi">Sensi</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="/visxeur/reticule">Réticule</a><a href="/visxeur/sensi">Sensi</a><a href="/visxeur/voix">Voix</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
     '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : survis à 5 nuits. Sans rien installer.</span></a>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
@@ -771,7 +772,7 @@ h1{margin:64px 0 12px;max-width:13em;font-size:clamp(34px,6vw,60px);line-height:
 h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .capture{display:block;width:100%;height:auto;border-radius:14px;background:var(--fond)}
 .bas{display:grid;grid-template-columns:5fr 6fr;gap:48px;margin:32px 0 28px}
-.texte{margin:0 0 22px;font-size:18px}
+.texte{margin:0 0 22px;font-size:18px}.essai{display:inline-block;margin-top:14px;padding:8px 0;color:var(--t);font-weight:600;text-underline-offset:4px}
 .defi{display:block;margin:-20px 0 32px;padding:22px 28px;border-radius:20px;background:#8ea6ff;color:#101114;text-decoration:none}.defi b{display:block;font-size:22px;letter-spacing:-.02em}.defi:hover{filter:brightness(1.06)}
 .telecharger{display:inline-block;border:0;font:inherit;cursor:pointer;padding:14px 30px;border-radius:12px;background:var(--a);color:#101114;font-weight:700;text-decoration:none}
 .telecharger:hover{filter:brightness(1.1)}a:focus-visible,summary:focus-visible{outline:2px solid var(--t);outline-offset:3px}
@@ -780,7 +781,7 @@ dl{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px;margin:0}dt{font-wei
 .offre{margin:0 0 6px;color:var(--d);font-size:15px}.offre b{display:inline-block;min-width:84px;color:var(--t)}.offre .prem{color:#ffc857}
 details{margin-top:20px;color:var(--d);font-size:15px}summary{cursor:pointer;color:var(--t);font-weight:600}details ol{margin:12px 0;padding-left:20px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
-@media(max-width:380px){nav{gap:9px!important;font-size:14px}}@media(max-width:760px){nav a[href^="#"]{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
+@media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav a[href^="#"]{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
 @media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;

@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\nexport { vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\nexport { VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -917,6 +917,25 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const [f, e, m] = [await page("/visxeur/sensi?t=640"), await page("/visxeur/sens"), await page("/visxeur/sensi?t=%3Cb%3E")];
   assert.ok(f.includes("640 ms par cible. Et toi ?") && e.includes('lang="en"') && !m.includes("<b>\"") && !m.includes("NaN") && [f, e].every((h) => !/undefined|\[object/.test(h.split("<script>")[0])));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).sensi, 3);
+}
+{ // Voices: the page's list is the app's, the engine is the one whose hash the browser checks, and a link only opens a known voice
+  const app = readFileSync("../native/VoicePage.h", "utf8"), moteur = readFileSync("../native/Voice.h", "utf8"), en = readFileSync("../native/English.h", "utf8");
+  const tetes = [...app.matchAll(/^\s+\{ "([^"]+)", \d, 0xff([0-9a-f]{6}), "([^"]+)" \}/gm)], ids = [...moteur.split("characters()")[1].matchAll(/^\s+\{ "([a-z]+)", -?\d/gm)].map((m) => m[1]);
+  assert.equal(tetes.length, ids.length);
+  assert.deepEqual(mod.VX_VOIX, ids.map((id, i) => [i, id, tetes[i][1], (en.match('\\{ "' + tetes[i][1] + '", "([^"]+)" \\}') || [])[1] || tetes[i][1], "#" + tetes[i][2], tetes[i][3]]).filter((v) => v[1] !== "uhq"));
+  const wasm = readFileSync("voix.wasm");
+  assert.equal(mod.VX_VOIX_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
+  const { instance: { exports: m } } = await WebAssembly.instantiate(wasm, new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) }));
+  m._initialize();
+  const n = 48000, ou = m.place(n); new Float32Array(m.memory.buffer, ou, n).set(Array.from({ length: n }, (_, i) => { const f = 140, t = i / 48000; let s = 0; for (let h = 1; h < 12; h++) s += Math.sin(2 * Math.PI * f * h * t) / h; return s * 0.25; }));
+  const battements = (k) => { const y = new Float32Array(m.memory.buffer, m.changer(k, 48000), n).slice(24000); let mieux = 0, ou = 0; for (let p = 100; p < 900; p++) { let s = 0; for (let i = 0; i < 6000; i++) s += y[i] * y[i + p]; if (s > mieux * 1.02) { mieux = s; ou = p; } } return 48000 / ou; };
+  const [normal, grave, aigu] = [0, 1, 3].map(battements);
+  assert.ok(Math.abs(normal - 140) < 3 && Math.abs(grave - 140 * 2 ** (-5 / 12)) < 5 && Math.abs(aigu - 140 * 2 ** (5 / 12)) < 6, [normal, grave, aigu].join(" "));
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [await r.text(), r.headers.get("Content-Security-Policy")]; };
+  const [[f, csp], [e], [x]] = [await page("/visxeur/voix?v=robot"), await page("/visxeur/voice"), await page("/visxeur/voix?v=%3Cb%3E")];
+  assert.ok(f.includes('content="Ta voix, version Robot."') && e.includes('lang="en"') && e.includes("Your voice, Demon version.") && x.includes("version Démon") && !x.includes("%3Cb") && [f, e].every((h) => !/undefined|\[object/.test(h.split("<script>")[0])));
+  assert.ok(csp.includes("'wasm-unsafe-eval'") && csp.includes("connect-src https://raw.githubusercontent.com 'self'") && csp.includes("media-src blob:"), csp);
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).voix, 3);
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));
