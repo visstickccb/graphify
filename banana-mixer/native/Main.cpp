@@ -95,6 +95,7 @@ public:
                     const std::unique_ptr<juce::StreamingSocket> s(door.waitForNextConnection());
                     if (s == nullptr) return;
                     char asked[4096];
+                    s->waitUntilReady(true, 5000);  // the question may come after the connection; closing on one that was never read loses the end of the answer
                     s->read(asked, sizeof asked, false);
                     if (bytes == 0) { while (!threadShouldExit()) sleep(10); return; }
                     const juce::String head("HTTP/1.1 200 OK\r\nContent-Length: 2000000\r\nConnection: close\r\n\r\nMZ");
@@ -110,8 +111,10 @@ public:
             };
             const auto file = juce::File::createTempFile(".exe");
             vx::Net net;
-            const Site cut(1500000), whole(2000000), silent(0);
-            const bool refused = !net.program(cut.url(), file, "test"), taken = net.program(whole.url(), file, "test");
+            const Site cut(1500000), silent(0);
+            const bool refused = !net.program(cut.url(), file, "test");
+            int taken = 0;
+            for (int i = 0; i < 10; ++i) { const Site whole(2000000); taken += net.program(whole.url(), file, "test") ? 1 : 0; }
             juce::WaitableEvent over;
             juce::Thread::launch([&] { net.get(juce::URL(silent.url()), {}, 20000); over.signal(); });
             const bool waits = !over.wait(1000);
@@ -120,9 +123,9 @@ public:
             over.wait(-1);
             const auto took = juce::Time::getMillisecondCounterHiRes() - start;
             file.deleteFile();
-            juce::File::getCurrentWorkingDirectory().getChildFile("net-test.txt").replaceWithText(juce::String("cut ") + (refused ? "refused" : "TAKEN") + ", whole " + (taken ? "taken" : "REFUSED")
+            juce::File::getCurrentWorkingDirectory().getChildFile("net-test.txt").replaceWithText(juce::String("cut ") + (refused ? "refused" : "TAKEN") + ", whole taken " + juce::String(taken) + "/10"
                 + ", silent " + (waits ? "waits, dropped in " + juce::String(took, 0) + " ms" : juce::String("GAVE UP")));
-            setApplicationReturnValue(refused && taken && waits && took < 500 ? 0 : 1);
+            setApplicationReturnValue(refused && taken == 10 && waits && took < 500 ? 0 : 1);
             quit();
             return;
         }

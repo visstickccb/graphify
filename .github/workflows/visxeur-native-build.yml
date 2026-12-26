@@ -79,6 +79,7 @@ jobs:
           if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
           if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: VisxeurAudio-native-exe
           path: |
