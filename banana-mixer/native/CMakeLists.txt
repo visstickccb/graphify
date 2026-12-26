@@ -41,13 +41,15 @@ juce_add_gui_app(VisxeurAudio PRODUCT_NAME "Visxeur Audio" COMPANY_NAME "Visxeur
     DESCRIPTION "Visxeur Audio - micro, voix et soundboard" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 file(GLOB SONS CONFIGURE_DEPENDS assets/sons/*.ogg)  # ready-made sounds, from assets/sons.py
 juce_add_binary_data(VisxeurData SOURCES assets/logo.png assets/remote.html ${SONS})
-target_sources(VisxeurAudio PRIVATE Main.cpp MainComponent.cpp Platform.cpp Bubble.cpp)
+target_sources(VisxeurAudio PRIVATE Main.cpp MainComponent.cpp Platform.cpp Bubble.cpp Crash.cpp)
 target_compile_definitions(VisxeurAudio PRIVATE
     VX_OPTIC_PALETTE=1 VX_ACCENT=0xffff7ac0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_USE_MP3AUDIOFORMAT=1 JUCE_USE_FLAC=1 JUCE_USE_OGGVORBIS=1
     JUCE_APPLICATION_NAME_STRING="Visxeur Audio" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurAudio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+# The .map file says which function is at which address: it turns a player's crash report into names (visxeur-vision/native/tests/crash.py)
+target_link_options(VisxeurAudio PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/MAP>)
 target_link_libraries(VisxeurAudio PRIVATE VisxeurData rnnoise
     juce::juce_audio_utils juce::juce_audio_devices juce::juce_audio_formats juce::juce_gui_basics juce::juce_gui_extra juce::juce_core
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)

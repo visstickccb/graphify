@@ -85,6 +85,12 @@ public:
             quit();
             return;
         }
+        if (commandLine.contains("--crash-test"))  // again: dies on purpose, its report must name this very function (tests/crash.py)
+        {
+            vx::Account::installCrashHandler();
+            volatile int* nowhere = nullptr;
+            *nowhere = 1;
+        }
         vv::useScreenCard();
         // Started by Windows at login ("Application automatique"): filter on, straight to the tray icon
         window = std::make_unique<MainWindow>(getApplicationName(), !commandLine.contains("--minimized"));

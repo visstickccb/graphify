@@ -24,13 +24,15 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 juce_add_gui_app(VisxeurVision PRODUCT_NAME "VX Optic" COMPANY_NAME "Visxeur" COMPANY_COPYRIGHT "Visxeur" COMPANY_WEBSITE "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger"
     DESCRIPTION "VX Optic - filtre de couleurs pour les jeux" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
 juce_add_binary_data(VisionData SOURCES assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
-target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Checkup.cpp Display.cpp DriverColour.cpp Clips.cpp FpsMeter.cpp Live.cpp Macros.cpp Ping.cpp Pointer.cpp Tuning.cpp Wheel.cpp CrossDisplay.cpp ${VISXEUR}/Bubble.cpp)
+target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Checkup.cpp Display.cpp DriverColour.cpp Clips.cpp FpsMeter.cpp Live.cpp Macros.cpp Ping.cpp Pointer.cpp Tuning.cpp Wheel.cpp CrossDisplay.cpp ${VISXEUR}/Bubble.cpp ${VISXEUR}/Crash.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE
     VX_OPTIC_PALETTE=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_APPLICATION_NAME_STRING="VX Optic" JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}")
 # Source files are UTF-8 (accented French labels)
 target_compile_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+# The .map file says which function is at which address: it turns a player's crash report into names (tests/crash.py)
+target_link_options(VisxeurVision PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/MAP>)
 target_link_libraries(VisxeurVision PRIVATE VisionData juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 

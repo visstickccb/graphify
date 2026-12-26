@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Lang.h"
+#include "Crash.h"
 
 namespace vx {
 
@@ -191,9 +192,9 @@ public:
     }
     static void installCrashHandler()
     {
-        juce::SystemStats::setApplicationCrashHandler([](void*)
+        juce::SystemStats::setApplicationCrashHandler([](void* info)
         {
-            crashFile().replaceWithText(juce::SystemStats::getOperatingSystemName() + "\n" + juce::SystemStats::getStackBacktrace());
+            crashFile().replaceWithText(juce::SystemStats::getOperatingSystemName() + "\n" + vx::crashPlace(info));
         });
     }
     void sendCrash(const juce::String& app)
