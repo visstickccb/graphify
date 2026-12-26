@@ -47,6 +47,25 @@ jobs:
         run: |
           banana-mixer\native\tests\windows.ps1 | Tee-Object trial.txt
           if (Select-String trial.txt -Pattern 'WRONG$' -CaseSensitive) { throw 'a check above says WRONG' }
+      # What players' own antivirus will say of this file
+      - name: Windows Defender
+        shell: pwsh
+        run: |
+          $exe = Get-Item out\VisxeurAudio.exe
+          (Get-Item $exe.FullName).VersionInfo | Format-List CompanyName, FileDescription, ProductName, FileVersion, LegalCopyright
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe", "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          if (-not $mp) { "no Windows Defender on this machine: not checked"; exit 0 }
+          # Some of these machines have its service stopped: it is started, and asked again if it does not answer yet
+          foreach ($try in 1..4) {
+            Start-Service WinDefend -ErrorAction SilentlyContinue
+            & $mp.FullName -Scan -ScanType 3 -File $exe.FullName -DisableRemediation 2>&1 | Tee-Object -FilePath defender-test.txt
+            $code = $LASTEXITCODE
+            $asleep = [bool] (Select-String -Path defender-test.txt -Pattern '0x800106ba' -Quiet)
+            if (-not $asleep) { break }
+            Start-Sleep 15
+          }
+          if ($asleep) { "::warning::NOT CHECKED: Windows Defender's service does not run on this machine"; exit 0 }
+          if ($code -ne 0) { throw "Windows Defender: code $code (2 = it finds something in the exe)" }
       - uses: actions/upload-artifact@v4
         with:
           name: VisxeurAudio-native-exe
