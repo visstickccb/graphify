@@ -161,8 +161,8 @@ struct VoicePage : juce::Component
     static constexpr int kFree = 1;  // "Grave", the only character of the free version
     static constexpr double kSentence = 4.0;
 
-    VoicePage(vx::Mixer& m, vx::Soundboard& b, vx::Take& t, juce::PropertiesFile& p, std::function<double()> rateFn)
-        : mixer(m), board(b), take(t), props(p), rate(std::move(rateFn)),
+    VoicePage(vx::Mixer& m, vx::Soundboard& b, vx::Take& t, vx::WordEar& e, juce::PropertiesFile& p, std::function<double()> rateFn)
+        : mixer(m), board(b), take(t), ear(e), props(p), rate(std::move(rateFn)),
           pitch(tx("Hauteur"), -12.0, 12.0, 1.0, 0.0, inSemitones, 72), timbre(tx("Timbre"), -12.0, 12.0, 0.5, 0.0, inSemitones, 72)
     {
         addAndMakeVisible(you);
@@ -187,6 +187,10 @@ struct VoicePage : juce::Component
         keyBtn.setTooltip(tx("La touche qui met et enlève cette voix, même en jeu (Échap = retirer la touche)"));
         keyBtn.onClick = [this] { capture(!capturing); };
         you.addAndMakeVisible(keyBtn);
+        momentary(wordBtn);
+        wordBtn.setTooltip(tx("Dis un mot, et cette voix se met. Redis-le, elle s'enlève"));
+        wordBtn.onClick = [this] { if (onMagic) onMagic(wordOf(shownVoice()), tx(faces()[(size_t) shownVoice()].name)); };
+        you.addAndMakeVisible(wordBtn);
         styleLabel(free, 12.5f, juce::Colour(0xffffb545), true, juce::Justification::centred);
         free.setMinimumHorizontalScale(0.8f);
         you.addChildComponent(free);
@@ -296,19 +300,24 @@ struct VoicePage : juce::Component
         if (booth == Booth::ready && playing) repaint(strip);
     }
 
-    // The keys, focused or not (30 times a second). A key takes its voice off when it is already on
+    // Its key or its word: puts a voice on, or takes it off when it is already on
+    void flip(int i)
+    {
+        if (!allowed(i)) return;
+        const bool off = active(i);
+        choose(off ? 0 : i);
+        board.blip(!off);
+    }
+    static juce::String wordOf(int i) { return "voix/" + juce::String(vx::characters()[(size_t) i].id); }
+
+    // The keys, focused or not (30 times a second)
     void pollKeys(bool typing)
     {
         for (size_t i = 0; i < keys.size(); ++i)
         {
             if (keys[i] <= 0 || capturing) continue;
             const bool down = vx::keyDown(keys[i]);
-            if (down && !held[i] && !typing && allowed((int) i))
-            {
-                const bool off = active((int) i);
-                choose(off ? 0 : (int) i);
-                board.blip(!off);
-            }
+            if (down && !held[i] && !typing) flip((int) i);
             held[i] = down;
         }
     }
@@ -382,7 +391,9 @@ struct VoicePage : juce::Component
         head.layout(y.removeFromTop(34));
         free.setBounds(y.removeFromBottom(18));
         y.removeFromBottom(4);
-        keyBtn.setBounds(y.removeFromBottom(40).withSizeKeepingCentre(210, 40));
+        auto two = y.removeFromBottom(40);
+        wordBtn.setBounds(two.removeFromRight(two.getWidth() / 2));
+        keyBtn.setBounds(two);
         y.removeFromBottom(8);
         auto k = y.removeFromBottom(112);
         pitch.setBounds(k.removeFromLeft(k.getWidth() / 2));
@@ -398,6 +409,7 @@ struct VoicePage : juce::Component
     std::vector<std::unique_ptr<VoiceTile>> tiles;
     std::function<void(const juce::String&)> onLocked;
     std::function<void(std::shared_ptr<vx::Clip>, const juce::String&)> onKeep;
+    std::function<void(const juce::String&, const juce::String&)> onMagic;  // teach a word that puts this voice on
     std::function<bool(int)> taken;  // the key already does something else
     bool capturing = false;
 
@@ -418,7 +430,10 @@ private:
     {
         capturing = on;
         const int code = keys.empty() ? 0 : keys[(size_t) shownVoice()];
-        keyBtn.setButtonText(on ? tx("Appuie sur une touche…") : code > 0 ? tx("Touche : ") + juce::KeyPress(code).getTextDescription().toUpperCase() : tx("+ Touche pour cette voix"));
+        keyBtn.setButtonText(on ? tx("Appuie…") : code > 0 ? tx("Touche : ") + juce::KeyPress(code).getTextDescription().toUpperCase() : tx("+ Touche"));
+        const bool word = ear.has(wordOf(shownVoice()));
+        wordBtn.setButtonText(word ? tx("Mot magique") : tx("+ Mot magique"));
+        wordBtn.setToggleState(word, juce::dontSendNotification);
         if (on) grabKeyboardFocus();
     }
     void showKeys()
@@ -545,6 +560,7 @@ private:
     vx::Mixer& mixer;
     vx::Soundboard& board;
     vx::Take& take;
+    vx::WordEar& ear;
     juce::PropertiesFile& props;
     std::function<double()> rate;
     Card you;
@@ -552,7 +568,7 @@ private:
     Orb orb;
     Knob pitch, timbre;
     juce::Label name, notes, free, headings[3];
-    Pill keyBtn { {} }, talk { tx("Enregistrer 4 s"), Pill::Look::grad }, again { tx("Refaire") }, use { tx("Prendre cette voix"), Pill::Look::grad },
+    Pill keyBtn { {} }, wordBtn { {} }, talk { tx("Enregistrer 4 s"), Pill::Look::grad }, again { tx("Refaire") }, use { tx("Prendre cette voix"), Pill::Look::grad },
         keep { tx("+ Soundboard") }, leave { juce::String::fromUTF8("✕") };
     juce::Rectangle<int> strip;
     int buttonsFrom = 0;

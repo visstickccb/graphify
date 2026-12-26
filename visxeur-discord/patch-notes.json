@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.10.0",
+  "fichier": "v2.10.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.10\n**🪄 Mot magique**\n- Dis un mot, et ton son part. Ou ta voix devient Démon. **Sans toucher au clavier**, même en pleine partie\n- Clique sur le petit micro d'un son, ou sur « Mot magique » dans la page Voix, et dis ton mot trois fois : c'est prêt\n- N'importe quel mot, dans n'importe quelle langue : l'appli apprend ta façon à toi de le dire\n- **Tout se passe sur ton PC** : rien n'est enregistré, rien ne part sur internet. Micro coupé, elle n'écoute pas\n- Le mieux : un mot de deux syllabes ou plus, que tu dis tout seul"
+  ]
+ },
+ {
   "id": "audio-2.9.0",
   "fichier": "v2.9.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

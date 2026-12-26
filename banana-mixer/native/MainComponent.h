@@ -15,6 +15,7 @@
 #include "Forum.h"
 #include "Skins.h"
 #include "SetupView.h"
+#include "WordView.h"
 
 namespace ui
 {
@@ -114,6 +115,7 @@ private:
     vx::Memory memory;  // the last 30 seconds of Discord
     vx::Bed bed;        // the music sent into the microphone
     std::unique_ptr<juce::PropertiesFile> props;
+    std::unique_ptr<vx::WordEar> ear;  // the words that play a sound or put a voice on
     std::unique_ptr<ui::GameSound> game;  // the equalizer of what the PC plays
     std::unique_ptr<vx::Levels> levels;   // "Jeu ou potes"
     std::unique_ptr<vx::Account> account;
@@ -160,6 +162,8 @@ private:
     void setMicKey(int code, int mode);
     void find();  // "Chercher", Ctrl + K
     void openRemote();
+    void openWord(const juce::String& to, const juce::String& name);
+    void wordSaid(const juce::String& to);
     void tellPhone();
     void phoneAsks(const juce::var& what);
     bool muteCapture = false;  // the next key press becomes muteKey
@@ -178,6 +182,7 @@ private:
     std::unique_ptr<ui::RemoteView> remoteView;  // over the page, while it is open
     ui::Pill phoneBtn { ui::tx("Télécommande"), ui::Pill::Look::chan };
     std::unique_ptr<ui::SetupView> setupView;    // the same, for the first steps
+    std::unique_ptr<ui::WordView> wordView;      // the same, to teach a word
     ui::Pill setupBtn { ui::tx("Vérifier mon installation"), ui::Pill::Look::chan };
     ui::Cable cable = ui::Cable::missing;
     float micPeak = 0.0f;  // the loudest of the microphone since the last look

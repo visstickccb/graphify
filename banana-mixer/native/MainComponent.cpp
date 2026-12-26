@@ -948,6 +948,9 @@ struct Pad : juce::Component
         key.onClick = [this] { if (onBind) onBind(); };
         setKey(keyCode);
         addAndMakeVisible(key);
+        word.setTooltip(tx("Mot magique : dis un mot, et ce son part"));
+        word.onClick = [this] { if (onWord) onWord(); };
+        addAndMakeVisible(word);
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
     }
 
@@ -970,7 +973,7 @@ struct Pad : juce::Component
         g.setColour(muted);
         g.setFont(font(12.0f));
         g.drawText(playing ? tx("Lecture…") : locked ? tx("Premium") : meta,
-                   r.reduced(14.0f).withTrimmedRight(84.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
+                   r.reduced(14.0f).withTrimmedRight(114.0f).removeFromBottom(18.0f), juce::Justification::centredLeft, true);
     }
 
     void setKey(int code)
@@ -984,6 +987,7 @@ struct Pad : juce::Component
         del.setBounds(getWidth() - 40, 12, 28, 28);
         cut.setBounds(getWidth() - 67, 12, 28, 28);
         key.setBounds(getWidth() - 96, getHeight() - 40, 80, 26);
+        word.setBounds(getWidth() - 125, getHeight() - 41, 28, 28);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { over = false; repaint(); }
@@ -992,13 +996,14 @@ struct Pad : juce::Component
     int index;
     juce::String name, meta;
     Pill del, key { "", Pill::Look::chan };
-    struct Cut : juce::Button
+    struct Small : juce::Button  // lit: the sound has a word
     {
-        Cut() : juce::Button({}) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
-        void paintButton(juce::Graphics& g, bool hot, bool) override { drawIcon(g, "cut", getLocalBounds().toFloat().reduced(7.0f), hot ? ui::text : muted, 1.7f); }
-    } cut;
+        Small(const char* i, const juce::String& n) : juce::Button(n), icon(i) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+        void paintButton(juce::Graphics& g, bool hot, bool) override { drawIcon(g, icon, getLocalBounds().toFloat().reduced(7.0f), getToggleState() ? cyan : hot ? ui::text : muted, 1.7f); }
+        const char* icon;
+    } cut { "cut", tx("Couper ou renommer ce son") }, word { "mic", tx("Mot magique") };
     bool playing = false, over = false, locked = false;
-    std::function<void()> onPlay, onDelete, onBind, onCut;
+    std::function<void()> onPlay, onDelete, onBind, onCut, onWord;
 };
 
 // The last tile of the soundboard: adds a file
@@ -1030,8 +1035,8 @@ struct AddTile : juce::Component
 
 struct BoardPage : juce::Component, juce::FileDragAndDropTarget
 {
-    BoardPage(vx::Soundboard& b, vx::Memory& mem, vx::Bed& bed, vx::Mixer& mixer, juce::PropertiesFile& p, std::function<double()> rateFn)
-        : board(b), props(p), rate(std::move(rateFn)), memory(mem), grab(mem, p), music(bed, mixer, p), testBtn(tx("Test micro 5 s")), stopBtn(tx("Tout arrêter"))
+    BoardPage(vx::Soundboard& b, vx::Memory& mem, vx::Bed& bed, vx::Mixer& mixer, vx::WordEar& e, juce::PropertiesFile& p, std::function<double()> rateFn)
+        : board(b), ear(e), props(p), rate(std::move(rateFn)), memory(mem), grab(mem, p), music(bed, mixer, p), testBtn(tx("Test micro 5 s")), stopBtn(tx("Tout arrêter"))
     {
         for (auto* p : { &readyBtn, &testBtn, &stopBtn, &voiceBtn, &sayBtn }) momentary(*p);
         grabKey = props.getIntValue("grabKey", 0);
@@ -1109,13 +1114,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
                 if (self == nullptr || i >= self->board.size()) return;
                 self->scissors = nullptr;
                 const int key = self->keys[(size_t) i];
-                const auto oldBind = self->bindKey(i), oldCut = cutKey(self->board.clip(i).file);
+                const auto oldBind = self->bindKey(i), oldCut = cutKey(self->board.clip(i).file), oldWord = wordOf(self->board.clip(i));
                 juce::String err;
                 const bool ok = self->board.recut(i, from, to, name, err);
                 self->props.removeValue(oldBind);
                 self->props.removeValue(oldCut);
                 if (key > 0) self->props.setValue(self->bindKey(i), key);
                 const auto& c = self->board.clip(i);
+                self->ear.move(oldWord, wordOf(c));
                 if (c.to > c.from) self->props.setValue(cutKey(c.file), juce::String(c.from, 3) + " " + juce::String(c.to, 3));
                 self->props.saveIfNeeded();
                 self->say(ok ? tx("Son enregistré : ") + c.name : err, !ok);
@@ -1127,6 +1133,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     static juce::String cutKey(const juce::File& f) { return "cut/" + f.getFileName(); }
+    static juce::String wordOf(const vx::Clip& c) { return "son/" + c.file.getFileName(); }
     static std::pair<double, double> cutOf(const juce::PropertiesFile& p, const juce::File& f)
     {
         const auto v = p.getValue(cutKey(f));
@@ -1313,11 +1320,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             p->onPlay = [this, i] { trigger(i); };
             p->onBind = [this, i] { startCapture(i); };
             p->onCut = [this, i] { openScissors(i); };
+            p->onWord = [this, i] { if (onMagic) onMagic(wordOf(board.clip(i)), board.clip(i).name); };
+            p->word.setToggleState(ear.has(wordOf(board.clip(i))), juce::dontSendNotification);
             juce::Component::SafePointer<BoardPage> self(this);
             p->onDelete = [this, i, self]
             {
                 props.removeValue(bindKey(i));
                 props.removeValue(cutKey(board.clip(i).file));
+                ear.drop(wordOf(board.clip(i)));
                 board.remove(i);
                 // Rebuild after this click handler returns: it belongs to the pad that rebuild deletes
                 juce::MessageManager::callAsync([self] { if (self != nullptr) self->rebuild(); });
@@ -1497,6 +1507,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     vx::Soundboard& board;
+    vx::WordEar& ear;
+    std::function<void(const juce::String&, const juce::String&)> onMagic;  // teach a word that plays this sound
     juce::PropertiesFile& props;
     std::function<double()> rate;
     std::vector<int> keys;
@@ -1579,10 +1591,10 @@ const ui::Explained& explained(int tab)
           { "Choisis « Son du jeu » ou « Ton micro ».", "Clique sur un réglage tout prêt : Entendre les pas, Bass boost…", "Bouge un curseur : à gauche les basses, à droite les aigus." },
           "« Désactivé » te rend le son normal tout de suite." },
         { 4, "Voix", "Change ta voix en direct : Discord et tes jeux entendent le personnage.",
-          { "Clique sur une voix.", "Écoute-toi dans la cabine d'essai.", "Donne-lui une touche pour l'allumer en jeu." },
+          { "Clique sur une voix.", "Écoute-toi dans la cabine d'essai.", "Donne-lui une touche ou un mot magique pour l'allumer en jeu." },
           "« Normal » te rend ta vraie voix." },
         { 3, "Soundboard", "Joue des sons dans ton micro : tes amis les entendent.",
-          { "Prends un son dans « Sons prêts », ou ajoute un fichier.", "Donne-lui une touche.", "Appuie dessus, même en jeu." },
+          { "Prends un son dans « Sons prêts », ou ajoute un fichier.", "Donne-lui une touche ou un mot magique.", "Appuie dessus ou dis-le, même en jeu." },
           "« Attrape ça » récupère les 30 dernières secondes de Discord." },
         { 2, "Sortie", "Dit à Visxeur quel micro et quel casque utiliser.",
           { "Choisis ton vrai micro et ton casque.", "Installe VB-CABLE d'un clic s'il manque.", "Dans Discord, prends « CABLE Output » comme micro." },
@@ -1623,6 +1635,8 @@ MainComponent::MainComponent()
     opts.filenameSuffix = ".settings";
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
+    ear = std::make_unique<vx::WordEar>(*props);
+    ear->onWord = [this](const juce::String& to) { wordSaid(to); };
     loadSettings();  // before the pages exist: they read their initial values from the mixer
     game = std::make_unique<ui::GameSound>(*props);
     levels = std::make_unique<vx::Levels>(props->getFile().getSiblingFile("volumes.txt").getFullPathName().toStdString());
@@ -1862,8 +1876,8 @@ void MainComponent::createPages()
     fxPage = std::make_unique<ui::FxPage>(mixer, board, take, [this] { return rate; });
     fxPage->onTuned = [this] { saveSettings(); createPages(); };
     outPage = std::make_unique<ui::OutPage>();
-    boardPage = std::make_unique<ui::BoardPage>(board, memory, bed, mixer, *props, [this] { return rate; });
-    voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *props, [this] { return rate; });
+    boardPage = std::make_unique<ui::BoardPage>(board, memory, bed, mixer, *ear, *props, [this] { return rate; });
+    voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *ear, *props, [this] { return rate; });
     voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || eqPage->isBound(code); };
     voicePage->onKeep = [this](std::shared_ptr<vx::Clip> c, const juce::String& name) { boardPage->add(*c, name); selectTab(3); };
     eqPage = std::make_unique<ui::EqPage>(mixer, *game, board, *props);
@@ -1929,6 +1943,7 @@ void MainComponent::createPages()
     boardPage->onLocked = locked;
     voicePage->onLocked = locked;
     fxPage->onLocked = locked;
+    boardPage->onMagic = voicePage->onMagic = [this](const juce::String& to, const juce::String& name) { openWord(to, name); };
 
     if (getWidth() > 0) resized();
     if (deviceManager.getCurrentDeviceTypeObject() != nullptr) { refreshDeviceLists(); routePcSound(false); }
@@ -2491,6 +2506,7 @@ MainComponent::~MainComponent()
     deviceManager.removeChangeListener(this);
     remoteView = nullptr;
     setupView = nullptr;
+    wordView = nullptr;
     remote = nullptr;
     backup = nullptr;
     account = nullptr;
@@ -2657,6 +2673,7 @@ void MainComponent::prepareToPlay(int samplesPerBlockExpected, double sampleRate
     capacity = juce::jmax(512, samplesPerBlockExpected);
     scratch.assign((size_t) capacity * 8, 0.0f);
     mixer.prepare(sampleRate);
+    ear->prepare(sampleRate);
 }
 
 // Audio thread: soundboard -> mixer -> output, monitor mix -> headphones (or into the output if same device)
@@ -2698,6 +2715,9 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
         float* outR = buf.getWritePointer(1, info.startSample + done);
         const float* in[2] { outL, outR };  // input samples arrive in the same buffer, read before written
         take.push(in, n);
+        bool open[2];
+        for (int s = 0; s < 2; ++s) open[s] = !mixer.strips[s].mute.load(std::memory_order_relaxed) && !mixer.strips[s].holdMute.load(std::memory_order_relaxed);
+        ear->push(in, open, n);  // a closed microphone hears no word either
         for (size_t s = 0; s < heard.size(); ++s)
         {
             const auto r = juce::FloatVectorOperations::findMinAndMax(in[s], n);
@@ -2754,6 +2774,7 @@ void MainComponent::resized()
     forumPage->setBounds(body);
     if (remoteView != nullptr) remoteView->setBounds(body);
     if (setupView != nullptr) setupView->setBounds(body);
+    if (wordView != nullptr) wordView->setBounds(body);
     phoneBtn.setBounds(body.withHeight(40).removeFromRight(150));
     setupBtn.setBounds(body.withHeight(40).removeFromRight(210));
     heading.setBounds(body.removeFromTop(36));
@@ -2768,6 +2789,7 @@ void MainComponent::selectTab(int index)
 {
     currentTab = index;
     remoteView = nullptr;
+    wordView = nullptr;
     setupView = nullptr;  // the first time it comes back by itself, until the player closes it
     phoneBtn.setVisible(index == 3 || index == 4);
     setupBtn.setVisible(index == 2);
@@ -2930,6 +2952,33 @@ void MainComponent::openRemote()
     resized();
 }
 
+// ---------------------------------------------------------------- "Mot magique" (WordView.h)
+
+void MainComponent::openWord(const juce::String& to, const juce::String& name)
+{
+    if (barred) return;
+    wordView = std::make_unique<ui::WordView>(*ear, board, to, name);
+    wordView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        juce::MessageManager::callAsync([self]
+        {
+            if (self == nullptr) return;
+            self->wordView = nullptr;
+            self->boardPage->rebuild();
+            self->voicePage->sync();
+        });
+    };
+    addAndMakeVisible(*wordView);
+    resized();
+}
+
+void MainComponent::wordSaid(const juce::String& to)
+{
+    if (barred) return;
+    for (int i = 0; i < board.size(); ++i) if (ui::BoardPage::wordOf(board.clip(i)) == to) return boardPage->trigger(i);
+    for (int i = 0; i < (int) ui::faces().size(); ++i) if (ui::VoicePage::wordOf(i) == to) return voicePage->flip(i);
+}
+
 // The first steps: by themselves for a new player, then from the Sortie page
 void MainComponent::openSetup()
 {
@@ -3025,6 +3074,7 @@ void MainComponent::find()
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
     add(tx("Attrape ça"), "Soundboard", tx("discord ami enregistrer dernières secondes"), "clip", [this] { selectTab(3); });
+    add(tx("Mot magique"), "Soundboard", tx("dire un mot parler commande vocale sans touche"), "mic", [this] { selectTab(3); });
     add(tx("Télécommande sur ton téléphone"), "Soundboard", tx("qr code wifi iphone android sons voix micro à distance"), "phone", [this] { openRemote(); });
     add(tx("Bass boost"), tx("Égaliseur"), tx("basses jeu casque"), "bass", [this] { selectTab(6); });
     add(tx("Entendre les pas"), tx("Égaliseur"), tx("bruits de pas ennemis jeu rust valorant cs2"), "bass", [this] { selectTab(6); });

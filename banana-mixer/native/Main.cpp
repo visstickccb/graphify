@@ -2,6 +2,7 @@
 #include "English.h"
 #include "BinaryData.h"
 #include "Platform.h"
+#include "tests/words_test.h"
 
 class VisxeurApplication : public juce::JUCEApplication
 {
@@ -57,6 +58,17 @@ public:
             return;
         }
         const auto words = getCommandLineParameterArray();
+        if (const int at = words.indexOf("--words-test"); at >= 0)  // the build machine: real voices, and the word of one of them recognised (tests/words_test.h)
+        {
+            juce::MemoryBlock voices;
+            juce::File::getCurrentWorkingDirectory().getChildFile(words[at + 1]).loadFileAsData(voices);
+            std::string said;
+            const bool ok = wordsTest(BinaryData::mots_bin, (size_t) BinaryData::mots_binSize, voices.getData(), voices.getSize(), said);
+            juce::File::getCurrentWorkingDirectory().getChildFile("words-test.txt").replaceWithText(said);
+            setApplicationReturnValue(ok ? 0 : 1);
+            quit();
+            return;
+        }
         if (const int at = words.indexOf("--media-test"); at >= 0)  // the build machine: Windows gives the sound of each file, a note of 440 Hz, and it becomes a sound of the soundboard
         {
             juce::StringArray lines;
