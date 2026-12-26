@@ -1635,7 +1635,12 @@ MainComponent::MainComponent()
     opts.filenameSuffix = ".settings";
     opts.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<juce::PropertiesFile>(opts);
-    ear = std::make_unique<vx::WordEar>(*props);
+    ear = std::make_unique<vx::WordEar>(*props, [](double fs) -> vx::WordEar::Clean  // its own: the words stay the same whatever the effects are set to, and a keyboard is no word
+    {
+        auto d = std::make_shared<vx::Denoise>();
+        d->prepare(fs);
+        return [d](float v) { return (float) d->process(v, 1.0); };
+    });
     ear->onWord = [this](const juce::String& to) { wordSaid(to); };
     loadSettings();  // before the pages exist: they read their initial values from the mixer
     game = std::make_unique<ui::GameSound>(*props);
@@ -2958,7 +2963,7 @@ void MainComponent::openWord(const juce::String& to, const juce::String& name)
 {
     if (barred) return;
     wordView = nullptr;  // before the new one: on its way out it lets go of the ear
-    wordView = std::make_unique<ui::WordView>(*ear, board, to, name);
+    wordView = std::make_unique<ui::WordView>(*ear, [this](bool good) { board.blip(good); }, to, name);
     wordView->onClose = [self = juce::Component::SafePointer<MainComponent>(this)]
     {
         juce::MessageManager::callAsync([self]

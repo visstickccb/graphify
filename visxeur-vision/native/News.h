@@ -11,7 +11,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -338,6 +338,26 @@ private:
                 if (k == 0) { g.setFont(font(14.0f, true)); g.drawText("Saturation", r, juce::Justification::centredLeft, false); }
                 else g.fillRoundedRectangle(r.withWidth(r.getWidth() * (k == 1 ? 0.6f : 0.42f)).withSizeKeepingCentre(r.getWidth() * (k == 1 ? 0.6f : 0.42f), 8.0f), 4.0f);
             }
+        }
+        else if (i == word)  // a word said three times, then it does the job
+        {
+            const auto c = a.getCentre().translated(0.0f, -16.0f);
+            const float R = juce::jmin(62.0f, a.getHeight() * 0.27f), pulse = 0.5f + 0.5f * std::sin((float) t * 7.0f), loud = (t > 0.4 && t < 2.6 ? pulse : 0.0f) * out;
+            const auto disc = juce::Rectangle<float>(2.0f * R, 2.0f * R).withCentre(c);
+            g.setColour(cyan.withAlpha(0.14f));
+            g.fillEllipse(disc.expanded(6.0f + 18.0f * loud));
+            g.setColour(cardTop);
+            g.fillEllipse(disc);
+            drawIcon(g, "mic", disc.withSizeKeepingCentre(R * 0.8f, R * 0.8f), cyan, 1.8f);
+            for (int k = 0; k < 3; ++k)
+            {
+                juce::Path arc;
+                const float from = (float) k * juce::MathConstants<float>::twoPi / 3.0f;
+                arc.addCentredArc(c.x, c.y, R - 4.0f, R - 4.0f, 0.0f, from + 0.1f, from + juce::MathConstants<float>::twoPi / 3.0f - 0.1f, true);
+                g.setColour(juce::Colours::white.withAlpha(0.1f).interpolatedWith(cyan, ease((t - 0.8 - 0.7 * k) / 0.2) * out));
+                g.strokePath(arc, juce::PathStrokeType(5.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            }
+            badge(g, { c.x, disc.getBottom() + 34.0f }, tx("Clip sauvé"), cyan, ease((t - 3.0) / 0.25) * out);
         }
         else if (i == rated)  // the score climbs as things are put right
             drawScore(g, a.withSizeKeepingCentre(a.getHeight() - 64.0f, a.getHeight() - 64.0f), 46.0f + 54.0f * ease((t - 0.7) / 0.8) * 0.45f * out + 54.0f * ease((t - 1.9) / 0.9) * 0.55f * out);

@@ -1,6 +1,7 @@
 #pragma once
 #include "ClipEditor.h"
 #include "Wheel.h"
+#include "WordView.h"
 
 namespace ui
 {
@@ -154,7 +155,7 @@ struct NoClips : juce::Component
 // "Clips" tab: the recorder and its settings on the left, the saved clips on the right
 struct ClipsPage : juce::Component
 {
-    explicit ClipsPage(juce::PropertiesFile& p) : props(p)
+    explicit ClipsPage(juce::PropertiesFile& p) : ear(p, {}, vv::micReader), props(p)
     {
         s.seconds = juce::jlimit(15, kLongest, props.getIntValue("clipSeconds", 30));
         s.height = props.getIntValue("clipHeight", 1080) > 720 ? 1080 : 720;
@@ -180,6 +181,9 @@ struct ClipsPage : juce::Component
         mic.onClick = [this] { s.mic = mic.getToggleState(); changed(); };
         momentary(save);
         save.onClick = [this] { if (onSave) onSave(); };
+        momentary(word);
+        word.setToggleState(ear.has("clip"), juce::dontSendNotification);
+        word.onClick = [this] { openWord(); };
         momentary(folder);
         folder.onClick = [] { dir().createDirectory(); dir().revealToUser(); };
         screens.lit = [this](const juce::String& d) { return d == device; };
@@ -187,7 +191,7 @@ struct ClipsPage : juce::Component
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(6);
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &folder, &view, &none })
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &on, &state, &length, &quality, &rate, &automatic, &heard, &gameOnly, &mic, &screens, &save, &word, &folder, &view, &none })
             addAndMakeVisible(c);
         styleLabel(heard, 12.0f, muted, false, juce::Justification::topLeft);
         heard.setMinimumHorizontalScale(1.0f);
@@ -378,6 +382,20 @@ struct ClipsPage : juce::Component
         paintCard(g, right.toFloat());
     }
 
+    // The word that keeps the clip, over the whole page as well
+    void openWord()
+    {
+        wordView = std::make_unique<WordView>(ear, [](bool good) { chime(good ? vv::Chime::on : vv::Chime::off); }, "clip", tx("le clip"));
+        wordView->onClose = [self = juce::Component::SafePointer<ClipsPage>(this)]
+        {
+            juce::MessageManager::callAsync([self] { if (self != nullptr) self->closeWord(); });
+        };
+        addAndMakeVisible(*wordView);
+        wordView->setBounds(getLocalBounds());
+    }
+    void closeWord() { wordView = nullptr; word.setToggleState(ear.has("clip"), juce::dontSendNotification); }
+    void visibilityChanged() override { if (!isVisible()) closeWord(); }
+
     // The editor, over the whole page
     void edit(std::unique_ptr<ClipEditor> e)
     {
@@ -392,6 +410,7 @@ struct ClipsPage : juce::Component
     {
         auto r = getLocalBounds();
         if (editor != nullptr) editor->setBounds(r);
+        if (wordView != nullptr) wordView->setBounds(r);
         heading.setBounds(r.removeFromTop(36));
         sub.setBounds(r.removeFromTop(22));
         r.removeFromTop(18);
@@ -401,7 +420,9 @@ struct ClipsPage : juce::Component
         auto l = left.reduced(20, 14);
         on.setBounds(l.removeFromTop(34));
         state.setBounds(l.removeFromTop(52));
-        save.setBounds(l.removeFromBottom(46).expanded(3, 0));
+        auto foot = l.removeFromBottom(46).expanded(3, 0);
+        word.setBounds(foot.removeFromRight(juce::jmin(134, foot.getWidth() * 2 / 5)));
+        save.setBounds(foot);
         l.removeFromBottom(8);
         for (auto* c : { &length, &quality, &rate }) { c->setBounds(l.removeFromTop(36)); l.removeFromTop(6); }
         automatic.setBounds(l.removeFromTop(36));
@@ -428,6 +449,8 @@ struct ClipsPage : juce::Component
     Switch on { tx("Enregistrement des clips") }, gameOnly { tx("Seulement en plein écran") }, mic { tx("Micro") };
     Pill save { tx("Sauver le clip"), Pill::Look::grad };
     std::function<void()> onChange, onSave, onLongest;
+    vx::WordEar ear;                      // it only listens while the clips record, and only once a word was taught
+    std::unique_ptr<WordView> wordView;
     std::function<void(const juce::File&)> onRename, onShare, onEdit;
     std::function<void(const juce::File&, bool vertical)> onReel;
 
@@ -440,7 +463,7 @@ private:
     Choice quality { tx("Qualité"), { "720p", "1080p" }, [this](int i) { s.height = i ? 1080 : 720; changed(); } };
     Choice rate { tx("Images"), { "30 FPS", "60 FPS" }, [this](int i) { s.fps = i ? 60 : 30; changed(); } };
     ScreenMap screens;
-    Pill folder { tx("Ouvrir le dossier") };
+    Pill folder { tx("Ouvrir le dossier") }, word { tx("Mot magique"), Pill::Look::chan };
     Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<ClipTile>> tiles;

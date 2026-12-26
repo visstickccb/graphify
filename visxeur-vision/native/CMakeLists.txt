@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurVision VERSION 1.19.1)
+project(VisxeurVision VERSION 1.20.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -23,7 +23,7 @@ set(VISXEUR ${CMAKE_CURRENT_SOURCE_DIR}/../../banana-mixer/native)
 # Who made it and what it is, in the file's own properties: a program that says nothing of itself looks suspicious, to Windows too
 juce_add_gui_app(VisxeurVision PRODUCT_NAME "VX Optic" COMPANY_NAME "Visxeur" COMPANY_COPYRIGHT "Visxeur" COMPANY_WEBSITE "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger"
     DESCRIPTION "VX Optic - filtre de couleurs pour les jeux" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
-juce_add_binary_data(VisionData SOURCES assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
+juce_add_binary_data(VisionData SOURCES ${VISXEUR}/assets/mots.bin assets/logo.png assets/rust_nuit.jpg assets/rust_jour.jpg assets/rust_tunnel.jpg)
 target_sources(VisxeurVision PRIVATE Main.cpp MainComponent.cpp Checkup.cpp Display.cpp DriverColour.cpp Clips.cpp FpsMeter.cpp Live.cpp Macros.cpp Ping.cpp Pointer.cpp Tuning.cpp Wheel.cpp CrossDisplay.cpp ${VISXEUR}/Bubble.cpp ${VISXEUR}/Crash.cpp)
 target_include_directories(VisxeurVision PRIVATE ${VISXEUR})
 target_compile_definitions(VisxeurVision PRIVATE

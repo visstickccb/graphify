@@ -5,6 +5,7 @@
 #include "Live.h"
 #include "PointerPage.h"
 #include "Tuning.h"
+#include "WordTest.h"
 
 class VisionApplication : public juce::JUCEApplication
 {
@@ -85,6 +86,16 @@ public:
             quit();
             return;
         }
+        if (const auto args = juce::StringArray::fromTokens(commandLine, true); args.contains("--word-test"))  // again: the word that keeps the clip, through a real microphone
+        {
+            wordTest = std::make_unique<WordTest>(juce::File::getCurrentWorkingDirectory().getChildFile(args[args.indexOf("--word-test") + 1].unquoted()), [this](const juce::String& report)
+            {
+                juce::File::getCurrentWorkingDirectory().getChildFile("word-test.txt").replaceWithText(report);
+                setApplicationReturnValue(report.contains("FAILED") ? 1 : 0);
+                quit();
+            });
+            return;
+        }
         if (commandLine.contains("--crash-test"))  // again: dies on purpose, its report must name this very function (tests/crash.py)
         {
             vx::Account::installCrashHandler();
@@ -97,7 +108,7 @@ public:
         if (commandLine.contains("--fluid-test")) dynamic_cast<MainComponent*>(window->getContentComponent())->playAlone();
     }
 
-    void shutdown() override { window = nullptr; }  // MainComponent's destructor takes the filter off the screen
+    void shutdown() override { wordTest = nullptr; window = nullptr; }  // MainComponent's destructor takes the filter off the screen
     void systemRequestedQuit() override { quit(); }
 
     void anotherInstanceStarted(const juce::String&) override
@@ -155,6 +166,7 @@ private:
     };
 
     std::unique_ptr<MainWindow> window;
+    std::unique_ptr<WordTest> wordTest;
 };
 
 START_JUCE_APPLICATION(VisionApplication)

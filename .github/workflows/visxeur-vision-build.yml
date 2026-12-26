@@ -246,6 +246,14 @@ jobs:
           visxeur-vision\native\tests\memory.ps1 -Exe (Resolve-Path last\VXOptic.exe).Path -Name $last
           visxeur-vision\native\tests\memory.ps1 -Exe $exe.FullName -Name new
           Get-Content memory-test.txt
+      # Real voices through a virtual sound card, into the microphone the app opens: the word that keeps the clip is taught, then recognised
+      - name: Word test
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          visxeur-vision\native\tests\word.ps1 $exe.FullName
       # A robot that clicks, drags and types anywhere in the app, as no player would: it must neither die nor freeze
       - name: Robot
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}

@@ -1,18 +1,21 @@
 #pragma once
 #include "BinaryData.h"
 #include "Icons.h"
-#include "Soundboard.h"
 #include "Words.h"
 
 namespace vx
 {
-// Listens to the microphone for the player's own words (Words.h). Nothing runs while there is none, and no sound is ever kept
+// Listens to the microphone for the player's own words (Words.h). Nothing runs while there is none, and no sound is ever kept.
+// Both apps have one: Visxeur Audio gives it the sound its mixer already has (push), VX Optic lets it read the microphone (source)
 class WordEar : private juce::Thread
 {
 public:
-    struct Word { juce::String to; words::Print print; };  // to: "son/<file name>" or "voix/<id>"
+    struct Word { juce::String to; words::Print print; };  // to: "son/<file name>", "voix/<id>" or "clip"
+    using Clean = std::function<float(float)>;             // a noise remover, made anew for each sample rate
+    using Source = std::function<void(std::vector<float>&)>;  // what came since the last call, at 48 kHz; made, used and let go on this thread
 
-    explicit WordEar(juce::PropertiesFile& p) : juce::Thread("Words"), props(p)
+    WordEar(juce::PropertiesFile& p, std::function<Clean(double)> cleaner, std::function<Source()> source = {})
+        : juce::Thread("Words"), props(p), makeClean(std::move(cleaner)), makeSource(std::move(source))
     {
         good = net.load(BinaryData::mots_bin, (size_t) BinaryData::mots_binSize);
         jassert(good);
@@ -53,7 +56,9 @@ public:
     {
         if (const int i = find(from); i >= 0 && from != to) { const auto p = known[(size_t) i].print; drop(from); set(to, p); }
     }
-    void learn(bool yes) { learning = yes; wake(); }
+    void look(bool yes) { looked = yes; learning = learning && yes; wake(); }  // the page is there: it wants to hear everything
+    void learn(bool yes) { learning = yes; }
+    void rest(bool yes) { resting = yes; wake(); }  // no use for the words right now: the microphone is let go
     // Which word it is, -1: none
     int which(const words::Print& p, float limit = words::kFire) const
     {
@@ -85,7 +90,7 @@ private:
     }
     void wake()
     {
-        const bool want = good && (learning || !known.empty());
+        const bool want = good && (looked || (!known.empty() && !resting));
         if (want && !isThreadRunning()) { fifo.reset(); startThread(juce::Thread::Priority::low); }
         on = want;
         if (!want) stopThread(3000);
@@ -93,7 +98,8 @@ private:
 
     void run() override
     {
-        auto clean = std::make_unique<Denoise>();  // its own: the words stay the same whatever the effects are set to, and a keyboard is no word
+        Clean clean;
+        const auto source = makeSource ? makeSource() : Source();
         words::Down down;
         words::Cutter cut;
         words::Doze doze;
@@ -107,11 +113,14 @@ private:
         while (!threadShouldExit())
         {
             wait(25);
-            if (const double now = rate; now != fs) { fs = now; clean->prepare(fs); down.prepare(fs); cut.clear(); }
+            if (const double now = rate; now != fs) { fs = now; if (makeClean) clean = makeClean(fs); down.prepare(fs); cut.clear(); }
             x.clear();
-            fifo.read(fifo.getNumReady()).forEach([&](int at) { x.push_back(ring[(size_t) at]); });
-            for (float v : x) holdPeak(level, std::abs(v));
-            doze.push(x, [&](float v) { down.push(clean->process(v, 1.0), [&](float y) { cut.push(&y, 1); }); });
+            if (source) source(x);
+            else fifo.read(fifo.getNumReady()).forEach([&](int at) { x.push_back(ring[(size_t) at]); });
+            float top = level;
+            for (float v : x) top = juce::jmax(top, std::abs(v));
+            level = top;
+            doze.push(x, [&](float v) { down.push(clean ? clean(v) : v, [&](float y) { cut.push(&y, 1); }); });
         }
     }
     void said(const words::Print& p)
@@ -126,6 +135,9 @@ private:
     bool good = false;
     std::vector<Word> known;
     std::atomic<bool> on { false }, learning { false };
+    const std::function<Clean(double)> makeClean;
+    const std::function<Source()> makeSource;
+    bool looked = false, resting = makeSource != nullptr;  // a microphone of its own is only opened once the app says so
     std::atomic<double> rate { 48000.0 };
     juce::AbstractFifo fifo { 1 << 16 };
     std::vector<float> ring = std::vector<float>(1 << 16);
@@ -135,10 +147,10 @@ private:
 
 namespace ui
 {
-// "Mot magique": over the page, a word said three times, and from then on it plays this sound or puts this voice on
+// "Mot magique": over the page, a word said three times, and from then on it plays this sound, puts this voice on or keeps the clip
 struct WordView : juce::Component, private juce::Timer
 {
-    WordView(vx::WordEar& e, vx::Soundboard& b, const juce::String& target, const juce::String& targetName) : ear(e), board(b), to(target), name(targetName)
+    WordView(vx::WordEar& e, std::function<void(bool)> blipper, const juce::String& target, const juce::String& targetName) : ear(e), blip(std::move(blipper)), to(target), name(targetName)
     {
         for (auto* p : { &back, &other, &drop }) { momentary(*p); addAndMakeVisible(p); }
         back.onClick = [this] { if (onClose) onClose(); };
@@ -147,14 +159,15 @@ struct WordView : juce::Component, private juce::Timer
         styleLabel(title, 20.0f, text, true);
         title.setText(tx("Mot magique"), juce::dontSendNotification);
         styleLabel(sub, 13.0f, muted);
-        sub.setText(tx("Dis un mot, et ça part. Ni touche, ni internet : tout reste sur ton PC."), juce::dontSendNotification);
+        sub.setText(clip ? tx("Dis un mot, et le clip est sauvé. Ni touche, ni internet : tout reste sur ton PC.") : tx("Dis un mot, et ça part. Ni touche, ni internet : tout reste sur ton PC."), juce::dontSendNotification);
         addAndMakeVisible(title);
         addAndMakeVisible(sub);
         ear.onSaid = [this](const vx::words::Print& p, int which) { learning ? take(p, which) : tried(which); };
         learn(!ear.has(to));
+        ear.look(true);
         startTimerHz(30);
     }
-    ~WordView() override { ear.onSaid = nullptr; ear.learn(false); }
+    ~WordView() override { ear.onSaid = nullptr; ear.look(false); }
 
     void paint(juce::Graphics& g) override
     {
@@ -184,14 +197,15 @@ struct WordView : juce::Component, private juce::Timer
         g.setColour(text);
         g.setFont(font(25.0f, true));
         const auto quoted = tx("« ") + name + tx(" »");
-        g.drawText(!learning ? tx("Dis ton mot : ") + quoted + (to.startsWith("voix/") ? tx(" se met") : tx(" part")) : takes.empty() ? tx("Dis ton mot pour ") + quoted : takes.size() == 1 ? tx("Encore deux fois, pareil") : tx("Une dernière fois"),
+        g.drawText(!learning ? tx("Dis ton mot : ") + quoted + (clip ? tx(" est sauvé") : to.startsWith("voix/") ? tx(" se met") : tx(" part")) : takes.empty() ? tx("Dis ton mot pour ") + quoted : takes.size() == 1 ? tx("Encore deux fois, pareil") : tx("Une dernière fois"),
                    words.removeFromTop(34.0f), juce::Justification::centred, true);
         const bool bad = silent || trouble;
         g.setColour(bad ? hot : muted);
         g.setFont(font(15.0f));
-        g.drawFittedText(silent ? tx("Je n'ai rien entendu : ton micro est coupé ou éteint. Regarde l'onglet Sortie.")
+        g.drawFittedText(silent ? (clip ? tx("Je n'ai rien entendu : ton micro est coupé, ou ce n'est pas celui choisi dans Windows.") : tx("Je n'ai rien entendu : ton micro est coupé ou éteint. Regarde l'onglet Sortie."))
                          : note.isNotEmpty() ? note
                          : learning ? tx("Le mieux : deux syllabes ou plus, et pas un mot que tu dis tout le temps. Exemples : « abracadabra », « surprise ».")
+                         : clip     ? tx("Dis-le seul, avec un petit silence avant et après, pendant que les clips enregistrent.")
                                     : tx("Dis-le seul, avec un petit silence avant et après. Le redire l'arrête."),
                          words.removeFromTop(44.0f).toNearestInt(), juce::Justification::centredTop, 2, 1.0f);
     }
@@ -222,7 +236,7 @@ private:
         drop.setVisible(!yes);
         repaint();
     }
-    void tell(const juce::String& t, bool bad) { note = t; trouble = bad; board.blip(!bad); repaint(); }
+    void tell(const juce::String& t, bool bad) { note = t; trouble = bad; if (blip) blip(!bad); repaint(); }
 
     // One more take. It has to be the same word as before, and not the word of something else
     void take(const vx::words::Print& p, int which)
@@ -256,6 +270,7 @@ private:
 
     void timerCallback() override
     {
+        if (!isShowing()) { if (onClose) onClose(); return; }  // minimised: nobody is there to teach a word, the microphone is let go
         const float in = ear.level.exchange(0.0f);
         heardAt = in > 0.0005f ? juce::Time::getMillisecondCounter() : heardAt;
         const bool quiet = juce::Time::getMillisecondCounter() - heardAt > 4000;
@@ -267,8 +282,9 @@ private:
     }
 
     vx::WordEar& ear;
-    vx::Soundboard& board;
+    const std::function<void(bool)> blip;
     const juce::String to, name;
+    const bool clip = to == "clip";
     std::vector<vx::words::Print> takes;
     bool learning = true, silent = false, trouble = false;
     int missed = 0;

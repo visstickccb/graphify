@@ -2,6 +2,21 @@
 #include "../Words.h"
 #include <string>
 
+// The recording k of words.ul (mu-law, 16 kHz, one second) at another rate, between two silences
+inline std::vector<float> voiceOf(const void* voices, int k, double fs)
+{
+    const auto* at = (const signed char*) voices + k * 16000;
+    const auto sample = [&](int i) { const float m = i < 0 || i >= 16000 ? 0.0f : (float) at[i] / 127.0f; return (m < 0 ? -1.0f : 1.0f) * (std::exp(std::abs(m) * std::log(256.0f)) - 1.0f) / 255.0f; };
+    std::vector<float> x((size_t) (1.8 * fs));
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        const double t = (double) i * vx::words::kRate / fs - 4800.0, whole = std::floor(t);
+        const float a = sample((int) whole), b = sample((int) whole + 1);
+        x[i] = a + (float) (t - whole) * (b - a);
+    }
+    return x;
+}
+
 inline bool wordsTest(const void* model, size_t modelSize, const void* voices, size_t voicesSize, std::string& said)
 {
     using namespace vx::words;
@@ -21,14 +36,7 @@ inline bool wordsTest(const void* model, size_t modelSize, const void* voices, s
             Down down;
             down.prepare(fs);
             cut.said = [&](const Picture& p) { got.push_back(net.of(p)); };
-            const auto* at = (const signed char*) voices + k * 16000;
-            const auto sample = [&](int i) { const float m = i < 0 || i >= 16000 ? 0.0f : (float) at[i] / 127.0f; return (m < 0 ? -1.0f : 1.0f) * (std::exp(std::abs(m) * std::log(256.0f)) - 1.0f) / 255.0f; };
-            for (int i = 0; i < (int) (1.8 * fs); ++i)  // the recording between two silences
-            {
-                const double t = (double) i * kRate / fs - 4800.0, whole = std::floor(t);
-                const float a = sample((int) whole), b = sample((int) whole + 1);
-                down.push(a + (float) (t - whole) * (b - a), [&](float y) { cut.push(&y, 1); });
-            }
+            for (float v : voiceOf(voices, k, fs)) down.push(v, [&](float y) { cut.push(&y, 1); });
             if (got.size() != 1) { said += " cut in " + std::to_string(got.size()); ok = false; continue; }
             if (k < 3) { for (size_t i = 0; i < known.size(); ++i) known[i] += got[0][i]; }
             if (k == 2) { float len = 0.0f; for (float v : known) len += v * v; for (auto& v : known) v /= std::sqrt(len); }

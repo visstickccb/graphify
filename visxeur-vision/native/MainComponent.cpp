@@ -860,6 +860,7 @@ MainComponent::MainComponent()
     clipsPage = std::make_unique<ui::ClipsPage>(*props);
     clipsPage->onChange = [this] { recorderFailed = {}; updateRecorder(); };
     clipsPage->onSave = [this] { saveClip(); };
+    clipsPage->ear.onWord = [this](const juce::String&) { if (clipsPage->wordView == nullptr) saveClip(); };
     clipsPage->onLongest = [this] { askPremium(tx("Les clips de 3 minutes sont réservés aux Boosters et au Premium."), 1); };
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
@@ -1411,9 +1412,9 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } },
             { ui::NewsPage::perGame, tx("Tes jeux, réglés une fois"), tx("Donne à chaque jeu son filtre, son réticule et sa résolution. Tu le lances : tout se met en place. Tu le fermes : tout revient."), tx("Voir mes jeux"), [this] { selectTab(10); } },
-            { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } },
-            { ui::NewsPage::finder, tx("Tout trouver"), tx("Appuie sur Ctrl + K et écris ce que tu cherches : un réglage, un profil, une page. Entrée, et tu y es."), tx("Essayer"), [this] { find(); } } }
+            { ui::NewsPage::rated, tx("Bilan du PC"), tx("Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic."), tx("Noter mon PC"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCheck); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1715,6 +1716,7 @@ void MainComponent::updateRecorder()
     {
         if (recorder.isRunning() || recording.seconds > 0) recorder.stop();
         recording.seconds = 0;
+        p.ear.rest(true);
         p.save.setEnabled(false);
         p.say(fpsQuit != nullptr ? tx("En pause pendant le test FPS.") : tx("Arrêté : rien n'est capturé."), false);
         return;
@@ -1738,6 +1740,7 @@ void MainComponent::updateRecorder()
     }
     const bool wait = p.gameOnly.getToggleState() && vv::fullScreenGame().isEmpty();
     recorder.setPaused(wait);
+    p.ear.rest(wait || !recorder.isRunning());
     // A shout or a fight: five more seconds, then the clip is kept; the next one starts where it ends
     const auto now = juce::Time::getMillisecondCounter();
     if (recorder.heard() && autoAt == 0 && now >= autoFree) autoAt = now + 5000;
@@ -2919,6 +2922,7 @@ void MainComponent::find()
         if (b->tab >= 0) add(tx(ui::explained(b->tab).title), tx("Page"), tx(ui::explained(b->tab).what), b->icon.toRawUTF8(), [this, t = b->tab] { selectTab(t); });
     using P = ui::PerformancePage;
     auto side = [this](int which) { return [this, which] { selectTab(4); performancePage->show(which); }; };
+    add(tx("Mot magique"), "Clips", tx("voix micro parler dire mot sauver le clip"), "mic", [this] { selectTab(6); clipsPage->openWord(); });
     add(tx("Tout optimiser"), "Performance", tx("PC Windows rapide fps lag gain"), "gauge", side(P::pc));
     add(tx("Bilan du PC"), "Performance", tx("note score lent rame mémoire disque pilote xmp hz"), "bolt", side(P::itsCheck));
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });

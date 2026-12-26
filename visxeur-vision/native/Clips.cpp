@@ -220,6 +220,7 @@ struct Tap
 {
     explicit Tap(bool microphone) : mic(microphone) {}
     const bool mic;
+    bool silence = false;  // hand over the silences too
     ComPtr<IMMDeviceEnumerator> all;
     ComPtr<IAudioClient> client;
     ComPtr<IAudioCaptureClient> capture;
@@ -269,13 +270,30 @@ struct Tap
             const auto hr = capture->GetBuffer(&data, &frames, &flags, nullptr, &at);
             if (FAILED(hr)) { capture.Reset(); return; }  // unplugged: opened again within 2 s
             if (hr == AUDCLNT_S_BUFFER_EMPTY || frames == 0) return;
-            if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) == 0)
+            if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0) { if (silence) push({ (int64_t) at, std::make_shared<std::vector<int16_t>>(frames * 2) }); }  // what is in there means nothing
+            else
                 push({ (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) != 0 ? now() : (int64_t) at,
                        std::make_shared<std::vector<int16_t>>((int16_t*) data, (int16_t*) data + frames * 2) });
             capture->ReleaseBuffer(frames);
         }
     }
 };
+
+std::function<void(std::vector<float>&)> micReader()
+{
+    struct Com
+    {
+        const bool ok = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+        ~Com() { if (ok) CoUninitialize(); }
+    };
+    struct Mic : Com { Tap tap { true }; };
+    auto m = std::make_shared<Mic>();
+    m->tap.silence = true;  // a word ends with one
+    return [m](std::vector<float>& x)
+    {
+        m->tap.read([&](Sound s) { for (size_t i = 1; i < s.pcm->size(); i += 2) x.push_back((float) ((*s.pcm)[i - 1] + (*s.pcm)[i]) / 65536.0f); });
+    };
+}
 
 // ---------------------------------------------------------------- Screen
 
@@ -1757,6 +1775,17 @@ bool ClipPlayer::isPlaying() const { return impl->playing; }
 double ClipPlayer::position() const { return impl->startedAt + (juce::Time::getMillisecondCounterHiRes() - impl->started) / 1000; }
 juce::Image videoThumbnail(const juce::File&) { return {}; }
 void savedSound() {}
+// On Linux builds, for testing only: the microphone is what is added at the end of the file VXOPTIC_MIC (16 bits, one voice)
+std::function<void(std::vector<float>&)> micReader()
+{
+    auto in = std::make_shared<juce::FileInputStream>(juce::File(juce::SystemStats::getEnvironmentVariable("VXOPTIC_MIC", "/none")));
+    return [in](std::vector<float>& x)
+    {
+        int16_t b[8192];
+        const int n = in->openedOk() ? in->read(b, sizeof(b)) / 2 : 0;
+        for (int i = 0; i < n; ++i) x.push_back((float) b[i] / 32768.0f);
+    };
+}
 // On Linux builds, for testing only: each sound is added to the folder VXOPTIC_SOUNDS, named by its time
 void playWav(const std::vector<char>* wav)
 {
