@@ -1,6 +1,7 @@
 # Build machine, trial builds only: Counter-Strike 2 tells a round to VX Optic, the way the real game does (Game State Integration).
 # The screen is really recorded (Windows' own encoder: no graphics card here): three kills keep a clip, the death opens the replay, the next round closes it
 param([string]$Exe)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices;
 public static class O {
@@ -31,6 +32,11 @@ $env:VXOPTIC_SOFT_VIDEO = "1"
 $app = Start-Process $Exe -PassThru
 $file = "$cfg\gamestate_integration_vxoptic.cfg"
 $wrote = Until 30 { Test-Path $file }; Start-Sleep 14
+# What the Clips page says of the recording
+$app.Refresh(); $ui = [Windows.Automation.AutomationElement]; $all = { @($ui::FromHandle($app.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) }
+$tab = & $all | Where-Object { $_.Current.Name -eq 'Clips' } | Select-Object -First 1
+foreach ($way in [Windows.Automation.InvokePattern], [Windows.Automation.SelectionItemPattern], [Windows.Automation.TogglePattern]) { $p = $null; if ($tab -and $tab.TryGetCurrentPattern($way::Pattern, [ref]$p)) { if ($way -eq [Windows.Automation.InvokePattern]) { $p.Invoke() } elseif ($way -eq [Windows.Automation.TogglePattern]) { $p.Toggle() } else { $p.Select() }; break } }
+Start-Sleep 2; "cs2, clips page: $((& $all | ForEach-Object { $_.Current.Name } | Where-Object { $_.Length -gt 18 }) -join ' | ')"
 $text = "$(Get-Content -Raw $file -ErrorAction SilentlyContinue)"
 $uri = [regex]::Match($text, '"uri"\s+"([^"]+)"').Groups[1].Value; $key = [regex]::Match($text, '"token"\s+"([^"]+)"').Groups[1].Value
 function Say($health, $kills, $who = '1', $token = $key) {
@@ -39,6 +45,7 @@ function Say($health, $kills, $who = '1', $token = $key) {
   try { (Invoke-WebRequest $uri -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 3 -UseBasicParsing).StatusCode } catch { "none ($($_.Exception.Message))" } }
 $answer = Say 100 0
 Say 100 9 '1' 'wrong' | Out-Null
+try { Invoke-WebRequest $uri -Method Post -Body ('[' * 60000) -TimeoutSec 3 -UseBasicParsing | Out-Null } catch {}  # what any web page could send: it closed the app once
 $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalMilliseconds; $w = [Diagnostics.Stopwatch]::StartNew(); 1..60 | ForEach-Object { Say (100 - $_ % 5) 0 | Out-Null }
 $each = [Math]::Round($w.ElapsedMilliseconds / 60, 1); $app.Refresh(); $cost = [Math]::Round(($app.TotalProcessorTime.TotalMilliseconds - $cpu) / 60, 1)
 1..3 | ForEach-Object { Say 100 $_ | Out-Null; Start-Sleep -Milliseconds 400 }

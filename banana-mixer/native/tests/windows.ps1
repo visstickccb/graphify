@@ -142,15 +142,25 @@ Stop-Process $c -Force -ErrorAction SilentlyContinue
 # "Qui t'ecoute": a stand-in for Discord records the default microphone, and the page says that it hears Visxeur; nobody once it is gone
 $rec = 'using System;using System.Runtime.InteropServices;class R{[DllImport("winmm.dll",CharSet=CharSet.Unicode)]static extern int mciSendStringW(string c,IntPtr r,int n,IntPtr w);
 static void Main(){int a=mciSendStringW("open new type waveaudio alias r",IntPtr.Zero,0,IntPtr.Zero),b=mciSendStringW("record r",IntPtr.Zero,0,IntPtr.Zero);System.IO.File.WriteAllText("ecoute.txt",a+" "+b);System.Threading.Thread.Sleep(90000);}}'
+New-Item -ItemType Directory -Force oreille | Out-Null; Set-Content rec.cs $rec; & $csc /nologo /out:oreille\Discord.exe rec.cs
 # Windows keeps the microphone from desktop programs, like on some players' PCs: the app says so, and finds it again once it is allowed
 function MicRule($way) { foreach ($h in 'HKLM', 'HKCU') { foreach ($k in 'microphone', 'microphone\NonPackaged') { $q = "${h}:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k"; New-Item $q -Force | Out-Null; Set-ItemProperty $q Value $way } } }
 function Words($like) { @($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $like }) }
 MicRule Deny; Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 12; $v.Refresh()
 $told = (Words 'Windows bloque|Windows blocks') -join ' | '
+# Does Windows itself give it back to a program that was refused, or only to one that starts after?
+Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public static class Rec{[DllImport("winmm.dll",CharSet=CharSet.Unicode)]static extern int mciSendStringW(string c,StringBuilder r,int n,IntPtr w);static int S(string c){return mciSendStringW(c,null,0,IntPtr.Zero);}
+public static string Try(){int a=S("open new type waveaudio alias essai"),b=S("record essai");System.Threading.Thread.Sleep(300);S("stop essai");S("close essai");return a+" "+b;}}'
+$old = [Rec]::Try()
 MicRule Allow; $back = 0; for ($i = 1; $i -le 30 -and $back -eq 0; $i++) { Start-Sleep 1; if (-not (Words 'Windows bloque|Windows blocks')) { $back = $i } }
-"microphone kept by Windows: '$told', allowed: the message leaves after $back s, " + $(if ($told -and $back -gt 0) { 'ok' } else { 'WRONG' })
+if ($back -eq 0) {
+  $same = [Rec]::Try(); $c = Start-Process .\oreille\Discord.exe -PassThru -WindowStyle Hidden; Start-Sleep 2; $new = Get-Content ecoute.txt; Stop-Process $c -Force
+  "  this program: refused '$old', allowed '$same'; a new one: '$new'; the app says: $((Words 'icro|bloqu') -join ' | ')"
+  Restart-Service camsvc -Force -ErrorAction Continue; for ($i = 1; $i -le 15 -and $back -eq 0; $i++) { Start-Sleep 1; if (-not (Words 'Windows bloque|Windows blocks')) { $back = 100 + $i } }
+  "  once Windows' permission service has started again: $back, this program '$([Rec]::Try())'"
+}
+"microphone kept by Windows: '$told', allowed: the message leaves after $back s, " + $(if ($told -and $back -gt 0 -and $back -lt 100) { 'ok' } else { 'WRONG' })
 [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
-New-Item -ItemType Directory -Force oreille | Out-Null; Set-Content rec.cs $rec; & $csc /nologo /out:oreille\Discord.exe rec.cs
 function Said { ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'Discord entend|Discord hears|pas Visxeur$|not Visxeur$|^Personne|^Nobody' }) -join ' | ' }
 Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 8; $v.Refresh(); $alone = Said
 $c = Start-Process .\oreille\Discord.exe -PassThru -WindowStyle Hidden; Start-Sleep 6; $with = Said

@@ -66,8 +66,9 @@ public:
     // What one message says. {}: not from the game
     static std::optional<GameSays> read(const juce::String& text, const juce::String& key)
     {
+        if (key.isEmpty() || !text.contains(key)) return {};  // before it is parsed: any web page can send something here, and "[[[[…" would fill the stack
         const auto v = juce::JSON::parse(text);
-        if (key.isEmpty() || v["auth"]["token"].toString() != key) return {};
+        if (v["auth"]["token"].toString() != key) return {};
         const auto& map = v["map"];
         const auto& player = v["player"];
         const auto id = player["steamid"].toString();
