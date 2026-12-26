@@ -376,16 +376,16 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   const page = async (chemin, ua = "Mozilla/5.0 Chrome/120") => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": ua } }), u); return [r, await r.text()]; };
   const [rd, hd] = await page("/visxeur/defi?contre=742");
   assert.equal(rd.status, 200);
-  assert.ok(hd.includes("J'ai fait 742 sur 1000".replace("'", "&#39;")) && hd.includes('"contre":742') && !hd.includes("vx_comptes"));
+  assert.ok(hd.includes("J'ai fait 742 points".replace("'", "&#39;")) && hd.includes('"contre":742') && !hd.includes("vx_comptes"));
   new Function(hd.slice(hd.indexOf("<script>") + 8, hd.lastIndexOf("</script>")));  // the page's code can be read by a browser
-  for (const x of ["1001", "-1", "a", "<b>", "99999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
+  for (const x of ["100001", "-1", "a", "<b>", "9999999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
   await page("/visxeur/defi", "Discordbot/2.0");
   const score = (body, header = true) => call("POST", "/visxeur/defi/score", { body, header });
-  assert.equal((await score({ jeu: "oeil", score: 500, premier: true }, false)).status, 403);
-  for (const b of [{ jeu: "oeil", score: 1001 }, { jeu: "oeil", score: -1 }, { jeu: "oeil", score: 1.5 }, { jeu: "oeil", score: "9" }, { jeu: "x", score: 1 }]) assert.equal((await score(b)).status, 400);
-  assert.deepEqual((await score({ jeu: "oeil", score: 500, premier: true })).data, { joueurs: 1, battus: 0 });
-  assert.deepEqual((await score({ jeu: "oeil", score: 700, premier: true })).data, { joueurs: 2, battus: 1 });
-  assert.deepEqual((await score({ jeu: "oeil", score: 700 })).data, { joueurs: 2, battus: 1 });  // seen again: not counted twice
+  assert.equal((await score({ jeu: "nuit", score: 500, premier: true }, false)).status, 403);
+  for (const b of [{ jeu: "nuit", score: 100001 }, { jeu: "oreille", score: 1001 }, { jeu: "toString", score: 1 }, { jeu: "nuit", score: -1 }, { jeu: "nuit", score: 1.5 }, { jeu: "nuit", score: "9" }, { jeu: "x", score: 1 }]) assert.equal((await score(b)).status, 400);
+  assert.deepEqual((await score({ jeu: "nuit", score: 500, premier: true })).data, { joueurs: 1, battus: 0 });
+  assert.deepEqual((await score({ jeu: "nuit", score: 700, premier: true })).data, { joueurs: 2, battus: 1 });
+  assert.deepEqual((await score({ jeu: "nuit", score: 700 })).data, { joueurs: 2, battus: 1 });  // seen again: not counted twice
   assert.deepEqual((await score({ jeu: "oreille", score: 80, premier: true })).data, { joueurs: 1, battus: 0 });
   await call("POST", "/visxeur/telecharger/clic", { body: { app: "envoi" } });
   const auj = (await mod.vxPanel(env)).visites.at(-1);

@@ -747,7 +747,7 @@ function vxTelecharger(env) {
     "<style>" + VX_CSS_DL + "</style></head><body>" +
     '<header><b>Visxeur</b><nav><a href="/visxeur/defi">Défi</a><a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     '<main><h1>Le son et l\'image, réglés pour jouer.</h1><p class="intro">Deux applis Windows gratuites, un seul compte.</p>' +
-    '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : 5 nuits, 6 secondes chacune. Sans rien installer.</span></a>' +
+    '<a class="defi" href="/visxeur/defi"><b>Quelqu\'un te vise. Tu le vois ?</b><span>Le défi du jour : survis à 5 nuits. Sans rien installer.</span></a>' +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
     '<p class="pied">Premium vient du rôle Premium sur le Discord Visxeur.</p></main>' +
     "<script>" + VX_JS_DL + "</script></body></html>";
