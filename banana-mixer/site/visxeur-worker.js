@@ -250,6 +250,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -642,7 +643,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -753,7 +754,7 @@ const VX_DL_DIT = {
   resume: ["Visxeur Audio : ta voix et tes sons sur Discord et en jeu. VX Optic : filtre d'écran, clips et réticule pour tes jeux. Gratuit, pour Windows.", "Visxeur Audio: your voice and your sounds on Discord and in games. VX Optic: screen filter, clips and crosshair for your games. Free, for Windows."],
   intro: ["Deux applis Windows gratuites, un seul compte.", "Two free Windows apps, one account."],
   langue: ["English", "Français"], telecharger: ["Télécharger", "Download"], fenetre: ["Fenêtre de %s", "%s's window"], windows: ["Windows 10 et 11", "Windows 10 and 11"],
-  essai: ["Essaie les voix ici, avec la tienne", "Try the voices here, with your own"], gratuit: ["Gratuit", "Free"], premium: ["Premium", "Premium"],
+  essai: { audio: ["Essaie les voix ici, avec la tienne", "Try the voices here, with your own"], optic: ["Monte un best-of ici, avec tes clips", "Make a montage here, with your clips"] }, gratuit: ["Gratuit", "Free"], premium: ["Premium", "Premium"],
   pied: ["Premium vient du rôle Premium sur le Discord Visxeur.", "Premium comes from the Premium role on the Visxeur Discord."],
   installer: ["Installer %s", "Install %s"], arrive: ["%s se télécharge. La suite :", "%s is downloading. Next:"],
   ouvre: ["<b>Ouvre %s</b>, en haut à droite de ton navigateur ou dans Téléchargements. S'il le retient, choisis « Conserver ».", "<b>Open %s</b>, at the top right of your browser or in Downloads. If it holds the file back, choose “Keep”."],
@@ -785,7 +786,7 @@ function vxTelecharger(env, en = 0) {
   const produit = (k, l) => '<section class="produit" id="' + k + '"><div class="tete">' + logo(k, 56) + "<div><h2>" + l.nom + "</h2><p>" + l.slogan[en] + "</p></div></div>" +
     '<img class="capture" src="' + VX_IMAGES + k + (en ? "-en" : "") + '.webp" width="2000" height="1257" alt="' + x.fenetre.replace("%s", l.nom) + '">' +
     '<div class="bas"><div><p class="texte">' + l.texte[en] + '</p><a class="telecharger" id="dl-' + k + '" href="' + l.lien + '" rel="noopener">' + x.telecharger + '</a><small id="v-' + k + '">' + x.windows + "</small>" +
-    (k === "audio" ? '<a class="essai" href="' + ici("voix", "voice") + '">' + x.essai + "</a>" : "") + "</div>" +
+    '<a class="essai" href="' + (k === "audio" ? ici("voix", "voice") : ici("bestof", "montage")) + '">' + VX_DL_DIT.essai[k][en] + "</a></div>" +
     "<dl>" + l.points.map(p => "<div><dt>" + p[0][en] + "</dt><dd>" + p[1][en] + "</dd></div>").join("") + "</dl></div>" +
     '<p class="offre"><b>' + x.gratuit + "</b> " + l.gratuit[en] + '</p><p class="offre"><b class="prem">' + x.premium + "</b> " + l.premium[en] + "</p>" +
     '<details id="guide-' + k + '"><summary data-suite="' + x.arrive.replace("%s", l.nom) + '">' + x.installer.replace("%s", l.nom) + "</summary><ol>" +
@@ -798,7 +799,7 @@ function vxTelecharger(env, en = 0) {
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
     '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + (en ? "" : '<a href="/visxeur/defi">Défi</a>') +
-    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + "</a>" +
+    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + '</a><a href="' + ici("bestof", "montage") + '">' + ["Best-of", "Montage"][en] + "</a>" +
     '<a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<a class="defi" href="' + defi[0] + '"><b>' + defi[1] + "</b><span>" + defi[2] + "</span></a>" +
