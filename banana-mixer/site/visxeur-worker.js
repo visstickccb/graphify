@@ -238,7 +238,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
+const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -255,7 +255,7 @@ async function visxeur(env, request, url) {
   if (request.method === "POST" && url.pathname === "/visxeur/telecharger/clic") {
     if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
     const d = await request.json().catch(() => ({}));
-    await vxCompter(env, ["optic", "cross", "envoi"].includes(d.app) ? d.app : "audio");  // envoi : le lien de la page, envoyé d'un téléphone vers le PC
+    await vxCompter(env, ["optic", "cross", "envoi", "st-ok", "st-reseau", "st-rate", "st-video"].includes(d.app) ? d.app : "audio");  // envoi : le lien de la page, envoyé d'un téléphone vers le PC ; st- : ce que donne la page « Sous-titres » (clip écouté, écoute pas téléchargée, écoute ratée, vidéo créée)
     return json({ ok: true });
   }
   if (/^\/visxeur\/defi(\/score|\/duel)?$/.test(url.pathname)) return vxDefi(env, request, url);
@@ -273,6 +273,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(heures|hours)$/.test(url.pathname)) return vxHeuresPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(soustitres|captions)$/.test(url.pathname)) return vxSousTitres(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
   if (m === "GET" && (p === "/visxeur" || p === "/visxeur/")) return new Response(vxPage(env), { headers: VX_ENTETES });
@@ -665,7 +666,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, setup: 0, heures: 0, genes: 0, base: 0, reticules: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, setup: 0, heures: 0, genes: 0, base: 0, reticules: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -852,6 +853,7 @@ function vxAutres(en, ici) {
 const VX_DL_OUTILS = {
   nom: ["Sans installer", "No install"], titre: ["Sans rien installer", "Nothing to install"],
   pages: [
+    [["soustitres", "captions"], ["Sous-titres TikTok", "TikTok captions"], ["Dépose un clip : ils se font tout seuls, gros mots bipés.", "Drop a clip: they write themselves, swear words bleeped."]],
     [["heures", "hours"], ["Tes heures de jeu, en vrai", "Your gaming hours, for real"], ["Tape tes heures : jours, argent, voyages vers la Lune.", "Type your hours: days, money, trips to the Moon."]],
     [["raid", "raid-calculator"], ["Raid Rust", "Rust raid"], ["Combien de C4 et de roquettes pour chaque porte.", "How many C4 and rockets for every door."]],
     [["base", "daily-raid"], ["Raid du jour", "Daily raid"], ["Une base Rust en 3D, 5 secondes pour trouver l'armoire.", "A 3D Rust base, 5 seconds to find the cupboard."]],
