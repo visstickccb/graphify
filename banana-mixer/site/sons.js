@@ -1,6 +1,9 @@
 // ---------- Soundboard : /visxeur/sons, /visxeur/soundboard en anglais (public, sans compte ni cookie) ----------
 // Les bruitages de Visxeur Audio et huit répliques dites par ses voix, tous fabriqués par nous. « Piège » : l'écran devient noir et le son part tout seul.
 const VX_SONS_BANDE = { adresse: "https://raw.githubusercontent.com/" + VX_DEPOT + "/8af8983f117548885d6e898379a848953c762ad5/banana-mixer/site/sons.mp3", empreinte: "sha256-WtTria7fXtg0K7leGQoLmnqj3iNUASBUMm+5LmVD2gw=" };
+// Le même son en fichier (OGG, moins de 5,2 s et de 512 Ko) : ce que Discord demande pour la soundboard d'un serveur
+const VX_SONS_FICHIERS = "https://raw.githubusercontent.com/" + VX_DEPOT + "/0e856016f98240b2199dd11fa749f05277443bc9/banana-mixer/";
+const vxSonFichier = (s, en) => s[3] ? "native/assets/sons/" + s[0] + ".ogg" : "site/sons/" + s[0] + (s[5] ? ["-fr", "-en"][en] : "") + ".ogg";
 // [clé, nom FR, nom EN, rangée, [début, durée, dessin]] ; une réplique a un deuxième morceau, en anglais. Écrit par sons-bande.py
 const VX_SONS = [
   ["derriere", "Il est derrière toi !", "Behind you!", 0, [64.908, 0.934, "7769865866677310257531"], [63.668, 1.09, "1975588740732677634322"]],
@@ -50,17 +53,19 @@ const VX_SONS_DIT = {
   recu: ["Un pote t'a envoyé un son.", "A friend sent you a sound."], ecouter: ["Monte le volume et appuie.", "Turn it up and press."], cetait: ["C'était : %s. À ton tour.", "That was: %s. Your turn."], encore: ["Encore", "Again"],
   rangs: [["Répliques", "Lines"], ["Pour rire", "For laughs"], ["Ambiance", "Mood"], ["Jeu", "Game"]],
   miens: ["Les tiens", "Your own"], enregistrer: ["Enregistrer un son", "Record a sound"], arreter: ["Arrêter", "Stop"], fichier: ["Choisir un fichier", "Choose a file"], nom: ["Mon son %n", "My sound %n"], restent: ["Ils restent sur ton appareil.", "They stay on your device."],
-  envoyer: ["L'envoyer à un pote", "Send to a friend"], pieger: ["Piéger quelqu'un", "Prank someone"], silence: ["Silence", "Silence"], supprimer: ["Supprimer", "Delete"], sur: ["Vraiment supprimer ?", "Really delete?"], lien: ["Lien copié", "Link copied"], message: ["Monte le volume et ouvre ça", "Turn the volume up and open this"],
+  envoyer: ["L'envoyer à un pote", "Send to a friend"], discord: ["Pour mon Discord", "For my Discord"], discordDit: ["Fichier prêt. Sur Discord : Paramètres du serveur, Soundboard.", "File ready. In Discord: Server Settings, Soundboard."], pieger: ["Piéger quelqu'un", "Prank someone"], silence: ["Silence", "Silence"], supprimer: ["Supprimer", "Delete"], sur: ["Vraiment supprimer ?", "Really delete?"], lien: ["Lien copié", "Link copied"], message: ["Monte le volume et ouvre ça", "Turn the volume up and open this"],
   reseau: ["Les sons n'ont pas pu se charger. Vérifie ta connexion, puis recharge la page.", "The sounds could not load. Check your connection, then reload the page."], refus: ["Le micro est bloqué. Autorise-le dans ton navigateur, puis réessaie.", "The microphone is blocked. Allow it in your browser, then try again."], sans: ["Aucun micro trouvé.", "No microphone found."], vide: ["Je n'ai rien entendu. Réessaie plus près du micro.", "I heard nothing. Try again closer to the mic."], illisible: ["Ce fichier ne se lit pas ici. Essaie un MP3, un WAV ou un MP4.", "This file does not open here. Try an MP3, a WAV or an MP4."], plein: ["12 sons au maximum. Supprimes-en un d'abord.", "12 sounds at most. Delete one first."],
   piegeTitre: ["Piège : %s", "Prank: %s"], piegeDit: ["L'écran devient noir. Le son part tout seul. Monte le volume et garde cette page ouverte.", "The screen goes black. The sound plays by itself. Turn the volume up and keep this page open."],
   quand: [["bouge", "Quand on prend le téléphone", "When someone picks the phone up"], ["1", "Dans 1 minute", "In 1 minute"], ["5", "Dans 5 minutes", "In 5 minutes"], ["hasard", "Au hasard, encore et encore", "At random, again and again"]],
   armer: ["Armer le piège", "Set the trap"], fermer: ["Annuler", "Cancel"], pose: ["Pose-le et va-t'en", "Put it down and walk away"], pris: ["Piégé !", "Gotcha!"], sansMouvement: ["Ton téléphone ne laisse pas la page sentir ses mouvements. Choisis un autre moment.", "Your phone does not let this page feel movement. Pick another moment."],
   questions: [[
     ["Comment les lancer dans Discord ou en jeu ?", 'Avec <a href="/visxeur/telecharger#audio">Visxeur Audio</a>, gratuit sur Windows : tes potes entendent le son dans ton micro, et chaque son a sa touche.'],
+    ["Comment les mettre sur mon serveur Discord ?", "Appuie sur un son, puis sur « Pour mon Discord » : le fichier se télécharge, déjà au bon format. Sur Discord, ouvre Paramètres du serveur, Soundboard, et importe-le. Tout le monde peut alors le lancer en vocal."],
     ["Je n'entends rien.", "Monte le volume pendant qu'un son joue. Sur téléphone, déconnecte aussi tes écouteurs Bluetooth."],
     ["Mes sons partent sur Internet ?", "Non. Ceux que tu ajoutes restent dans ton navigateur. Vide ses données et ils disparaissent."],
   ], [
     ["How do I play them in Discord or in game?", 'With <a href="/visxeur/download#audio">Visxeur Audio</a>, free on Windows: your friends hear the sound through your mic, and every sound has its own key.'],
+    ["How do I put them on my Discord server?", "Press a sound, then “For my Discord”: the file downloads, already in the right format. In Discord, open Server Settings, Soundboard, and upload it. Everyone can then play it in voice."],
     ["I hear nothing.", "Turn the volume up while a sound is playing. On a phone, disconnect your Bluetooth earbuds too."],
     ["Do my sounds go online?", "No. The ones you add stay in your browser. Clear its data and they are gone."],
   ]],
@@ -71,7 +76,7 @@ async function vxSonsPage(env, request, url) {
   const adresses = ["/visxeur/sons", "/visxeur/soundboard"].map(p => env.URL_BOT + p), en = url.pathname === "/visxeur/sons" ? 0 : 1, x = {}, recu = VX_SONS.find(s => s[0] === url.searchParams.get("s")), suite = recu ? "?s=" + recu[0] : "";
   for (const k in VX_SONS_DIT) x[k] = VX_SONS_DIT[k][en];
   const touches = ["azertyuiopqsdfghjklmwxcvbn", "qwertyuiopasdfghjklzxcvbnm"][en] + "1234567890";
-  const liste = VX_SONS.map((s, i) => { const m = s[4 + en] || s[4]; return { n: s[0], nom: s[1 + en], rang: s[3], de: m[0], dure: m[1], dessin: m[2], touche: touches[i] }; });
+  const liste = VX_SONS.map((s, i) => { const m = s[4 + en] || s[4]; return { n: s[0], nom: s[1 + en], rang: s[3], de: m[0], dure: m[1], dessin: m[2], touche: touches[i], fichier: vxSonFichier(s, en) }; });
   const pave = s => '<button type="button" class="pave r' + s.rang + '" data-n="' + s.n + '" style="--dure:' + s.dure + 's">' + vxOnde(s.dessin) + "<b>" + s.nom + "</b><kbd>" + s.touche.toUpperCase() + "</kbd></button>";
   return new Response('<!doctype html>\n<html lang="' + ["fr", "en"][en] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<title>" + x.titre + "</title>" + vxApercu(recu ? x.recuApercu : x.apercu, recu ? x.recuResume : x.resume, adresses[en] + suite) + '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
@@ -82,10 +87,10 @@ async function vxSonsPage(env, request, url) {
     VX_SONS_DIT.rangs.map((r, i) => "<h2>" + r[en] + '</h2><div class="paves">' + liste.filter(s => s.rang === i).map(pave).join("") + "</div>").join("") +
     "<h2>" + x.miens + '</h2><div class="paves" id="miens"></div><div class="ajout"><button type="button" id="enregistrer">' + x.enregistrer + '</button><label class="bouton">' + x.fichier + '<input type="file" accept="audio/*,video/*"></label><span>' + x.restent + "</span></div>" +
     '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "sons") + "</main>" +
-    '<div id="barre" hidden><b></b><button type="button" id="envoyer">' + x.envoyer + '</button><button type="button" id="supprimer" hidden>' + x.supprimer + '</button><button type="button" id="pieger">' + x.pieger + '</button><button type="button" id="silence">' + x.silence + "</button></div>" +
+    '<div id="barre" hidden><b></b><button type="button" id="envoyer">' + x.envoyer + '</button><button type="button" id="discord">' + x.discord + '</button><button type="button" id="supprimer" hidden>' + x.supprimer + '</button><button type="button" id="pieger">' + x.pieger + '</button><button type="button" id="silence">' + x.silence + "</button></div>" +
     '<dialog id="piege" aria-labelledby="piege-t"><form method="dialog"><h2 id="piege-t"></h2><p>' + x.piegeDit + "</p>" + VX_SONS_DIT.quand.map((q, i) => '<label data-q="' + q[0] + '"><input type="radio" name="quand" value="' + q[0] + '"' + (i === 1 ? " checked" : "") + "> " + q[1 + en] + "</label>").join("") + '<p id="piege-dit" aria-live="polite"></p><div><button type="button" id="armer">' + x.armer + "</button><button>" + x.fermer + "</button></div></form></dialog>" +
     '<div id="noir" hidden><p></p><button type="button" hidden>' + x.arreter + "</button></div>" +
-    "<script>(" + vxSonsJeu + ")(" + vxOnde + "," + vxPrise + "," + JSON.stringify({ liste, recu: recu ? recu[0] : null, bande: VX_SONS_BANDE, adresse: adresses[en], ...Object.fromEntries(["cetait", "encore", "enregistrer", "arreter", "nom", "envoyer", "supprimer", "sur", "lien", "message", "reseau", "refus", "sans", "vide", "illisible", "plein", "piegeTitre", "pose", "pris", "sansMouvement"].map(k => [k, x[k]])) }) + ")</script></body></html>",
+    "<script>(" + vxSonsJeu + ")(" + vxOnde + "," + vxPrise + "," + JSON.stringify({ liste, recu: recu ? recu[0] : null, bande: VX_SONS_BANDE, fichiers: VX_SONS_FICHIERS, adresse: adresses[en], ...Object.fromEntries(["cetait", "encore", "enregistrer", "arreter", "nom", "envoyer", "discordDit", "supprimer", "sur", "lien", "message", "reseau", "refus", "sans", "vide", "illisible", "plein", "piegeTitre", "pose", "pris", "sansMouvement"].map(k => [k, x[k]])) }) + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("connect-src", "connect-src https://raw.githubusercontent.com") }) });
 }
 
@@ -131,7 +136,7 @@ function vxSonsJeu(onde, prise, X) {
   }
   const taire = () => jouent.forEach(p => p.stop());
   function choisir(s) {
-    choisi = s; un("#barre").hidden = false; un("#barre b").textContent = s.nom; un("#envoyer").textContent = X.envoyer; un("#envoyer").hidden = !!s.son; un("#supprimer").hidden = !s.son; un("#supprimer").textContent = X.supprimer;
+    choisi = s; un("#barre").hidden = false; un("#barre b").textContent = s.nom; un("#envoyer").textContent = X.envoyer; un("#envoyer").hidden = un("#discord").hidden = !!s.son; un("#supprimer").hidden = !s.son; un("#supprimer").textContent = X.supprimer;
     document.querySelectorAll(".pave").forEach(b => b.setAttribute("aria-pressed", b === s.bouton));
   }
   const brancher = s => { s.bouton.onclick = () => { dire(); jouer(s); choisir(s); }; };
@@ -150,6 +155,15 @@ function vxSonsJeu(onde, prise, X) {
     const lien = X.adresse + "?s=" + choisi.n;
     if (matchMedia("(pointer: coarse)").matches && navigator.share) return navigator.share({ text: X.message, url: lien }).catch(() => {});
     try { await navigator.clipboard.writeText(lien); un("#envoyer").textContent = X.lien; } catch (e) { prompt("", lien); }
+  };
+
+  un("#discord").onclick = async () => {
+    const s = choisi, b = un("#discord"); b.disabled = true;
+    try {
+      const r = await fetch(X.fichiers + s.fichier); if (!r.ok) throw r.status;
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = s.nom.replace(/[^\p{L}\p{N}' -]/gu, "").trim() + ".ogg"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      if (choisi === s) un("#barre b").textContent = X.discordDit;
+    } catch (e) { dire(X.reseau, 1); } finally { b.disabled = false; }
   };
 
   // ---- Les sons du joueur, gardés dans son navigateur
@@ -241,9 +255,9 @@ const VX_CSS_SONS = [
   ".r0{--c:#ff8fc4}.r1{--c:#ffd45e}.r2{--c:#8ea6ff}.r3{--c:#57e0a5}.r4{--c:#f4f5f7}",
   ".joue{background:var(--c)!important;color:#101114}.joue path{stroke:#101114}.joue kbd{color:#101114}.joue::before{content:'';position:absolute;inset:0;background:#fff;opacity:.35;transform-origin:left;animation:lire var(--dure) linear both}@keyframes lire{from{transform:scaleX(0)}}",
   ".ajout{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}.ajout button,.bouton{display:inline-flex;align-items:center;height:52px;padding:0 24px;border-radius:14px;background:var(--creux);font-weight:700;cursor:pointer}.ajout .rouge{background:#ff5d5d;color:#101114}.ajout span{color:var(--d)}.bouton input{position:absolute;width:1px;height:1px;opacity:0}.bouton:focus-within{outline:2px solid var(--t);outline-offset:2px}#miens:empty{display:none}",
-  "#barre{position:fixed;z-index:2;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:10px;border-radius:20px;background:#2a2e37;box-shadow:0 12px 40px #000a}#barre b{padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#barre button{height:46px;padding:0 18px;border-radius:12px;background:#3a3f4b;font-weight:700;white-space:nowrap}#barre #envoyer{background:var(--a);color:#101114}main{padding-bottom:120px!important}",
+  "#barre{position:fixed;z-index:2;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:10px;border-radius:20px;background:#2a2e37;box-shadow:0 12px 40px #000a}#barre b{max-width:300px;padding:0 14px;line-height:1.25;overflow-wrap:anywhere}#barre button{height:46px;padding:0 18px;border-radius:12px;background:#3a3f4b;font-weight:700;white-space:nowrap}#barre #envoyer{background:var(--a);color:#101114}main{padding-bottom:120px!important}",
   "#dit{min-height:0;margin:0}#dit:not(:empty){margin:8px 0}#recu{margin:24px 0 8px;padding:clamp(24px,4vw,44px) 24px;border-radius:26px;background:#ff8fc4;color:#101114;text-align:center}#recu h1{margin:0}#recu button{display:block;width:min(420px,100%);margin:12px auto;padding:0;background:none;touch-action:manipulation;user-select:none;-webkit-user-select:none}#recu svg{display:block;width:100%}#recu g{transition:transform .12s ease-out}#recu button:active g{transform:translateY(62px);transition-duration:.03s}#recu p{margin:0;font-size:20px;font-weight:700}",
   "dialog{width:min(440px,calc(100% - 32px));padding:26px;border:0;border-radius:24px;background:var(--carte);color:var(--t)}dialog::backdrop{background:#000a}dialog h2{margin:0 0 6px}dialog p{margin:0 0 16px;color:var(--d)}dialog label{display:flex;align-items:center;gap:12px;height:52px;padding:0 16px;margin-bottom:8px;border-radius:14px;background:var(--creux);font-weight:600;cursor:pointer}dialog input{width:20px;height:20px;margin:0;accent-color:var(--a)}dialog #piege-dit{margin:8px 0;color:#ff9a8c}dialog form>div{display:flex;gap:8px}dialog button{flex:1;height:52px;border-radius:14px;background:var(--creux);font-weight:700}#armer{background:var(--a);color:#101114}",
   "#noir{position:fixed;z-index:9;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;background:#000;color:#5b6070;text-align:center;user-select:none;-webkit-user-select:none}#noir p{margin:0;font-size:22px;font-weight:700}#noir button{height:56px;padding:0 34px;border-radius:16px;background:#22252c;color:#fff;font-weight:700}.pris#noir{background:#ff8fc4;color:#101114}.pris#noir p{font-size:clamp(56px,16vw,160px);font-weight:800;letter-spacing:-.04em}",
-  ".questions a{color:var(--t)}@media(pointer:coarse){.pave kbd{display:none}}@media(max-width:620px){.paves{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pave{height:104px}#barre{left:12px;right:12px;width:auto;max-width:none;transform:none;flex-wrap:wrap}#barre b{flex:1 1 50%;padding:4px 8px}#barre button{order:2;flex:1 1 auto;padding:0 12px;font-size:15px}#barre #silence{order:1;flex:0 0 auto}nav a:nth-child(2){display:none}}@media(prefers-reduced-motion:reduce){.pave:active{transform:none}.joue::before{animation:none;opacity:0}}",
+  ".questions a{color:var(--t)}@media(pointer:coarse){.pave kbd{display:none}}@media(max-width:620px){.paves{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pave{height:104px}#barre{left:12px;right:12px;width:auto;max-width:none;transform:none;flex-wrap:wrap}#barre b{flex:1 1 50%;max-width:none;padding:4px 8px}#barre button{order:2;flex:1 1 auto;padding:0 12px;font-size:15px}#barre #silence{order:1;flex:0 0 auto}nav a:nth-child(2){display:none}}@media(prefers-reduced-motion:reduce){.pave:active{transform:none}.joue::before{animation:none;opacity:0}}",
 ].join("");
