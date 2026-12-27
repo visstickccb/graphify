@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\nexport { VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\nexport { VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -366,7 +366,7 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   const reste = an.replace(/<(script|style)>[^]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ").replace(/Français/g, "").match(/[A-Za-zà-ÿ']*[éèêàçùîô][A-Za-zà-ÿ']*|\b(tes|ton|le|la|les|des|une|pour|avec|dans)\b/g);
   assert.equal(reste, null);
   for (const h of [an, html]) { assert.equal((h.match(/hreflang="(fr|en)" href=/g) || []).length, 2); new Function(h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>"))); }
-  for (const c of ["/visxeur/voice", "/visxeur/sens", "/visxeur/crosshair"]) assert.ok(!(await (await mod.visxeur(env, new Request("https://site" + c, { headers: { "User-Agent": "bot" } }), new URL("https://site" + c))).text()).includes("/visxeur/telecharger"), c);
+  for (const c of ["/visxeur/voice", "/visxeur/mic", "/visxeur/sens", "/visxeur/crosshair"]) assert.ok(!(await (await mod.visxeur(env, new Request("https://site" + c, { headers: { "User-Agent": "bot" } }), new URL("https://site" + c))).text()).includes("/visxeur/telecharger"), c);
   console.log("download page ok");
   // Visits: a person counts once per page view, link-preview robots never, a click counts per software, a forged click is refused
   const vue = (ua) => mod.visxeur(env, new Request("https://site/visxeur/telecharger", { headers: { "User-Agent": ua } }), new URL("https://site/visxeur/telecharger"));
@@ -946,6 +946,28 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(csp.includes("'wasm-unsafe-eval'") && csp.includes("connect-src https://raw.githubusercontent.com 'self'") && csp.includes("media-src blob:"), csp);
   assert.equal((await mod.vxPanel(env)).visites.at(-1).voix, 3);
 }
+{ // Mic test: the app's own engine, on microphones made up here (a buzz as the voice): each fault is named, and a good one is left alone
+  const wasm = readFileSync("micro.wasm"), { juger } = mod.vxMicro(), n = 48000 * 8;
+  assert.equal(mod.VX_MICRO_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
+  assert.match(mod.VX_MICRO_WASM.adresse, /\/[0-9a-f]{40}\/banana-mixer\/site\/micro\.wasm$/);
+  let g = 7; const hasard = () => (g = g * 16807 % 2147483647) / 2147483647 * 2 - 1;
+  const mesurer = async (fort, bruit, haut = 14000) => {  // speaks every other quarter of a second, after 3 s
+    const { instance: { exports: m } } = await WebAssembly.instantiate(wasm, new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) })); m._initialize();
+    const x = Float32Array.from({ length: n }, (_, i) => { const t = i / 48000; let s = 0; const v = t > 3 ? Math.min(1, 3 * Math.max(0, Math.sin(2 * Math.PI * 2 * t))) : 0; if (v) for (let h = 1; h * 140 < haut; h++) s += v * Math.sin(2 * Math.PI * 140 * h * t + h * h) / h ** 1.2; return Math.max(-1, Math.min(1, s * fort + hasard() * bruit)); }), ou = m.place(n);
+    new Float32Array(m.memory.buffer, ou, n).set(x);
+    return [...new Float64Array(m.memory.buffer, m.regler(48000, 3), 8)];
+  };
+  const dit = (r) => juger({ voix: r[1], bruit: r[2], ecrase: r[5], aigus: r[6] }).verdict;
+  const bon = await mesurer(0.12, 0.0003);
+  assert.deepEqual([bon, await mesurer(0.006, 0.00002), await mesurer(0.12, 0.05), await mesurer(4, 0), await mesurer(0.12, 0.000003, 7600)].map(dit), ["bon", "peine", "couvre", "ecrase", "telephone"]);
+  assert.ok(Math.abs(bon[3] + 19) < 1.5, "tuned to where Discord expects a voice: " + bon[3]);
+  assert.equal((await mesurer(0, 0.0003))[0], 0);  // nobody spoke
+  for (const en of [0, 1]) for (const [, etats] of Object.values(mod.VX_MICRO.lignes[en])) for (const [k, e] of Object.entries(etats)) assert.ok(e[0] && (k === "0" || k === "peu" ? !e[1] : e[1] && mod.VX_MICRO.verdicts[en][k]), k);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [await r.text(), r.headers.get("Content-Security-Policy")]; };
+  const [[f, csp], [e]] = [await page("/visxeur/micro"), await page("/visxeur/mic")];
+  assert.ok(f.includes("Tes potes t'entendent comment ?") && e.includes('lang="en"') && e.includes("How do your friends hear you?") && [f, e].every((h) => !/undefined|\[object/.test(h.split("<script>")[0])) && csp.includes("'wasm-unsafe-eval'"));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).micro, 2);
+}
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;
   assert.equal(mod.VX_MONTAGE_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
@@ -973,7 +995,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 11);
+  assert.equal(pages.length, 13);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);

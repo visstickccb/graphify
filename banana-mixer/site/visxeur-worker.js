@@ -236,7 +236,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["bestof", "montage"]];
+const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -260,6 +260,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
   await vxTables(env);
   const m = request.method, p = url.pathname;
@@ -653,7 +654,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -809,7 +810,7 @@ function vxTelecharger(env, en = 0) {
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
     '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + (en ? "" : '<a href="/visxeur/defi">Défi</a>') +
-    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + '</a><a href="' + ici("bestof", "montage") + '">' + ["Best-of", "Montage"][en] + "</a>" +
+    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + '</a><a href="' + ici("micro", "mic") + '">' + ["Micro", "Mic"][en] + '</a><a href="' + ici("bestof", "montage") + '">' + ["Best-of", "Montage"][en] + "</a>" +
     '<a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<a class="defi" href="' + defi[0] + '"><b>' + defi[1] + "</b><span>" + defi[2] + "</span></a>" +

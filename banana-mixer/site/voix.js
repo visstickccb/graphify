@@ -32,7 +32,7 @@ const VX_VOIX = [
 const VX_VOIX_DIT = {
   titre: ["Change ta voix en ligne : Démon, Robot, Autotune et 19 autres · Visxeur", "Online voice changer: Demon, Robot, Autotune and 19 more · Visxeur"],
   resume: ["Dis une phrase, écoute-toi avec 22 voix, fais-en une vidéo. Gratuit, sans compte, rien n'est envoyé.", "Say a sentence, hear yourself in 22 voices, turn it into a video. Free, no account, nothing is uploaded."],
-  telecharger: ["Télécharger", "Download"], defi: ["Défi", "Daily game"], langue: ["English", "Français"],
+  telecharger: ["Télécharger", "Download"], micro: ["Test micro", "Mic test"], langue: ["English", "Français"],
   h1: ["Ta voix, version %s.", "Your voice, %s version."],
   intro: ["Dis une phrase. Écoute-la avec 22 voix.", "Say one sentence. Hear it in 22 voices."],
   parler: ["Parler", "Speak"], arreter: ["C'est bon", "Done"], ouvrir: ["ou prends un son de ton appareil", "or pick a sound from your device"],
@@ -64,7 +64,7 @@ async function vxVoix(env, request, url) {
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + VX_CSS_VOIX + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/defi">' + x.defi + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + '</a><a href="/visxeur/' + ["micro", "mic"][en] + '">' + x.micro + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
     '<main><h1 id="version">' + version + '</h1><p class="intro">' + x.intro + "</p>" +
     '<div class="cabine"><div><div class="scene"><canvas id="scene" aria-hidden="true"></canvas><video id="lecteur" controls playsinline hidden></video><p id="dit" role="status"></p>' +
     '<div id="depart"><button type="button" id="parler">' + dessin(VX_VOIX[0][5]) + "<span>" + x.parler + '</span></button><label id="ouvrir">' + x.ouvrir + '<input type="file" id="fichier" accept="audio/*,video/*"></label></div></div><div class="suite" id="fini" hidden><a id="garder">' + x.garder + '</a><button type="button" id="retour">' + x.retour + "</button></div></div>" +
