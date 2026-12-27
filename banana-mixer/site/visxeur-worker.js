@@ -239,7 +239,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi", "challenge"], ["duo", "duo-test"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
+const VX_PAGES = [["telecharger", "download"], ["defi", "challenge"], ["duo", "duo-test"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["tube", "song"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -263,6 +263,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(tube|song)$/.test(url.pathname)) return vxTube(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(sons|soundboard)$/.test(url.pathname)) return vxSonsPage(env, request, url);
   if (request.method === "GET" && url.pathname === "/visxeur/bot") return vxBotPage(env, request);
   if (request.method === "GET" && /^\/visxeur\/raid(-calculator)?$/.test(url.pathname)) return vxRaidPage(env, request, url);
@@ -669,7 +670,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, tube: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -736,7 +737,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à un commit
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/f23dd8ab255a1ba0786cbee68fbdda65944d95b3/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/804219ecab673e5fb873c083e551c3de1b013ac9/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -856,6 +857,7 @@ function vxAutres(en, ici) {
 const VX_DL_OUTILS = {
   nom: ["Sans installer", "No install"], titre: ["Sans rien installer", "Nothing to install"],
   pages: [
+    [["tube", "song"], ["Tube", "Hit maker"], ["Dis une phrase : elle devient une chanson, avec ta voix.", "Say a sentence: it becomes a song, in your voice."]],
     [["soustitres", "captions"], ["Sous-titres TikTok", "TikTok captions"], ["Dépose un clip : ils se font tout seuls, gros mots bipés.", "Drop a clip: they write themselves, swear words bleeped."]],
     [["duo", "duo-test"], ["Teste ton duo", "Test your duo"], ["7 questions chacun : duo de rêve ou catastrophe ?", "7 questions each: dream team or disaster?"]],
     [["heures", "hours"], ["Tes heures de jeu, en vrai", "Your gaming hours, for real"], ["Tape tes heures : jours, argent, voyages vers la Lune.", "Type your hours: days, money, trips to the Moon."]],

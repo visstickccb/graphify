@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("sons.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("soustitres.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("duo.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\n" + readFileSync("genes.js", "utf8") + "\n" + readFileSync("base.js", "utf8") + "\nexport { vxDuo, VX_DUO, VX_SONS, VX_SONS_BANDE, vxSonFichier, vxStOutils, VX_ST_MOTEUR, vxBaseJour, vxGenes, vxGenesYeux, VX_GENES_EXEMPLE, vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("tube.js", "utf8") + "\n" + readFileSync("sons.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("soustitres.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("duo.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\n" + readFileSync("genes.js", "utf8") + "\n" + readFileSync("base.js", "utf8") + "\nexport { vxDuo, VX_DUO, VX_SONS, VX_SONS_BANDE, vxSonFichier, vxStOutils, VX_ST_MOTEUR, vxBaseJour, vxGenes, vxGenesYeux, VX_GENES_EXEMPLE, vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, VX_TUBE_WASM, VX_TUBE_EXEMPLE, VX_TUBE_STYLES, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -964,6 +964,26 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(csp.includes("'wasm-unsafe-eval'") && csp.includes("connect-src https://raw.githubusercontent.com 'self'") && csp.includes("media-src blob:"), csp);
   assert.equal((await mod.vxPanel(env)).visites.at(-1).voix, 3);
 }
+{ // Song: the three styles are the engine's, the files are the ones the browser checks, a sentence gives notes on the beat and in time, silence gives nothing
+  const empreinte = async (f) => "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", readFileSync(f))).toString("base64"), wasm = readFileSync("tube.wasm");
+  assert.deepEqual([mod.VX_TUBE_WASM.empreinte, ...mod.VX_TUBE_EXEMPLE.map((x) => x.empreinte)], [await empreinte("tube.wasm"), await empreinte("tube-exemple-fr.mp3"), await empreinte("tube-exemple-en.mp3")]);
+  for (const x of [mod.VX_TUBE_WASM, ...mod.VX_TUBE_EXEMPLE]) assert.match(x.adresse, /\/[0-9a-f]{40}\/banana-mixer\/site\/tube[a-z3.-]+$/);
+  assert.deepEqual(mod.VX_TUBE_STYLES.map((s) => s[0]), [...readFileSync("../native/Tube.h", "utf8").matchAll(/^\s+\{ "([a-z]+)",\s+\d+,/gm)].map((m) => m[1]));
+  const { instance: { exports: m } } = await WebAssembly.instantiate(wasm, new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) })); m._initialize();
+  const n = 72000, dire = (son) => new Float32Array(m.memory.buffer, m.place(n), n).set(Array.from({ length: n }, (_, i) => son(i / 48000)));  // five "syllables" of a buzz
+  dire((t) => { let s = 0; const f = 130 + 20 * Math.sin(t * 5); for (let h = 1; h < 14; h++) s += Math.sin(2 * Math.PI * f * h * t) / h; return s * 0.3 * Math.max(0, Math.sin(2 * Math.PI * t / 0.6)); });
+  for (const i of [0, 1, 2]) {
+    const long = m.chanter(i, 48000), notes = m.notes(), s = new Float64Array(m.memory.buffer, m.suiteNotes(), notes * 4), pas = m.battement() / 4, y = new Float32Array(m.memory.buffer, m.gauche(), long); let haut = 0; for (const v of y) haut = Math.max(haut, Math.abs(v));
+    assert.ok(notes > 5 && haut > 0.5 && haut <= 0.95 && m.fin() < long / 48000 && long < 40 * 48000, [i, notes, haut, long].join(" "));
+    for (let k = 0; k < notes; k++) { const d = (s[k * 4] - m.drop()) / pas; assert.ok(Math.abs(d - Math.round(d)) < 1e-6 && (!k || s[k * 4] >= s[k * 4 - 4] + s[k * 4 - 3] - 1e-9), "note " + k); }
+  }
+  dire(() => 0); assert.equal(m.chanter(0, 48000), 0);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [await r.text(), r.headers.get("Content-Security-Policy")]; };
+  const [[f, csp], [e], [x]] = [await page("/visxeur/tube?s=trap"), await page("/visxeur/song"), await page("/visxeur/tube?s=%3Cb%3E")];
+  assert.ok(f.includes('"choisi":1') && x.includes('"choisi":0') && !x.includes("%3Cb") && e.includes('lang="en"') && e.includes("Heavy bass") && e.includes("tube-exemple-en.mp3") && [f, e].every((h) => !/undefined|\[object|%s/.test(h.split("<script>")[0])));
+  assert.ok(csp.includes("'wasm-unsafe-eval'") && csp.includes("connect-src https://raw.githubusercontent.com 'self'") && csp.includes("media-src blob:"), csp);
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).tube, 3);
+}
 { // Mic test: the app's own engine, on microphones made up here (a buzz as the voice): each fault is named, and a good one is left alone
   const wasm = readFileSync("micro.wasm"), { juger } = mod.vxMicro(), n = 48000 * 8;
   assert.equal(mod.VX_MICRO_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
@@ -1072,13 +1092,13 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 }
 { // Every tool page ends with three other tools and the apps, never itself, in its own language, and no link is dead
   const affiches = new Set();
-  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "duo", "duo-test", "reticules", "crosshairs", "genes", "genetics", "soustitres", "captions", "sons", "soundboard"]) {
+  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "tube", "song", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "duo", "duo-test", "reticules", "crosshairs", "genes", "genetics", "soustitres", "captions", "sons", "soundboard"]) {
     const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
     const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
     const affiche = (await ouvrir(p))[1].match(/og:image" content="[^"]*\/images\/(lien-[a-z]+-(fr|en)\.jpg)"/); assert.ok(affiche && existsSync("images/" + affiche[1]), p + ": its own picture"); affiches.add(affiche[1]);
     assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (!["bot", "base", "daily-raid"].includes(l)) assert.equal((await ouvrir(l))[0], 200, l);
   }
-  assert.equal(affiches.size, 28);
+  assert.equal(affiches.size, 30);
 }
 { // Daily raid: counted here, played on VX Roam, in the player's language
   const va = async (p, langue) => { const r = await mod.visxeur(env, new Request("https://x.test" + p, { headers: langue ? { "Accept-Language": langue } : {} }), new URL("https://x.test" + p)); return r.status + " " + r.headers.get("Location"); }, R = "302 https://vx-roam.visstickcb.workers.dev/";
@@ -1269,7 +1289,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 32);
+  assert.equal(pages.length, 34);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);
