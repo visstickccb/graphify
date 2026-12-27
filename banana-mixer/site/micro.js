@@ -137,8 +137,8 @@ function vxMicroPage(M, R) {
     if (haut < 0.0003) return un("#pied").hidden = false, echec(X.muet, X.muet2);
     let m; try { m = await charger(); } catch (e) { return echec(X.reseau); }
     await new Promise(r => setTimeout(r, 60));  // le temps d'afficher « J'écoute » : le calcul prend la main une demi-seconde
-    new Float32Array(m.memory.buffer, m.place(x.length), x.length).set(x);
-    const r = [...new Float64Array(m.memory.buffer, m.regler(f, CALME), 8)];
+    const ici = m.place(x.length); new Float32Array(m.memory.buffer, ici, x.length).set(x);
+    const dit = m.regler(f, CALME), r = [...new Float64Array(m.memory.buffer, dit, 8)];  // l'adresse d'abord : la mémoire peut avoir grandi
     if (!r[0]) return un("#pied").hidden = false, echec(X.silence, X.silence2);
     sons = [x, new Float32Array(m.memory.buffer, m.apres(), x.length)].map(d => { const p = d.slice(Math.round(DEBUT * f)), b = c.createBuffer(1, p.length, f); b.getChannelData(0).set(p); return b; });
     montrer(M.juger({ voix: r[1], bruit: r[2], ecrase: r[5], aigus: r[6] }), r[7]);

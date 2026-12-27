@@ -955,7 +955,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
     const { instance: { exports: m } } = await WebAssembly.instantiate(wasm, new Proxy({}, { get: () => new Proxy({}, { get: () => () => 0 }) })); m._initialize();
     const x = Float32Array.from({ length: n }, (_, i) => { const t = i / 48000; let s = 0; const v = t > 3 ? Math.min(1, 3 * Math.max(0, Math.sin(2 * Math.PI * 2 * t))) : 0; if (v) for (let h = 1; h * 140 < haut; h++) s += v * Math.sin(2 * Math.PI * 140 * h * t + h * h) / h ** 1.2; return Math.max(-1, Math.min(1, s * fort + hasard() * bruit)); }), ou = m.place(n);
     new Float32Array(m.memory.buffer, ou, n).set(x);
-    return [...new Float64Array(m.memory.buffer, m.regler(48000, 3), 8)];
+    const dit = m.regler(48000, 3); return [...new Float64Array(m.memory.buffer, dit, 8)];
   };
   const dit = (r) => juger({ voix: r[1], bruit: r[2], ecrase: r[5], aigus: r[6] }).verdict;
   const bon = await mesurer(0.12, 0.0003);
