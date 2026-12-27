@@ -2,12 +2,15 @@
 // Lire et écrire les codes de Valorant, de CS2 et de VX Optic, et dessiner le réticule. Mêmes règles que Crosshair.h et CrossDisplay.cpp.
 // Dans la page (son texte y est recopié) comme ici, pour l'image de l'aperçu.
 function vxMire() {
-  const F = 0, T = 1, E = 2, G = 3, P = 4, O = 5, H = 6, S = 7, L = 8, C = 9, CO = 10;  // forme, taille, épaisseur, écart, point, opacité, couleur (3), contour (2)
-  const BORNES = [[0, 8, 0], [2, 120, 12], [1, 16, 2], [0, 60, 4], [0, 24, 0], [10, 100, 100], [0, 360, 130], [0, 100, 100], [10, 100, 100], [0, 6, 1], [0, 100, 80], [-300, 300, 0], [-300, 300, 0], [0, 1, 0], [0, 40, 0], [0, 1, 1], [0, 1, 1], [1, 10, 5]];
+  const F = 0, T = 1, E = 2, G = 3, P = 4, O = 5, H = 6, S = 7, L = 8, C = 9, CO = 10,  // forme, taille, épaisseur, écart, point, opacité, couleur (3), contour (2)
+    TH = 18, DT = 19, DH = 20, DE = 21, DG = 22, DO = 23;  // taille en haut et en bas (-1 : pareil) ; traits du dehors : taille, en haut et en bas, épaisseur, écart, opacité
+  const BORNES = [[0, 8, 0], [1, 120, 12], [1, 16, 2], [0, 60, 4], [0, 24, 0], [10, 100, 100], [0, 360, 130], [0, 100, 100], [10, 100, 100], [0, 6, 1], [0, 100, 80], [-300, 300, 0], [-300, 300, 0], [0, 1, 0], [0, 40, 0], [0, 1, 1], [0, 1, 1], [1, 10, 5],
+    [-1, 120, -1], [0, 40, 0], [-1, 40, -1], [1, 16, 2], [0, 60, 10], [0, 100, 35]];
   const ALPHABET = "ABCDEFGHJKLMNOPQRSTUVWXYZabcdefhijkmnopqrstuvwxyz23456789";
   const VALORANT = [[255, 255, 255], [0, 255, 0], [127, 255, 0], [223, 255, 0], [255, 255, 0], [0, 255, 255], [255, 0, 255], [255, 0, 0]];
   const ANCIEN = [[250, 50, 50], [50, 250, 50], [250, 250, 50], [50, 50, 250], [50, 250, 250]];
   const base = () => BORNES.map(b => b[2]);
+  const debout = (v, l, h) => v[h] < 0 ? v[l] : v[h], dehors = v => (v[F] === 0 || v[F] === 3) && (v[DT] > 0 || v[DH] > 0);
   const borner = v => v.map((n, i) => Math.min(BORNES[i][1], Math.max(BORNES[i][0], Math.round(n))));
 
   function teinter(v, r, g, b) {
@@ -22,17 +25,18 @@ function vxMire() {
   }
 
   function deVX(code) {
-    if (!/^VXC1-(-?\d{1,5})(\.-?\d{1,5}){0,17}$/.test(code)) return null;
+    if (!/^VXC1-(-?\d{1,5})(\.-?\d{1,5}){0,23}$/.test(code)) return null;
     const n = code.slice(5).split(".").map(Number);
     return borner(base().map((d, i) => i < n.length ? n[i] : d));
   }
-  const versVX = v => "VXC1-" + v.join(".");
+  // Les traits du dehors ne sont écrits que s'il y en a : les anciennes versions de VX Optic lisent alors le code
+  const versVX = v => { let n = v.length; while (n > TH && v[n - 1] === BORNES[n - 1][2]) n--; return "VXC1-" + v.slice(0, n).join("."); };
 
   // Valorant : « 0;P;c;5;h;0;0l;4… », des paires nom et valeur, seulement ce qui diffère du réglage d'origine
   function deValorant(code) {
     const t = code.split(";");
     if (t.length < 4 || t[0] !== "0") return null;
-    const x = { c: 0, h: 1, t: 1, o: 0.5, d: 0, z: 2, a: 1, "0b": 1, "0t": 2, "0l": 6, "0o": 3, "0a": 0.8, "1b": 1, "1t": 2, "1l": 2, "1o": 10, "1a": 0.35 };
+    const x = { c: 0, h: 1, t: 1, o: 0.5, d: 0, z: 2, a: 1, "0b": 1, "0t": 2, "0l": 6, "0v": 6, "0g": 0, "0o": 3, "0a": 0.8, "1b": 1, "1t": 2, "1l": 2, "1v": 2, "1g": 0, "1o": 10, "1a": 0.35 };
     let u = "FFFFFF", ici = false, vu = false;
     for (let i = 1; i < t.length; i++) {
       if (/^[A-Z]$/.test(t[i])) { ici = t[i] === "P"; vu = vu || ici; continue; }
@@ -44,14 +48,15 @@ function vxMire() {
       if (!Number.isFinite(n)) return null;
       if (Object.prototype.hasOwnProperty.call(x, k)) x[k] = n;
     }
-    const visible = k => x[k + "b"] > 0 && x[k + "t"] > 0 && x[k + "l"] > 0 && x[k + "a"] > 0;
+    const visible = k => x[k + "b"] > 0 && x[k + "t"] > 0 && (x[k + "l"] > 0 || (x[k + "g"] > 0 && x[k + "v"] > 0)) && x[k + "a"] > 0, separe = k => x[k + "g"] > 0 && x[k + "v"] !== x[k + "l"] ? x[k + "v"] : -1;
     const k = visible("0") ? "0" : visible("1") ? "1" : "";
     if (!vu || (!k && x.d <= 0)) return null;
     const v = base(), propre = /^[0-9a-f]{6}/i.test(u) ? parseInt(u.slice(0, 6), 16) : 0xffffff;
     teinter(v, ...(VALORANT[Math.trunc(x.c)] || [propre >> 16 & 255, propre >> 8 & 255, propre & 255]));
     v[C] = x.h > 0 ? x.t : 0; v[CO] = x.o * 100;
-    if (k) { v[T] = x[k + "l"]; v[E] = x[k + "t"]; v[G] = x[k + "o"]; v[O] = x[k + "a"] * 100; v[P] = x.d > 0 ? x.z : 0; }
+    if (k) { v[T] = x[k + "l"]; v[E] = x[k + "t"]; v[G] = x[k + "o"]; v[O] = x[k + "a"] * 100; v[P] = x.d > 0 ? x.z : 0; v[TH] = separe(k); }
     else { v[F] = 1; v[T] = x.z * 2; v[O] = x.a * 100; }  // le diamètre du point vaut la moitié de sa taille
+    if (k === "0" && visible("1")) { v[DT] = x["1l"]; v[DH] = separe("1"); v[DE] = x["1t"]; v[DG] = x["1o"]; v[DO] = x["1a"] * 100; }
     return borner(v);
   }
   // null : Valorant ne connaît que la croix et le point. reduit : une taille dépassait le plus grand réglage du jeu
@@ -68,9 +73,16 @@ function vxMire() {
     if (rond > 0) t.push("d", "1");
     if (c < 0) t.push("b", "1");
     if (rond > 0) { dire("z", max(rond, 6), 2); dire("a", r2(v[O]), 1); }
+    // l, h, e, g, o : taille, taille en haut et en bas, épaisseur, écart, opacité ; dit : les réglages d'origine du jeu
+    const traits = (s, l, h, e, g, o, long, loin, dit) => {
+      dire(s + "t", max(e, 10), 2); dire(s + "l", max(l, long), dit[0]);
+      if (h >= 0 && h !== l) { dire(s + "v", max(h, long), dit[0]); t.push(s + "g", "1"); }
+      dire(s + "o", max(g, loin), dit[1]); dire(s + "a", r2(o), dit[2]);
+    };
     if (v[F] === 1) t.push("0b", "0");
-    else { dire("0t", max(v[E], 10), 2); dire("0l", max(v[T], 20), 6); dire("0o", max(v[G], 20), 3); dire("0a", r2(v[O]), 0.8); t.push("0f", "0"); }
-    t.push("1b", "0");
+    else { traits("0", v[T], v[TH], v[E], v[G], v[O], 20, 20, [6, 3, 0.8]); t.push("0f", "0"); }
+    if (dehors(v)) { traits("1", v[DT], v[DH], v[DE], v[DG], v[DO], 10, 40, [2, 10, 0.35]); t.push("1m", "0", "1f", "0"); }
+    else t.push("1b", "0");
     return { code: t.join(";"), reduit };
   }
 
@@ -116,10 +128,10 @@ function vxMire() {
     else if (b[16] === 0) return null;
     return borner(v);
   }
-  // null : CS2 n'a ni X, ni chevron, ni losange
+  // null : CS2 n'a ni X, ni chevron, ni losange, ni traits du dehors
   function versCS2(v, ecran) {
     const style = { 0: 4, 1: 6, 2: 3, 3: 4, 6: 8 }[v[F]], rond = v[F] === 2 || v[F] === 6;
-    if (style === undefined) return null;
+    if (style === undefined || dehors(v) || (v[TH] >= 0 && style === 4)) return null;
     const trait = v[F] === 1 ? Math.max(1, Math.round(v[T] / 2)) : v[E], ecart = v[F] === 1 ? 0 : rond ? Math.max(0, Math.floor(v[T] - v[E] / 2)) : v[G];
     // Ce que ces styles n'utilisent pas (octets 17 à 22) : comme un code sorti du jeu
     const b = [0, 1, ecran & 255, ecran >> 8, style | (v[P] > 0 && v[F] !== 1 ? 0x40 : 0) | (v[F] === 3 ? 0x80 : 0), ...rvb(v), Math.round(v[O] * 2.55), 0, 0, 0, Math.round(v[CO] * 2.55),
@@ -144,21 +156,25 @@ function vxMire() {
   }
 
   // Demi-côté, en pixels, du carré qui contient tout le réticule
-  const rayon = v => Math.ceil(Math.max([2, 6, 7].includes(v[F]) ? v[T] + v[E] : v[F] === 1 ? v[T] / 4 + 1 : v[G] + v[T] + v[E], v[P] / 2) + v[C] + 3);
-  // Pour chaque pixel : à quel point il est dans le trait (m), et dans le trait élargi du contour (e)
+  const rayon = v => Math.ceil(Math.max([2, 6, 7].includes(v[F]) ? v[T] + v[E] : v[F] === 1 ? v[T] / 4 + 1 : v[G] + Math.max(v[T], v[TH]) + v[E], dehors(v) ? v[DG] + Math.max(v[DT], v[DH]) + v[DE] : 0, v[P] / 2) + v[C] + 3);
+  // Pour chaque pixel : l'opacité du trait (a), et ce que le contour ajoute autour (e)
   function dessiner(v, zoom) {
-    const R = Math.ceil(rayon(v) * zoom), cote = 2 * R + 1, t = Math.max(1, Math.round(v[E] * zoom)), long = v[T] * zoom, ecart = v[G] * zoom, c = t % 2 ? R + 0.5 : R, a = R - (t >> 1), R2 = Math.SQRT2;
-    let bas = Math.floor(c - ecart), haut = Math.ceil(c + ecart);
-    if (ecart <= 0) haut = bas;
-    const debut = Math.floor(c - ecart - long), fin = Math.ceil(c + ecart + long), un = n => Math.min(1, Math.max(0, n));
-    const couche = plus => {
+    const R = Math.ceil(rayon(v) * zoom), cote = 2 * R + 1, t = Math.max(1, Math.round(v[E] * zoom)), long = v[T] * zoom, ecart = v[G] * zoom, c = t % 2 ? R + 0.5 : R, R2 = Math.SQRT2, un = n => Math.min(1, Math.max(0, n));
+    // Les rectangles d'un jeu de branches, au pixel près : [x, y, x de fin, y de fin]
+    const branches = (e, l, h, g) => {
+      const w = Math.max(1, Math.round(e * zoom)), a = R - (w >> 1), m = w % 2 ? R + 0.5 : R, o = g * zoom, bas = Math.floor(m - o), haut = o <= 0 ? bas : Math.ceil(m + o), r = [], bouts = n => [Math.floor(m - o - n * zoom), Math.ceil(m + o + n * zoom)];
+      if (l > 0) r.push([bouts(l)[0], a, bas, a + w], [haut, a, bouts(l)[1], a + w]);
+      if (h > 0) { r.push([a, haut, a + w, bouts(h)[1]]); if (v[F] === 0) r.push([a, bouts(h)[0], a + w, bas]); }
+      return r;
+    };
+    const dedans = v[F] === 0 || v[F] === 3 ? branches(v[E], v[T], debout(v, T, TH), v[G]) : [], loin = dehors(v) ? branches(v[DE], v[DT], debout(v, DT, DH), v[DG]) : [];
+    const couche = (plus, bras, coeur) => {
       const o = new Float32Array(cote * cote), w = t / 2 + plus, forme = v[F];
-      const branche = (n, m, de, a2) => n >= de - plus && n < a2 + plus && m >= a - plus && m < a + t + plus;
-      const rond = forme === 1 ? Math.max(2, long / 2) / 2 + plus : v[P] > 0 ? Math.max(1, v[P] * zoom) / 2 + plus : 0;
+      const rond = !coeur ? 0 : forme === 1 ? Math.max(2, long / 2) / 2 + plus : v[P] > 0 ? Math.max(1, v[P] * zoom) / 2 + plus : 0;
       for (let y = 0, i = 0; y < cote; y++) for (let x = 0; x < cote; x++, i++) {
         const dx = Math.abs(x + 0.5 - c), dy = y + 0.5 - c, d = Math.hypot(dx, dy);
         let n = 0;
-        if (forme === 0 || forme === 3) n = branche(x, y, debut, bas) || branche(x, y, haut, fin) || branche(y, x, haut, fin) || (forme === 0 && branche(y, x, debut, bas)) ? 1 : 0;
+        if (forme === 0 || forme === 3) n = bras.some(b => x >= b[0] - plus && x < b[2] + plus && y >= b[1] - plus && y < b[3] + plus) ? 1 : 0;
         else if (forme === 2) n = un(w - Math.abs(d - long) + 0.5);
         else if (forme === 6) n = un(w - Math.abs(Math.max(dx, Math.abs(dy)) - long) + 0.5);
         else if (forme === 7) n = un(w - Math.abs(dx + Math.abs(dy) - long) / R2 + 0.5);
@@ -168,9 +184,11 @@ function vxMire() {
       }
       return o;
     };
-    return { cote, m: couche(0), e: couche(Math.round(v[C] * zoom)) };
+    const m = couche(0, dedans, true), l = loin.length ? couche(0, loin, false) : null, e = couche(Math.round(v[C] * zoom), dedans.concat(loin), true);
+    for (let i = 0; i < m.length; i++) { const p = l ? l[i] : 0; e[i] = Math.max(0, e[i] - Math.max(m[i], p)); m[i] = Math.max(m[i] * v[O], p * v[DO]) / 100; }
+    return { cote, a: m, e };
   }
-  return { base, borner, teinter, rvb, lire, versVX, versValorant, versCS2, rayon, dessiner };
+  return { base, borner, teinter, rvb, lire, versVX, versValorant, versCS2, dehors, rayon, dessiner };
 }
 
 // L'image qui s'affiche quand on colle le lien d'un réticule sur Discord : 16 niveaux de trait par 16 de contour, une palette, un PNG
@@ -178,12 +196,12 @@ async function vxMireImage(v) {
   const M = vxMire(), l = 600, h = 315, zoom = Math.max(1, Math.min(9, Math.floor(130 / M.rayon(v)))), d = M.dessiner(v, zoom), fond = [38, 43, 54], c = M.rvb(v);
   const pixels = new Uint8Array((l + 1) * h), palette = new Uint8Array(768), x0 = (l - d.cote) >> 1, y0 = (h - d.cote) >> 1;
   for (let i = 0; i < 256; i++) {
-    const a = (i >> 4) / 15 * v[5] / 100, b = Math.max(0, (i & 15) / 15 - (i >> 4) / 15) * (v[9] > 0 ? v[10] / 100 : 0);
+    const a = (i >> 4) / 15, b = (i & 15) / 15 * (v[9] > 0 ? v[10] / 100 : 0);
     for (let k = 0; k < 3; k++) palette[i * 3 + k] = Math.round(c[k] * a + fond[k] * Math.max(0, 1 - a - b));
   }
   for (let y = Math.max(0, -y0); y < d.cote && y + y0 < h; y++) for (let x = Math.max(0, -x0); x < d.cote && x + x0 < l; x++) {
     const i = y * d.cote + x;
-    pixels[(y + y0) * (l + 1) + 1 + x + x0] = Math.round(d.m[i] * 15) << 4 | Math.round(d.e[i] * 15);
+    pixels[(y + y0) * (l + 1) + 1 + x + x0] = Math.round(d.a[i] * 15) << 4 | Math.round(d.e[i] * 15);
   }
   const crc = u => { let r = -1; for (const n of u) { r ^= n; for (let k = 0; k < 8; k++) r = r & 1 ? r >>> 1 ^ 0xedb88320 : r >>> 1; } return ~r >>> 0; };
   const bloc = (nom, corps) => {
@@ -213,7 +231,7 @@ const VX_RETICULE = {
   fonds: [["Nuit", "Neige", "Désert", "Forêt"], ["Night", "Snow", "Desert", "Forest"]],
   reelle: ["Taille réelle", "Real size"], perdu: ["On le voit mal ici", "Hard to see here"],
   formes: [["Croix", "Point", "Cercle", "T", "X", "Chevron", "Carré", "Losange"], ["Cross", "Dot", "Circle", "T", "X", "Chevron", "Square", "Diamond"]],
-  reglages: [["Taille", "Épaisseur", "Écart", "Point central", "Opacité", "Contour"], ["Size", "Thickness", "Gap", "Centre dot", "Opacity", "Outline"]],
+  reglages: [["Taille", "Épaisseur", "Écart", "Point central", "Opacité", "Contour"], ["Size", "Thickness", "Gap", "Centre dot", "Opacity", "Outline"]], dehors: ["Traits du dehors", "Outer lines"],
   couleur: ["Couleur", "Colour"], ecran: ["Hauteur de ton écran", "Your screen's height"],
   prends: ["Prends ton code", "Take your code"], copier: ["Copier", "Copy"], copie: ["Copié", "Copied"],
   ou: [["Paramètres, Réticule, Importer le code de profil", "Paramètres, Jeu, Réticule, Partager ou importer", "Page Réticule, Coller un code. Pour tous tes autres jeux"], ["Settings, Crosshair, Import profile code", "Settings, Game, Crosshair, Share or import", "Crosshair page, Paste a code. For all your other games"]],
@@ -242,7 +260,7 @@ async function vxReticule(env, request, url) {
   for (const k in VX_RETICULE) x[k] = VX_RETICULE[k][en];
   let apercu = vxApercu(code ? x.recu : x.apercu, x.resume, adresses[en] + suite);
   if (code) apercu = apercu.replace(vxAffiche(adresses[en]), env.URL_BOT + "/visxeur/reticule.png?c=" + code).replace('"1200"', '"600"').replace('"630"', '"315"');
-  const curseur = (nom, i, haut) => '<label class="reglage"><span>' + nom + '</span><output id="o' + i + '"></output><input type="range" data-i="' + i + '" max="' + haut + '" min="' + [0, 2, 1, 0, 0, 10, 0, 0, 0, 0][i] + '"></label>';
+  const curseur = (nom, i, haut) => '<label class="reglage"><span>' + nom + '</span><output id="o' + i + '"></output><input type="range" data-i="' + i + '" max="' + haut + '" min="' + ({ 1: 1, 2: 1, 5: 10, 21: 1 }[i] || 0) + '"></label>';
   const sortie = (id, nom, ou) => '<div class="sortie" id="' + id + '"><div><b>' + nom + "</b><small>" + ou + '</small></div><code></code><button type="button">' + x.copier + "</button></div>";
   return new Response('<!doctype html>\n<html lang="' + ["fr", "en"][en] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<title>" + x.titre + "</title>" + apercu + '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
@@ -256,6 +274,7 @@ async function vxReticule(env, request, url) {
     '<div class="reglages"><div class="formes" id="formes">' + x.formes.map((f, i) => '<button type="button" data-forme="' + i + '" aria-label="' + f + '" title="' + f + '"><canvas></canvas></button>').join("") + "</div>" +
     '<div class="couleurs" id="couleurs">' + [["#00ffff", "cyan"], ["#00ff00", "vert"], ["#ffff00", "jaune"], ["#ff00ff", "rose"], ["#ff0000", "rouge"], ["#ffffff", "blanc"]].map(c => '<button type="button" data-couleur="' + c[0] + '" style="background:' + c[0] + '" aria-label="' + c[0] + '"></button>').join("") + '<input type="color" id="couleur" aria-label="' + x.couleur + '"></div>' +
     [[1, 60], [2, 16], [3, 60], [4, 24], [5, 100], [9, 6]].map((r, i) => curseur(x.reglages[i], r[0], r[1])).join("") +
+    '<h3 id="dehors">' + x.dehors + "</h3>" + [[19, 40, 0], [21, 16, 1], [22, 60, 2], [23, 100, 4]].map(r => curseur(x.reglages[r[2]], r[0], r[1])).join("") +
     '<label class="ecran"><span>' + x.ecran + '</span><select id="ecran">' + [720, 768, 900, 960, 1050, 1080, 1200, 1440, 1600, 2160].map(n => "<option" + (n === 1080 ? " selected" : "") + ">" + n + "</option>").join("") + "</select></label></div></div>" +
     "<h2>" + x.prends + "</h2>" + sortie("valorant", "Valorant", x.ou[0]) + sortie("cs2", "Counter-Strike 2", x.ou[1]) + sortie("optic", '<a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">VX Optic</a>', x.ou[2]) +
     '<button type="button" id="partager">' + x.partager + "</button>" +
@@ -274,12 +293,12 @@ function vxReticulePage(M, X) {
   const ecran = () => Number(un("#ecran").value);
 
   function peindre(toile, w, zoom) {
-    const d = M.dessiner(w, zoom), g = toile.getContext("2d"), [r, v2, b] = M.rvb(w), op = w[5] / 100, bord = w[9] > 0 ? w[10] / 100 : 0;
+    const d = M.dessiner(w, zoom), g = toile.getContext("2d"), [r, v2, b] = M.rvb(w), bord = w[9] > 0 ? w[10] / 100 : 0;
     toile.width = toile.height = d.cote;
     toile.style.width = toile.style.height = d.cote / dpr + "px";
     const i = g.createImageData(d.cote, d.cote), p = i.data;
-    for (let n = 0, k = 0; n < d.m.length; n++, k += 4) {
-      const a = d.m[n] * op, t = a + Math.max(0, d.e[n] - d.m[n]) * bord;
+    for (let n = 0, k = 0; n < d.a.length; n++, k += 4) {
+      const a = d.a[n], t = a + d.e[n] * bord;
       if (t <= 0) continue;
       p[k] = r * a / t; p[k + 1] = v2 * a / t; p[k + 2] = b * a / t; p[k + 3] = Math.min(1, t) * 255;
     }
@@ -309,12 +328,15 @@ function vxReticulePage(M, X) {
     tous("[data-couleur]").forEach(b => b.setAttribute("aria-pressed", b.dataset.couleur === hex));
     un("#couleur").value = hex;
     tous("[data-i]").forEach(r => { const i = Number(r.dataset.i); r.value = v[i]; un("#o" + i).textContent = v[i]; });
+    const bras = v[0] === 0 || v[0] === 3;
+    un("#dehors").hidden = !bras;
     // Un point n'a ni épaisseur, ni écart ; un rond, un carré, un losange et un chevron n'ont pas d'écart
-    [[2, v[0] !== 1], [3, v[0] === 0 || v[0] === 3 || v[0] === 4], [4, v[0] !== 1]].forEach(r => { un('[data-i="' + r[0] + '"]').closest("label").hidden = !r[1]; });
+    [[2, v[0] !== 1], [3, v[0] === 0 || v[0] === 3 || v[0] === 4], [4, v[0] !== 1], [19, bras], [21, M.dehors(v)], [22, M.dehors(v)], [23, M.dehors(v)]].forEach(r => { un('[data-i="' + r[0] + '"]').closest("label").hidden = !r[1]; });
     const val = M.versValorant(v), cs = M.versCS2(v, ecran());
     sortir("valorant", val && val.code, !val ? X.sansValorant : val.reduit ? X.reduit : "");
     sortir("cs2", cs, cs ? "" : X.sansCS2);
-    sortir("optic", M.versVX(v), v[0] >= 6 ? X.rang : "");
+    // Avec des traits du dehors, le code de Valorant : les anciennes versions de VX Optic le lisent aussi
+    sortir("optic", v[18] >= 0 || M.dehors(v) ? (val && val.code) || M.versVX(v) : M.versVX(v), v[0] >= 6 ? X.rang : "");
     un("#langue").href = un("#langue").href.split("?")[0] + "?c=" + M.versVX(v);
   }
   const bientot = () => { if (!attend) { attend = true; requestAnimationFrame(montrer); } };

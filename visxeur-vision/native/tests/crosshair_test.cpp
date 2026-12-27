@@ -40,6 +40,17 @@ int main()
     std::string longCode = "VXC1-0";
     for (int i = 0; i < aim::count; ++i) longCode += ".0";
     assert(!aim::fromCode(longCode, back));  // more fields than settings
+    assert(aim::toCode(d) == "VXC1-0.12.2.4.0.100.130.100.100.1.80.0.0.0.0.1.1.5");  // without outer lines, what every version reads
+    v = d; v[aim::outSize] = 5; v[aim::outTall] = 0;
+    assert(aim::fromCode(aim::toCode(v), back) && back == v);
+
+    // The outer lines: the window holds them, and only a cross or a T has them
+    v = d; v[aim::outSize] = 10; v[aim::outGap] = 40;
+    assert(aim::radius(v) >= 50 && aim::outer(v));
+    v[aim::shape] = 2;
+    assert(!aim::outer(v) && aim::radius(v) == aim::radius([&] { auto w = d; w[aim::shape] = 2; return w; }()));
+    v = d; v[aim::tall] = 90;
+    assert(aim::radius(v) >= 94);
     assert(aim::shapeTier(0) == 0 && aim::shapeTier(6) == 1 && aim::shapeTier(7) == 1 && aim::shapeTier(aim::imageShape) == 2);
 
     // Valorant: only what differs from its defaults is written
@@ -58,6 +69,10 @@ int main()
     assert(from(" 0;s;1;P;c;8;u;FF8000FF;o;1;d;1;z;3;0b;0;1t;1;1l;5;1o;1;1a;0.5;S;c;1;o;0 \n") == "Valorant");  // outer lines alone, own colour, the sniper part left out
     assert(is({ { aim::size, 5 }, { aim::thickness, 1 }, { aim::gap, 1 }, { aim::opacity, 50 }, { aim::outline, 1 }, { aim::outlineOpacity, 100 }, { aim::dot, 3 }, { aim::hue, 30 }, { aim::brightness, 100 } }));
     assert(from("0;P;h;0;d;1;z;4;0b;0;1b;0") == "Valorant" && is({ { aim::shape, 1 }, { aim::size, 8 }, { aim::saturation, 0 } }));  // a dot, white
+    assert(from("0;P;c;1;h;0;0t;4;0l;2;0v;0;0g;1;0o;2;0a;1;0f;0;1t;10;1o;6;1a;0.5;1m;0;1f;0") == "Valorant");  // both sets, the inner one without its top and bottom
+    assert(is({ { aim::size, 2 }, { aim::tall, 0 }, { aim::thickness, 4 }, { aim::gap, 2 }, { aim::outSize, 2 }, { aim::outTall, -1 }, { aim::outThickness, 10 }, { aim::outGap, 6 }, { aim::outOpacity, 50 } }));
+    assert(from("0;P;h;0;0l;3;0v;9;0o;0;1b;0") == "Valorant" && is({ { aim::size, 3 }, { aim::tall, -1 }, { aim::outSize, 0 } }));  // 0v is only read once 0g sets it apart
+    for (auto& r : aim::gallery) assert(from(r.code) == "Valorant" && r.ground >= 0 && r.ground < 4 && back[aim::shape] < 2);
     for (const char* bad : { "0", "0;P", "0;S;c;1;o;1", "0;P;0b;0;1b;0", "1;P;c;5;h;0", "0;P;0l;1e99;0o;2" }) assert(from(bad).empty());
 
     // Counter-Strike 2: codes made and read by the public libraries csgo-sharecode and @setposgg/cs2-crosshair

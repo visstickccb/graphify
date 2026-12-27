@@ -16,20 +16,28 @@ namespace
 {
 // White silhouette of the crosshair, every line `grow` pixels wider on each side (grow > 0 gives the outline).
 // Arms are whole-pixel rectangles so the usual cross stays sharp; the round and diagonal shapes are antialiased.
-void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
+// inner, outer: the parts to draw, as the outer lines have an opacity of their own
+void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R, bool inner, bool outside)
 {
     const int s = (int) std::lround(v[shape]);
     g.setColour(juce::Colours::white);
     const int t = std::max(1, (int) std::lround(v[thickness] * zoom));
     const float len = v[size] * zoom, gp = v[gap] * zoom, gw = (float) grow;
     const float c = t % 2 == 0 ? (float) R : (float) R + 0.5f;  // even lines centre on a pixel edge, odd ones on a pixel
-    const int a = R - t / 2;                                     // first row (or column) of the line
-    int lo = (int) std::floor(c - gp), hi = (int) std::ceil(c + gp);
-    if (gp <= 0.0f) hi = lo;  // no gap: the arms meet in the middle
-    const int L = (int) std::floor(c - gp - len), H = (int) std::ceil(c + gp + len);
-    auto across = [&](int x0, int x1) { g.fillRect(x0 - grow, a - grow, x1 - x0 + 2 * grow, t + 2 * grow); };
-    auto down = [&](int y0, int y1) { g.fillRect(a - grow, y0 - grow, t + 2 * grow, y1 - y0 + 2 * grow); };
+    auto arms = [&](float thick, float sideways, float upDown, float open)
+    {
+        const int w = std::max(1, (int) std::lround(thick * zoom)), a = R - w / 2;  // a: first row (or column) of the line
+        const float m = w % 2 == 0 ? (float) R : (float) R + 0.5f, o = open * zoom;
+        const int lo = (int) std::floor(m - o), hi = o <= 0.0f ? lo : (int) std::ceil(m + o);  // no gap: the arms meet in the middle
+        if (const float l = sideways * zoom; l > 0.0f)
+            for (auto [x0, x1] : { std::pair((int) std::floor(m - o - l), lo), std::pair(hi, (int) std::ceil(m + o + l)) }) g.fillRect(x0 - grow, a - grow, x1 - x0 + 2 * grow, w + 2 * grow);
+        if (const float l = upDown * zoom; l > 0.0f)
+            for (auto [y0, y1] : { std::pair((int) std::floor(m - o - l), lo), std::pair(hi, (int) std::ceil(m + o + l)) })
+                if (s != 3 || y0 == hi) g.fillRect(a - grow, y0 - grow, w + 2 * grow, y1 - y0 + 2 * grow);  // T: no top arm
+    };
     auto disc = [&](float diameter) { const float r = diameter * 0.5f + gw; g.fillEllipse(c - r, c - r, 2 * r, 2 * r); };
+    if (outside) arms(v[outThickness], v[outSize], upright(v, outSize, outTall), v[outGap]);
+    if (!inner) return;
     switch (s)
     {
         case 6:  // square, the line centred on its edge like the ring
@@ -48,7 +56,6 @@ void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
         }
         case 1: disc(std::max(2.0f, len * 0.5f)); break;  // point
         case 2: g.drawEllipse(c - len, c - len, 2 * len, 2 * len, (float) t + 2 * gw); break;  // ring
-        case 3: across(L, lo); across(hi, H); down(hi, H); break;  // T: no top arm
         case 4:  // X
             for (int sx : { -1, 1 })
                 for (int sy : { -1, 1 })
@@ -66,7 +73,7 @@ void silhouette(juce::Graphics& g, const Values& v, float zoom, int grow, int R)
             g.strokePath(p, juce::PathStrokeType((float) t + 2 * gw, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
             break;
         }
-        default: across(L, lo); across(hi, H); down(L, lo); down(hi, H); break;  // cross
+        default: arms(v[thickness], v[size], upright(v, size, tall), v[gap]); break;  // cross, T
     }
     if (v[dot] > 0.0f && s != 1) disc(std::max(1.0f, v[dot] * zoom));
 }
@@ -95,25 +102,32 @@ juce::Image render(const Values& v0, float zoom, float extra)
         return out;
     }
     v[gap] += extra;  // the spread opens the arms; R above was sized for the widest spread
+    v[outGap] += extra;
+    const bool two = outer(v);
     const int grow = (int) std::lround(v[outline] * zoom);
-    juce::Image body(juce::Image::SingleChannel, side, side, true, juce::SoftwareImageType()), edge(juce::Image::SingleChannel, side, side, true, juce::SoftwareImageType());
-    { juce::Graphics g(body); silhouette(g, v, zoom, 0, R); }
-    { juce::Graphics g(edge); silhouette(g, v, zoom, grow, R); }
+    auto layer = [&](int wider, bool inner, bool outside)
+    {
+        juce::Image i(juce::Image::SingleChannel, side, side, true, juce::SoftwareImageType());
+        juce::Graphics g(i);
+        silhouette(g, v, zoom, wider, R, inner, outside);
+        return i;
+    };
+    const auto body = layer(0, true, false), edge = layer(grow, true, two), far = two ? layer(0, false, true) : body;
 
     // Blend: the colour where the crosshair is, the black outline only around it (never under it, so a
     // see-through crosshair does not show its outline through)
     const auto colour = juce::Colour::fromHSV(v[hue] / 360.0f, v[saturation] / 100.0f, v[brightness] / 100.0f, 1.0f);
-    const float mainAlpha = v[opacity] / 100.0f, edgeAlpha = grow > 0 ? v[outlineOpacity] / 100.0f : 0.0f;
+    const float mainAlpha = v[opacity] / 100.0f, farAlpha = two ? v[outOpacity] / 100.0f : 0.0f, edgeAlpha = grow > 0 ? v[outlineOpacity] / 100.0f : 0.0f;
     juce::Image out(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
-    juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly),
+    juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly), f(far, juce::Image::BitmapData::readOnly),
         o(out, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < side; ++y)
         for (int x = 0; x < side; ++x)
         {
-            const float am = m.getPixelColour(x, y).getFloatAlpha(), ae = e.getPixelColour(x, y).getFloatAlpha();
-            const float a = am * mainAlpha + std::max(0.0f, ae - am) * edgeAlpha;
+            const float am = m.getPixelColour(x, y).getFloatAlpha(), ae = e.getPixelColour(x, y).getFloatAlpha(), af = two ? f.getPixelColour(x, y).getFloatAlpha() : 0.0f;
+            const float seen = std::max(am * mainAlpha, af * farAlpha), a = seen + std::max(0.0f, ae - std::max(am, af)) * edgeAlpha;
             if (a <= 0.0f) { o.setPixelColour(x, y, juce::Colours::transparentBlack); continue; }
-            const float k = am * mainAlpha / a;  // share of the colour, the rest is the black outline
+            const float k = seen / a;  // share of the colour, the rest is the black outline
             o.setPixelColour(x, y, juce::Colour::fromFloatRGBA(colour.getFloatRed() * k, colour.getFloatGreen() * k,
                                                                colour.getFloatBlue() * k, std::min(1.0f, a)));
         }

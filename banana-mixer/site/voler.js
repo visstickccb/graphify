@@ -35,10 +35,10 @@ function vxTraits(code) {
   for (let i = 2; i < t.length; i += 2) x[t[i]] = t[i] === "u" ? t[i + 1] : Number(t[i + 1]);
   if (x.d) r.push([-(x.z >> 1), -(x.z >> 1), x.z, x.z, x.a]);
   for (const s of "01") {
-    const e = x[s + "t"], o = x[s + "o"], l = x[s + "l"], v = x[s + "g"] ? x[s + "v"] : l, a = x[s + "a"], b = -(e >> 1), p = o + (e & 1 && o ? 1 : 0);
+    const e = x[s + "t"], o = x[s + "o"], l = x[s + "l"], v = x[s + "g"] ? x[s + "v"] : l, a = x[s + "a"], b = -(e >> 1), p = o + (e & 1 && o ? 1 : 0), m = e & 1 && !o ? 1 : 0;  // un trait impair est centré sur un pixel : pareil des deux côtés
     if (!x[s + "b"]) continue;
-    if (l) r.push([-o - l, b, l, e, a], [p, b, l, e, a]);
-    if (v) r.push([b, -o - v, e, v, a], [b, p, e, v, a]);
+    if (l) r.push([-o - l, b, l, e, a], [p, b, l + m, e, a]);
+    if (v) r.push([b, -o - v, e, v, a], [b, p, e, v + m, a]);
   }
   return { couleur: x.c > 7 ? "#" + x.u.slice(0, 6) : ["#ffffff", "#00ff00", "#7fff00", "#dfff00", "#ffff00", "#00ffff", "#ff00ff", "#ff0000"][x.c], bord: x.h ? x.t : 0, noir: x.o, traits: r };
 }

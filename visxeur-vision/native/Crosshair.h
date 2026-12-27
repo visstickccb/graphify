@@ -12,12 +12,13 @@
 namespace aim
 {
 enum Id { shape, size, thickness, gap, dot, opacity, hue, saturation, brightness, outline, outlineOpacity, offsetX, offsetY,
-          adsHide, spread, spreadFire, spreadMove, recover, count };
+          adsHide, spread, spreadFire, spreadMove, recover,
+          tall, outSize, outTall, outThickness, outGap, outOpacity, count };  // the outer lines of a cross, as in Valorant
 
 struct Param { const char* key; const char* label; float lo, hi, def; };
 
 inline const std::array<Param, count> params {{
-    { "shape", "Forme", 0, 8, 0 }, { "size", "Taille", 2, 120, 12 }, { "thickness", "Épaisseur", 1, 16, 2 },
+    { "shape", "Forme", 0, 8, 0 }, { "size", "Taille", 1, 120, 12 }, { "thickness", "Épaisseur", 1, 16, 2 },
     { "gap", "Écart au centre", 0, 60, 4 }, { "dot", "Point central", 0, 24, 0 },
     { "opacity", "Opacité", 10, 100, 100 }, { "hue", "Teinte", 0, 360, 130 }, { "saturation", "Saturation", 0, 100, 100 },
     { "brightness", "Luminosité", 10, 100, 100 },
@@ -26,7 +27,11 @@ inline const std::array<Param, count> params {{
     { "adsHide", "Cacher en visée (clic droit)", 0, 1, 0 }, { "spread", "Écartement dynamique", 0, 40, 0 },
     { "spreadFire", "Écarter au tir (clic gauche)", 0, 1, 1 }, { "spreadMove", "Écarter en mouvement (ZQSD)", 0, 1, 1 },
     { "recover", "Vitesse de retour", 1, 10, 5 },
+    { "tall", "Taille en haut et en bas", -1, 120, -1 },  // -1: the same as sideways
+    { "outSize", "Taille", 0, 40, 0 }, { "outTall", "Taille en haut et en bas", -1, 40, -1 }, { "outThickness", "Épaisseur", 1, 16, 2 },
+    { "outGap", "Écart au centre", 0, 60, 10 }, { "outOpacity", "Opacité", 0, 100, 35 },
 }};
+constexpr int firstOuter = tall;  // codes made before the outer lines stop here
 
 inline const std::array<const char*, 9> shapes {{ "Croix", "Point", "Cercle", "T", "X", "Chevron", "Carré", "Losange", "Image" }};
 constexpr int imageShape = 8;
@@ -42,6 +47,10 @@ inline Values defaults()
     return v;
 }
 
+// How long the arms are up and down, when it is not as sideways; and whether there is a second set of them (cross and T only)
+inline float upright(const Values& v, Id sideways, Id upDown) { return v[upDown] < 0 ? v[sideways] : v[upDown]; }
+inline bool outer(const Values& v) { const int s = (int) std::lround(v[shape]); return (s == 0 || s == 3) && (v[outSize] > 0 || v[outTall] > 0); }
+
 // Half-side, in pixels, of the square that holds the whole crosshair with its outline; the centre pixel is in the middle.
 // The offset is not part of it: it moves the square, not the drawing.
 inline int radius(const Values& v)
@@ -50,8 +59,9 @@ inline int radius(const Values& v)
     const float reach = s == 2 || s == 6 || s == 7 ? v[size] + v[thickness]  // ring, square, diamond
                         : s == 1 ? v[size] * 0.25f + 1.0f                     // dot, its diameter is half the size
                         : s == imageShape ? v[size]                           // image, fitted in a 2*size square
-                                 : v[gap] + v[spread] + v[size] + v[thickness];  // arms, chevron: room for the widest spread
-    return (int) std::ceil(std::max(reach, v[dot] * 0.5f) + v[outline] + 3.0f);
+                                 : v[gap] + v[spread] + std::max(v[size], v[tall]) + v[thickness];  // arms, chevron: room for the widest spread
+    const float far = outer(v) ? v[outGap] + v[spread] + std::max(v[outSize], v[outTall]) + v[outThickness] : 0.0f;
+    return (int) std::ceil(std::max({ reach, far, v[dot] * 0.5f }) + v[outline] + 3.0f);
 }
 
 // Built-in crosshairs: only the values that differ from the defaults (a green cross)
@@ -77,10 +87,13 @@ inline Values presetValues(const Preset& p)
 
 // Share code, e.g. "VXC1-0.12.2.4...": every setting as a whole number, in the order of `params`.
 // A shorter code (an older version) keeps the defaults for the rest; anything else is refused.
+// The outer lines are only written when there are some: every version then reads the others
 inline std::string toCode(const Values& v)
 {
     std::string s = "VXC1-";
-    for (int i = 0; i < count; ++i) s += (i ? "." : "") + std::to_string((long) std::lround(v[(size_t) i]));
+    int last = count;
+    while (last > firstOuter && v[(size_t) last - 1] == params[(size_t) last - 1].def) --last;
+    for (int i = 0; i < last; ++i) s += (i ? "." : "") + std::to_string((long) std::lround(v[(size_t) i]));
     return s;
 }
 
@@ -129,13 +142,12 @@ inline void keepInRange(Values& v)
 
 // Valorant: "0;P;c;5;h;0;0l;4;0o;2;0a;1;1b;0". Pairs of a name and a value, and only what differs from the game's defaults; one capital
 // letter opens a part (P: the usual crosshair, the only one read). Sizes are pixels.
-// shortcut: one set of lines, as our crosshairs have: the outer ones are only used without the inner ones
 inline bool fromValorant(const std::string& code, Values& out)
 {
     std::vector<std::string> t { "" };
     for (char c : code) { if (c == ';') t.emplace_back(); else t.back() += c; }
     if (t.size() < 4 || t[0] != "0") return false;
-    struct Lines { float on = 1, thick, length, gap, alpha; } in { 1, 2, 6, 3, 0.8f }, far { 1, 2, 2, 10, 0.35f };
+    struct Lines { float on, thick, length, gap, alpha, up, apart; } in { 1, 2, 6, 3, 0.8f, 6, 0 }, far { 1, 2, 2, 10, 0.35f, 2, 0 };  // up: their length up and down, once set apart
     float colour = 0, edged = 1, edge = 1, edgeAlpha = 0.5f, dotted = 0, dotSize = 2, dotAlpha = 1;
     std::string own = "FFFFFF";
     bool usual = false, found = false;
@@ -163,9 +175,12 @@ inline bool fromValorant(const std::string& code, Values& out)
             if (k[1] == 'l') l.length = n;
             if (k[1] == 'o') l.gap = n;
             if (k[1] == 'a') l.alpha = n;
+            if (k[1] == 'v') l.up = n;
+            if (k[1] == 'g') l.apart = n;
         }
     }
-    auto seen = [](const Lines& l) { return l.on > 0 && l.thick > 0 && l.length > 0 && l.alpha > 0; };
+    auto seen = [](const Lines& l) { return l.on > 0 && l.thick > 0 && (l.length > 0 || (l.apart > 0 && l.up > 0)) && l.alpha > 0; };
+    auto split = [](const Lines& l) { return l.apart > 0 && l.up != l.length ? l.up : -1.0f; };
     if (!found || (!seen(in) && !seen(far) && dotted <= 0)) return false;
     out = defaults();
     static const int slots[8][3] { { 255, 255, 255 }, { 0, 255, 0 }, { 127, 255, 0 }, { 223, 255, 0 }, { 255, 255, 0 }, { 0, 255, 255 }, { 255, 0, 255 }, { 255, 0, 0 } };
@@ -181,10 +196,19 @@ inline bool fromValorant(const std::string& code, Values& out)
     {
         const auto& l = seen(in) ? in : far;
         out[size] = l.length;
+        out[tall] = split(l);
         out[thickness] = l.thick;
         out[gap] = l.gap;
         out[opacity] = l.alpha * 100.0f;
         out[dot] = dotted > 0 ? dotSize : 0;
+        if (seen(in) && seen(far))
+        {
+            out[outSize] = far.length;
+            out[outTall] = split(far);
+            out[outThickness] = far.thick;
+            out[outGap] = far.gap;
+            out[outOpacity] = far.alpha * 100.0f;
+        }
     }
     else
     {
@@ -281,4 +305,34 @@ inline const char* readCode(const std::string& pasted, float screen, Values& out
     if (code.size() > 400) return nullptr;
     return fromCode(code, out) ? "VX" : fromValorant(code, out) ? "Valorant" : fromCounterStrike(code, screen, out) ? "CS2" : nullptr;
 }
+
+// The ones of the site's page « Vole un réticule » (banana-mixer/site/voler.js), one tap away: the first eight to aim, the others for fun.
+// ground: what they are seen on, night, snow, sand or forest
+struct Ready { const char* name; int ground; const char* code; };
+inline const std::array<Ready, 24> gallery {{
+    { "Le classique", 0, "0;P;c;1;h;0;0l;4;0o;2;0a;1;0f;0;1b;0" },
+    { "Le point", 3, "0;P;c;5;o;1;d;1;z;3;0b;0;1b;0" },
+    { "Le fil", 0, "0;P;c;5;h;0;0t;1;0l;5;0a;1;0f;0;1b;0" },
+    { "La croix collée", 2, "0;P;h;0;0l;3;0o;0;0a;1;0f;0;1b;0" },
+    { "Croix et point", 3, "0;P;c;4;o;1;d;1;0l;3;0o;4;0a;1;0f;0;1b;0" },
+    { "La discrète", 0, "0;P;c;1;h;0;0t;1;0l;2;0o;1;0a;1;0f;0;1b;0" },
+    { "La grande", 1, "0;P;c;7;h;0;0t;1;0l;12;0o;4;0a;1;0f;0;1b;0" },
+    { "L'horizon", 3, "0;P;c;5;h;0;d;1;0v;0;0g;1;0a;1;0f;0;1b;0" },
+    { "Le robot", 0, "0;P;c;1;h;0;0t;4;0l;2;0v;0;0g;1;0o;2;0a;1;0f;0;1t;10;1o;6;1a;1;1m;0;1f;0" },
+    { "Les lunettes", 1, "0;P;c;8;u;111111FF;h;0;b;1;0t;5;0v;0;0g;1;0o;1;0a;1;0f;0;1t;1;1l;10;1v;0;1g;1;1o;0;1a;1;1m;0;1f;0" },
+    { "La fleur", 0, "0;P;c;6;h;0;d;1;0t;4;0l;4;0o;2;0a;1;0f;0;1b;0" },
+    { "Le flocon", 3, "0;P;c;5;h;0;0t;1;0l;8;0o;0;0a;1;0f;0;1t;5;1l;1;1o;4;1a;1;1m;0;1f;0" },
+    { "Le shuriken", 0, "0;P;h;0;0t;6;0l;4;0o;1;0a;1;0f;0;1l;4;1o;5;1a;1;1m;0;1f;0" },
+    { "Le bonbon", 1, "0;P;c;6;h;0;d;1;z;6;0t;6;0l;1;0a;1;0f;0;1t;8;1l;3;1v;0;1g;1;1o;6;1a;0.6;1m;0;1f;0" },
+    { "L'étoile", 0, "0;P;c;4;h;0;0t;6;0l;3;0o;0;0a;1;0f;0;1l;4;1o;3;1a;1;1m;0;1f;0" },
+    { "L'haltère", 1, "0;P;c;7;h;0;0v;0;0g;1;0o;0;0a;1;0f;0;1t;8;1l;3;1v;0;1g;1;1o;6;1a;1;1m;0;1f;0" },
+    { "La cible", 1, "0;P;c;7;h;0;d;1;0t;10;0l;1;0o;5;0a;1;0f;0;1b;0" },
+    { "La fenêtre", 3, "0;P;h;0;0l;5;0o;0;0a;1;0f;0;1t;10;1o;5;1a;1;1m;0;1f;0" },
+    { "Le radar", 0, "0;P;c;1;h;0;d;1;0t;10;0l;1;0o;5;0a;1;0f;0;1l;5;1o;8;1a;1;1m;0;1f;0" },
+    { "La manette", 2, "0;P;o;1;0t;6;0l;5;0a;1;0f;0;1b;0" },
+    { "L'anneau", 3, "0;P;c;5;h;0;0t;6;0l;1;0o;6;0a;1;0f;0;1t;10;1l;1;1o;5;1a;1;1m;0;1f;0" },
+    { "Le portail", 0, "0;P;c;6;h;0;0t;6;0l;1;0a;1;0f;0;1t;10;1o;8;1a;0.7;1m;0;1f;0" },
+    { "Le soin", 0, "0;P;c;1;h;0;0t;4;0o;0;0a;1;0f;0;1b;0" },
+    { "Le carré", 0, "0;P;c;1;h;0;0t;10;0l;1;0o;5;0a;1;0f;0;1b;0" },
+}};
 }

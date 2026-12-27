@@ -15,7 +15,7 @@ inline juce::Colour crossColour(const aim::Values& v) { return juce::Colour::fro
 inline void drawCross(juce::Graphics& g, aim::Values v, juce::Rectangle<float> box, juce::Colour ink = {})
 {
     v[aim::spread] = 0;
-    if (!ink.isTransparent()) { v[aim::outline] = 0; v[aim::opacity] = 100; }
+    if (!ink.isTransparent()) { v[aim::outline] = 0; v[aim::opacity] = v[aim::outOpacity] = 100; }
     const float k = g.getInternalContext().getPhysicalPixelScaleFactor();
     const auto img = aim::render(v, k * juce::jmin(6.0f, box.getWidth() * 0.5f / (float) (aim::radius(v) - 2)));
     g.setColour(ink.isTransparent() ? juce::Colours::white : ink);
@@ -136,13 +136,14 @@ struct CrossEditor : juce::Component
             s->slider.setRange(p.lo, p.hi, 1.0);
             s->slider.setDoubleClickReturnValue(true, p.def);
             s->slider.setTooltip(tx("Double-clic : valeur neutre"));
-            s->slider.setTextValueSuffix(id == aim::hue ? tx("°") : id == aim::recover ? juce::String() : (id >= aim::opacity && id <= aim::brightness) || id == aim::outlineOpacity ? " %" : " px");
+            s->slider.setTextValueSuffix(id == aim::hue ? tx("°") : id == aim::recover || id == aim::tall || id == aim::outTall ? juce::String() : (id >= aim::opacity && id <= aim::brightness) || id == aim::outlineOpacity || id == aim::outOpacity ? " %" : " px");
             if (id == aim::hue) s->slider.getProperties().set("id", vv::hue);  // its track shows the colours
+            if (id == aim::tall || id == aim::outTall) s->slider.textFromValueFunction = [](double n) { return n < 0 ? tx("pareil") : juce::String((int) n) + " px"; };
             s->slider.onValueChange = [this, id, b = &s->slider] { onChange(id, (float) b->getValue()); };
             addAndMakeVisible(*s);
             slides[id] = std::move(s);
         }
-        const char* names[] { "Forme", "Couleur", "Contour", "Position", "En jeu" };
+        const char* names[] { "Forme", "Couleur", "Contour", "Traits du dehors", "Position", "En jeu" };
         for (size_t i = 0; i < titles.size(); ++i)
         {
             styleLabel(titles[i], 15.0f, text, true, juce::Justification::centredLeft);
@@ -176,6 +177,8 @@ struct CrossEditor : juce::Component
         use(*slides[aim::thickness], !point && !image);
         use(*slides[aim::gap], arms);
         use(*slides[aim::dot], !point && !image);
+        for (int id : { aim::tall, aim::outSize, aim::outTall }) use(*slides[id], s == 0 || s == 3);
+        for (int id : { aim::outThickness, aim::outGap, aim::outOpacity }) use(*slides[id], aim::outer(v));
         use(*slides[aim::outlineOpacity], v[aim::outline] > 0 && !image);
         for (int id : { aim::hue, aim::saturation, aim::brightness, aim::outline }) use(*slides[id], !image);
         use(*slides[aim::spread], arms);
@@ -183,7 +186,7 @@ struct CrossEditor : juce::Component
         for (int id : { aim::spreadFire, aim::spreadMove }) use(*switches[id], opens);
     }
 
-    static constexpr int kHeight = 5 * kTitle + 2 * (kTile + 8) + 38 + 13 * kSlide + 3 * 46 + 4 * 12;
+    static constexpr int kHeight = 6 * kTitle + 2 * (kTile + 8) + 38 + 19 * kSlide + 3 * 46 + 5 * 12;
 
     void resized() override
     {
@@ -200,13 +203,15 @@ struct CrossEditor : juce::Component
             const int w = (t.getWidth() - 4 * 6) / 5;
             for (int i = row * 5; i < juce::jmin(row * 5 + 5, (int) tiles.size()); ++i, t.removeFromLeft(6)) tiles[(size_t) i]->setBounds(t.removeFromLeft(w));
         }
-        for (int id : { aim::size, aim::thickness, aim::gap, aim::dot }) slide(id);
+        for (int id : { aim::size, aim::tall, aim::thickness, aim::gap, aim::dot }) slide(id);
         title();
         spread(inks, r.removeFromTop(30), 30);
         r.removeFromTop(8);
         for (int id : { aim::hue, aim::saturation, aim::brightness, aim::opacity }) slide(id);
         title();
         for (int id : { aim::outline, aim::outlineOpacity }) slide(id);
+        title();
+        for (int id : { aim::outSize, aim::outTall, aim::outThickness, aim::outGap, aim::outOpacity }) slide(id);
         title();
         for (int id : { aim::offsetX, aim::offsetY }) slide(id);
         title();
@@ -222,7 +227,58 @@ private:
     std::vector<std::unique_ptr<Ink>> inks;
     std::map<int, std::unique_ptr<Slide>> slides;
     std::map<int, std::unique_ptr<Switch>> switches;
-    std::array<juce::Label, 5> titles;
+    std::array<juce::Label, 6> titles;
+};
+
+// Ready-made crosshairs, each on a ground where it shows
+struct CrossGallery : juce::Component
+{
+    explicit CrossGallery(std::function<void(const juce::String& name, const aim::Values&)> pick)
+    {
+        const char* names[] { "Pour gagner", "Pour rire" };
+        for (size_t i = 0; i < titles.size(); ++i)
+        {
+            styleLabel(titles[i], 15.0f, text, true, juce::Justification::centredLeft);
+            titles[i].setText(tx(names[i]), juce::dontSendNotification);
+            addAndMakeVisible(titles[i]);
+        }
+        for (auto& r : aim::gallery)
+        {
+            aim::Values v {};
+            aim::readCode(r.code, 1080.0f, v);
+            tiles.push_back(std::make_unique<Tile>(tx(r.name), [v, ground = r.ground](juce::Graphics& g, juce::Rectangle<float> box)
+            {
+                static constexpr juce::uint32 grounds[] { 0xff2b3340, 0xffdfe7ef, 0xffc7a878, 0xff33462f };
+                box = box.reduced(6.0f).withTrimmedBottom(-3.0f);
+                g.setColour(juce::Colour(grounds[ground]));
+                g.fillRoundedRectangle(box, corner(9.0f));
+                drawCross(g, v, box.withSizeKeepingCentre(box.getHeight() * 0.8f, box.getHeight() * 0.8f));
+            }));
+            tiles.back()->onClick = [this, pick, name = tx(r.name), v]
+            {
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+                pick(name, v);
+            };
+            addAndMakeVisible(*tiles.back());
+        }
+        setSize(2 * 14 + kAcross * 84 - 6, 2 * 10 + 2 * 34 + 3 * 96);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(14, 10);
+        titles[0].setBounds(r.removeFromTop(34));
+        for (size_t i = 0; i < tiles.size(); ++i)
+        {
+            if (i == kAcross) titles[1].setBounds(r.getX(), r.getY() + 96, r.getWidth(), 34);
+            tiles[i]->setBounds(r.getX() + (int) (i % kAcross) * 84, r.getY() + (int) (i / kAcross) * 96 + (i < kAcross ? 0 : 34), 78, 90);
+        }
+    }
+
+private:
+    static constexpr size_t kAcross = 8;
+    std::array<juce::Label, 2> titles;
+    std::vector<std::unique_ptr<Tile>> tiles;
 };
 
 // "Réticule" tab: a crosshair in the middle of the screen, over any game
@@ -254,7 +310,9 @@ struct CrossPage : juce::Component, private juce::Timer
 
         styleLabel(heading, 26.0f, text, true);
         styleLabel(sub, 13.5f, muted);
-        for (auto* b : { &paste, &screens, &power }) momentary(*b);
+        for (auto* b : { &ready, &paste, &screens, &power }) momentary(*b);
+        ready.setTooltip(tx("Des réticules tout prêts, un clic pour les prendre"));
+        ready.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<CrossGallery>([this](const juce::String& n, const Values& v) { adopt(n, v); }), getParentComponent()->getLocalArea(this, ready.getBounds()), getParentComponent()); };
         paste.setTooltip(tx("Ton réticule Valorant ou CS2, à partir de son code"));
         paste.onClick = [this] { askCode(); };
         screens.setTooltip(tx("Choisir les écrans du réticule"));
@@ -268,7 +326,7 @@ struct CrossPage : juce::Component, private juce::Timer
         view.setScrollBarThickness(6);
         scene.set(1);
         styleLabel(tip, 12.5f, muted, false, juce::Justification::centredRight);
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &paste, &screens, &power, &cards, &picture, &scene, &tip, &view }) addAndMakeVisible(c);
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &ready, &paste, &screens, &power, &cards, &picture, &scene, &tip, &view }) addAndMakeVisible(c);
         selected = props->getValue("selected", customName());
         select(names().contains(selected) ? selected : customName());
         showScreens();
@@ -408,6 +466,7 @@ struct CrossPage : juce::Component, private juce::Timer
         power.setBounds(head.removeFromRight(196).withSizeKeepingCentre(196, 50));
         screens.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
         paste.setBounds(head.removeFromRight(150).withSizeKeepingCentre(150, 50));
+        ready.setBounds(head.removeFromRight(110).withSizeKeepingCentre(110, 50));
         heading.setBounds(head.removeFromTop(36));
         sub.setBounds(head.removeFromTop(22));
         r.removeFromTop(16);
@@ -747,7 +806,7 @@ private:
     juce::TimedCallback fast { [this] { tick(); } };
 
     juce::Label heading, sub, tip;
-    Pill paste { tx("Coller un code") }, screens { "" }, power { "", Pill::Look::grad };
+    Pill ready { tx("Galerie") }, paste { tx("Coller un code") }, screens { "" }, power { "", Pill::Look::grad };
     ProfilesPanel cards { { [this](juce::Graphics& g, const juce::String& n, juce::Rectangle<float> box, juce::Colour c) { drawCross(g, n == selected ? values : valuesOf(n), box, c); },
                             [this](const juce::String& n) { return n == selected ? cyan : crossColour(valuesOf(n)); },
                             [](const juce::String&) { return false; } }, tx("Nouveau réticule, ou coller un code") };

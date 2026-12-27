@@ -1071,6 +1071,18 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
     for (let i = 2; i < t.length; i += 2) { if (t[i] === "u") continue; assert.ok(t[i] in defaut && Number(t[i + 1]) !== defaut[t[i]] && Number(t[i + 1]) <= (max[t[i]] ?? 8), n + " " + t[i]); }
     assert.ok(mod.vxTraits(c).traits.length && mod.vxTraits(c).traits.every((r) => Math.abs(r[0]) < 18 && Math.abs(r[1]) < 18 && r[2] > 0 && r[3] > 0), n);
   }
+  // The maker reads all of a Valorant code: pixel for pixel the same drawing as its lines, and the code it writes back is the same crosshair
+  for (const [n, , , , c] of mod.VX_A_VOLER) {
+    const M = mod.vxMire(), v = M.lire(c, 1080).v, d = M.dessiner(v, 1), R = d.cote >> 1, T = mod.vxTraits(c).traits.filter((r) => r[0] + r[2] > 0 || r[1] + r[3] > 0 || r[0] < 0), vu = new Set();
+    if (v[0] === 0 && !v[4]) {
+      for (const r of T) for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) vu.add((y + R) * d.cote + x + R);
+      assert.deepEqual([...d.a].flatMap((a, i) => a > 0 ? [i] : []), [...vu].sort((a, b) => a - b), n);
+    }
+    assert.deepEqual(M.lire(M.versValorant(v).code, 1080).v, v, n); assert.deepEqual(M.lire(M.versVX(v), 1080).v, v, n);
+    assert.ok(readFileSync("../../visxeur-vision/native/Crosshair.h", "utf8").includes('"' + c + '"'), n + " is in the app's gallery too");
+  }
+  assert.equal(mod.vxMire().versVX(mod.vxMire().base()).split(".").length, 18, "no outer lines: a code every version reads");
+  assert.equal(mod.vxMire().versCS2(mod.vxMire().lire(mod.VX_A_VOLER.find((r) => r[0] === "robot")[4], 1080).v, 1080), null);
   const page = async (p) => { const u = new URL("https://bot" + p), r = await mod.visxeur(env, new Request(u), u); return r.text(); };
   const [fr, en, robot] = [await page("/visxeur/reticules"), await page("/visxeur/crosshairs"), await page("/visxeur/reticules?n=robot")], M = mod.vxMire();
   assert.ok(fr.includes("<h3>Le robot</h3>") && en.includes("<h3>The robot</h3>") && !/[«»éèà]/.test(en.split("<main>")[1].split("<script>")[0]) && robot.includes("Vole mon réticule : Le robot") && (await page("/visxeur/reticules?n=%3Cb%3E")).includes('"n":"classique"'));
