@@ -748,7 +748,7 @@ const VX_LOGICIELS = {
     texte: ["Nettoie ton micro, change ta voix et lance tes sons en direct, sur Discord, en jeu et en stream.", "Clean up your mic, change your voice and play your sounds live, on Discord, in games and on stream."],
     points: [
       [["Voix", "Voices"], ["Féminine, Robot, Démon, Autotune… plus de 20, chacune sur sa touche.", "Feminine, Robot, Demon, Autotune… more than 20, each on its own key."]],
-      [["Attrape ça", "Catch that"], ["Un pote sort une phrase culte ? Elle devient un son.", "A friend says something legendary? It becomes a sound."]],
+      [["Attrape ça", "Catch that"], ["Un pote sort une phrase culte ? Une touche, et elle passe en chanson dans le vocal.", "A friend says something legendary? One key, and it plays as a song on voice chat."]],
       [["Soundboard", "Soundboard"], ["Tes sons et tes vidéos sur la touche de ton choix, même en jeu.", "Your sounds and videos on the key you like, even in game."]],
       [["Télécommande", "Remote"], ["Ton téléphone lance tes sons et change ta voix.", "Your phone plays your sounds and changes your voice."]],
       [["Réglage magique", "Magic tuning"], ["Parle 10 secondes, ton micro se règle tout seul.", "Talk for 10 seconds, your mic tunes itself."]],
