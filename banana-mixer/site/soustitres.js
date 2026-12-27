@@ -1,6 +1,6 @@
 // ---------- Sous-titres : /visxeur/soustitres, /visxeur/captions en anglais (public, sans compte ni cookie) ----------
 // Déposer un clip et recevoir ses sous-titres animés, mot par mot. L'écoute se fait dans le navigateur (soustitres.cpp, whisper.cpp) : rien n'est envoyé.
-const VX_ST_BASE = "https://raw.githubusercontent.com/" + VX_DEPOT + "/dc555c61129747dfd4dbf5db340319e8cbf0efb1/banana-mixer/site/";
+const VX_ST_BASE = "https://raw.githubusercontent.com/" + VX_DEPOT + "/6836cd4916af2d1b46ac46b7c40985d20bba2f40/banana-mixer/site/";
 const VX_ST_MOTEUR = {
   js: [VX_ST_BASE + "soustitres-moteur.js", "sha256-dUWF4qbrP+nCzeECpKbpBV9fz/qveb/eYRYGrnZBFAA="], wasm: [VX_ST_BASE + "soustitres.wasm", "sha256-tnlDx2PNqwai5ANujZZWALtyR7pUU12rk/oJ1/+9pP0="],
   // Le modèle « base » d'OpenAI (MIT), à l'adresse que donne whisper.cpp. Vérifié avant d'être ouvert, puis gardé par le navigateur

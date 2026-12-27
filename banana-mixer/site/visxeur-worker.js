@@ -733,7 +733,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à un commit
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/e39f1ebef42095613f67018dd0c8ff6d93d85b6a/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/6836cd4916af2d1b46ac46b7c40985d20bba2f40/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
