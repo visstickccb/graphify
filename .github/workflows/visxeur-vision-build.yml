@@ -260,7 +260,7 @@ jobs:
           visxeur-vision\native\tests\game.ps1 $exe.FullName
       # The memory of this version next to the published one's: window open, closed, open again, and started in the tray
       - name: Memory
-        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[essai]') }}
         continue-on-error: true
         timeout-minutes: 5
         shell: pwsh
@@ -275,7 +275,7 @@ jobs:
           Get-Content memory-test.txt
       # Real voices through a virtual sound card, into the microphone the app opens: the word that keeps the clip is taught, then recognised
       - name: Word test
-        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[essai]') }}
         timeout-minutes: 5
         shell: pwsh
         run: |
@@ -283,7 +283,7 @@ jobs:
           visxeur-vision\native\tests\word.ps1 $exe.FullName
       # A robot that clicks, drags and types anywhere in the app, as no player would: it must neither die nor freeze
       - name: Robot
-        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[essai]') }}
         timeout-minutes: 8
         shell: pwsh
         run: |

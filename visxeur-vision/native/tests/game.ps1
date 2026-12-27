@@ -2,7 +2,7 @@
 # here), a clip is kept twice, the replay is laid over the game, then the game is closed and its best-of comes by itself
 param([string]$Exe)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
-Add-Type -ReferencedAssemblies System.Collections, System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms @"
+Add-Type -ReferencedAssemblies System.Drawing.Primitives @"
 using System; using System.Text; using System.Drawing; using System.Runtime.InteropServices;
 public static class V {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -22,15 +22,15 @@ public static class V {
       if (s.ToString() == "VisxeurOverlay" && IsWindowVisible(h) && GetWindowRect(h, out r) && r.r - r.l > 300 && r.b - r.t > 150) found = Rectangle.FromLTRB(r.l, r.t, r.r, r.b);
       return true; }, IntPtr.Zero);
     return found; }
-  public static int Colours(Rectangle a, out int hash) {  // what the screen shows there: how many colours, and a number for the picture
-    var seen = new System.Collections.Generic.HashSet<int>(); hash = 17;
-    using (var b = new Bitmap(a.Width, a.Height)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(a.Location, Point.Empty, a.Size, CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
-      for (int y = 8; y < a.Height; y += 12) for (int x = 8; x < a.Width; x += 12) { var c = b.GetPixel(x, y).ToArgb(); seen.Add(c); hash = hash * 31 + c; } }
-    return seen.Count; }
 }
 "@
 [V]::SetProcessDPIAware() | Out-Null
 $none = [UIntPtr]::Zero
+function Look($r) {  # what the screen shows there: how many colours, and a number for the picture
+  $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($b)
+  $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size, [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt'); $g.Dispose()
+  $c = for ($y = 8; $y -lt $b.Height; $y += 24) { for ($x = 8; $x -lt $b.Width; $x += 24) { $b.GetPixel($x, $y).ToArgb() } }; $b.Dispose()
+  @($c | Select-Object -Unique).Count; ($c -join ',').GetHashCode() }
 function Key($vk) { [V]::keybd_event($vk, [V]::MapVirtualKey($vk, 0), 0, $none); Start-Sleep -Milliseconds 120; [V]::keybd_event($vk, [V]::MapVirtualKey($vk, 0), 2, $none) }
 function Until($seconds, $what) { $w = [Diagnostics.Stopwatch]::StartNew(); while (-not (& $what)) { if ($w.Elapsed.TotalSeconds -gt $seconds) { return -1 }; Start-Sleep -Milliseconds 15 }; [int]$w.ElapsedMilliseconds }
 $dir = "$env:APPDATA\VisxeurVision"; $clips = "$([Environment]::GetFolderPath('MyVideos'))\VX Optic"; $left = { @(Get-ChildItem "$env:TEMP\temp_*.mp4" -ErrorAction SilentlyContinue).Count }
@@ -68,7 +68,7 @@ $bad = 0
   $came = Until 12 { -not [V]::Replay().IsEmpty }
   $r = [V]::Replay(); $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalMilliseconds; $since = [Diagnostics.Stopwatch]::StartNew()
   $looks = @(); $colours = 0; $x = 0
-  if ($came -ge 0) { 1..4 | ForEach-Object { Start-Sleep -Milliseconds 400; $colours = [V]::Colours($r, [ref]$x); $looks += $x } }
+  if ($came -ge 0) { 1..4 | ForEach-Object { Start-Sleep -Milliseconds 400; $colours, $x = Look $r; $looks += $x } }
   $app.Refresh(); $during = ($app.TotalProcessorTime.TotalMilliseconds - $cpu) / [Math]::Max(1, $since.ElapsedMilliseconds) * 100
   if ($_ -eq 2) { Key 0x7A }
   $gone = Until 20 { [V]::Replay().IsEmpty }; Start-Sleep 1
