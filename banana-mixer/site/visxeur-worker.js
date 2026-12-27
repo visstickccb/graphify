@@ -737,7 +737,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à un commit
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/804219ecab673e5fb873c083e551c3de1b013ac9/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/c128b52de14e3b61218411a4fee765c355b37719/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -845,8 +845,9 @@ function vxTelecharger(env, en = 0) {
     "<script>var DIT = " + JSON.stringify(js) + ";" + VX_JS_DL + "</script></body></html>";
 }
 
-const VX_CSS_OUTILS = ".outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:18px}.outils a{padding:20px 22px;border-radius:18px;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils b{display:block;font-size:18px}.outils span{color:var(--d)}";
-const vxOutils = (pages, en) => '<div class="outils">' + pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div>";
+const VX_CSS_OUTILS = ".outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,calc(50% - 5px)),1fr));gap:10px;margin-top:18px}.outils a{padding-bottom:16px;border-radius:18px;overflow:hidden;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils i{display:block;margin-bottom:12px;aspect-ratio:4/3;background:#20232a url(" + VX_IMAGES + "outils-fr.webp) 0 0/1900% 100%}:lang(en) .outils i{background-image:url(" + VX_IMAGES + "outils-en.webp)}.outils b,.outils span{display:block;padding:0 16px}.outils b{margin-bottom:2px;font-size:17px;line-height:1.3}.outils span{font-size:15px;line-height:1.4;color:var(--d)}@media(max-width:480px){.outils b,.outils span{padding:0 12px}.outils span{font-size:14px}}";
+// Un dessin par outil : une seule image, dans l'ordre de VX_DL_OUTILS.pages, les applis en dernier
+const vxOutils = (pages, en) => '<div class="outils">' + pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><i style="background-position:' + (VX_DL_OUTILS.pages.indexOf(p) + 19) % 19 / 18 * 100 + '% 0"></i><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div>";
 // En bas de chaque page sans installation : les trois suivantes, puis les applis. ici : l'adresse française de la page
 function vxAutres(en, ici) {
   const l = VX_DL_OUTILS.pages.filter(p => p[0][en]), i = l.findIndex(p => p[0][0] === ici);
@@ -909,7 +910,7 @@ details li:before{content:counter(n);position:absolute;left:0;top:-1px;width:28p
 .alerte{display:flex;flex-direction:column;min-height:236px;padding:18px 18px 16px;background:#0a5fb4;color:#fff;font:13px/1.45 "Segoe UI",system-ui,sans-serif}.alerte b{color:#fff;font-size:18px;font-weight:400;line-height:1.25}.alerte p{flex:1;margin:10px 0 14px}
 .alerte div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}.alerte i{padding:6px 12px;border:2px solid #ffffff80;font-style:normal;white-space:nowrap}.alerte .ici{outline:3px solid #ffc857;outline-offset:3px}.alerte u.ici{display:inline-block;margin-top:10px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
-@media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav a[href^="#"]:not(.garde){display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
+@media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav .garde{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
 @media(max-width:620px){.alertes{grid-template-columns:minmax(0,1fr)}details ol{padding:4px 16px 6px}details li{padding-left:40px}}@media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
@@ -919,6 +920,7 @@ const VX_JS_DL = `
 var DEPOT = "${VX_DEPOT}";
 // Un téléphone ne peut rien installer : le bouton y envoie le lien vers le PC
 var TELEPHONE = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+if (TELEPHONE) document.querySelector(".defi").after(document.getElementById("outils"));  // et ce qui marche tout de suite passe devant
 document.querySelectorAll(".telecharger").forEach(function (a) {
   if (TELEPHONE) { a.textContent = DIT.envoyer; document.getElementById(a.id.replace("dl-", "v-")).textContent = DIT.surpc; }
   a.addEventListener("click", function (ev) {

@@ -1099,6 +1099,10 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
     assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (!["bot", "base", "daily-raid"].includes(l)) assert.equal((await ouvrir(l))[0], 200, l);
   }
   assert.equal(affiches.size, 30);
+  for (const [l, page] of [["fr", "telecharger"], ["en", "download"]]) { // One drawing per tool in the strip, the apps last
+    const cartes = (await (await mod.visxeur(env, new Request("https://bot/visxeur/" + page, { headers: { "User-Agent": "Googlebot" } }), new URL("https://bot/visxeur/" + page))).text()).split('<div class="outils">')[1].split("</div>")[0].split("<a ").length - 1;
+    assert.equal(readFileSync("images/outils-" + l + ".webp").readUInt16LE(26) & 0x3fff, (cartes + 1) * 360, "outils-" + l + ".webp");
+  }
 }
 { // Daily raid: counted here, played on VX Roam, in the player's language
   const va = async (p, langue) => { const r = await mod.visxeur(env, new Request("https://x.test" + p, { headers: langue ? { "Accept-Language": langue } : {} }), new URL("https://x.test" + p)); return r.status + " " + r.headers.get("Location"); }, R = "302 https://vx-roam.visstickcb.workers.dev/";
