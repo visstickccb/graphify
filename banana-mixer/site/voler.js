@@ -134,7 +134,7 @@ function vxVolerJeu(traits, X) {
     }
     mots = mots.filter(m => t - m.ne < 600);
     for (const m of mots) { const a = (t - m.ne) / 600; g.globalAlpha = 1 - a * a; g.font = "800 " + (TEL ? 18 : 22) + "px " + FONT; g.textAlign = "center"; g.fillStyle = m.bon ? "#0d7a45" : "#7a2230"; g.fillText(m.texte, m.x, m.y - 26 - 24 * a); g.globalAlpha = 1; }
-    if (vise) {
+    if (vise && !fini) {
       // Un pixel du jeu pour un pixel de l'écran ; deux fois plus gros sur un téléphone
       const k = Math.max(1, Math.round(dpr * (TEL ? 2 : 1))), cx = Math.round(vise.x * dpr), cy = Math.round(vise.y * dpr), b = dessin.bord;
       g.setTransform(1, 0, 0, 1, 0, 0);
