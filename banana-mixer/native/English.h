@@ -854,6 +854,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Triste", "Sad" },
             { "Chanson ", "Song at " },
             { "Je compose…", "Composing…" },
+            { "La chanson passe dans ton micro. Soundboard pleine : elle n'est pas gardée.", "The song is playing in your mic. Soundboard full: it isn't kept." },
             { "Je n'entends pas de phrase dans ce son.", "I can't hear a sentence in this sound." },
             { "La chanson passe dans ton micro. Rappuie pour la couper.", "The song is playing in your mic. Press again to stop it." },
             { "Ta chanson est prête, toi seul l'entends. Clique dessus pour l'envoyer à tes potes.", "Your song is ready, only you can hear it. Click it to send it to your friends." },

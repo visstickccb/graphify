@@ -53,7 +53,14 @@ inline std::shared_ptr<Clip> sing(const Clip& c, double from, double to, int sty
     song->rate = c.rate;
     song->frames = (int) s.left.size();
     song->pcm.resize(s.left.size() * 2);
-    for (int i = 0; i < song->frames; ++i) { song->put(i, 0, s.left[(size_t) i]); song->put(i, 1, s.right[(size_t) i]); }
+    Loudness loud(song->rate);
+    for (int i = 0; i < song->frames; ++i)
+    {
+        song->put(i, 0, s.left[(size_t) i]);
+        song->put(i, 1, s.right[(size_t) i]);
+        loud.add(0.5 * (song->at(i, 0) + song->at(i, 1)));
+    }
+    song->level = loud.gain();
     return song;
 }
 
@@ -291,10 +298,10 @@ public:
         if (passing != nullptr) startVoice(passing.get(), headphonesOnly);
     }
 
-    bool isPassing() const
+    bool isPassing(const Clip* one = nullptr) const  // one: is it this very one
     {
         const juce::SpinLock::ScopedLockType l(lock);
-        for (auto& v : voices) if (v.clip != nullptr && v.clip == passing.get()) return true;
+        for (auto& v : voices) if (v.clip != nullptr && v.clip == passing.get() && (one == nullptr || one == v.clip)) return true;
         return false;
     }
 

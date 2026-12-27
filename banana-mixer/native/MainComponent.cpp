@@ -1186,7 +1186,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     void catchIt(bool show)
     {
         if (!grab.on) return;
-        for (int i = 0; i < board.size(); ++i) if (board.clip(i).file == onAir && board.isPlaying(i)) { board.toggle(i); say({}, false); return; }  // the song of the last catch: the same key cuts it
+        if (const auto song = onAir.lock(); song != nullptr && board.isPassing(song.get())) { board.play(nullptr, false); say({}, false); return; }  // the same key cuts the song
         std::shared_ptr<vx::Clip> c = memory.take();
         if (c == nullptr) { say(tx("Rien entendu ces 30 dernières secondes."), true); board.blip(false); return; }
         const auto [a, b] = vx::lastMoment(c->pcm.data(), c->frames, (int) c->rate);
@@ -1218,7 +1218,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             {
                 if (self == nullptr) return;
                 self->singing = false;
-                if (song != nullptr) return self->add(*song, title, 0.0, 0.0, live ? 2 : 1);
+                if (song != nullptr)
+                {
+                    self->board.play(song, !live);
+                    if (live) self->onAir = song;
+                    if (live && self->limit >= 0 && self->board.size() >= self->limit) return self->say(tx("La chanson passe dans ton micro. Soundboard pleine : elle n'est pas gardée."), false);
+                    self->sung = live ? tx("La chanson passe dans ton micro. Rappuie pour la couper.") : tx("Ta chanson est prête, toi seul l'entends. Clique dessus pour l'envoyer à tes potes.");
+                    return self->add(*song, title);
+                }
                 self->say(tx("Je n'entends pas de phrase dans ce son."), true);
                 self->board.blip(false);
             });
@@ -1299,12 +1306,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     // One after the other, away from the UI thread: a long video does not freeze the window. ours: made by this app, deleted once it is in
-    void importFiles(const juce::StringArray& paths, double from = 0.0, double to = 0.0, bool ours = false, int then = 0)
+    void importFiles(const juce::StringArray& paths, double from = 0.0, double to = 0.0, bool ours = false)
     {
-        for (auto& p : paths) coming.push_back({ juce::File(p), from, to, ours, then });
+        for (auto& p : paths) coming.push_back({ juce::File(p), from, to, ours });
         if (addTile.busy.isNotEmpty() || coming.empty()) return;
         came = 0;
-        trouble = note = sung = {};
+        trouble = note = {};
         bringNext();
     }
 
@@ -1322,7 +1329,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         addTile.repaint();
         if (over)
         {
-            say(trouble.isNotEmpty() ? trouble : sung.isNotEmpty() ? sung : juce::String(came) + (came > 1 ? tx(" sons importés") : tx(" son importé")) + note, trouble.isNotEmpty());
+            const auto song = std::exchange(sung, {});
+            say(trouble.isNotEmpty() ? trouble : song.isNotEmpty() ? song : juce::String(came) + (came > 1 ? tx(" sons importés") : tx(" son importé")) + note, trouble.isNotEmpty());
             rebuild();
             if (library != nullptr) { library->say(msg.getText(), trouble.isNotEmpty()); library->refresh(); }
             else if (came == 1 && scissors == nullptr && video) openScissors(board.size() - 1);  // the moment to keep is somewhere in there
@@ -1352,8 +1360,6 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
                         self->props.setValue(cutKey(clip->file), juce::String(c.from, 3) + " " + juce::String(c.to, 3));
                         self->props.saveIfNeeded();
                     }
-                    if (c.then == 1) { self->board.play(clip, true); self->sung = tx("Ta chanson est prête, toi seul l'entends. Clique dessus pour l'envoyer à tes potes."); }
-                    if (c.then == 2) { self->trigger(self->board.size() - 1); self->onAir = clip->file; self->sung = tx("La chanson passe dans ton micro. Rappuie pour la couper."); }
                 }
                 self->bringNext();
             });
@@ -1361,11 +1367,11 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     }
 
     // A sound made here (a sentence of the booth, a moment of Discord) becomes a pad, with the limit of the free version
-    void add(const vx::Clip& c, const juce::String& title, double from = 0.0, double to = 0.0, int then = 0)
+    void add(const vx::Clip& c, const juce::String& title, double from = 0.0, double to = 0.0)
     {
         const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(juce::File::createLegalFileName(title) + ".wav");
         juce::String err;
-        if (vx::saveWav(c, f)) importFiles({ f.getFullPathName() }, from, to, true, then);
+        if (vx::saveWav(c, f)) importFiles({ f.getFullPathName() }, from, to, true);
         else say(tx("Impossible d'enregistrer le son sur le disque."), true);
     }
 
@@ -1612,10 +1618,10 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     GrabCard grab;
     MusicCard music;
     AddTile addTile { tx("+ Ajouter un son"), tx("MP3, WAV, vidéo… ou glisse-le ici") }, startTile { tx("Commencer avec 3 sons"), tx("Corne de stade, Skill issue, Trombone triste") };
-    struct Coming { juce::File file; double from, to; bool ours; int then; };  // then: 1 heard in the headphones, 2 sent to the friends
+    struct Coming { juce::File file; double from, to; bool ours; };
     std::vector<Coming> coming;
     juce::String trouble, note, sung;
-    juce::File onAir;  // the last song sent by the key
+    std::weak_ptr<vx::Clip> onAir;  // the last song sent by the key
     bool singing = false;
     int lastStyle = 0;
     int came = 0;
