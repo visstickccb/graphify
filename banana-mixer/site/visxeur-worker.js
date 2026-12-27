@@ -239,7 +239,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi", "challenge"], ["duo", "duo-test"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["tube", "song"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
+const VX_PAGES = [["telecharger", "download"], ["defi", "challenge"], ["duo", "duo-test"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["tube", "song"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"], ["coupable", "culprit"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -275,6 +275,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/gene(s|tics)$/.test(url.pathname)) return vxGenesPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(heures|hours)$/.test(url.pathname)) return vxHeuresPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(duo|duo-test)$/.test(url.pathname)) return vxDuoPage(env, request, url);
+  if (request.method === "GET" && VX_COUPABLE_ADRESSES.includes(url.pathname)) return vxCoupablePage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(soustitres|captions)$/.test(url.pathname)) return vxSousTitres(env, request, url);
@@ -670,7 +671,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, tube: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, tube: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, coupable: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -737,7 +738,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à un commit
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/c128b52de14e3b61218411a4fee765c355b37719/banana-mixer/site/images/";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/27da1e28aef4c44a07f743f183f0a9e531914605/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -845,9 +846,9 @@ function vxTelecharger(env, en = 0) {
     "<script>var DIT = " + JSON.stringify(js) + ";" + VX_JS_DL + "</script></body></html>";
 }
 
-const VX_CSS_OUTILS = ".outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,calc(50% - 5px)),1fr));gap:10px;margin-top:18px}.outils a{padding-bottom:16px;border-radius:18px;overflow:hidden;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils i{display:block;margin-bottom:12px;aspect-ratio:4/3;background:#20232a url(" + VX_IMAGES + "outils-fr.webp) 0 50%/1938% 102%}:lang(en) .outils i{background-image:url(" + VX_IMAGES + "outils-en.webp)}.outils b,.outils span{display:block;padding:0 16px}.outils b{margin-bottom:2px;font-size:17px;line-height:1.3}.outils span{font-size:15px;line-height:1.4;color:var(--d)}@media(max-width:480px){.outils b,.outils span{padding:0 12px}.outils span{font-size:14px}}";
+const VX_CSS_OUTILS = ".outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,calc(50% - 5px)),1fr));gap:10px;margin-top:18px}.outils a{padding-bottom:16px;border-radius:18px;overflow:hidden;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils i{display:block;margin-bottom:12px;aspect-ratio:4/3;background:#20232a url(" + VX_IMAGES + "outils-fr.webp) 0 50%/2040% 102%}:lang(en) .outils i{background-image:url(" + VX_IMAGES + "outils-en.webp)}.outils b,.outils span{display:block;padding:0 16px}.outils b{margin-bottom:2px;font-size:17px;line-height:1.3}.outils span{font-size:15px;line-height:1.4;color:var(--d)}@media(max-width:480px){.outils b,.outils span{padding:0 12px}.outils span{font-size:14px}}";
 // Un dessin par outil : une seule image, dans l'ordre de VX_DL_OUTILS.pages, les applis en dernier. Grossie de 2 % : le dessin voisin ne dépasse jamais
-const vxOutils = (pages, en) => '<div class="outils">' + pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><i style="background-position:' + ((VX_DL_OUTILS.pages.indexOf(p) + 19) % 19 * 1.02 + .01) / 18.38 * 100 + '% 50%"></i><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div>";
+const vxOutils = (pages, en) => '<div class="outils">' + pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><i style="background-position:' + ((VX_DL_OUTILS.pages.indexOf(p) + 20) % 20 * 1.02 + .01) / 19.4 * 100 + '% 50%"></i><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div>";
 // En bas de chaque page sans installation : les trois suivantes, puis les applis. ici : l'adresse française de la page
 function vxAutres(en, ici) {
   const l = VX_DL_OUTILS.pages.filter(p => p[0][en]), i = l.findIndex(p => p[0][0] === ici);
@@ -858,6 +859,7 @@ function vxAutres(en, ici) {
 const VX_DL_OUTILS = {
   nom: ["Sans installer", "No install"], titre: ["Sans rien installer", "Nothing to install"],
   pages: [
+    [["coupable", "culprit"], ["Qui fait laguer ton jeu ?", "Who’s making your game lag?"], ["Six suspects, 20 secondes de test, un coupable.", "Six suspects, a 20-second test, one culprit."]],
     [["tube", "song"], ["Tube", "Hit maker"], ["Dis une phrase : elle devient une chanson, avec ta voix.", "Say a sentence: it becomes a song, in your voice."]],
     [["soustitres", "captions"], ["Sous-titres TikTok", "TikTok captions"], ["Dépose un clip : ils se font tout seuls, gros mots bipés.", "Drop a clip: they write themselves, swear words bleeped."]],
     [["duo", "duo-test"], ["Teste ton duo", "Test your duo"], ["7 questions chacun : duo de rêve ou catastrophe ?", "7 questions each: dream team or disaster?"]],
