@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("sons.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("soustitres.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\n" + readFileSync("genes.js", "utf8") + "\n" + readFileSync("base.js", "utf8") + "\nexport { VX_SONS, VX_SONS_BANDE, vxSonFichier, vxStOutils, VX_ST_MOTEUR, vxBaseJour, vxGenes, vxGenesYeux, VX_GENES_EXEMPLE, vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("sons.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("soustitres.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("duo.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\n" + readFileSync("genes.js", "utf8") + "\n" + readFileSync("base.js", "utf8") + "\nexport { vxDuo, VX_DUO, VX_SONS, VX_SONS_BANDE, vxSonFichier, vxStOutils, VX_ST_MOTEUR, vxBaseJour, vxGenes, vxGenesYeux, VX_GENES_EXEMPLE, vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -1072,13 +1072,13 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 }
 { // Every tool page ends with three other tools and the apps, never itself, in its own language, and no link is dead
   const affiches = new Set();
-  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "reticules", "crosshairs", "genes", "genetics", "soustitres", "captions", "sons", "soundboard"]) {
+  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "duo", "duo-test", "reticules", "crosshairs", "genes", "genetics", "soustitres", "captions", "sons", "soundboard"]) {
     const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
     const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
     const affiche = (await ouvrir(p))[1].match(/og:image" content="[^"]*\/images\/(lien-[a-z]+-(fr|en)\.jpg)"/); assert.ok(affiche && existsSync("images/" + affiche[1]), p + ": its own picture"); affiches.add(affiche[1]);
     assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (!["bot", "base", "daily-raid"].includes(l)) assert.equal((await ouvrir(l))[0], 200, l);
   }
-  assert.equal(affiches.size, 26);
+  assert.equal(affiches.size, 28);
 }
 { // Daily raid: counted here, played on VX Roam, in the player's language
   const va = async (p, langue) => { const r = await mod.visxeur(env, new Request("https://x.test" + p, { headers: langue ? { "Accept-Language": langue } : {} }), new URL("https://x.test" + p)); return r.status + " " + r.headers.get("Location"); }, R = "302 https://vx-roam.visstickcb.workers.dev/";
@@ -1169,6 +1169,17 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(b.includes('lang="en"') && d.includes("Your friend has 3,000 h. You?") && d.includes('value="1" checked') && d.includes('"pote":3000') && faux.includes('"pote":0'));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).heures, 4);
 }
+{ // Duo: the seven answers survive the link, order doesn't change the score, all 8 players and all 5 verdicts can come out, and a name in the link can't hold code
+  const M = mod.vxDuo(), v = (n) => M.traits(M.lire(n.toString(36))), types = new Set(), notes = new Set();
+  for (let n = 0; n < 4 ** 7; n += 5) { types.add(M.type(v(n))); const p = M.accord(v(n), v(n * 7919 % 4 ** 7)); assert.equal(p, M.accord(v(n * 7919 % 4 ** 7), v(n))); assert.ok(p >= 4 && p <= 99); notes.add([30, 45, 60, 80].filter((s) => p >= s).length); }
+  assert.equal(types.size, 8); assert.equal(notes.size, 5); assert.deepEqual(M.lire(M.code([3, 0, 1, 2, 3, 0, 1])), [3, 0, 1, 2, 3, 0, 1]);
+  assert.deepEqual(["", null, "cn4", "zzz", "<b>", "A"].map(M.lire), Array(6).fill(null)); assert.ok(mod.VX_DUO.questions.length === 7 && mod.VX_DUO.questions.every((q) => q.every((l) => l.length === 5)));
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return r.text(); };
+  const [a, b, c, d] = [await page("/visxeur/duo"), await page("/visxeur/duo-test"), await page("/visxeur/duo?a=aym&n=L%C3%A9o%22%3E%3Cscript%3E"), await page("/visxeur/duo-test?a=aym&b=84n&n=Leo&m=Mia")];
+  for (const h of [a, b, c, d]) { assert.ok(!/undefined|\[object|NaN|%s/.test(h.split("<script>")[0]) && h.includes("</script></body></html>") && h.split("<script>").length === 2); new Function(h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>"))); }
+  assert.ok(c.includes("<h1>Léoscript a répondu.") && c.includes('"n":"Léoscript"') && b.includes('lang="en"') && /og:title" content="Leo \+ Mia: \d+%"/.test(d));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).duo, 4);
+}
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;
   assert.equal(mod.VX_MONTAGE_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
@@ -1236,7 +1247,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 30);
+  assert.equal(pages.length, 32);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);
