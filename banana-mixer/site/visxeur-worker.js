@@ -543,12 +543,18 @@ async function vxClipPage(env, request, id) {
     } else if (r.code === 404 || (r.ok && !a)) await vxClipSupprimer(env, id);
   }
   if (url && !VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await env.DB.prepare("UPDATE vx_configs SET installs = installs + 1 WHERE id = ?").bind(id).run();
-  const corps = url ? '<video controls autoplay playsinline poster="/visxeur/clip/' + id + '.jpg" src="' + vxEsc(url) + '"></video><h1>' + vxEsc(k.titre) + "</h1><p>" + vxEsc(k.discord_nom || k.nom || "Membre") + " · ♥ " + k.likes + "</p>"
+  const en = /^(?!.*\bfr)./i.test(request.headers.get("Accept-Language") || ""), qui = k ? k.discord_nom || k.nom || (en ? "a member" : "un membre") : "", ici = env.URL_BOT + "/visxeur/clip/" + id;
+  const tete = url ? [["og:type", "website"], ["og:site_name", "Visxeur"], ["og:title", k.titre], ["og:description", (en ? "Clip by " : "Le clip de ") + qui], ["og:url", ici], ["og:image", ici + ".jpg"]]
+    .map(([a, b]) => '<meta property="' + a + '" content="' + vxEsc(b) + '">').join("") + '<meta name="twitter:card" content="summary_large_image">' : "";
+  const corps = url ? '<video controls autoplay playsinline poster="/visxeur/clip/' + id + '.jpg" src="' + vxEsc(url) + '"></video><h1>' + vxEsc(k.titre) + "</h1><p>" + vxEsc(qui) + " · ♥ " + k.likes + "</p>"
+                    : en ? "<h1>This clip is no longer available</h1><p>It was deleted, or Discord is not answering. Try again in a moment.</p>"
                     : "<h1>Ce clip n'est plus disponible</h1><p>Il a été supprimé, ou Discord ne répond pas. Réessaie dans un instant.</p>";
-  return new Response('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (url ? vxEsc(k.titre) + " · " : "") + "Clip VX Optic</title><style>" +
+  return new Response('<!doctype html><html lang="' + (en ? "en" : "fr") + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (url ? vxEsc(k.titre) + " · " : "") + "Clip VX Optic</title>" + tete + "<style>" +
     "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e0f12;color:#f4f5f7;font:16px/1.5 Inter,Segoe UI,system-ui,sans-serif}main{width:min(1080px,100% - 32px);padding:24px 0}" +
-    "video{width:100%;max-height:78vh;border-radius:16px;background:#000}h1{font-size:24px;margin:18px 0 2px;overflow-wrap:anywhere}p{margin:0;color:#969ca8}a{display:inline-block;margin-top:18px;color:#8ea6ff;font-weight:600;text-decoration:none}</style></head><body><main>" +
-    corps + '<a href="/visxeur/telecharger#optic">Fais tes clips avec VX Optic</a></main></body></html>',
+    "video{width:100%;max-height:78vh;border-radius:16px;background:#000}h1{font-size:24px;margin:18px 0 2px;overflow-wrap:anywhere}p{margin:0;color:#969ca8}aside{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;margin-top:22px;padding:18px 20px;border-radius:16px;background:#17191e}aside p{flex:1 1 260px;color:#f4f5f7}" +
+    "a{padding:13px 22px;border-radius:13px;background:#24272e;color:#f4f5f7;font-weight:600;text-decoration:none}a.fort{background:#8ea6ff;color:#101114}a:hover{filter:brightness(1.1)}a:focus-visible{outline:2px solid #f4f5f7;outline-offset:3px}</style></head><body><main>" +
+    corps + "<aside><p>" + (en ? "Your last play, saved with one key. Free, for Windows." : "Ta dernière action, gardée avec une touche. Gratuit, pour Windows.") + '</p><a class="fort" href="/visxeur/' + (en ? 'download#optic">Get VX Optic' : 'telecharger#optic">Télécharger VX Optic') +
+    '</a><a href="/visxeur/' + (en ? 'montage">Make a TikTok from your clips' : 'bestof">Fais un TikTok de tes clips') + "</a></aside></main></body></html>",
     { status: url ? 200 : 404, headers: Object.assign({}, VX_ENTETES, { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src https://cdn.discordapp.com https://media.discordapp.net; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }) });
 }
 

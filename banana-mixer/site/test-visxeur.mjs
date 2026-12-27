@@ -345,6 +345,10 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   globalThis.__discord = async (chemin, corps, methode) => { appels.push(methode); return { ok: true, code: 200, data: { attachments: [{ url: "https://cdn.discordapp.com/a/clip.mp4?ex=1&is=2" }] } }; };
   const voir = await call("GET", "/visxeur/clip/" + cl.data.id);
   assert.ok(voir.data.includes("clip.mp4?ex=1&amp;is=2") && voir.data.includes("Ace &lt;b&gt;"));
+  assert.ok(voir.data.includes('<meta property="og:title" content="Ace &lt;b&gt;') && voir.data.includes('<meta property="og:image" content="https://site/visxeur/clip/' + cl.data.id + '.jpg">'), "un clip collé dans Discord montre son image");
+  const pageClip = async langue => (await mod.visxeur(env, new Request("https://site/x", { headers: { "Accept-Language": langue } }), new URL("https://site/visxeur/clip/" + cl.data.id))).text();
+  assert.ok((await pageClip("en-US,en;q=0.9")).includes("Get VX Optic") && (await pageClip("fr-FR,fr;q=0.9,en;q=0.8")).includes("Télécharger VX Optic"));
+  if (process.env.PAGE_CLIP) (await import("node:fs")).writeFileSync(process.env.PAGE_CLIP, await pageClip("fr"));
   await call("GET", "/visxeur/clip/" + cl.data.id);
   assert.equal(appels.length, 1);  // the file link is kept for an hour
   for (let i = 0; i < 4; i++) assert.equal((await envoyer(mp4)).status, 200);
