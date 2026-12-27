@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\nexport { VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\nexport { VX_RAID, vxRaid, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -968,6 +968,40 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(f.includes("Tes potes t'entendent comment ?") && e.includes('lang="en"') && e.includes("How do your friends hear you?") && [f, e].every((h) => !/undefined|\[object/.test(h.split("<script>")[0])) && csp.includes("'wasm-unsafe-eval'"));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).micro, 2);
 }
+{ // Raid: the numbers are those of VX Roam's checked data, the cheapest way matches its calculator, and what is in the boxes is really used
+  const { decomposer, melange, soufreUnite, unites } = await import("../../rust-companion/app/calculs.js"), donnee = (f) => JSON.parse(readFileSync("../../rust-companion/app/data/" + f, "utf8"));
+  const L = donnee("objets.json").objets, O = new Map(L.map((o) => [o.id, o])), arret = new Set(["lowgradefuel", "scrap", "cloth", "leather", "charcoal", ...L.filter((o) => o.cat === "composants").map((o) => o.id)]), { explosifs, structures } = donnee("raid.json");
+  const R = mod.vxRaid(), E = explosifs.map((e) => e.id), tous = E.map(() => 1), rien = E.map(() => 0);
+  assert.deepEqual(R.EXPLOSIFS.map((e) => e[0]), E); assert.equal(mod.VX_RAID_DATE, donnee("sources.json").sources.raid.date);
+  R.EXPLOSIFS.forEach(([id, m], e) => { const n = O.get(id).fab.n || 1, b = decomposer(O, { [id]: n }, arret).base; assert.deepEqual(m, ["sulfur", "charcoal", "metal.fragments", "lowgradefuel", "metalpipe", "techparts", "rope", "cloth"].map((k) => (b[k] || 0) / n), id); assert.equal(n === 2, e === R.BALLES); });
+  const vus = new Set();
+  R.CIBLES.forEach(([code, image, pv, n], t) => {
+    const siennes = structures.filter((s) => s.objet ? s.objet === image || (s.objet === image.replace("door.hinged", "door.double.hinged") && s.objet !== image) || s.objet === image.replace("floor.ladder", "floor.triangle.ladder") || s.objet === image.replace("wall.external.high.stone", "gates.external.high.stone") || (image === "wall.external.high" && s.objet === "gates.external.high.wood") : s.mat === image);
+    assert.ok(siennes.length, code);
+    for (const s of siennes) {
+      vus.add(s.id); assert.equal(s.pv, pv, s.id); assert.deepEqual(n, E.map((e) => s.d[e] ? unites(s, e) : 0), s.id);
+      const m = melange(s, E, (e) => soufreUnite(O, e)), p = R.plan({ [t]: 1 }, rien, tous); assert.deepEqual(p.faire, mod.VX_RAID_MOINS[code], code); assert.ok(p.soufre <= m.cout + 25 && p.soufre >= m.cout - 1e-6, s.id + " " + p.soufre + " " + m.cout);
+    }
+  });
+  assert.deepEqual(structures.filter((s) => !vus.has(s.id) && s.mat !== "paille").map((s) => s.id), []);
+  let g = 5; const de = (n) => (g = g * 16807 % 2147483647) % n;
+  for (let k = 0; k < 60; k++) {
+    const t = de(R.CIBLES.length), u = de(R.CIBLES.length), chemin = { [t]: 1 + de(2), [u]: 1 }, stock = E.map((_, e) => de(3) ? 0 : de(e === R.BALLES ? 200 : 9)), p = R.plan(chemin, stock, tous), sans = R.plan(chemin, rien, tous);
+    p.pris.forEach((n, e) => assert.ok(n <= stock[e])); assert.ok(p.soufre <= sans.soufre, "the boxes never make it dearer");
+    const total = p.pris.map((n, e) => n + p.faire[e]);  // enough to break everything, even counted as one block
+    assert.ok(Object.entries(chemin).reduce((s, [i, n]) => s + n * R.CIBLES[i][2], 0) <= total.reduce((s, n, e) => s + n * Math.max(...Object.keys(chemin).map((i) => R.degats(i, e))), 0) + 1e-6);
+  }
+  const pb = R.CIBLES.findIndex((c) => c[0] === "pb");
+  assert.deepEqual(R.plan({ [pb]: 1 }, [3, 0, 0, 0, 0, 0, 0], tous), { pris: [3, 0, 0, 0, 0, 0, 0], faire: rien, soufre: 0 });
+  assert.equal(R.plan({ [pb]: 1 }, [2, 0, 0, 0, 0, 0, 0], rien), null); assert.equal(R.plan({ [pb]: 2 }, rien, [1, 0, 0, 0, 0, 0, 0]).soufre, 13200);
+  assert.deepEqual([R.ecrire(R.lire("pt-pb2-mp")), R.ecrire(R.lire("<script>-zz9-pt0")), R.ecrire(R.lire(null))], ["pt-pb2-mp", "pt", ""]);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [await r.text(), r.headers.get("Content-Security-Policy")]; };
+  const [[f, csp], [e], [x]] = [await page("/visxeur/raid"), await page("/visxeur/raid-calculator"), await page("/visxeur/raid?r=pb2-mp-%3Cb%3E")];
+  assert.ok(f.includes("<th>Porte blindée</th><td>3</td><td>5</td><td>42</td><td>15</td><td>250</td>") && e.includes('lang="en"') && e.includes("<th>Armored door</th><td>3</td><td>5</td>") && f.includes("21 décembre 2026") && e.includes("December 21, 2026"));
+  assert.ok(x.includes('og:title" content="Ce raid coûte ' + R.plan(R.lire("pb2-mp"), rien, tous).soufre.toLocaleString("fr") + ' soufre"') && x.includes("2 × Porte blindée, Mur en pierre") && !x.includes("%3Cb") && [f, e].every((h) => !/undefined|\[object|NaN|Infinity/.test(h.split("<script>")[0])) && csp.includes("img-src https://files.facepunch.com 'self'"));
+  assert.deepEqual(Object.keys(mod.VX_RAID.cibles[0]).sort(), R.CIBLES.map((c) => c[0]).sort()); assert.deepEqual(Object.keys(mod.VX_RAID.cibles[1]).sort(), R.CIBLES.map((c) => c[0]).sort());
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).raid, 3);
+}
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;
   assert.equal(mod.VX_MONTAGE_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
@@ -995,7 +1029,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 13);
+  assert.equal(pages.length, 15);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);

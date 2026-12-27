@@ -236,7 +236,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"]];
+const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"], ["raid", "raid-calculator"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -260,6 +260,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/raid(-calculator)?$/.test(url.pathname)) return vxRaidPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
   await vxTables(env);
@@ -654,7 +655,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -809,15 +810,29 @@ function vxTelecharger(env, en = 0) {
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_DL + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + (en ? "" : '<a href="/visxeur/defi">Défi</a>') +
-    '<a href="' + ici("reticule", "crosshair") + '">' + ["Réticule", "Crosshair"][en] + '</a><a href="' + ici("sensi", "sens") + '">' + ["Sensi", "Sens"][en] + '</a><a href="' + ici("voix", "voice") + '">' + ["Voix", "Voice"][en] + '</a><a href="' + ici("micro", "mic") + '">' + ["Micro", "Mic"][en] + '</a><a href="' + ici("bestof", "montage") + '">' + ["Best-of", "Montage"][en] + "</a>" +
-    '<a href="#audio">Audio</a><a href="#optic">Optic</a>' + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" +
+    '<a href="#audio">Audio</a><a href="#optic">Optic</a><a class="garde" href="#outils">' + VX_DL_OUTILS.nom[en] + "</a>" + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<a class="defi" href="' + defi[0] + '"><b>' + defi[1] + "</b><span>" + defi[2] + "</span></a>" +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
+    '<section id="outils"><h2>' + VX_DL_OUTILS.titre[en] + '</h2><div class="outils">' + VX_DL_OUTILS.pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div></section>" +
     '<p class="pied">' + x.pied + "</p></main>" +
     "<script>var DIT = " + JSON.stringify(js) + ";" + VX_JS_DL + "</script></body></html>";
 }
+
+// Les pages qui marchent sans rien installer : adresse, nom, ce qu'elle fait (français puis anglais)
+const VX_DL_OUTILS = {
+  nom: ["Sans installer", "No install"], titre: ["Sans rien installer", "Nothing to install"],
+  pages: [
+    [["raid", "raid-calculator"], ["Raid Rust", "Rust raid"], ["Combien de C4 et de roquettes pour chaque porte.", "How many C4 and rockets for every door."]],
+    [["voix", "voice"], ["Changeur de voix", "Voice changer"], ["Une phrase, 22 voix.", "One sentence, 22 voices."]],
+    [["micro", "mic"], ["Test micro", "Mic test"], ["Écoute-toi comme tes potes t'entendent.", "Hear yourself the way your friends do."]],
+    [["reticule", "crosshair"], ["Créateur de réticule", "Crosshair maker"], ["Pour Valorant, CS2 et tous les autres.", "For Valorant, CS2 and every other game."]],
+    [["sensi", "sens"], ["Sensibilité", "Sensitivity"], ["La même dans tous tes jeux, et un test de visée.", "The same in every game, and an aim test."]],
+    [["bestof", "montage"], ["Best-of", "Montage"], ["Dépose tes clips, la vidéo se monte toute seule.", "Drop your clips, the video edits itself."]],
+    [["defi", ""], ["Défi du jour", ""], ["Quelqu'un te vise. Survis à 5 nuits.", ""]],
+  ],
+};
 
 const VX_CSS_DL = `
 :root{--fond:#0e0f12;--carte:#17191e;--t:#f4f5f7;--d:#969ca8}
@@ -835,6 +850,7 @@ h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .capture{display:block;width:100%;height:auto;border-radius:14px;background:var(--fond)}
 .bas{display:grid;grid-template-columns:5fr 6fr;gap:48px;margin:32px 0 28px}
 .texte{margin:0 0 22px;font-size:18px}.essai{display:inline-block;margin-top:14px;padding:8px 0;color:var(--t);font-weight:600;text-underline-offset:4px}
+#outils{margin:56px 0;scroll-margin-top:20px}.outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:18px}.outils a{padding:20px 22px;border-radius:18px;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils b{display:block;font-size:18px}.outils span{color:var(--d)}
 .defi{display:block;margin:-20px 0 32px;padding:22px 28px;border-radius:20px;background:#8ea6ff;color:#101114;text-decoration:none}.defi b{display:block;font-size:22px;letter-spacing:-.02em}.defi:hover{filter:brightness(1.06)}
 .telecharger{display:inline-block;border:0;font:inherit;cursor:pointer;padding:14px 30px;border-radius:12px;background:var(--a);color:#101114;font-weight:700;text-decoration:none}
 .telecharger:hover{filter:brightness(1.1)}a:focus-visible,summary:focus-visible{outline:2px solid var(--t);outline-offset:3px}
@@ -849,7 +865,7 @@ details li:before{content:counter(n);position:absolute;left:0;top:-1px;width:28p
 .alerte{display:flex;flex-direction:column;min-height:236px;padding:18px 18px 16px;background:#0a5fb4;color:#fff;font:13px/1.45 "Segoe UI",system-ui,sans-serif}.alerte b{color:#fff;font-size:18px;font-weight:400;line-height:1.25}.alerte p{flex:1;margin:10px 0 14px}
 .alerte div{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}.alerte i{padding:6px 12px;border:2px solid #ffffff80;font-style:normal;white-space:nowrap}.alerte .ici{outline:3px solid #ffc857;outline-offset:3px}.alerte u.ici{display:inline-block;margin-top:10px}
 .pied{margin:32px 0 64px;font-size:14px;color:var(--d)}
-@media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav a[href^="#"]{display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
+@media(max-width:480px){header{flex-direction:column;align-items:flex-start;gap:10px;height:auto;padding-top:22px}nav{gap:18px}}@media(max-width:350px){nav{gap:12px;font-size:14px}}@media(max-width:760px){nav a[href^="#"]:not(.garde){display:none}.bas{grid-template-columns:1fr;gap:28px}.produit{padding:22px}h1{margin-top:32px}.intro{margin-bottom:36px}}
 @media(max-width:620px){.alertes{grid-template-columns:minmax(0,1fr)}details ol{padding:4px 16px 6px}details li{padding-left:40px}}@media(max-width:420px){dl{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
