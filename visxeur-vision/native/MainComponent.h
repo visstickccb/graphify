@@ -94,6 +94,10 @@ private:
     void showPreview();
     void shareLook();
     void askUnlock();
+    void cutHdr(const juce::StringArray& screens);
+    void giveHdrBack();
+    void offerHdr(const juce::StringArray& screens);
+    void whyNothing();
     void tellLinked();
     void hideToTray();
     void showWindow();
@@ -223,6 +227,7 @@ private:
     juce::StringArray resizedScreens;                         // screens whose resolution we changed, put back on exit
     juce::StringArray monitorsOff;                            // device names of the screens left out
     bool askedUnlock = false, previewDirty = true, askedCap = false, askedLinked = false, askedHdr = false;
+    juce::StringArray hdrCut;                                 // screens whose HDR the filter turned off (kept in the settings: a crash must not lose it)
     bool active = false;                                      // the filter as the user wants it; on the screen it fades in and out
     std::map<juce::String, vv::Values> lit;                   // what each screen has now, on its way to wanted()
     std::map<juce::String, vv::Matrix> inked;                 // the colours each screen has

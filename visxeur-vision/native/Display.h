@@ -43,7 +43,8 @@ juce::String fullScreenGame();
 juce::String frontProgram();  // its exe, found without opening it
 juce::Image copiedPicture();  // what was last copied, when it is a picture
 juce::String frontScreen();  // the screen of the window in front
-bool hdrOn(const juce::StringArray& devices);  // Windows may ignore the tone curve on an HDR screen
+juce::StringArray hdrOn(const juce::StringArray& devices);  // those in HDR: Windows may ignore the tone curve there
+void setHdr(const juce::StringArray& devices, bool on);  // the screen goes black for a second
 // The graphics driver's own saturation for one screen (1 = untouched, up to 2): the driver's name, or nullptr when there is no
 // NVIDIA/AMD setting there or it did not hold. note: what the driver answered
 const char* driverSaturation(const juce::String& device, float& s, bool write, juce::String* note = nullptr);

@@ -117,6 +117,8 @@ struct FilterCard : Card
     {
         autoApply.setTooltip(tx("Lance VX Optic avec Windows et active le filtre tout de suite"));
         addAndMakeVisible(autoApply);
+        help.setFont(font(12.5f, true), false);
+        addChildComponent(help);
     }
 
     // beyond, lost: see Display
@@ -129,14 +131,23 @@ struct FilterCard : Card
                          : by == "Windows" ? tx("Couleurs : x") + juce::String(s, 2) + tx(" par Windows, certains jeux en plein écran ne les montrent pas")
                          : tx("Couleurs : x") + juce::String(lost ? s / beyond : s, 2) + tx(" par ta carte ") + by
                                + (lost ? tx(", le maximum avec un écran décoché") : beyond > 1.0f ? tx(" (x2) et Windows, moins fort dans certains jeux") : tx(", jeux en plein écran compris"));
+        help.setColour(juce::HyperlinkButton::textColourId, cyan);  // follows the profile
         if (on == isOn && line == how) return;
         if (isOn && !on && !still && isShowing()) { ring = 0.0f; move.start(); }
         on = isOn;
         line = how;
+        help.setVisible(on);
         repaint();
     }
 
-    void resized() override { autoApply.setBounds(getLocalBounds().reduced(20, 10).removeFromRight(210)); }
+    void resized() override
+    {
+        autoApply.setBounds(getLocalBounds().reduced(20, 10).removeFromRight(210));
+        const int x = 52 + juce::GlyphArrangement::getStringWidthInt(font(15.0f, true), title());
+        help.setBounds(x, 9, juce::jmin(juce::GlyphArrangement::getStringWidthInt(font(12.5f, true), help.getButtonText()) + 8, autoApply.getX() - x), getHeight() / 2 - 6);
+    }
+
+    static juce::String title() { return tx("Filtre actif, remis tout seul pendant tes jeux"); }
 
     void paint(juce::Graphics& g) override
     {
@@ -154,7 +165,7 @@ struct FilterCard : Card
         r.removeFromLeft(14.0f);
         g.setColour(text);
         g.setFont(font(15.0f, true));
-        g.drawText(on ? tx("Filtre actif, remis tout seul pendant tes jeux") : tx("Filtre arrêté"), r.removeFromTop(r.getHeight() * 0.5f), juce::Justification::centredLeft, true);
+        g.drawText(on ? title() : tx("Filtre arrêté"), r.removeFromTop(r.getHeight() * 0.5f), juce::Justification::centredLeft, true);
         g.setColour(muted);
         g.setFont(font(12.5f));
         g.drawText(line, r, juce::Justification::centredLeft, true);
@@ -165,6 +176,7 @@ struct FilterCard : Card
     Motion move { *this, [this](float seconds) { ring = juce::jmin(1.0f, ring + seconds / 0.7f); repaint(getLocalBounds().removeFromLeft(48)); return ring < 1.0f; } };
     juce::String line;
     Switch autoApply { tx("Lancer avec Windows") };
+    juce::HyperlinkButton help { tx("Tu ne vois rien ?"), {} };
 };
 
 // ---------------------------------------------------------------- Sliders
@@ -720,6 +732,7 @@ MainComponent::MainComponent()
     profiles->onMenu = [this](const juce::String& n) { profileMenu(n); };
     profiles->add.onClick = [this] { addMenu(); };
     card->autoApply.setToggleState(props->getBoolValue("auto", false), juce::dontSendNotification);
+    card->help.onClick = [this] { whyNothing(); };
     card->autoApply.onClick = [this]
     {
         const bool on = card->autoApply.getToggleState();
@@ -1019,6 +1032,7 @@ MainComponent::MainComponent()
     showScreens();
     const bool resume = props->getBoolValue("resumeOn", false);  // filter was on when the update restarted the app
     props->removeValue("resumeOn");
+    hdrCut.addTokens(props->getValue("hdrCut"), "|", "");  // the last run ended without giving it back
     setActive(props->getBoolValue("auto", false) || resume);
 
     const auto savedGames = juce::JSON::parse(props->getValue("games"));  // kept alive: the object below belongs to it
@@ -1056,6 +1070,7 @@ MainComponent::~MainComponent()
     for (auto& d : resizedScreens) vv::restoreMode(d);
     vv::calmBackground(false);
     display.off();
+    giveHdrBack();
     save();
     props->saveIfNeeded();
 }
@@ -1529,20 +1544,96 @@ void MainComponent::setActive(bool on)
     if (on || display.isOn()) glide();
     if (on)
     {
-        if (!askedHdr && vv::hdrOn(devices()))
-        {
-            askedHdr = true;
-            dialog(tx("Le HDR est activé"),
-                   tx("Avec le HDR de Windows, la luminosité, le contraste et les ombres de VX Optic peuvent ne pas s'appliquer. "
-                      "Coupe « Utiliser HDR » dans les paramètres d'affichage pour que le filtre marche en jeu."),
-                   { tx("Ouvrir les paramètres"), tx("Plus tard") },
-                   [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:display").launchInDefaultBrowser(); });
-        }
+        const auto hdr = vv::hdrOn(devices());
+        if (!hdr.isEmpty() && props->getBoolValue("hdrCuts")) cutHdr(hdr);
+        else if (!hdr.isEmpty() && !askedHdr) offerHdr(hdr);
     }
     power.setButtonText(on ? tx("Arrêter le filtre") : tx("Activer le filtre"));
     power.setToggleState(!on, juce::dontSendNotification);
     showPreview();
     type(on ? "filtre --on" : "filtre --off", on ? "filter --on" : "filter --off");
+}
+
+void MainComponent::offerHdr(const juce::StringArray& screens)
+{
+    askedHdr = true;
+    dialog(tx("Le HDR est activé"),
+           tx("Avec le HDR de Windows, la luminosité, le contraste et les ombres du filtre peuvent ne pas s'appliquer. "
+              "VX Optic peut couper le HDR tant que le filtre est allumé, et le remettre après. L'écran devient noir une seconde : fais-le avant de lancer ton jeu."),
+           { tx("Couper le HDR"), tx("Plus tard") },
+           [this, screens](int r, const juce::StringArray&) { if (r == 1 && active) cutHdr(screens); });
+}
+
+// "Tu ne vois rien ?": the first thing in the filter's way, with the button that removes it. Nothing found: the screen goes dark
+// for two seconds, which tells a filter that is too soft from one the card does not let through
+void MainComponent::whyNothing()
+{
+    askedHdr = true;  // said here, not twice
+    if (!active) setActive(true);
+    const auto screens = devices();
+    if (!monitorsOff.isEmpty() && screens.size() < (int) vv::monitors().size())
+        return dialog(tx("Un de tes écrans est décoché"), tx("Le filtre n'est posé que sur une partie de tes écrans. Si ton jeu est sur l'autre, c'est normal de ne rien voir."),
+                      { tx("Mettre sur tous mes écrans"), tx("Laisser comme ça") }, [this](int r, const juce::StringArray&) { if (r != 1) return; monitorsOff.clear(); showScreens(); glide(); });
+    if (const auto hdr = vv::hdrOn(screens); !hdr.isEmpty()) return offerHdr(hdr);
+    // These rewrite the same light curve every few seconds
+    static const std::pair<const char*, const char*> rivals[] { { "flux.exe", "f.lux" }, { "lightbulb.exe", "LightBulb" }, { "iris.exe", "Iris" }, { "redshift.exe", "Redshift" }, { "gammy.exe", "Gammy" }, { "careueyes.exe", "CareUEyes" }, { "sunsetscreen.exe", "SunsetScreen" }, { "vibrancegui.exe", "VibranceGUI" } };
+    const auto running = vv::runningPrograms();
+    for (auto& [exe, name] : rivals)
+        if (running.contains(exe))
+            return dialog(juce::String(name) + tx(" prend la place du filtre"), tx("Ce programme règle lui aussi les couleurs de l'écran, et remet les siennes par-dessus. Ferme-le (son icône est près de l'horloge), puis clique sur « C'est fait »."),
+                          { tx("C'est fait"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1 && active) display.keep(true); });
+    if (!vision->on.getToggleState() && blind() == vv::seesAll && effective() == vv::defaults())
+        return dialog(tx("Ton profil ne change rien"), tx("Le filtre est allumé, mais tous ses réglages sont au neutre. Essaie « Jeu » : il éclaire les ombres et ravive les couleurs. Tu pourras tout ajuster après."),
+                      { tx("Essayer « Jeu »"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1) select(ui::raw("Jeu")); });
+    dialog(tx("Regarde bien ton écran"), tx("Il va s'assombrir pendant 2 secondes, puis revenir comme avant. Dis-moi ensuite si tu l'as vu."), { tx("Vas-y"), tx("Annuler") }, [this](int r, const juce::StringArray&)
+    {
+        if (r != 1 || !active) return;
+        auto dark = vv::defaults();
+        dark[vv::brightness] = -60.0f;
+        for (auto& [d, v] : lit) display.tone(d, v = dark);
+        juce::Timer::callAfterDelay(2000, [self = juce::Component::SafePointer<MainComponent>(this)]
+        {
+            if (self == nullptr || !self->active) return;
+            self->glide();
+            self->dialog(tx("Tu l'as vu s'assombrir ?"), {}, { tx("Oui"), tx("Non") }, [self](int seen, const juce::StringArray&)
+            {
+                if (self == nullptr || seen == 0) return;
+                if (seen == 1)
+                    return self->dialog(tx("Alors le filtre marche"), tx("Ton profil est juste doux : essaie « Rust nuit » ou « Vif », ou monte les curseurs à droite. En jeu, préfère le « fenêtré sans bordure ». "
+                                                                        "Et une capture d'écran ne montre jamais le filtre : il est posé sur ton écran, pas dans l'image."), { "OK" });
+                self->dialog(tx("Ta carte graphique bloque le filtre"), tx("Mets à jour son pilote, puis redémarre le PC : c'est presque toujours ça. Si rien ne change, ouvre un ticket sur notre Discord avec le fichier ecrans.txt, il dit ce que Windows a répondu."),
+                             { tx("Montrer le fichier"), tx("Fermer") }, [self](int b, const juce::StringArray&) { if (self != nullptr && b == 1) self->props->getFile().getSiblingFile("ecrans.txt").revealToUser(); });
+            });
+        });
+    });
+}
+
+// Agreed once, it is done by itself from then on. Not if Windows kept it on: some screens and cards refuse
+void MainComponent::cutHdr(const juce::StringArray& screens)
+{
+    hdrCut.mergeArray(screens);
+    props->setValue("hdrCut", hdrCut.joinIntoString("|"));
+    props->saveIfNeeded();
+    vv::setHdr(screens, false);
+    juce::Timer::callAfterDelay(2500, [self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        if (self == nullptr || self->hdrCut.isEmpty()) return;
+        const bool done = vv::hdrOn(self->hdrCut).isEmpty();
+        self->props->setValue("hdrCuts", done);
+        if (done) { if (self->display.isOn()) self->display.keep(true); return; }  // the screen's new mode dropped the filter
+        self->hdrCut.clear();
+        self->props->removeValue("hdrCut");
+        self->dialog(tx("Le HDR est resté allumé"), tx("Windows n'a pas voulu le couper. Fais-le toi-même : dans les paramètres d'affichage, éteins « Utiliser HDR »."),
+                     { tx("Ouvrir les paramètres"), tx("Plus tard") },
+                     [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:display").launchInDefaultBrowser(); });
+    });
+}
+
+void MainComponent::giveHdrBack()
+{
+    if (hdrCut.isEmpty()) return;
+    vv::setHdr(std::exchange(hdrCut, {}), true);
+    props->removeValue("hdrCut");
 }
 
 // Windows refuses ramps far from neutral unless GdiIcmGammaRange is raised (asked once per launch)
@@ -2458,7 +2549,7 @@ bool MainComponent::startAgain(const juce::File& me, const juce::String& how)
     save();
     props->saveIfNeeded();
     display.off();
-    if (me.startAsProcess(how)) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return true; }
+    if (me.startAsProcess(how)) { hdrCut.clear(); juce::JUCEApplication::getInstance()->systemRequestedQuit(); return true; }  // the new copy reads which HDR to give back
     props->removeValue("resumeOn");
     if (wasOn) setActive(true);
     return false;
@@ -2486,6 +2577,7 @@ void MainComponent::timerCallback()
     if (newsDue && isShowing() && !barred) { newsDue = false; if (knownHere) openNews(false); else openGuide(); }
     ticks += step;
     if (ticks % 20 == 0 && clipsPage->micIsBack() && startAgain(juce::File::getSpecialLocation(juce::File::currentExecutableFile), "--updated --mic")) return;
+    if (!hdrCut.isEmpty() && !active && ticks % 20 == 0 && vv::fullScreenGame().isEmpty()) giveHdrBack();  // never in a game: the screen goes black
     if (barred && !toldBarred && ticks > 30 && !isShowing())  // started with Windows, straight near the clock
     {
         toldBarred = true;
@@ -3134,6 +3226,7 @@ void MainComponent::find()
     add(tx("Intensité du profil"), tx("Filtre"), tx("force plus doux"), "sliders", [this] { reveal(-1); });
     add(tx("Mode daltonien"), tx("Filtre"), tx("couleurs protanopie deutéranopie tritanopie"), "half", [this] { reveal(vv::count); });
     add(tx("Copier le look d'une image…"), tx("Filtre"), tx("photo capture"), "picture", [this] { openLook(); });
+    add(tx("Tu ne vois rien ?"), tx("Filtre"), tx("filtre ne marche pas aucun effet hdr f.lux rien ne change réparer"), "search", [this] { selectTab(0); whyNothing(); });
     add(tx("Régler pour mes yeux"), tx("Filtre"), tx("test de vision nuit sombre"), "moon", [this] { selectTab(0); openSight(); });
     add(tx("Me régler avec 3 questions"), tx("Filtre"), tx("guide aide débuter"), "spark", [this] { openGuide(); });
     add(tx("J'ai un code…"), tx("Filtre"), tx("profil importer"), "note", [this] { share(5); });
@@ -3425,7 +3518,7 @@ void MainComponent::tellDiscord()
     if (onDiscord.isEmpty() || barred || !props->getBoolValue("onDiscord")) { discord = nullptr; return; }
     if (discord == nullptr) discord = std::make_unique<vv::Presence>();
     juce::StringPairArray links;
-    links.set(tx("Avoir VX Optic, c'est gratuit"), juce::String(vx::Account::site) + "/visxeur/telecharger");
+    links.set(tx("Avoir VX Optic, c'est gratuit"), juce::String(vx::Account::site) + "/visxeur/" + tx("telecharger"));
     links.set(tx("Rejoindre le Discord"), account->inviteUrl());
     discord->show(onDiscord, active ? tx("Profil ") + tx(selected) : tx("Filtre en pause"), discordSince, links);
 }

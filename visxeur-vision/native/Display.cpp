@@ -229,25 +229,6 @@ juce::String frontScreen()
     return GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mi) ? juce::String(mi.szDevice) : juce::String();
 }
 
-bool hdrOn(const juce::StringArray& devices)
-{
-    UINT32 np = 0, nm = 0;
-    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return false;
-    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
-    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
-    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return false;
-    for (UINT32 i = 0; i < np; ++i)
-    {
-        DISPLAYCONFIG_SOURCE_DEVICE_NAME src {};
-        src.header = { DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(src), paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id };
-        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO c {};
-        c.header = { DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(c), paths[i].targetInfo.adapterId, paths[i].targetInfo.id };
-        if (DisplayConfigGetDeviceInfo(&src.header) == ERROR_SUCCESS && devices.contains(juce::String(src.viewGdiDeviceName))
-            && DisplayConfigGetDeviceInfo(&c.header) == ERROR_SUCCESS && c.advancedColorEnabled) return true;
-    }
-    return false;
-}
-
 bool keyPressed(int vk) { return vk > 0 && vk < 256 && (GetAsyncKeyState(vk) & 0x8001) != 0; }
 bool keyHeld(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
@@ -348,6 +329,37 @@ static bool activePath(const juce::String& device, std::vector<DISPLAYCONFIG_PAT
         if (DisplayConfigGetDeviceInfo(&src.header) == ERROR_SUCCESS && juce::String(src.viewGdiDeviceName) == device) return true;
     }
     return false;
+}
+
+juce::StringArray hdrOn(const juce::StringArray& devices)
+{
+    juce::StringArray on;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> infos;
+    size_t i = 0;
+    for (auto& d : devices)
+    {
+        if (!activePath(d, paths, infos, i)) continue;
+        DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO c {};
+        c.header = { DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(c), paths[i].targetInfo.adapterId, paths[i].targetInfo.id };
+        if (DisplayConfigGetDeviceInfo(&c.header) == ERROR_SUCCESS && c.advancedColorEnabled) on.add(d);
+    }
+    return on;
+}
+
+void setHdr(const juce::StringArray& devices, bool on)
+{
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
+    std::vector<DISPLAYCONFIG_MODE_INFO> infos;
+    size_t i = 0;
+    for (auto& d : devices)
+    {
+        if (!activePath(d, paths, infos, i)) continue;
+        DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE s {};
+        s.header = { DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, sizeof(s), paths[i].targetInfo.adapterId, paths[i].targetInfo.id };
+        s.enableAdvancedColor = on ? 1 : 0;
+        DisplayConfigSetDeviceInfo(&s.header);
+    }
 }
 
 bool setScaling(const juce::String& device, int want)
@@ -868,7 +880,16 @@ juce::Image copiedPicture()
     const auto f = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_CLIP", {});
     return f.isEmpty() ? juce::Image() : juce::ImageFileFormat::loadFrom(juce::File(f)).convertedToFormat(juce::Image::RGB);
 }
-bool hdrOn(const juce::StringArray&) { return false; }
+// shortcut: a make-believe HDR (VXOPTIC_FAKE_HDR=1, or =stuck when Windows refuses to turn it off), for testing only
+static const auto fakeHdr = juce::SystemStats::getEnvironmentVariable("VXOPTIC_FAKE_HDR", {});
+static bool hdrNow = fakeHdr.isNotEmpty();
+juce::StringArray hdrOn(const juce::StringArray& devices) { return hdrNow ? devices : juce::StringArray(); }
+void setHdr(const juce::StringArray& devices, bool on)
+{
+    if (devices.isEmpty()) return;
+    std::cerr << "hdr " << (on ? "on" : "off") << std::endl;
+    if (fakeHdr != "stuck") hdrNow = on;
+}
 const char* driverSaturation(const juce::String&, float&, bool, juce::String*) { return nullptr; }
 bool unlockGammaRange() { return false; }
 #endif

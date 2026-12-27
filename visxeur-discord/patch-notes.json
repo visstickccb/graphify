@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.27.0",
+  "fichier": "optic-v1.27.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.27\n**🔎 « Tu ne vois rien ? »**\n- Le filtre est allumé mais ton écran ne change pas ? Clique sur ce lien, sous l'image : l'appli trouve pourquoi et te donne le bouton qui répare\n- Elle repère le HDR, un écran décoché, un profil au neutre, ou un programme comme f.lux qui remet ses couleurs par-dessus\n- Rien trouvé ? Ton écran s'assombrit 2 secondes : tu sais tout de suite si le filtre passe\n\n**🌗 Le filtre marche aussi avec le HDR**\n- Un bouton coupe le HDR tant que le filtre est allumé. Il revient quand tu arrêtes le filtre ou fermes l'appli, jamais en pleine partie\n- Dis oui une fois, c'est fait tout seul ensuite"
+  ]
+ },
+ {
   "id": "audio-2.16.0",
   "fichier": "v2.16.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",
