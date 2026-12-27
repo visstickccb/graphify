@@ -88,6 +88,7 @@ async function armoire() {
 /* ---------- Le drone ---------- */
 async function drone() {
   const j = ++tour, haut = Math.max(...P.b.p.filter(p => p.t !== 'sol').map(p => p.niv)); viser(null); mode('drone'); dire(''); $('#drone').hidden = false; marges(); W.calmer();
+  const [, ox, oy] = P.b.p[P.tc].r; W.v.tour = proche(W.v.tour, Math.atan2(-ox, oy));   // du côté dégagé de l'armoire, jamais cachée par son mur
   W.v.x = W.v.y = W.v.z = 0; W.v.zoom = large() + .1; W.v.haut = 1.08;
   for (let n = haut; n >= 0; n--) {
     W.charger(plan, { cadrer: false, sans: P.caches(n, 'tous') }); const la = P.b.p[P.tc].niv === n; $('#etage').textContent = haut ? T.niveau(n) : ''; son.bip();
