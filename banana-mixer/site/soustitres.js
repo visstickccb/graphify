@@ -131,7 +131,24 @@ function vxStOutils() {
     const v = mots.map(m => { let s = 0, a = Math.floor(m.d * F), b = Math.min(son.length, Math.ceil(m.f * F)); for (let i = a; i < b; i++) s += son[i] * son[i]; return 10 * Math.log10(s / Math.max(1, b - a) + 1e-9); }), milieu = [...v].sort((a, b) => a - b)[v.length >> 1];
     mots.forEach((m, i) => { m.fort = Math.max(0, Math.min(1, (v[i] - milieu - 3) / 8)); });
   }
-  return { mots, gros, etoiles, emoji, lire, couper, phrases, corriger, crier };
+  // « Non, non, NON ! » : le moteur se perd dans un mot répété et met les trois au même endroit. Le son, lui, montre où chacun est dit
+  function caler(mots, son, F) {
+    const T = 0.02, n = Math.floor(F * T), fin = son.length / F, meme = i => mots[i + 1] && nu(mots[i].t) === nu(mots[i + 1].t);
+    for (let i = 0; i < mots.length; i++) {
+      if (!meme(i)) continue;
+      let j = i + 1; while (meme(j)) j++;
+      const de = Math.floor((i ? mots[i - 1].f : Math.max(0, mots[i].d - 4)) / T), a = Math.floor((mots[j + 1] ? mots[j + 1].d : Math.min(fin, mots[j].f + 4)) / T), dB = [];
+      for (let k = de; k < a; k++) { let s = 0; for (let z = Math.max(1, k * n); z < (k + 1) * n; z++) { const x = son[z] - 0.9 * son[z - 1]; s += x * x; } dB.push(10 * Math.log10(s / n + 1e-9)); }
+      const tri = [...dB].sort((x, y) => x - y), bas = tri[Math.floor(tri.length * 0.1)], haut = tri[Math.floor(tri.length * 0.98)], cris = []; let muet = 9;
+      if (haut - bas > 12) dB.forEach((v, k) => { if (v < bas + 0.4 * (haut - bas)) { muet++; return; } if (muet > 4) cris.push([k, k]); cris[cris.length - 1][1] = k + 1; muet = 0; });
+      let N = j - i + 1; const bons = cris.filter(c => c[1] - c[0] > 4), z = bons[bons.length - 1]; if (z && mots[j + 1] && z[1] >= dB.length - 2 && (bons.length > N || dB.length - z[0] < 12)) bons.pop();  // celui-là est déjà le mot d'après
+      while (bons.length > N) bons.splice(bons.reduce((m, c, k) => c[1] - c[0] < bons[m][1] - bons[m][0] ? k : m, 0), 1);
+      for (let k = j; k > i && bons.length > 1 && N > bons.length; k--) if (mots[k].d === mots[k - 1].d) { mots.splice(k, 1); N--; j--; }  // entassé sur le précédent : personne ne l'a dit
+      if (bons.length === N) bons.forEach((c, k) => { mots[i + k].d = (de + c[0]) * T; mots[i + k].f = (de + c[1]) * T; });
+      i = j;
+    }
+  }
+  return { mots, gros, etoiles, emoji, lire, couper, phrases, corriger, crier, caler };
 }
 
 function vxSousTitresPage(R, O) {
@@ -217,7 +234,7 @@ function vxSousTitresPage(R, O) {
       if (q === -1) return rate(t);
       if (!t) { if (k.son.length > 480000) { dire(X.ecoute2.replace("%s", Math.min(99, q))); avancer(q); } return; }  // l'avance dépasse 100 sur un clip court
       taire(); avancer(null);
-      const r = O.lire(t); k.langue = r.langue; O.crier(r.mots, k.son, 16000); k.mots = r.mots; compter("st-ok");
+      const r = O.lire(t); k.langue = r.langue; O.caler(r.mots, k.son, 16000); O.crier(r.mots, k.son, 16000); k.mots = r.mots; compter("st-ok");
       if (!r.mots.length) return dire(X.muet, 1);
       dire(X.pret); un("#texte").hidden = false; un("#monter").disabled = false; decouper(); ecrire(); if (v.paused) aller(0).catch(() => {});
     };
@@ -277,7 +294,8 @@ function vxSousTitresPage(R, O) {
     const lignes = [[]]; let x = 0, large = 0;
     k.m.forEach((m, i) => {
       let dit = cacher && O.gros(m.t, parle) ? O.etoiles(m.t) : m.t; if (S.haut) dit = dit.replace(/[.,;:]+$/, "").toLocaleUpperCase();
-      const px = S.px * u * (S.calme ? 1 : 1 + 0.6 * (m.fort || 0)); g.font = S.police.replace("%s", px); const w = g.measureText(dit).width;
+      const fort = m.fort || 0; let px = S.px * u * (S.calme ? 1 : 1 + 0.6 * fort + 0.9 * fort * fort), w; g.font = S.police.replace("%s", px); w = g.measureText(dit).width;
+      if (w > L * 0.8) { px *= L * 0.8 / w; w = L * 0.8; }
       if (x && x + w > L * 0.86) { lignes.push([]); x = 0; }
       lignes[lignes.length - 1].push({ m, i, dit, px, w, x }); x += w + px * (S.boite ? 0.42 : S.calme ? 0.27 : 0.33); large = Math.max(large, lignes[lignes.length - 1].reduce((a, z) => Math.max(a, z.x + z.w), 0));
     });
@@ -292,7 +310,7 @@ function vxSousTitresPage(R, O) {
       for (const m of l) {
         const actif = m.i === dernier, fort = m.m.fort || 0;
         g.save(); g.translate(de + m.x + m.w / 2, y + pas[n] / 2); g.font = S.police.replace("%s", m.px);
-        if (!S.calme && actif) { const e = t - m.m.d, b = bond(e, 0.14 + 0.25 * fort); g.scale(b, b); if (fort > 0.3 && e < 0.35 && !calme) g.rotate(Math.sin(e * 70) * 0.05 * fort * (1 - e / 0.35)); }
+        if (!S.calme && actif) { const e = t - m.m.d, b = bond(e, 0.14 + 0.25 * fort); g.scale(b, b); const tenu = 0.35 + (m.m.f - m.m.d) * 0.7; if (fort > 0.3 && e < tenu && !calme) g.rotate(Math.sin(e * 70) * 0.05 * fort * (1 - e / tenu)); }
         if (S.boite && actif) { g.fillStyle = teinte; g.beginPath(); g.roundRect(-m.w / 2 - m.px * 0.2, -m.px * 0.6, m.w + m.px * 0.4, m.px * 1.2, m.px * 0.22); g.fill(); }
         else if (S.trait) { g.lineWidth = m.px * S.trait; g.strokeStyle = "#0a0b0e"; g.strokeText(m.dit, 0, m.px * 0.04); }
         g.fillStyle = S.calme ? (m.i <= dernier ? (actif ? teinte : "#fff") : "rgba(255,255,255,.55)") : S.boite ? (actif ? "#0e0f12" : "#fff") : S.penche ? (actif ? teinte : "#fff") : actif ? teinte : "#fff";

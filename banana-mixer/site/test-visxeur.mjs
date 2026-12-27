@@ -1187,6 +1187,14 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const p = [{ t: "vas-y", d: 1, f: 1.5, p: 90, fort: 0.4 }, { t: "grec", d: 1.6, f: 2, p: 20, fort: 0 }], c = O.corriger(p, " vas-y  frère ! ");
   assert.deepEqual(c.map((m) => [m.t, m.d, m.p]), [["vas-y", 1, 100], ["frère\u00a0!", 1.6, 100]]); const d = O.corriger(p, "allez vas-y mon frère"); assert.ok(d.length === 4 && d[0].d === 1 && Math.abs(d[3].f - 2) < 1e-9 && d.every((m, i) => !i || Math.abs(m.d - d[i - 1].f) < 1e-9) && d[0].fort === 0.4); assert.deepEqual(O.corriger(p, "  "), []);
   const son = new Float32Array(16000 * 3).map((_, i) => Math.sin(i / 5) * (i > 32000 ? 0.5 : 0.05)), v = [0, 1, 2].map((i) => ({ t: "a", d: i + 0.1, f: i + 0.8 })); O.crier(v, son, 16000); assert.deepEqual(v.map((m) => m.fort), [0, 0, 1]);
+  { // "No, no, NO!": the engine piles the repeats up; the sound says where each one is. Three bursts, then the next word at 3 s
+    const dit = [[0.4, 0.7, 0.03], [1.1, 1.5, 0.1], [1.8, 2.6, 0.8], [3, 3.6, 0.3]], son = new Float32Array(16000 * 4).map((_, i) => { const b = dit.find(([a, f]) => i >= a * 16000 && i < f * 16000); return (b ? b[2] : 0.001) * Math.sin(i * 0.4); });
+    const w = (...l) => l.map(([t, d, f]) => ({ t, d, f })), ici = (m) => m.map((z) => [z.t, Math.round(z.d * 10) / 10, Math.round(z.f * 10) / 10]), bon = [["Non,", 0.4, 0.7], ["non,", 1.1, 1.5], ["non !", 1.8, 2.6], ["quand", 3.1, 3.3]];
+    const a = w(["Non,", 0.3, 0.6], ["non,", 2.6, 2.9], ["non !", 2.9, 3.1], ["quand", 3.1, 3.3]); O.caler(a, son, 16000); assert.deepEqual(ici(a), bon);
+    const b = w(["Non,", 0.3, 0.6], ["non,", 2.6, 2.9], ["non !", 2.9, 2.98], ["non", 2.9, 2.98], ["quand", 3.1, 3.3]); O.caler(b, son, 16000); assert.deepEqual(ici(b), bon);
+    const c = w(["Non,", 0.3, 0.6], ["non,", 0.6, 0.9], ["quand", 1, 1.3]); O.caler(c, new Float32Array(16000 * 4).map((_, i) => Math.sin(i * 0.4) * 0.3), 16000); assert.deepEqual(ici(c), [["Non,", 0.3, 0.6], ["non,", 0.6, 0.9], ["quand", 1, 1.3]]); // steady noise: nothing to go by, nothing moves
+    const v = []; O.caler(v, son, 16000); O.caler(w(["seul", 0, 1]), son, 16000); assert.equal(v.length, 0);
+  }
   for (const t of ["Putain,", "PUTAIN", "merde", "l'enculé", "cons"]) assert.ok(O.gros(t, "fr"), t); for (const t of ["content", "console", "reput", "bitcoin", "conne-moi", "disputes", "class"]) assert.ok(!O.gros(t, "fr"), t);
   assert.ok(O.gros("fucking", "en") && O.gros("Shit!", "en") && !O.gros("class", "en") && !O.gros("con", "en") && O.gros("putain", "es")); assert.deepEqual([O.etoiles("Putain,"), O.etoiles("l'enculé !"), O.etoiles("tg")], ["P****n,", "l'e****é !", "t*"]);
   assert.deepEqual([O.emoji("C4,"), O.emoji("l'hélico"), O.emoji("table")], ["💣", "🚁", ""]);
