@@ -94,7 +94,7 @@ const VX_RAID = {
   titre: ["Calculateur de raid Rust : combien de C4, de roquettes et de sacs explosifs · Visxeur", "Rust raid calculator: how many C4, rockets and satchels · Visxeur"],
   apercu: ["Combien coûte ton raid ?", "What does your raid cost?"], apercu2: ["Ce raid coûte %s soufre", "This raid costs %s sulfur"],
   resume: ["Touche chaque porte et chaque mur : tu vois combien d'explosifs il faut, et ce qui te manque. Gratuit, sans compte.", "Tap every door and wall: see how many explosives it takes, and what you're missing. Free, no account."],
-  langue: ["English", "Français"], defi: ["Défi", ""], sensi: ["Sensi", "Sens"], telecharger: ["Télécharger", "Download"],
+  langue: ["English", "Français"], defi: ["Défi", "Challenge"], sensi: ["Sensi", "Sens"], telecharger: ["Télécharger", "Download"],
   h1: ["Combien coûte ton raid ?", "What does your raid cost?"], intro: ["Touche chaque porte et chaque mur entre toi et leur coffre.", "Tap every door and wall between you and their loot."],
   cibles: [
     { pt: "Porte en tôle", pg: "Porte de garage", pb: "Porte blindée", po: "Porte en bois", mp: "Mur en pierre", mm: "Mur en métal", mb: "Mur blindé", mo: "Mur en bois", ep: "Mur extérieur en pierre", eo: "Mur extérieur en bois", tr: "Trappe", tb: "Trappe blindée", ba: "Barreaux en métal", vt: "Verre trempé", vr: "Verre renforcé", co: "Comptoir en métal", ar: "Armoire à outils" },
@@ -146,7 +146,7 @@ async function vxRaidPage(env, request, url) {
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
     "<style>" + VX_CSS_RETICULE + VX_CSS_RAID + "</style></head><body>" +
-    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + (en ? "" : '<a href="/visxeur/defi">' + x.defi + "</a>") + '<a href="/visxeur/' + ["sensi", "sens"][en] + '">' + x.sensi + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
+    '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" + '<a href="/visxeur/' + ["defi", "challenge"][en] + '">' + x.defi + "</a>" + '<a href="/visxeur/' + ["sensi", "sens"][en] + '">' + x.sensi + '</a><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.telecharger + "</a></nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<div id="chemin"><div class="rue"><span class="toi">' + x.toi + '</span><div id="murs"></div><img class="loot" src="https://files.facepunch.com/rust/item/box.wooden.large_256.png" alt="" width="256" height="256"></div>' +
     '<div class="barre"><button type="button" id="raider">' + x.raider + '</button><button type="button" id="vider">' + x.vider + '</button><output id="compteur" aria-hidden="true"></output></div></div>' +

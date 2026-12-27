@@ -390,6 +390,13 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   for (const x of ["100001", "-1", "a", "<b>", "9999999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
   for (const [x, v] of [["", "false"], ["?video", '"nuit"'], ["?video=oreille", '"oreille"'], ["?video=<b>", '"nuit"']]) assert.ok((await page("/visxeur/defi" + x, "bot"))[1].includes('"video":' + v), x);
   await page("/visxeur/defi", "Discordbot/2.0");
+  { // En anglais : la page s'ouvre (un texte déplacé dans le jeu la ferait échouer ici), et il ne reste pas un mot de français
+    const [r, h] = await page("/visxeur/challenge?contre=742", "Discordbot/2.0");
+    assert.ok(r.status === 200 && h.includes('lang="en"') && h.includes("I scored 742. Can you beat it?") && h.includes('/visxeur/challenge"') && h.includes("lien-defi-en.jpg") && existsSync("images/lien-defi-en.jpg") && existsSync("images/lien-defi-fr.jpg"));
+    new Function(h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>")));
+    const textes = h.replace(/^\s*\/\/.*$/gm, "").replace(/ \/\/ .*$/gm, "").match(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|>[^<>{}]+</g).filter(t => !t.includes("Français"));
+    assert.deepEqual(textes.filter(t => /[À-ÖØ-öø-ÿ]|\b(ton|tes|les|des|est|une|sur|dans|avec|pour|nuit [a-z])\b/i.test(t) && !/^['"]#?(avec|sans)['"]$/.test(t)), []);
+  }
   { // Nouvel An : les feux d'artifice le 31/12 et le 01/01 à l'heure de Paris, jamais les autres jours
     const vrai = Date.now;
     for (const [quand, oui] of [["2026-12-30T22:59Z", false], ["2026-12-30T23:01Z", true], ["2027-01-01T22:59Z", true], ["2027-01-01T23:01Z", false]]) {
@@ -451,7 +458,10 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   const j2 = (await duel({ action: "rejoindre", code: c1 })).data;
   assert.equal(j1.graine, j2.graine); assert.ok((await etat(j2)).dans > 0);
   assert.equal((await duel({ action: "rejoindre", code: c1 })).status, 409); assert.notEqual(await lance(), c1);
+  await mod.vxDuelCmd(env, { application_id: "A", token: "T", locale: "en-US", user: { id: "42" } });  // un joueur anglais : tout en anglais, et le lien aussi
+  assert.ok(poste[1].components[0].components[0].url.includes("/visxeur/challenge?duel=") && poste[1].embeds[0].title.startsWith("A duel") && !/[é]/.test(JSON.stringify(poste[1])));
   globalThis.__discord = bot;
+  { const u = new URL("https://bot/visxeur/defi/duel?en"), r = await mod.visxeur(env, new Request(u, { method: "POST", headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: JSON.stringify({ action: "rejoindre", code: c1 }) }), u); assert.equal((await r.json()).erreur, "This duel is already taken or over."); }
   db.exec("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < 150) INSERT INTO vx_duels (code, cree) SELECT 'X' || i, " + Date.now() + " FROM k");
   assert.equal((await duel({ action: "creer" })).status, 429);
   db.exec("DELETE FROM vx_duels");
@@ -1226,7 +1236,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 29);
+  assert.equal(pages.length, 30);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);

@@ -238,7 +238,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
+const VX_PAGES = [["telecharger", "download"], ["defi", "challenge"], ["reticule", "crosshair"], ["reticules", "crosshairs"], ["sensi", "sens"], ["voix", "voice"], ["sons", "soundboard"], ["micro", "mic"], ["bestof", "montage"], ["soustitres", "captions"], ["raid", "raid-calculator"], ["genes", "genetics"], ["wipe", "next-wipe"], ["setup", "setup-test"], ["heures", "hours"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -258,7 +258,7 @@ async function visxeur(env, request, url) {
     await vxCompter(env, ["optic", "cross", "envoi", "st-ok", "st-reseau", "st-rate", "st-video"].includes(d.app) ? d.app : "audio");  // envoi : le lien de la page, envoyé d'un téléphone vers le PC ; st- : ce que donne la page « Sous-titres » (clip écouté, écoute pas téléchargée, écoute ratée, vidéo créée)
     return json({ ok: true });
   }
-  if (/^\/visxeur\/defi(\/score|\/duel)?$/.test(url.pathname)) return vxDefi(env, request, url);
+  if (/^\/visxeur\/(defi(\/score|\/duel)?|challenge)$/.test(url.pathname)) return vxDefi(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
@@ -826,7 +826,7 @@ function vxTelecharger(env, en = 0) {
     '<details id="guide-' + k + '"><summary data-suite="' + x.arrive.replace("%s", l.nom) + '">' + x.installer.replace("%s", l.nom) + "</summary><ol>" +
     "<li>" + x.ouvre.replace("%s", l.fichier) + "</li><li>" + x.bleu + '<div class="alertes">' + alerte(l, false) + alerte(l, true) + "</div></li><li>" + x.compte + "</li>" +
     l.etapes.map(e => "<li>" + e[en] + "</li>").join("") + "</ol>" + (l.note ? "<p>" + l.note[en] + "</p>" : "") + "</details></section>";
-  const defi = en ? ["/visxeur/voice", "Your voice, Demon version.", "Say one sentence, hear it in 22 voices. Nothing to install."] : ["/visxeur/defi", "Quelqu'un te vise. Tu le vois ?", "Le défi du jour : survis à 5 nuits. Sans rien installer."];
+  const defi = en ? ["/visxeur/challenge", "Someone’s aiming at you. See him?", "Today’s challenge: survive 5 nights. Nothing to install."] : ["/visxeur/defi", "Quelqu'un te vise. Tu le vois ?", "Le défi du jour : survis à 5 nuits. Sans rien installer."];
   return "<!doctype html>\n<html lang=\"" + ["fr", "en"][en] + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     "<title>" + x.titre + "</title>" + vxApercu(x.h1.slice(0, -1), x.resume, adresses[en]) +
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
@@ -868,7 +868,7 @@ const VX_DL_OUTILS = {
     [["reticule", "crosshair"], ["Créateur de réticule", "Crosshair maker"], ["Pour Valorant, CS2 et tous les autres.", "For Valorant, CS2 and every other game."]],
     [["sensi", "sens"], ["Sensibilité", "Sensitivity"], ["La même dans tous tes jeux, et un test de visée.", "The same in every game, and an aim test."]],
     [["bestof", "montage"], ["Best-of", "Montage"], ["Dépose tes clips, la vidéo se monte toute seule.", "Drop your clips, the video edits itself."]],
-    [["defi", ""], ["Défi du jour", ""], ["Quelqu'un te vise. Survis à 5 nuits.", ""]],
+    [["defi", "challenge"], ["Défi du jour", "Daily challenge"], ["Quelqu'un te vise. Survis à 5 nuits.", "Someone’s aiming at you. Survive 5 nights."]],
     [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/base, /raid, /wipe et /duel dans tous tes serveurs.", "/base, /raid, /wipe and /duel in all your servers."]],
   ],
 };

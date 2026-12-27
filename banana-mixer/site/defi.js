@@ -1,4 +1,4 @@
-// ---------- Défi du jour : /visxeur/defi (public, sans compte ni cookie) ----------
+// ---------- Défi du jour : /visxeur/defi, /visxeur/challenge (public, sans compte ni cookie) ----------
 // Survivre à cinq nuits, puis situer cinq bruits de pas. Le même tirage pour tout le monde chaque jour.
 const VX_DEFI_JEUX = { nuit: 100000, oreille: 1000 };  // jeu → score le plus haut accepté
 async function vxDefi(env, request, url) {
@@ -14,20 +14,27 @@ async function vxDefi(env, request, url) {
     return json({ joueurs: r.joueurs, battus: r.battus });
   }
   if (url.pathname === "/visxeur/defi/duel" && request.method === "POST") return vxDuel(env, request);
-  if (request.method !== "GET" || url.pathname !== "/visxeur/defi") return new Response("Introuvable", { status: 404 });
+  const en = url.pathname === "/visxeur/challenge" ? 1 : 0;
+  if (request.method !== "GET" || (!en && url.pathname !== "/visxeur/defi")) return new Response("Introuvable", { status: 404 });
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "defi");
   const contre = /^\d{1,6}$/.test(url.searchParams.get("contre") || "") && Number(url.searchParams.get("contre")) <= VX_DEFI_JEUX.nuit ? Number(url.searchParams.get("contre")) : null;
   const duel = /^[A-Z0-9]{5}$/.test(url.searchParams.get("duel") || "") ? url.searchParams.get("duel") : null;
-  const jour = vxJour(Date.now()), fete = /-(12-31|01-01)$/.test(jour), survis = "Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.";  // le Nouvel An : des feux d'artifice éclairent la partie
-  const reglages = { jour, fete, contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger", court: VX_COURT + "defi" };
-  return new Response("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
-    "<title>Trouve celui qui te vise · Défi du jour Visxeur</title>" +
-    vxApercu(duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?", duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : fete ? "Nuit du Nouvel An : les feux d'artifice éclairent tes ennemis. Survis à 5 nuits, gratuit et sans compte." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte.", reglages.adresse) +
+  const jour = vxJour(Date.now()), fete = /-(12-31|01-01)$/.test(jour), adresses = ["defi", "challenge"].map(p => env.URL_BOT + "/visxeur/" + p);  // le Nouvel An : des feux d'artifice éclairent la partie
+  const reglages = { jour, fete, contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: adresses[en], appli: env.URL_BOT + "/visxeur/" + ["telecharger", "download"][en], court: VX_COURT + ["defi", "challenge"][en] };
+  const x = en ? { titre: "Find who’s aiming at you · Visxeur daily challenge", survis: "Survive 5 nights. They move, they hide, they shoot.", fete: "New Year’s Eve: fireworks light up your enemies. Survive 5 nights.",
+      apercu: duel ? "Live duel: I’m waiting for you." : contre === null ? "Someone’s aiming at you. See him?" : "I scored " + contre + ". Can you beat it?",
+      resume: duel ? "The same night, at the same time. Last one standing wins. Free, no account, on phone or PC." : "They move, they hide, they shoot. The same challenge for everyone today, free, no account." }
+    : { titre: "Trouve celui qui te vise · Défi du jour Visxeur", survis: "Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.", fete: "Nuit du Nouvel An : les feux d'artifice éclairent tes ennemis. Survis à 5 nuits.",
+      apercu: duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?",
+      resume: duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte." };
+  const textes = [VX_CSS_DEFI, VX_CORPS_DEFI, String(vxDefiPage)], [css, corps, code] = en ? vxDefiAnglais(textes.join("\0")).split("\0") : textes;
+  return new Response("<!doctype html>\n<html lang=\"" + ["fr", "en"][en] + "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
+    "<title>" + x.titre + "</title>" + vxApercu(x.apercu, fete && !duel ? x.fete : x.resume, adresses[en]) +
+    '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
-    "<style>" + VX_CSS_DEFI + "</style></head><body>" + (fete ? VX_CORPS_DEFI.replace(survis, "Nuit du Nouvel An : les feux d'artifice éclairent tes ennemis. Survis à 5 nuits.") : VX_CORPS_DEFI) + "<script>(" + vxDefiPage + ")(" + JSON.stringify(reglages) + ")</script></body></html>",
+    "<style>" + css + "</style></head><body>" + (fete ? corps.replace(x.survis, x.fete) : corps) + "<script>(" + code + ")(" + JSON.stringify(reglages) + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"] + "; media-src blob:" }) });
 }
-
 // Duel en direct : deux joueurs, la même nuit en même temps. Le serveur garde l'état de chacun et dit qui tombe le premier.
 // shortcut: un aller-retour toutes les 2 s par joueur, d'où le plafond par jour ; passer à un Durable Object s'il est atteint
 const VX_DUELS_JOUR = 150, VX_DUEL_ABSENT = 15000;
@@ -36,10 +43,11 @@ async function vxDuel(env, request) {
   if (request.headers.get("X-Visxeur") !== "1") return json({ erreur: "Requête refusée." }, 403);
   const d = await request.json().catch(() => ({})), maintenant = Date.now(), tirer = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
   const mot = x => typeof x === "string" && /^[A-Z0-9]{5,20}$/.test(x) ? x : "";
+  const dire = (fr, en) => request.url.endsWith("?en") ? en : fr;
   await vxTables(env);
   if (d.action === "creer") {
     await env.DB.prepare("DELETE FROM vx_duels WHERE cree < ?").bind(maintenant - VX_JOUR_MS).run();
-    if (await vxDuelPlein(env)) return json({ erreur: "Trop de duels aujourd'hui, réessaie demain." }, 429);
+    if (await vxDuelPlein(env)) return json({ erreur: dire("Trop de duels aujourd'hui, réessaie demain.", "Too many duels today, try again tomorrow.") }, 429);
     const code = tirer(5), cle = tirer(20), graine = 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 1e8;
     if (mot(d.revanche)) { // les deux peuvent demander la revanche en même temps : le premier la crée, l'autre la rejoint
       const mis = await env.DB.prepare("UPDATE vx_duels SET suite = COALESCE(suite, ?) WHERE code = ? AND (cle_a = ? OR cle_b = ?) RETURNING suite").bind(code, mot(d.revanche), mot(d.cle), mot(d.cle)).first();
@@ -54,10 +62,10 @@ async function vxDuel(env, request) {
     // Celle de « a » n'est à prendre que dans un duel lancé par /duel ; sinon elle est à celui qui a envoyé le lien
     const cle = tirer(20), prendre = (x, libre) => env.DB.prepare("UPDATE vx_duels SET cle_" + x + " = ?, vu_" + x + " = ? WHERE code = ? AND depart IS NULL AND cree > ? AND (cle_" + x + " IS NULL" + libre + ") RETURNING graine").bind(cle, maintenant, code, maintenant - 36e5).first();
     const r = await prendre("b", " OR vu_b < " + (maintenant - 20000)) || await prendre("a", "");
-    return r ? json({ code, cle, graine: r.graine }) : json({ erreur: "Ce duel est déjà pris ou terminé." }, 409);
+    return r ? json({ code, cle, graine: r.graine }) : json({ erreur: dire("Ce duel est déjà pris ou terminé.", "This duel is already taken or over.") }, 409);
   }
   const r = await env.DB.prepare("SELECT * FROM vx_duels WHERE code = ?").bind(code).first(), cle = mot(d.cle), moi = r && cle && (cle === r.cle_a ? "a" : cle === r.cle_b ? "b" : ""), entier = x => Number.isInteger(x) && x >= 0 && x <= 1e6;
-  if (d.action !== "etat" || !moi) return json({ erreur: "Duel introuvable." }, 404);
+  if (d.action !== "etat" || !moi) return json({ erreur: dire("Duel introuvable.", "Duel not found.") }, 404);
   const e = d.etat || {}, champs = [e.score, e.vies, e.nuit, e.envois];
   if (!champs.every(entier)) return json({ erreur: "État illisible." }, 400);
   const autre = moi === "a" ? "b" : "a", silence = maintenant - (r["vu_" + autre] || 0);
@@ -71,14 +79,15 @@ async function vxDuel(env, request) {
 
 // /duel sur Discord : les deux premiers qui cliquent jouent. Tant qu'une place reste libre, la commande redonne le même duel
 async function vxDuelCmd(env, it) {
+  const dire = (fr, en) => /^fr/.test(it.locale || "fr") ? fr : en;
   await vxTables(env);
   const ouvert = await env.DB.prepare("SELECT code FROM vx_duels WHERE cle_a IS NULL AND cree > ? ORDER BY cree DESC LIMIT 1").bind(Date.now() - 6e5).first();
-  if (!ouvert && await vxDuelPlein(env)) return repondre(env, it, "Trop de duels aujourd'hui, réessaie demain.", false);
+  if (!ouvert && await vxDuelPlein(env)) return repondre(env, it, dire("Trop de duels aujourd'hui, réessaie demain.", "Too many duels today, try again tomorrow."), false);
   const code = ouvert ? ouvert.code : Array.from(crypto.getRandomValues(new Uint8Array(5)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
   if (!ouvert) await env.DB.prepare("INSERT INTO vx_duels (code, graine, cree) VALUES (?, ?, ?)").bind(code, 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 1e8, Date.now()).run();
   return discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { allowed_mentions: { parse: [] },
-    embeds: [{ color: 0xFF7AC0, title: ouvert ? "Un duel attend déjà un joueur" : "Duel en direct", description: "<@" + (it.user || it.member.user).id + "> cherche un adversaire.\nLes deux premiers qui cliquent jouent la même nuit, en même temps. Le dernier debout gagne.", footer: { text: "Gratuit, sans compte, sur téléphone ou PC" } }],
-    components: [{ type: 1, components: [{ type: 2, style: 5, label: "Prendre une place", url: env.URL_BOT + "/visxeur/defi?duel=" + code }] }] });
+    embeds: [{ color: 0xFF7AC0, title: ouvert ? dire("Un duel attend déjà un joueur", "A duel is already waiting for a player") : dire("Duel en direct", "Live duel"), description: "<@" + (it.user || it.member.user).id + "> " + dire("cherche un adversaire.\nLes deux premiers qui cliquent jouent la même nuit, en même temps. Le dernier debout gagne.", "wants an opponent.\nThe first two to click play the same night, at the same time. Last one standing wins."), footer: { text: dire("Gratuit, sans compte, sur téléphone ou PC", "Free, no account, on phone or PC") } }],
+    components: [{ type: 1, components: [{ type: 2, style: 5, label: dire("Prendre une place", "Take a spot"), url: env.URL_BOT + "/visxeur/" + dire("defi", "challenge") + "?duel=" + code }] }] });
 }
 
 const VX_CSS_DEFI = `
@@ -100,7 +109,7 @@ body{margin:0;color:var(--t);font:16px/1.5 Inter,system-ui,Segoe UI,sans-serif;-
 @keyframes pose{from{transform:translate(-50%,-50%) scale(1.9);opacity:0}}
 .rate{position:absolute;z-index:2;transform:translate(-50%,-50%);color:var(--non);font-weight:700;pointer-events:none;animation:part .8s forwards}@keyframes part{to{transform:translate(-50%,-180%);opacity:0}}
 .voile{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;gap:14px;padding:34px 24px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(#0b0c0fb0,#0b0c0f00 40%,#0b0c0f00 66%,#0b0c0fe6 84%)}.voile p{margin-top:auto!important}
-.voile h1{margin:0;font-size:clamp(34px,10vw,46px);line-height:1.04;letter-spacing:-.035em;font-weight:800}.voile p{margin:0;color:#d5d9e2}.voile small{color:var(--d);text-align:center;font-size:14px}
+.voile h1{margin:0;font-size:clamp(34px,10vw,46px);line-height:1.04;letter-spacing:-.035em;font-weight:800}.voile p{margin:0;color:#d5d9e2}.voile small{color:var(--d);text-align:center;font-size:14px}.voile small a{color:inherit}
 #appel{align-self:flex-start;padding:7px 14px;border-radius:12px;background:var(--a);color:#101114;font-weight:700}
 #titre-manche{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#05060a;font-size:30px;font-weight:800;letter-spacing:-.02em}
 @media (max-height:480px) and (pointer:coarse){#jeu::after{content:"Tourne ton téléphone";position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#0b0c10;font-size:24px;font-weight:800}}
@@ -137,7 +146,7 @@ const VX_CORPS_DEFI = `
 <div id="jeu"><div id="scene">
   <canvas id="sombre" aria-hidden="true"></canvas><canvas id="clair" aria-hidden="true"></canvas>
   <div class="barres" id="barres" hidden></div><div id="cercle" hidden></div><div id="dit" role="status"></div>
-  <div class="voile" id="accueil"><span id="appel" hidden></span><h1>Quelqu'un te vise. Trouve-le.</h1><p>Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.</p><button class="b fort" id="jouer">Jouer le défi du jour</button><button class="b duel" id="duel">Duel en direct avec un pote</button><button class="b" id="survie">M'entraîner d'abord</button><small>Un seul essai par jour. Monte la luminosité, mets ton casque.</small></div>
+  <div class="voile" id="accueil"><span id="appel" hidden></span><h1>Quelqu'un te vise. Trouve-le.</h1><p>Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.</p><button class="b fort" id="jouer">Jouer le défi du jour</button><button class="b duel" id="duel">Duel en direct avec un pote</button><button class="b" id="survie">M'entraîner d'abord</button><small>Un seul essai par jour. Monte la luminosité, mets ton casque. <a href="/visxeur/challenge" hreflang="en">English</a></small></div>
   <div id="hud" hidden><b id="pts"></b><span id="reste"></span><span id="rival"></span><span id="vies" role="img" aria-label="Vies"></span><em id="suite"></em><button id="vision"><span>Vision</span></button><button id="recharger" aria-label="Recharger"><span id="balles"></span></button></div>
   <div id="carte" hidden></div>
   <div id="titre-manche" hidden></div>
@@ -954,3 +963,172 @@ function vxDefiPage(R) {
   if (fait) { resultat("nuit", graineDuJour, fait.score, fait.manches, true, false, fait.bilan); return; }
   accueillir();
 }
+
+// La page du jeu en anglais : chaque texte français puis l'anglais, dans l'ordre où la page les contient (un seul passage : le serveur n'a que 10 ms)
+function vxDefiAnglais(t) {
+  let dit = "", i = 0;
+  for (const [fr, en] of VX_DEFI_EN) { const j = t.indexOf(fr, i); if (j < 0) throw new Error("Texte déplacé : " + fr); dit += t.slice(i, j) + en; i = j + fr.length; }
+  return dit + t.slice(i);
+}
+const VX_DEFI_EN = [
+  ["\"Tourne ton téléphone\"", "\"Turn your phone\""],
+  ["Quelqu'un te vise. Trouve-le.</h1>", "Someone’s aiming at you. Find him.</h1>"],
+  ["Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.", "Survive 5 nights. They move, they hide, they shoot."],
+  ["Jouer le défi du jour", "Play today’s challenge"],
+  ["Duel en direct avec un pote", "Live duel with a friend"],
+  ["M'entraîner d'abord", "Practice first"],
+  ["Un seul essai par jour. Monte la luminosité, mets ton casque.", "One try a day. Turn your brightness up, put your headset on."],
+  ["<a href=\"/visxeur/challenge\" hreflang=\"en\">English</a>", "<a href=\"/visxeur/defi\" hreflang=\"fr\">Français</a>"],
+  ["aria-label=\"Vies\"", "aria-label=\"Lives\""],
+  ["aria-label=\"Recharger\"", "aria-label=\"Reload\""],
+  ["D'où viennent les pas ?", "Where are the footsteps coming from?"],
+  ["Réécouter", "Listen again"],
+  ["Modèle de vidéo", "Video style"],
+  ["Trouve le joueur", "Find the player"],
+  ["Écoute les pas</a>", "Hear the steps</a>"],
+  ["Créer la vidéo", "Make the video"],
+  ["Enregistrer la vidéo", "Save the video"],
+  [">Changer<", ">Change<"],
+  ["Copier la description", "Copy the caption"],
+  ["Avec le son, au format TikTok. Garde cette page ouverte pendant la création.", "With sound, in TikTok format. Keep this page open while it’s being made."],
+  ["x.toFixed(n).replace(\".\", \",\")", "x.toFixed(n)"],
+  ["\"Ils te cherchent\"", "\"They’re looking for you\""],
+  ["Quand l'un d'eux s'arrête, il te vise. Tire avant lui.", "When one of them stops, he’s aiming at you. Shoot first."],
+  ["\"Brouillard\"", "\"Fog\""],
+  ["Écoute leurs pas. Les traits blancs en haut montrent d'où ils viennent.", "Listen for their steps. The white marks at the top show where they come from."],
+  ["\"Pluie\"", "\"Rain\""],
+  ["Elle couvre leurs pas. Lampe verte : c'est un pote, ne tire pas. Casque lourd : la tête, ou deux balles.", "It covers their steps. Green light: that’s a friend, hold your fire. Heavy helmet: headshot, or two bullets."],
+  ["\"Orage\"", "\"Storm\""],
+  ["Un sniper ne bouge pas. Guette le reflet de sa lunette et profite des éclairs.", "A sniper doesn’t move. Watch for the glint of his scope and use the lightning."],
+  ["\"Sans lune\"", "\"No moon\""],
+  ["C'est le raid. Certains foncent sur toi : garde des balles.", "This is the raid. Some rush straight at you: save some bullets."],
+  ["Toujours pas d'aube", "Still no dawn"],
+  [" ennemis, et ils visent plus vite.", " enemies, and they aim faster."],
+  ["\"Grand chargeur\", \"3 balles de plus\"", "\"Big magazine\", \"3 more bullets\""],
+  ["\"Grosse batterie\", \"3 secondes de Vision en plus\"", "\"Big battery\", \"3 more seconds of Vision\""],
+  ["\"Gilet\", \"Une vie de plus\"", "\"Vest\", \"One more life\""],
+  ["\"Main rapide\", \"Recharge deux fois plus vite\"", "\"Fast hands\", \"Reload twice as fast\""],
+  ["\"Sang-froid\", \"Ils visent plus longtemps avant de tirer\"", "\"Cold blood\", \"They aim longer before they shoot\""],
+  ["\"Balles perforantes\", \"Tes tirs traversent les arbres\"", "\"Piercing bullets\", \"Your shots go through trees\""],
+  ["\"Œil de lynx\", \"Chaque tête rend une balle et 1 seconde de Vision\"", "\"Lynx eye\", \"Each headshot gives back a bullet and 1 second of Vision\""],
+  ["\"fr-FR\"", "\"en-US\""],
+  ["[\"Souris\", \"regarder autour\"], [\"Clic\", \"tirer\"], [\"Clic droit\", \"lunette\"], [\"Espace\", \"Vision\"], [\"R\", \"recharger\"]", "[\"Mouse\", \"look around\"], [\"Click\", \"shoot\"], [\"Right click\", \"scope\"], [\"Space\", \"Vision\"], [\"R\", \"reload\"]"],
+  ["[\"Glisse\", \"regarder autour\"], [\"Touche\", \"tirer\"], [\"Reste appuyé\", \"lunette, lâche pour tirer\"], [\"Bouton Vision\", \"éclairer, garde-le appuyé\"]", "[\"Drag\", \"look around\"], [\"Tap\", \"shoot\"], [\"Hold\", \"scope, let go to shoot\"], [\"Vision button\", \"light up, keep it pressed\"]"],
+  ["<small>Nuit ", "<small>Night "],
+  ["\" sur 5\"", "\" of 5\""],
+  [" Ce soir, chaque feu d'artifice éclaire tes ennemis : profites-en.", " Tonight every firework lights up your enemies: make the most of it."],
+  ["Choisis un bonus", "Pick a bonus"],
+  ["C\\'est parti", "Let’s go"],
+  ["Départ dans ", "Starting in "],
+  ["\"Bloqué\"", "\"Blocked\""],
+  ["C'est un pote ! −", "That’s a friend! −"],
+  ["\"Casque lourd\"", "\"Heavy helmet\""],
+  ["\"Tête +\"", "\"Headshot +\""],
+  ["Fonceur envoyé à ton pote", "Rusher sent to your friend"],
+  ["\"Ton pote est tombé\"", "\"Your friend is down\""],
+  ["\"Ton pote \" + points(duel.autre.score)", "\"Friend \" + points(duel.autre.score)"],
+  ["\" vies\" : \" vie\"", "\" lives\" : \" life\""],
+  ["\" ennemis\" : \" ennemi\"", "\" enemies\" : \" enemy\""],
+  ["Recharge…", "Reloading…"],
+  ["Ton pote t'envoie un fonceur", "Your friend sends you a rusher"],
+  ["\"/visxeur/defi/duel\"", "\"/visxeur/defi/duel?en\""],
+  ["\"<small>Duel en direct</small>", "\"<small>Live duel</small>"],
+  ["\"Un instant…\", \"Je prépare la nuit.\"", "\"One moment…\", \"Getting the night ready.\""],
+  ["\"Annuler\"", "\"Cancel\""],
+  ["\"Pas de duel ici\"", "\"No duel here\""],
+  ["Vérifie ta connexion, puis réessaie.", "Check your connection, then try again."],
+  ["\"Créer mon duel\"", "\"Start my own duel\""],
+  ["\"Retour\"", "\"Back\""],
+  ["\"Prêt ?\"", "\"Ready?\""],
+  ["On attend ton pote. S'il est encore dans ses messages, dis-lui de revenir sur la page du duel.", "Waiting for your friend. If they’re still in their messages, tell them to come back to the duel page."],
+  ["\"Annuler\"", "\"Cancel\""],
+  ["\"Appelle ton pote\"", "\"Call your friend\""],
+  ["Envoie-lui ce lien, puis reviens ici. La partie démarre dès que vous êtes là tous les deux. Le dernier debout gagne.", "Send them this link, then come back here. The game starts as soon as you’re both here. Last one standing wins."],
+  ["\"Envoyer le lien\"", "\"Send the link\""],
+  ["Duel en direct, là, maintenant. Le dernier debout gagne.", "Live duel, right now. Last one standing wins."],
+  ["\"Annuler\"", "\"Cancel\""],
+  ["Ton pote veut sa revanche. Accepter", "Your friend wants a rematch. Accept"],
+  ["\"Ta place est prise\"", "\"Your spot is taken\""],
+  ["Tu es parti trop longtemps, quelqu'un d'autre joue ce duel.", "You were away too long, someone else is playing this duel."],
+  ["\"Créer mon duel\"", "\"Start my own duel\""],
+  ["\"Retour\"", "\"Back\""],
+  ["[\"À gauche\", -72], [\"Devant à gauche\", -36], [\"Devant\", 0], [\"Devant à droite\", 36], [\"À droite\", 72]", "[\"Left\", -72], [\"Ahead left\", -36], [\"Ahead\", 0], [\"Ahead right\", 36], [\"Right\", 72]"],
+  ["\"Et là ?\"", "\"And now?\""],
+  ["Mets ton casque. D'où viennent les pas ?", "Put your headset on. Where are the footsteps coming from?"],
+  ["\"Bien entendu\"", "\"Good ears\""],
+  ["\"Presque : \"", "\"Close: \""],
+  ["\"Raté : \"", "\"Missed: \""],
+  ["Copié, colle-le à ton pote", "Copied, paste it to your friend"],
+  ["Copie ce texte :", "Copy this text:"],
+  ["M\\'envoyer le lien pour mon PC", "Send me the link for my PC"],
+  ["Télécharger VX Optic", "Download VX Optic"],
+  ["À ouvrir sur mon PC :", "To open on my PC:"],
+  ["\"Tu bats ton pote de \" + points(score - contre) + \" points.\"", "\"You beat your friend by \" + points(score - contre) + \" points.\""],
+  ["\"Égalité avec ton pote.\"", "\"You tied with your friend.\""],
+  ["\"Il te manque \" + points(contre - score) + \" points pour battre ton pote.\"", "\"You need \" + points(contre - score) + \" more points to beat your friend.\""],
+  ["\"Gagné, ton pote est tombé\" : \"Perdu, ton pote tient encore\"", "\"You win, your friend is down\" : \"You lose, your friend is still up\""],
+  ["Tu as tenu jusqu'à l'aube", "You made it to dawn"],
+  ["\"Tombé à la nuit \"", "\"Down on night \""],
+  ["\" sur 5\"", "\" of 5\""],
+  ["\"Ton pote : \" + points(duel.autre.score) + \" points, nuit \"", "\"Your friend: \" + points(duel.autre.score) + \" points, night \""],
+  ["Entraînement : ce score ne compte pas.", "Practice: this score doesn’t count."],
+  ["Nouveau record en survie.", "New survival record."],
+  ["Ton record en survie : ", "Your survival record: "],
+  ["\"Série : \" + memoire.serie.n + \" jours. \"", "\"Streak: \" + memoire.serie.n + \" days. \""],
+  ["Nouveau défi demain.", "New challenge tomorrow."],
+  ["<small>Nuit ", "<small>Night "],
+  ["[\"Précision\", bilan.precision + \" %\"], [\"Têtes\", bilan.tetes], [\"Temps par ennemi\",", "[\"Accuracy\", bilan.precision + \"%\"], [\"Headshots\", bilan.tetes], [\"Time per enemy\","],
+  ["\"Plus longue série\"", "\"Longest streak\""],
+  [">Revanche<", ">Rematch<"],
+  ["Duel en direct avec un pote", "Live duel with a friend"],
+  ["\"Raconter ma partie\" : \"Envoyer mon score à un pote\"", "\"Tell my story\" : \"Send my score to a friend\""],
+  ["\"Et à l'oreille ? Mets ton casque\" : \"Et la nuit ? Survis au raid\"", "\"And by ear? Put your headset on\" : \"And at night? Survive the raid\""],
+  ["\"Jouer seul, sans fin\" : oeil ? \"Mode survie, sans fin\" : \"M'entraîner sur d'autres sons\"", "\"Play alone, endless\" : oeil ? \"Survival mode, endless\" : \"Practice with other sounds\""],
+  ["La même lumière dans tes vrais jeux", "The same light in your real games"],
+  ["Le bouton Vision du jeu utilise le filtre de VX&nbsp;Optic à 100&nbsp;%. Voici le réglage gratuit, sur Windows 10 et 11.", "The game’s Vision button uses the VX&nbsp;Optic filter at 100%. This is the free setting, on Windows 10 and 11."],
+  ["<b>Sans</b><b>Avec</b>", "<b>Off</b><b>On</b>"],
+  ["Comparer sans et avec VX Optic", "Compare without and with VX Optic"],
+  ["Les mêmes pas avec Visxeur&nbsp;Audio", "The same steps with Visxeur&nbsp;Audio"],
+  ["« Entendre les pas » fait ressortir les pas et calme les explosions. Écoute la différence sur le son le plus dur.", "“Hear footsteps” brings the steps out and calms the explosions. Hear the difference on the hardest sound."],
+  ["id=\"sans\">Sans<", "id=\"sans\">Off<"],
+  ["id=\"avec\">Avec<", "id=\"avec\">On<"],
+  ["\"Duel Visxeur \" + (duel.gagne ? \"gagné\" : \"perdu\") + \" : \" + points(score) + \" points contre \" + points(duel.autre.score) + \". À qui le tour ?\"", "\"Visxeur duel \" + (duel.gagne ? \"won\" : \"lost\") + \": \" + points(score) + \" points to \" + points(duel.autre.score) + \". Who’s next?\""],
+  ["\"Défi Visxeur du \" + R.jour.slice(8) + \"/\" + R.jour.slice(5, 7) + \" : \"", "\"Visxeur challenge \" + R.jour.slice(5) + \": \""],
+  ["\"tenu jusqu'à l'aube\" : \"tombé à la nuit \"", "\"made it to dawn\" : \"down on night \""],
+  ["Et toi, tu tiens combien de nuits ?", "How many nights can you last?"],
+  ["Et toi, tu les entends ?", "Can you hear them?"],
+  ["\"Mieux que \"", "\"Better than \""],
+  ["\" % des joueurs aujourd'hui.\"", "\"% of players today.\""],
+  ["Premier score du jour. Les autres devront le battre.", "First score of the day. Now they have to beat it."],
+  ["\\u00a0joueurs aujourd'hui, tu en bats\\u00a0", "\\u00a0players today, you beat\\u00a0"],
+  ["\"Quelqu'un\\nte vise.\", \"Tu as\\n5 secondes.\"", "\"Someone’s\\naiming at you.\", \"You have\\n5 seconds.\""],
+  ["\"Il est\\ndéjà là.\", \"Trouve-le.\"", "\"He’s\\nalready here.\", \"Find him.\""],
+  ["\"T'es mort\\nou pas ?\", \"5 secondes\\npour le voir.\"", "\"Dead\\nor not?\", \"5 seconds\\nto see him.\""],
+  ["\"Mets\\nton casque.\", \"Il vient\\nd'où ?\"", "\"Put your\\nheadset on.\", \"Where’s he\\ncoming from?\""],
+  ["\"Ferme\\nles yeux.\", \"Il arrive\\npar où ?\"", "\"Close\\nyour eyes.\", \"Which way\\nis he coming?\""],
+  ["\"Quelqu'un\\napproche.\", \"Casque.\\nMaintenant.\"", "\"Someone’s\\ncoming.\", \"Headset.\\nNow.\""],
+  ["Filtre VX Optic, Vision auto à 100 %", "VX Optic filter, Auto vision at 100%"],
+  ["\"Il était là.\"", "\"He was there.\""],
+  ["\"Celui-là est\\nplus dur.\"", "\"This one is\\nharder.\""],
+  ["\"Tu l'avais ?\"", "\"Got him?\""],
+  ["5 nuits. Tu tiens jusqu'où ?", "5 nights. How far do you get?"],
+  ["Le défi du jour\\nest en bio.", "The link\\nis in my bio."],
+  ["5 bruits de pas. Tu fais combien ?", "5 footsteps. What’s your score?"],
+  ["\"Il vient d'où ?\"", "\"Which side?\""],
+  ["Écris la lettre en commentaire", "Write the letter in the comments"],
+  ["Maintenant, avec\\ndes explosions.", "Now, with\\nexplosions."],
+  ["\"Et là ?\"", "\"And now?\""],
+  ["Le même son,\\navec Visxeur Audio", "The same sound,\\nwith Visxeur Audio"],
+  ["« Entendre les pas » activé", "“Hear footsteps” is on"],
+  ["Tu l'as vu en combien de secondes ? 👀 Le défi du jour est en bio, dis ton score en commentaire. #gaming #rust #pcgaming #defi #fyp", "How many seconds did it take you? 👀 Today’s challenge is in my bio, tell me your score in the comments. #gaming #rust #pcgaming #challenge #fyp"],
+  ["Mets ton casque 🎧 et écris tes deux lettres en commentaire. Le défi du jour est en bio. #gaming #rust #casque #pcgaming #fyp", "Put your headset on 🎧 and write your two letters in the comments. Today’s challenge is in my bio. #gaming #rust #headset #pcgaming #fyp"],
+  ["Ce navigateur ne sait pas créer de vidéo. Ouvre cette page avec Chrome ou Edge.", "This browser can’t make videos. Open this page with Chrome or Edge."],
+  ["\"defi-visxeur.\"", "\"visxeur-challenge.\""],
+  ["Prête. Poste-la, et mets le lien du défi dans ta bio.", "Ready. Post it, and put the challenge link in your bio."],
+  ["\"Création : encore \" + Math.ceil(film.duree - t) + \" s, garde cette page ouverte.\"", "\"Making it: \" + Math.ceil(film.duree - t) + \" s left, keep this page open.\""],
+  ["Nouvelle vidéo prête.", "New video ready."],
+  ["\"Ton pote a fait \"", "\"Your friend scored \""],
+  ["\"Ton pote t'attend\", \"La même nuit, en même temps. Le dernier debout gagne, et trois ennemis d'affilée lui envoient un fonceur.\"", "\"Your friend is waiting\", \"The same night, at the same time. Last one standing wins, and three enemies in a row send them a rusher.\""],
+  ["\"Accepter le duel\"", "\"Accept the duel\""],
+  ["\"Plus tard\"", "\"Later\""],
+];
