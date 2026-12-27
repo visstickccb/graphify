@@ -79,6 +79,7 @@ struct MatchWatch::Impl
         const double cores = (double) std::max<DWORD>(1, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
         long long idleWas = 0, allWas = 0;
         auto at = std::chrono::steady_clock::now();
+        auto used = [] { FILETIME a, b, k, u; return GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u) ? (double) (whole(k) + whole(u)) / 1.0e4 : 0.0; };
         do
         {
             const auto t = std::chrono::steady_clock::now();
@@ -137,6 +138,7 @@ struct MatchWatch::Impl
             s.frozen = (float) pictures.froze();
             s.box = shared->box.exchange(-2.0f);
             s.net = shared->net.exchange(-2.0f);
+            if (first) began = used();
             if (first || since > 8.0) continue;  // nothing to compare with yet, or the PC slept
             for (auto& [name, use] : all)
                 if (use.cpu >= 2.0f || use.disk >= 8.0f || use.ram >= 700.0f) { use.name = name; s.others.push_back(use); }
@@ -146,8 +148,7 @@ struct MatchWatch::Impl
         }
         while (shared->pause(1000));
         if (counters != nullptr) PdhCloseQuery(counters);
-        FILETIME a, b, k, u;
-        if (GetThreadTimes(GetCurrentThread(), &a, &b, &k, &u)) spent = (double) (whole(k) + whole(u)) / 1.0e4;
+        spent = used() - began;
     }
 
     // One small question to the internet and one to the player's box, every other second
@@ -180,7 +181,7 @@ struct MatchWatch::Impl
     MatchLog log;
     const std::shared_ptr<Shared> shared = std::make_shared<Shared>();
     float fastest = 0;
-    double spent = 0;  // ms of processor, over the whole match
+    double began = 0, spent = 0;  // ms of processor: once at the start of the match (Windows' counters are slow to open), then over all its seconds
     std::thread worker;  // last: it uses all the rest
 };
 
@@ -230,7 +231,7 @@ juce::String culpritSelfTest()
     MatchWatch quiet("game.exe", none);
     Sleep(8000);
     quiet.impl->stop();
-    const double cost = quiet.impl->spent / 80.0;  // % of one core
+    const double cost = quiet.impl->spent / 70.0;  // % of one core, over the seven seconds after the first one
     MatchWatch w("game.exe", none);
     Sleep((MatchLog::kSettle + 3) * 1000);
     juce::OwnedArray<juce::ChildProcess> busy;
@@ -242,7 +243,7 @@ juce::String culpritSelfTest()
     juce::String out;
     for (auto& c : m.culprits) out << ", " << (int) c.what << " " << c.name.c_str() << " " << c.seconds << " s, worst " << c.worst;
     const bool found = !m.culprits.empty() && m.culprits[0].name == "powershell.exe" && m.culprits[0].seconds >= 8 && m.culprits[0].worst > 60.0f && title.find("PowerShell") != std::string::npos;
-    return juce::String(found && cost < 3.0 ? "ok" : "FAILED") + ": " + juce::String(m.seconds) + " s watched for " + juce::String(cost, 2) + " % of one core, processor at " + juce::String(w.impl->fastest, 0)
+    return juce::String(found && cost < 3.0 ? "ok" : "FAILED") + ": " + juce::String(m.seconds) + " s watched for " + juce::String(cost, 2) + " % of one core (" + juce::String(quiet.impl->began, 0) + " ms to begin), processor at " + juce::String(w.impl->fastest, 0)
            + " % of its speed, \"" + juce::String::fromUTF8(title.c_str()) + "\"" + out;
 }
 }
