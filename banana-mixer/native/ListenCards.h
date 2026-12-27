@@ -79,6 +79,10 @@ struct GrabCard : ListenCard
     GrabCard(vx::Memory& m, juce::PropertiesFile& p) : ListenCard("bolt", tx("Attrape ça")), memory(m), props(p)
     {
         from = props.getValue("grabFrom", discord);
+        song.setToggleState(props.getBoolValue("grabSong", false), juce::dontSendNotification);
+        song.setTooltip(tx("Ce que ton pote vient de dire devient une chanson, avec sa voix, et part dans ton micro. Rappuie pour la couper."));
+        song.onClick = [this] { props.setValue("grabSong", song.getToggleState()); refresh(); };
+        addAndMakeVisible(song);
         for (auto* b : { &source, &key, &now }) { momentary(*b); addAndMakeVisible(b); }
         power.setTooltip(tx("Préviens tes potes : quand c'est allumé, leurs 30 dernières secondes restent sur ton PC."));
         now.setTooltip(tx("Les dernières paroles deviennent un son de ta soundboard"));
@@ -104,20 +108,23 @@ struct GrabCard : ListenCard
         const auto s = memory.state();
         hear(on ? memory.level() : 0.0f);
         say(s == S::refused ? tx("Il faut Windows 10 (version 2004) ou plus récent.") : s == S::waiting ? tx("J'attends que l'appli s'ouvre : ") + nameOf(from)
+            : on && song.getToggleState() ? tx("Une touche : sa phrase passe en chanson dans le vocal.")
             : on ? tx("Je garde les 30 dernières secondes, sur ton PC seulement.") : tx("Un pote sort une dinguerie ? Une touche, et c'est dans ta soundboard."), s == S::refused);
     }
 
     void resized() override
     {
         auto r = layoutTop();
-        now.setBounds(r.removeFromRight(110));
+        now.setBounds(r.removeFromRight(106));
+        r.removeFromRight(4);
+        song.setBounds(r.removeFromRight(118));
         r.removeFromRight(4);
         source.setBounds(r.removeFromLeft(juce::jmin(150, r.getWidth() / 2)));
         r.removeFromLeft(4);
         key.setBounds(r.withWidth(juce::jmin(r.getWidth(), 190)));
     }
 
-    Pill source { {} }, key { {}, Pill::Look::chan }, now { tx("Attraper") };
+    Pill source { {} }, key { {}, Pill::Look::chan }, song { tx("En chanson"), Pill::Look::chan }, now { tx("Attraper") };
 
 private:
     static juce::String nameOf(const juce::String& exe) { return exe == "*" ? tx("Tout le PC") : programName(exe); }

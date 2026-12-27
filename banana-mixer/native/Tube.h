@@ -4,7 +4,7 @@
 #include <functional>
 
 // A sentence becomes a song: its syllables fall on the beat, each one on a note, over our own music written in the speaker's key.
-// Used by the web page "Tube" (site/tube.cpp) and by the app. Without JUCE (tested in tests/tube_test.cpp)
+// Used by the web page "Tube" (site/tube.cpp) and by the app. Without JUCE (tested in tests/dsp_test.cpp)
 namespace vx::tube
 {
 struct Syllable { double lead = 0, vowel = 0, end = 0, loud = 0; };          // samples of the sentence: its first consonant, its vowel, where it is over
@@ -498,5 +498,30 @@ inline Song make(const float* sound, int n, double fs, int style)
     }
     for (auto* c : { &song.left, &song.right }) for (auto& v : *c) v *= 0.94f / top;
     return song;
+}
+
+// A recording made ready to be sung: without the silences around it, 7 seconds at most, as strong as the music expects. Empty: nobody speaks in there
+inline std::vector<float> ready(const std::vector<float>& x, double fs)
+{
+    const size_t step = (size_t) (fs / 50.0), blocks = x.size() / step;
+    if (blocks < 8) return {};
+    std::vector<float> loud(blocks);
+    for (size_t b = 0; b < blocks; ++b)
+    {
+        double e = 0.0;
+        for (size_t i = b * step; i < (b + 1) * step; ++i) e += (double) x[i] * x[i];
+        loud[b] = (float) std::sqrt(e / (double) step);
+    }
+    auto sorted = loud;
+    std::sort(sorted.begin(), sorted.end());
+    const float speech = sorted[(size_t) ((double) blocks * 0.96)], floor = std::max(0.004f, speech * 0.08f);  // the strength of the voice, not of a knock on the desk
+    size_t first = 0, last = blocks;
+    while (first < blocks && loud[first] <= floor) ++first;
+    while (last > first && loud[last - 1] <= floor) --last;
+    if (last < first + 8) return {};
+    const size_t from = first * step - std::min(first * step, (size_t) (fs * 0.1)), to = std::min({ x.size(), last * step + (size_t) (fs * 0.2), from + (size_t) (fs * 7.0) });
+    std::vector<float> y(x.begin() + (std::ptrdiff_t) from, x.begin() + (std::ptrdiff_t) to);
+    for (auto& v : y) v = std::clamp(v / speech * 0.27f, -0.9f, 0.9f);
+    return y;
 }
 } // namespace vx::tube

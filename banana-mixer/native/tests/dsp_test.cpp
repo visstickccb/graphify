@@ -5,6 +5,7 @@
 #include "../Dsp.h"
 #include "../Magic.h"
 #include "../Qr.h"
+#include "../Tube.h"
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -426,6 +427,38 @@ int main()
         for (auto& [who, own] : kept) assert(std::abs(back.at(who) - own) < 0.0002f);
         assert(vx::ownedFrom("").empty() && vx::ownedFrom("\n\nabc\n12\t\n").empty() && vx::ownedFrom("99999\tx").at("x") == 1.0f);
         std::puts("game and friends ok");
+    }
+    {   // A sentence becomes a song: five syllables with a knock on the desk at the end, in the three styles. Silence, noise or one click: no song
+        const double fs = 44100.0;
+        std::vector<float> x((size_t) (fs * 3.0), 0.0f);
+        uint32_t dice = 7;
+        const auto noise = [&] { dice = dice * 1664525u + 1013904223u; return (float) ((double) dice / 4294967296.0 * 2.0 - 1.0); };
+        for (int k = 0; k < 5; ++k)
+        {
+            const int from = (int) (fs * (0.5 + 0.26 * k)), breath = (int) (fs * 0.06), vowel = (int) (fs * 0.16);
+            const double hz = 180.0 - 9.0 * k;
+            for (int i = 0; i < breath; ++i) x[(size_t) (from + i)] = 0.02f * noise();
+            for (int i = 0; i < vowel; ++i)
+                for (int h = 1; h < 14; ++h) x[(size_t) (from + breath + i)] += (float) (0.05 / h * std::sin(vx::kPi * i / vowel) * std::sin(2.0 * vx::kPi * hz * h * i / fs));
+        }
+        for (int i = 0; i < 700; ++i) x[(size_t) (fs * 2.6) + (size_t) i] = 0.9f * noise() * std::exp(-i / 150.0f);
+        const auto said = vx::tube::ready(x, fs);
+        assert(said.size() > (size_t) (fs * 1.3) && said.size() < x.size());
+        for (int style = 0; style < 3; ++style)
+        {
+            const auto song = vx::tube::make(said.data(), (int) said.size(), fs, style);
+            int who = 0;
+            float top = 0.0f;
+            for (auto& n : song.notes) who = std::max(who, n.who + 1);
+            for (auto* side : { &song.left, &song.right }) for (float v : *side) { assert(std::isfinite(v)); top = std::max(top, std::abs(v)); }
+            std::printf("song %s: %d syllables, %d notes, %.1f s, peak %.2f\n", vx::tube::styles()[(size_t) style].id, who, (int) song.notes.size(), song.left.size() / fs, top);
+            assert(who >= 4 && who <= 7 && song.left.size() == song.right.size() && song.last > song.drop && song.left.size() / fs < 40.0 && top > 0.3f && top < 1.6f);
+        }
+        std::vector<float> hiss((size_t) fs, 0.0f), click((size_t) fs, 0.0f);
+        for (auto& v : hiss) v = 0.002f * noise();
+        click[9000] = 1.0f;
+        assert(vx::tube::ready({}, fs).empty() && vx::tube::ready(hiss, fs).empty() && vx::tube::ready(click, fs).empty() && vx::tube::make(nullptr, 0, fs, 0).left.empty());
+        std::puts("song ok");
     }
     {   // The code of the phone: this very picture was read by another program (OpenCV), like 200 others made the same way
         vx::QrCode q;

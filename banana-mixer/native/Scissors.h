@@ -4,6 +4,9 @@
 
 namespace ui
 {
+// The styles of a song, in the order of vx::tube::styles()
+inline juce::String songStyle(int i) { return i == 0 ? "Club" : i == 1 ? "Trap" : tx("Triste"); }
+
 // Over the soundboard page: which part of a sound the pad plays, and its name. The file keeps everything
 struct Scissors : juce::Component
 {
@@ -37,12 +40,23 @@ struct Scissors : juce::Component
         name.setText(c.name, false);
         for (int id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId, juce::TextEditor::focusedOutlineColourId, juce::TextEditor::shadowColourId })
             name.setColour(id, juce::Colours::transparentBlack);
-        for (auto* p : { &back, &hear, &keep }) momentary(*p);
+        for (auto* p : { &back, &song, &hear, &keep }) momentary(*p);
         keep.setToggleState(true, juce::dontSendNotification);
         back.onClick = [this] { if (onClose) onClose(); };
         hear.onClick = [this] { listen(); };
+        song.setTooltip(tx("La phrase choisie devient une chanson, chantée avec la même voix"));
+        song.onClick = [this]
+        {
+            juce::PopupMenu m;
+            for (int i = 0; i < 3; ++i) m.addItem(i + 1, songStyle(i));
+            juce::Component::SafePointer<Scissors> self(this);
+            m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(song).withStandardItemHeight(34), [self](int r)
+            {
+                if (self != nullptr && r > 0 && self->all != nullptr && self->onSong) self->onSong(self->all, self->from, self->to, r - 1, self->name.getText().trim());
+            });
+        };
         keep.onClick = [this] { if (onKeep) onKeep(from < 0.01 && to > length - 0.01 ? 0.0 : from, from < 0.01 && to > length - 0.01 ? 0.0 : to, name.getText().trim()); };
-        for (auto* c2 : std::initializer_list<juce::Component*> { &back, &title, &help, &name, &hear, &keep }) addAndMakeVisible(c2);
+        for (auto* c2 : std::initializer_list<juce::Component*> { &back, &title, &help, &name, &song, &hear, &keep }) addAndMakeVisible(c2);
     }
     ~Scissors() override { board.play(nullptr, true); }
 
@@ -126,6 +140,8 @@ struct Scissors : juce::Component
         keep.setBounds(foot.removeFromRight(150));
         foot.removeFromRight(6);
         hear.setBounds(foot.removeFromRight(130));
+        foot.removeFromRight(6);
+        song.setBounds(foot.removeFromRight(130));
         foot.removeFromRight(12);
         name.setBounds(foot);
         wave = r;
@@ -164,6 +180,7 @@ struct Scissors : juce::Component
 
     std::function<void()> onClose;
     std::function<void(double, double, const juce::String&)> onKeep;
+    std::function<void(std::shared_ptr<vx::Clip>, double, double, int, const juce::String&)> onSong;
     const int index;
 
 private:
@@ -182,6 +199,6 @@ private:
     juce::Rectangle<int> wave;
     juce::Label title, help;
     juce::TextEditor name;
-    Pill back { tx("Retour") }, hear { tx("Écouter") }, keep { tx("Garder"), Pill::Look::grad };
+    Pill back { tx("Retour") }, song { tx("En chanson") }, hear { tx("Écouter") }, keep { tx("Garder"), Pill::Look::grad };
 };
 } // namespace ui

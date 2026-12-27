@@ -4,6 +4,7 @@
 #include "Dsp.h"
 #include "Lang.h"
 #include "Platform.h"
+#include "Tube.h"
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -36,6 +37,24 @@ inline bool saveWav(const Clip& c, const juce::File& f)
     juce::AudioBuffer<float> b(c.channels, c.frames);
     for (int ch = 0; ch < c.channels; ++ch) for (int i = 0; i < c.frames; ++i) b.setSample(ch, i, c.at(i, ch));
     return w->writeFromAudioSampleBuffer(b, 0, c.frames);
+}
+
+// What is said between two moments of a sound, sung over our own music (Tube.h). nullptr: no sentence in there
+inline std::shared_ptr<Clip> sing(const Clip& c, double from, double to, int style)
+{
+    const int a = juce::jlimit(0, c.frames, (int) (from * c.rate)), b = juce::jlimit(a, c.frames, (int) (to * c.rate));
+    std::vector<float> x((size_t) (b - a));
+    for (int i = a; i < b; ++i) x[(size_t) (i - a)] = 0.5f * (c.at(i, 0) + c.at(i, 1));
+    x = tube::ready(x, c.rate);
+    const auto s = tube::make(x.data(), (int) x.size(), c.rate, style);
+    if (s.left.empty()) return nullptr;
+    auto song = std::make_shared<Clip>();
+    song->channels = 2;
+    song->rate = c.rate;
+    song->frames = (int) s.left.size();
+    song->pcm.resize(s.left.size() * 2);
+    for (int i = 0; i < song->frames; ++i) { song->put(i, 0, s.left[(size_t) i]); song->put(i, 1, s.right[(size_t) i]); }
+    return song;
 }
 
 // A few seconds of the microphone as it comes in, before any effect: the booth and the magic setting work on them

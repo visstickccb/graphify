@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.15.0",
+  "fichier": "v2.15.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.15\n**🎵 En chanson : ton pote parle, et sa phrase devient un tube**\n- Onglet Soundboard, carte « Attrape ça » : allume **En chanson** et choisis une touche\n- Ton pote sort une dinguerie ? Appuie : l'appli prend sa phrase, la chante **avec sa voix** sur une vraie musique, et ça part dans ton micro en moins de 2 secondes\n- Rappuie pour la couper. Elle reste dans ta soundboard, pour la ressortir plus tard\n- Trois styles : Club, Trap et Triste, jamais deux fois le même de suite\n**✂️ Avec tous tes sons**\n- Clique sur les ciseaux d'un son où quelqu'un parle, puis « En chanson » : tu l'écoutes d'abord tout seul, et tu l'envoies si elle te plaît\n- Tout se passe sur ton PC : rien n'est envoyé sur internet"
+  ]
+ },
+ {
   "id": "audio-2.14.0",
   "fichier": "v2.14.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",
