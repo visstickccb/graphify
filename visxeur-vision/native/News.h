@@ -615,7 +615,8 @@ private:
         {
             g.drawImageAt(whole.first, (int) a.getX(), (int) a.getY());
             const double t = now() / 1.5;
-            auto v = aim::presetValues(aim::presets[(size_t) t % aim::presets.size()]);
+            aim::Values v {};
+            aim::readCode(aim::gallery[(size_t) t % aim::gallery.size()].code, 1080.0f, v);
             v[aim::gap] += (float) opened(t) / 3.0f;
             const float side = juce::jmin(a.getWidth(), a.getHeight()) * 0.7f;
             const auto img = aim::render(v, 3.0f);

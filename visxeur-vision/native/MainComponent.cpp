@@ -1439,7 +1439,7 @@ void MainComponent::openNews(bool newcomer)
             { ui::NewsPage::kills, tx("CS2 : 3 kills, clip gardé"), tx("CS2 prévient VX Optic, par la voie officielle de Valve : tes gros rounds se gardent tout seuls, et ta mort passe en killcam."), tx("Voir mes jeux"), [this] { selectTab(10); } },
             { ui::NewsPage::again, "Killcam", tx("Tu meurs ? Appuie sur F11 : tes dernières secondes repassent au ralenti, par-dessus le jeu."), tx("Voir mes clips"), [this] { selectTab(6); } },
             { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
-            { ui::NewsPage::word, tx("Mot magique"), tx("Dis un mot, et le clip est sauvé : tes mains ne quittent pas le jeu. Tu le choisis en le disant trois fois."), tx("Choisir mon mot"), [this] { selectTab(6); clipsPage->openWord(); } } }
+            { ui::NewsPage::cross, tx("24 réticules tout prêts"), tx("Le robot, la fleur, le point… Un clic, et il est sur ton écran. Tes codes Valorant sont repris en entier."), tx("Ouvrir la galerie"), [this] { selectTab(5); cross->openGallery(); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },

@@ -312,7 +312,7 @@ struct CrossPage : juce::Component, private juce::Timer
         styleLabel(sub, 13.5f, muted);
         for (auto* b : { &ready, &paste, &screens, &power }) momentary(*b);
         ready.setTooltip(tx("Des réticules tout prêts, un clic pour les prendre"));
-        ready.onClick = [this] { juce::CallOutBox::launchAsynchronously(std::make_unique<CrossGallery>([this](const juce::String& n, const Values& v) { adopt(n, v); }), getParentComponent()->getLocalArea(this, ready.getBounds()), getParentComponent()); };
+        ready.onClick = [this] { openGallery(); };
         paste.setTooltip(tx("Ton réticule Valorant ou CS2, à partir de son code"));
         paste.onClick = [this] { askCode(); };
         screens.setTooltip(tx("Choisir les écrans du réticule"));
@@ -422,6 +422,12 @@ struct CrossPage : juce::Component, private juce::Timer
     // How a shared crosshair, or one of ours, looks: over the game, at the size of a forum picture
     static void drawShared(juce::Graphics& g, const juce::var& settings, juce::Rectangle<float> r) { drawCross(g, fromVar(settings), r.withSizeKeepingCentre(r.getHeight() * 0.6f, r.getHeight() * 0.6f)); }
     void drawNamed(juce::Graphics& g, const juce::String& name, juce::Rectangle<float> r) const { drawCross(g, valuesOf(name), r.withSizeKeepingCentre(r.getHeight() * 0.6f, r.getHeight() * 0.6f)); }
+
+    void openGallery()
+    {
+        juce::CallOutBox::launchAsynchronously(std::make_unique<CrossGallery>([self = juce::Component::SafePointer<CrossPage>(this)](const juce::String& n, const Values& v) { if (self != nullptr) self->adopt(n, v); }),
+                                               getParentComponent()->getLocalArea(this, ready.getBounds()), getParentComponent());
+    }
 
     // Valorant, CS2 or ours
     void askCode()
