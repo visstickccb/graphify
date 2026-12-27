@@ -1020,9 +1020,9 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.deepEqual(Object.keys(mod.VX_RAID.cibles[0]).sort(), R.CIBLES.map((c) => c[0]).sort()); assert.deepEqual(Object.keys(mod.VX_RAID.cibles[1]).sort(), R.CIBLES.map((c) => c[0]).sort());
   assert.equal((await mod.vxPanel(env)).visites.at(-1).raid, 3);
   // /raid and /duel anywhere on Discord: also in a private message (no "member"), in the player's language, and never too long for Discord
-  const [[, , cRaid], [, , cDuel], [, , cWipe], [, , cBase]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
+  const [[, , cRaid], [, , cDuel], [, , cWipe], [, , cBase], [, , cDuo]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
   assert.deepEqual(cRaid.options[0].choices, R.CIBLES.map((c) => ({ name: mod.VX_RAID.cibles[1][c[0]], name_localizations: { fr: mod.VX_RAID.cibles[0][c[0]] }, value: c[0] })));
-  for (const c of [cRaid, cDuel, cWipe, cBase]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
+  for (const c of [cRaid, cDuel, cWipe, cBase, cDuo]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
   const fini = [], ctx = { waitUntil: (p) => fini.push(p) }, dit = async (it) => { const r = await mod.vxPartout(env, it, ctx); return r && r.json(); };
   const lancer = (locale, options) => dit({ type: 2, locale, user: { id: "7" }, data: { name: "raid", options } }), clic = (id, v) => dit({ type: 3, user: { id: "8" }, data: { custom_id: id, values: [v] } });
   const vide = await lancer("fr"), un = await lancer("en-US", [{ name: "quoi", value: "pg" }, { name: "combien", value: 2 }]);
@@ -1179,6 +1179,28 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   for (const h of [a, b, c, d]) { assert.ok(!/undefined|\[object|NaN|%s/.test(h.split("<script>")[0]) && h.includes("</script></body></html>") && h.split("<script>").length === 2); new Function(h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>"))); }
   assert.ok(c.includes("<h1>Léoscript a répondu.") && c.includes('"n":"Léoscript"') && b.includes('lang="en"') && /og:title" content="Leo \+ Mia: \d+%"/.test(d));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).duo, 4);
+}
+{ // /duo on Discord: three players of one channel, one of them English, each answer in private, the result in the channel; another channel sees nothing
+  const vus = [], attend = [], vieux = globalThis.__discord, ctx = { waitUntil: (p) => attend.push(p) }, dit = async (it) => (await mod.vxPartout(env, Object.assign({ application_id: "9", token: "jeton", channel_id: "55", locale: "fr" }, it), ctx)).json();
+  globalThis.__discord = async (chemin, corps, methode) => { vus.push([methode, chemin, corps]); return { ok: true, code: 200, data: {} }; };
+  const image = (e) => { for (const i of [e.image, e.thumbnail]) if (i) assert.ok(existsSync(i.url.replace(/^.*\/banana-mixer\/site\//, "")), i.url); }, long = (o) => typeof o !== "object" || !o ? true : (!o.custom_id || o.custom_id.length <= 100) && (!o.label || o.label.length <= 80) && (!o.url || o.url.length <= 512) && (!o.value || o.value.length <= 1024) && Object.values(o).every(long);
+  const lancer = (id, plus) => dit(Object.assign({ type: 2, user: { id, username: "u" + id }, data: { name: "duo" } }, plus));
+  const jouer = async (id, nom, r, plus) => {
+    let m = await dit(Object.assign({ type: 3, member: { user: { id, username: "x", global_name: nom } }, data: { custom_id: "duo" } }, plus)); assert.deepEqual([m.type, m.data.flags], [4, 64]);
+    for (const [k, x] of [...r].entries()) { assert.equal(m.data.embeds[0].footer.text, k + 1 + " / 7"); assert.equal(m.data.components.length, 4); image(m.data.embeds[0]); m = await dit(Object.assign({ type: 3, member: { user: { id, username: "x", global_name: nom } }, data: { custom_id: m.data.components[+x].components[0].custom_id } }, plus)); assert.equal(m.type, 7); }
+    await Promise.all(attend); image(m.data.embeds[0]); return [m, vus.at(-1)];
+  };
+  const vide = await lancer("1"); assert.equal(vide.data.embeds[0].title, "Duo de rêve ou catastrophe ?"); assert.equal(vide.data.content, undefined);
+  const defi = await lancer("1", { data: { name: "duo", options: [{ name: "pote", value: "2" }] } }); assert.equal(defi.data.content, "<@1> veut savoir si vous tenez ensemble, <@2>."); assert.deepEqual(defi.data.allowed_mentions, { users: ["2"] });
+  const [m1, v1] = await jouer("1", "Léo_<b>", "2122332"); assert.equal(m1.data.embeds[0].title, "Tu es le Rat."); assert.deepEqual([v1[0], v1[1], v1[2].embeds[0].title], ["POST", "/webhooks/9/jeton", "Léo_b est le Rat"]);
+  const [, v2] = await jouer("2", "Mia", "0000103"); assert.match(v2[2].embeds[0].title, /^Léo_b \+ Mia\u00a0: 66\u00a0%$/); assert.deepEqual(v2[2].embeds[0].fields, []); assert.ok(v2[2].embeds[0].description.startsWith("**Duo solide.** ") && v2[2].embeds[0].description.includes("Garde tout le loot\u00a0: **Léo\\_b**"));
+  assert.match(new URL(v2[2].components[0].components[1].url).search, /^\?a=7ni&b=j&n=L%C3%A9o_b&m=Mia$/);
+  const [, v3] = await jouer("3", "Tom", "2222332", { locale: "en-US" }), e = v3[2].embeds[0]; assert.match(e.footer.text, /^3 players/); assert.ok(e.title.includes("Tom") && e.fields.length >= 1 && /Dies first: /.test(e.description));
+  const [, v4] = await jouer("1", "Léo", "0000000"); assert.match(v4[2].embeds[0].footer.text, /^3 joueurs/); assert.ok(!JSON.stringify(v4).includes("Léo_b"));
+  const ailleurs = await lancer("1", { channel_id: "56" }); assert.deepEqual(ailleurs.data.embeds, vide.data.embeds);
+  const deux = await lancer("1", { data: { name: "duo", options: [{ name: "pote", value: "2" }] } }); assert.match(deux.data.embeds[0].title, /Mia/); assert.match(deux.data.embeds[0].title, /Léo/);
+  for (const m of [vide.data, defi.data, ...vus.map((v) => v[2])]) { assert.ok(long(m) && !/undefined|NaN|%s|%a|%b|\[object/.test(JSON.stringify(m)), JSON.stringify(m)); m.embeds.forEach(image); }
+  assert.equal(await mod.vxPartout(env, { type: 3, data: { custom_id: "duo:9" } }, ctx), null); assert.equal((await mod.vxPanel(env)).visites.at(-1)["bot-duo"], 4); globalThis.__discord = vieux;
 }
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;

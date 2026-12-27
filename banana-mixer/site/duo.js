@@ -14,7 +14,9 @@ function vxDuo() {
   // Deux bruyants se coupent la parole, deux radins se volent, un fonceur attend mal un prudent ; à deux calmes, deux généreux ou deux farceurs, tout va mieux
   const accord = (a, b) => Math.max(4, Math.min(99, Math.round(64 - 58 * pos(a[0]) * pos(b[0]) + 44 * pos(-a[0] * b[0]) + 68 * a[1] * b[1] - 88 * pos(a[2]) * pos(b[2]) + 58 * pos(-a[2]) * pos(-b[2]) + 65 * a[3] * b[3] - 18 * Math.abs(a[1] - b[1]) + 10 * pos(-a[2] * b[2]))));
   const amis = i => { const l = TYPES.map((x, j) => j).filter(j => j !== i).sort((p, q) => accord(TYPES[i], TYPES[q]) - accord(TYPES[i], TYPES[p]) || p - q); return [l[0], l[6]]; };
-  return { code, lire, traits, type, accord, amis };
+  // Qui des deux l'emporte sur chaque ligne du résultat : 0, 1, ou 2 si c'est les deux
+  const bande = p => [30, 45, 60, 80].filter(s => p >= s).length, qui = (x, y) => Math.abs(x - y) < .04 ? 2 : x > y ? 0 : 1, roles = (a, b) => [qui(a[1], b[1]), qui(a[2], b[2]), qui(a[0], b[0]), qui(-a[3], -b[3])];
+  return { code, lire, traits, type, accord, amis, bande, roles };
 }
 
 const VX_DUO = {
@@ -74,7 +76,7 @@ async function vxDuoPage(env, request, url) {
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "duo");
   const a = lit("a"), b = a && lit("b"), n = vxPseudo(url.searchParams.get("n")), m = vxPseudo(url.searchParams.get("m")), adresses = VX_DUO_ADRESSES.map(p => env.URL_BOT + p), dit = Object.assign({}, x);
   for (const k of ["titre", "resume", "aides", "h1", "intro", "huit"]) delete dit[k];
-  const p = b ? M.accord(M.traits(M.lire(a)), M.traits(M.lire(b))) : 0, accroche = b ? (n || x.un) + " + " + (m || x.deux) + ": " + p + ["\u00a0%", "%"][en] : a ? x.attend.replace("%s", n || x.pote) : x.h1;
+  const p = b ? M.accord(M.traits(M.lire(a)), M.traits(M.lire(b))) : 0, accroche = b ? (n || x.un) + " + " + (m || x.deux) + ["\u00a0: ", ": "][en] + p + ["\u00a0%", "%"][en] : a ? x.attend.replace("%s", n || x.pote) : x.h1;
   return new Response('<!doctype html>\n<html lang="' + ["fr", "en"][en] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     "<title>" + x.titre + "</title>" + vxApercu(accroche, x.resume, adresses[en]) +
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
@@ -89,6 +91,52 @@ async function vxDuoPage(env, request, url) {
     '<section class="questions">' + x.aides.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "duo") + "</main>" +
     "<script>(" + vxDuoJeu + ")((" + vxDuo + ")()," + JSON.stringify({ dit, en, page: adresses[en], court: VX_COURT + ["duo", "duo-test"][en], a, b, n, m }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: VX_ENTETES_DL });
+}
+
+// ---------- /duo sur Discord, dans tous les serveurs et en privé : les questions en privé, le résultat dans le salon ----------
+// Gardé : le salon et le joueur sous forme d'empreintes, son pseudo et ses 7 réponses, 90 jours
+const VX_DUO_BOT = {
+  vide: ["7 questions chacun. Dès que deux joueurs du salon ont répondu, on sait s'ils tiennent ensemble.", "7 questions each. As soon as two players here have answered, you know if they hold up."], seul: ["Il manque un deuxième joueur.", "One more player needed."], est: ["%s est ", "%s is "],
+  defie: ["<@%a> veut savoir si vous tenez ensemble, <@%b>.", "<@%a> wants to know if you two hold up, <@%b>."], evite: ["À éviter pour %s", "%s should avoid"], haut: ["Meilleur duo du salon", "Best duo here"], bas: ["À ne jamais réunir", "Never put together"], moins: ["Le moins bon duo du salon", "Weakest duo here"],
+  repondre: ["Répondre", "Answer"], affiche: ["Voir l'affiche", "See the poster"], partout: ["Avoir /duo partout", "Get /duo everywhere"], compte: ["%s joueurs ont répondu ici", "%s players answered here"], fait: ["C'est envoyé dans le salon.", "Sent to the channel."],
+};
+const vxDuoNom = s => s.replace(/([_.-])/g, "\\$1"), vxDuoImage = s => ({ url: VX_IMAGES + "duo/" + s + ".webp" });
+async function vxDuoSalon(env, en, salon, moi, autre) {
+  const x = k => VX_DUO_BOT[k][en], M = vxDuo(), joueurs = (await env.DB.prepare("SELECT qui, nom, code FROM vx_duos WHERE salon = ? ORDER BY cree DESC LIMIT 40").bind(salon).all()).results.map(j => { const v = M.traits(M.lire(j.code)); return { qui: j.qui, nom: j.nom || VX_DUO.un[en], code: j.code, v, type: M.type(v) }; });
+  const paires = []; joueurs.forEach((a, i) => joueurs.slice(i + 1).forEach(b => paires.push([M.accord(a.v, b.v), a, b]))); paires.sort((a, b) => b[0] - a[0]);
+  const de = (p, q) => p.slice(1).some(j => j.qui === q), dire = p => vxDuoNom(p[1].nom) + " + " + vxDuoNom(p[2].nom) + " · **" + p[0] + ["\u00a0%**", "%**"][en], miennes = paires.filter(p => de(p, moi)), p = miennes.find(p => de(p, autre)) || miennes[0] || paires[0], page = env.URL_BOT + VX_DUO_ADRESSES[en];
+  const embed = { color: 0xFFCF3F, title: VX_DUO.h1[en], description: x("vide"), image: { url: VX_IMAGES + "lien-duo-" + ["fr", "en"][en] + ".jpg" } }; let lien = page;
+  if (p) {
+    const [a, b] = p[1].type <= p[2].type ? [p[1], p[2]] : [p[2], p[1]], bande = M.bande(p[0]), [titre, mot] = VX_DUO.bandes[bande][en], roles = M.roles(a.v, b.v), pire = miennes[miennes.length - 1], bas = paires[paires.length - 1];
+    lien = page + "?" + new URLSearchParams({ a: a.code, b: b.code, n: a.nom, m: b.nom });
+    Object.assign(embed, { color: [0xFF7A6B, 0xFF7A6B, 0xFFCF3F, 0x5EE6A8, 0x5EE6A8][bande], title: a.nom + " + " + b.nom + ["\u00a0: ", ": "][en] + p[0] + ["\u00a0%", "%"][en], image: vxDuoImage(a.type + "" + b.type + (bande > 2 ? "h" : bande < 2 ? "f" : "n")),
+      description: "**" + titre + ".** " + mot + "\n\n" + roles.map((r, i) => VX_DUO.roles[en][i] + ["\u00a0: ", ": "][en] + "**" + (r === 2 ? VX_DUO.lesdeux[en] : vxDuoNom([a, b][r].nom)) + "**").join("\n"),
+      fields: paires.length < 2 ? [] : [...(pire && pire !== p && pire !== bas ? [{ name: x("evite").replace("%s", joueurs.find(j => j.qui === moi).nom), value: dire(pire), inline: true }] : []), ...(paires[0] !== p ? [{ name: x("haut"), value: dire(paires[0]), inline: true }] : []), ...(bas !== p ? [{ name: x(bas[0] < 45 ? "bas" : "moins"), value: dire(bas), inline: true }] : [])],
+      footer: { text: x("compte").replace("%s", joueurs.length) } });
+  } else if (joueurs.length) { const j = joueurs[0], t = VX_DUO.types[j.type][en]; Object.assign(embed, { title: x("est").replace("%s", j.nom) + t[0][0].toLowerCase() + t[0].slice(1), description: t[1] + "\n\n" + x("seul"), image: undefined, thumbnail: vxDuoImage(j.type) }); }
+  return { allowed_mentions: { parse: [] }, embeds: [embed], components: [{ type: 1, components: [{ type: 2, style: 1, label: x("repondre"), custom_id: "duo" }, { type: 2, style: 5, label: x("affiche"), url: lien }, { type: 2, style: 5, label: x("partout"), url: env.URL_BOT + "/visxeur/bot" }] }] };
+}
+// Rend la réponse à /duo ou à un de ses boutons. Les réponses déjà données voyagent dans l'identifiant des boutons
+async function vxDuoCmd(env, it, ctx) {
+  const en = /^fr/.test(it.locale || "fr") ? 0 : 1, u = it.user || it.member.user, dites = it.type === 3 ? (it.data.custom_id.split(":")[1] || "") : null, n = dites && dites.length;
+  if (dites !== null && !(n > 6)) {
+    const q = VX_DUO.questions[n || 0][en];
+    return Response.json({ type: n ? 7 : 4, data: { flags: 64, embeds: [{ color: 0xFFCF3F, title: q[0], image: vxDuoImage("q" + (n || 0) + (n === 3 && en ? "en" : "")), footer: { text: (n || 0) + 1 + " / 7" } }], components: q.slice(1).map((label, i) => ({ type: 1, components: [{ type: 2, style: 2, label, custom_id: "duo:" + dites + i }] })) } });
+  }
+  await vxTables(env);
+  const empreinte = async s => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("duo " + it.channel_id + " " + s))).slice(0, 12), b => b.toString(16).padStart(2, "0")).join(""), salon = await empreinte(""), moi = await empreinte(u.id);
+  if (dites === null) {
+    const pote = ((it.data.options || []).find(o => o.name === "pote") || {}).value, data = await vxDuoSalon(env, en, salon, moi, pote && await empreinte(pote));
+    if (pote && pote !== u.id) Object.assign(data, { content: VX_DUO_BOT.defie[en].replace("%a", u.id).replace("%b", pote), allowed_mentions: { users: [pote] } });
+    return Response.json({ type: 4, data });
+  }
+  const M = vxDuo(), r = [...dites].map(Number), t = VX_DUO.types[M.type(M.traits(r))][en], maintenant = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM vx_duos WHERE cree < ?").bind(maintenant - 90 * VX_JOUR_MS),
+    env.DB.prepare("INSERT INTO vx_duos (salon, qui, nom, code, cree) SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM vx_duos) < 20000 ON CONFLICT(salon, qui) DO UPDATE SET nom = excluded.nom, code = excluded.code, cree = excluded.cree").bind(salon, moi, vxPseudo((it.member && it.member.nick) || u.global_name || u.username), M.code(r), maintenant),
+  ]);
+  ctx.waitUntil(vxDuoSalon(env, en, salon, moi).then(data => discord(env, "POST", "/webhooks/" + it.application_id + "/" + it.token, data)));
+  return Response.json({ type: 7, data: { embeds: [{ color: 0x5EE6A8, title: VX_DUO.es[en] + " " + t[0][0].toLowerCase() + t[0].slice(1) + ".", description: t[1] + "\n\n" + VX_DUO_BOT.fait[en], thumbnail: vxDuoImage(M.type(M.traits(r))) }], components: [] } });
 }
 
 function vxDuoJeu(M, R) {
@@ -214,7 +262,7 @@ function vxDuoJeu(M, R) {
   const nom = () => un("#nom").value.trim();
   function finir() { const v = M.traits(moi); if (R.a && !R.b) return ensemble(R.a, M.code(moi), R.n || X.pote, nom() || X.toi, true); res = { type: M.type(v), nom: nom() }; montrer("solo"); const t = X.types[res.type]; lire([X.es + " " + t[0][0].toLowerCase() + t[0].slice(1) + ".", t[1]]); boutons(X.envoyer, X.refaire); }
   function ensemble(a, b, n, m, neuf) {
-    const v = [a, b].map(s => M.traits(M.lire(s))), p = M.accord(v[0], v[1]), qui = (x, y) => Math.abs(x - y) < .04 ? 2 : x > y ? 0 : 1; res = { duo: [a, b], types: v.map(M.type), noms: [n, m], accord: p, bande: [30, 45, 60, 80].filter(s => p >= s).length, roles: [qui(v[0][1], v[1][1]), qui(v[0][2], v[1][2]), qui(v[0][0], v[1][0]), qui(-v[0][3], -v[1][3])] };
+    const v = [a, b].map(s => M.traits(M.lire(s))), p = M.accord(v[0], v[1]); res = { duo: [a, b], types: v.map(M.type), noms: [n, m], accord: p, bande: M.bande(p), roles: M.roles(v[0], v[1]) };
     montrer("duo"); lire([p + ["\u00a0% : ", "%: "][R.en] + X.bandes[res.bande][0], X.bandes[res.bande][1]].concat(res.roles.map((r, j) => X.roles[j] + ["\u00a0: ", ": "][R.en] + (r === 2 ? X.lesdeux : res.noms[r])))); boutons(neuf ? X.rendre : X.faire, neuf ? X.autre : ""); }
   function lire(l) { c.setAttribute("aria-label", l.join(" ")); un("#lu").replaceChildren(...l.map((s, i) => { const e = document.createElement(i ? "p" : "h2"); e.textContent = s; return e; })); }
   function boutons(a, b) { un("#envoyer").textContent = a; un("#autre").textContent = b; un("#autre").hidden = !b; }

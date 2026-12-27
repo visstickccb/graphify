@@ -40,6 +40,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_defis (jour TEXT, jeu TEXT, score INTEGER, n INTEGER DEFAULT 0, PRIMARY KEY (jour, jeu, score))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_duels (code TEXT PRIMARY KEY, graine INTEGER, cree INTEGER, cle_a TEXT, cle_b TEXT, vu_a INTEGER, vu_b INTEGER, etat_a TEXT, etat_b TEXT, depart INTEGER, gagnant TEXT, suite TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_bases (g TEXT, jour INTEGER, qui TEXT, nom TEXT, d INTEGER, e INTEGER, cree INTEGER, PRIMARY KEY (g, jour, qui))"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_duos (salon TEXT, qui TEXT, nom TEXT, code TEXT, cree INTEGER, PRIMARY KEY (salon, qui))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avis (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, app TEXT, version TEXT, note INTEGER, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
@@ -668,7 +669,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, setup: 0, heures: 0, duo: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
