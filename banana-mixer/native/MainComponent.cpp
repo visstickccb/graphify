@@ -1940,7 +1940,7 @@ void MainComponent::createPages()
     fxPage->onTuned = [this] { saveSettings(); createPages(); };
     outPage = std::make_unique<ui::OutPage>();
     boardPage = std::make_unique<ui::BoardPage>(board, memory, bed, mixer, *ear, *props, [this] { return rate; });
-    voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *ear, *props, [this] { return rate; });
+    voicePage = std::make_unique<ui::VoicePage>(mixer, board, take, *ear, song, *props, [this] { return rate; });
     voicePage->taken = [this](int code) { return code == muteKey || boardPage->isBound(code) || eqPage->isBound(code); };
     voicePage->onKeep = [this](std::shared_ptr<vx::Clip> c, const juce::String& name) { boardPage->add(*c, name); selectTab(3); };
     eqPage = std::make_unique<ui::EqPage>(mixer, *game, board, *props);
@@ -2761,6 +2761,7 @@ void MainComponent::reopenSound()
     openMonitor();
     memory.again();
     bed.again();
+    song.again();
 }
 
 // Every 5 s. Windows' sound can be restarted at any time (Equalizer APO, a driver): the devices still look open, but they stop or run wild. Or the manager
@@ -3180,6 +3181,7 @@ void MainComponent::find()
         const bool on = voicePage->active(i), locked = !voicePage->allowed(i);
         all.push_back({ tx(f.name), on ? tx("Déjà en place") : locked ? tx("Voix (Premium)") : tx("Mettre cette voix"), tx("voix personnage"), {}, juce::Colour(f.colour), [this, i] { if (!voicePage->active(i)) voicePage->choose(i); } });
     }
+    add(tx("Karaoké"), tx("Voix"), tx("chanter juste autotune musique gamme spotify"), "note", [this] { selectTab(4); voicePage->choose(vx::characterOf("autotune")); });
     for (int i = 0; i < board.size(); ++i)
         add(board.clip(i).name, tx("Jouer ce son"), tx("son soundboard"), "play", [this, file = board.clip(i).file] { for (int k = 0; k < board.size(); ++k) if (board.clip(k).file == file) boardPage->trigger(k); });
     add(tx("Réglage magique"), tx("Effets"), tx("micro bruit volume automatique"), "spark", [this] { selectTab(1); fxPage->magicBtn.triggerClick(); });
@@ -3270,7 +3272,8 @@ void MainComponent::timerCallback()
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
     micKey(typing);
     boardPage->haunt(mixer.strips[0].mute.load() || mixer.strips[0].holdMute.load());
-    if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
+    if (ticks % 6 == 0) voicePage->tune();
+    if (ticks % 60 == 0) { memory.tick(); bed.tick(); song.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
     if (ticks % (micBar > 0 || (isShowing() && (currentTab == 2 || setupView != nullptr)) ? 60 : 450) == 0) askEars();  // every 2 s where it is written or while the microphone is awaited, 15 s elsewhere

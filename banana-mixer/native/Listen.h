@@ -1,6 +1,7 @@
 #pragma once
 #include "Platform.h"
 #include "Soundboard.h"
+#include "Tune.h"
 
 // Two uses of the sound of another program: the last 30 seconds of Discord, kept to catch what a friend just said, and music sent into the microphone
 namespace vx
@@ -166,6 +167,7 @@ public:
     void again() { who.again(); }
     Follower::State state() const { return who.state(); }
     float level() { return heard.exchange(0.0f); }
+    KeyEar* song = nullptr;  // hears it too; set before the first listenTo
 
     // Audio thread
     bool wanted() const { return on.load(std::memory_order_relaxed); }
@@ -211,6 +213,7 @@ private:
         }
         fifo.finishedWrite(n1 + n2);
         holdPeak(heard, top);
+        if (song != nullptr) song->push(x, n);
     }
     juce::AbstractFifo fifo { kSize };
     std::vector<float> buf[2];
@@ -219,5 +222,27 @@ private:
     std::atomic<bool> on { false };
     std::atomic<float> heard { 0.0f };
     Follower who { [this](const float* x, int n) { put(x, n); } };
+};
+
+// The music the player sings to, for the Autotune: the one sent into the microphone, else all the PC but this app
+class SongEar
+{
+public:
+    explicit SongEar(Bed& b) : bed(b) { bed.song = &key; }
+    ~SongEar() { who.follow({}); bed.listenTo({}); bed.song = nullptr; }
+    void follow(bool on)
+    {
+        key.open(on);
+        who.follow(on && !bed.wanted() ? "*" : "");
+    }
+    void tick() { who.tick(); }
+    void again() { who.again(); }
+    bool refused() const { return who.state() == Follower::State::refused; }
+
+    KeyEar key;
+
+private:
+    Bed& bed;
+    Follower who { [this](const float* x, int n) { key.push(x, n); } };
 };
 } // namespace vx

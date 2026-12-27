@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.14.0",
+  "fichier": "v2.14.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.14\n**🎤 Karaoké : l'Autotune chante enfin juste**\n- Lance une musique sur ton PC (Spotify, YouTube, n'importe quoi), mets la voix **Autotune** et chante : l'appli écoute la musique et pose ta voix sur **ses** notes\n- Avant, l'Autotune ne connaissait qu'une seule gamme : sur presque toutes les chansons, il te mettait à côté\n- Elle trouve la gamme en 3 à 10 secondes et change toute seule à la chanson suivante\n- La voix **Chorale** suit aussi : tu chantes, et deux voix t'accompagnent\n- Tu connais ta gamme ? Clique sur « Gamme » dans l'onglet Voix et choisis-la\n**🎧 Pour que tes potes entendent aussi la musique**\n- Onglet Effets, « Ta musique dans ton micro »"
+  ]
+ },
+ {
   "id": "audio-2.13.0",
   "fichier": "v2.13.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

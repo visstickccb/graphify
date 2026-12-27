@@ -161,8 +161,8 @@ struct VoicePage : juce::Component
     static constexpr int kFree = 1;  // "Grave", the only character of the free version
     static constexpr double kSentence = 4.0;
 
-    VoicePage(vx::Mixer& m, vx::Soundboard& b, vx::Take& t, vx::WordEar& e, juce::PropertiesFile& p, std::function<double()> rateFn)
-        : mixer(m), board(b), take(t), ear(e), props(p), rate(std::move(rateFn)),
+    VoicePage(vx::Mixer& m, vx::Soundboard& b, vx::Take& t, vx::WordEar& e, vx::SongEar& s, juce::PropertiesFile& p, std::function<double()> rateFn)
+        : mixer(m), board(b), take(t), ear(e), song(s), props(p), rate(std::move(rateFn)),
           pitch(tx("Hauteur"), -12.0, 12.0, 1.0, 0.0, inSemitones, 72), timbre(tx("Timbre"), -12.0, 12.0, 0.5, 0.0, inSemitones, 72)
     {
         addAndMakeVisible(you);
@@ -183,6 +183,11 @@ struct VoicePage : juce::Component
             k->onChange = [this](double) { if (!syncing) { switchOn(); sync(); } };
             you.addAndMakeVisible(k);
         }
+        momentary(scaleBtn);
+        scaleBtn.setTooltip(tx("Les notes sur lesquelles ta voix se pose. En auto, elles viennent de la musique qui passe sur ton PC"));
+        scaleBtn.onClick = [this] { scales(); };
+        you.addChildComponent(scaleBtn);
+        scale = juce::jlimit(-1, 11, props.getIntValue("voiceScale", -1));
         momentary(keyBtn);
         keyBtn.setTooltip(tx("La touche qui met et enlève cette voix, même en jeu (Échap = retirer la touche)"));
         keyBtn.onClick = [this] { capture(!capturing); };
@@ -215,6 +220,7 @@ struct VoicePage : juce::Component
             keys.push_back(props.getIntValue(keyName(i), 0));
         }
         tiles[(size_t) vx::characterOf("uhq")]->setTooltip(tx("Voix saturée façon micro UHQ, tous les bruits autour coupés"));
+        for (auto* id : { "autotune", "chorale" }) tiles[(size_t) vx::characterOf(id)]->setTooltip(tx("Lance une musique et chante : ta voix se pose sur ses notes"));
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
@@ -264,7 +270,25 @@ struct VoicePage : juce::Component
         orb.set(now, mixer.voiceOn.load());
         name.setText(now == 0 && mixer.voiceOn.load() && moved() ? tx("Ta voix à toi") : tx(faces()[(size_t) now].name), juce::dontSendNotification);
         notes.setText(tx("Parle : la forme suit ta voix"), juce::dontSendNotification);
+        if (scaleBtn.isVisible() != sings()) { scaleBtn.setVisible(sings()); resized(); }
+        tune();
         capture(false);
+    }
+
+    // The scale of the Autotune and the Choir: the one chosen, else the one of the music that plays (five times a second)
+    void tune()
+    {
+        const bool follows = scale < 0 && sings();
+        song.follow(follows);
+        const int key = scale < 0 ? song.key.key() : scale;
+        if (key >= 0)  // not found yet: the last one stays
+        {
+            mixer.voiceKey.store((float) key);
+            mixer.voiceOff.store(scale < 0 ? song.key.off() : 0.0f);
+        }
+        if (!scaleBtn.isVisible()) return;
+        scaleBtn.setButtonText(scale >= 0 ? tx("Gamme : ") + scaleName(scale, false) : song.refused() ? tx("Gamme : à choisir")
+            : tx("Gamme auto : ") + (key >= 0 ? scaleName(key, song.key.isMinor()) : song.key.hears() ? tx("j'écoute…") : tx("lance ta musique")));
     }
 
     // Free and Booster: the knobs are locked (the caller already clamped the stored values)
@@ -399,6 +423,7 @@ struct VoicePage : juce::Component
         pitch.setBounds(k.removeFromLeft(k.getWidth() / 2));
         timbre.setBounds(k);
         y.removeFromBottom(10);
+        if (scaleBtn.isVisible()) { scaleBtn.setBounds(y.removeFromBottom(38)); y.removeFromBottom(4); }
         notes.setBounds(y.removeFromBottom(20));
         name.setBounds(y.removeFromBottom(32));
         orb.setBounds(y);
@@ -420,6 +445,33 @@ private:
     {
         const auto n = juce::String(v, v == std::round(v) ? 0 : 1);
         return v == 0.0 ? juce::String("0") : comma((v > 0 ? "+" : "") + n);
+    }
+    bool sings() const { return mixer.voiceOn.load() && vx::characters()[(size_t) current()].sing == vx::Sing::tune; }
+    static const char* scaleNames(int i)
+    {
+        static const char* all[] { "Do majeur · La mineur", "Ré bémol majeur · Si bémol mineur", "Ré majeur · Si mineur", "Mi bémol majeur · Do mineur", "Mi majeur · Do dièse mineur", "Fa majeur · Ré mineur",
+                                   "Fa dièse majeur · Ré dièse mineur", "Sol majeur · Mi mineur", "La bémol majeur · Fa mineur", "La majeur · Fa dièse mineur", "Si bémol majeur · Sol mineur", "Si majeur · Sol dièse mineur" };
+        return all[i];
+    }
+    static juce::String scaleName(int i, bool isMinor)
+    {
+        const auto both = tx(scaleNames(i)), cut = juce::String::fromUTF8(" · ");
+        return isMinor ? both.fromFirstOccurrenceOf(cut, false, false) : both.upToFirstOccurrenceOf(cut, false, false);
+    }
+    void scales()
+    {
+        juce::PopupMenu m;
+        m.addItem(1, tx("Automatique : celle de la musique"), true, scale < 0);
+        m.addSeparator();
+        for (int i = 0; i < 12; ++i) m.addItem(i + 2, tx(scaleNames(i)), true, scale == i);
+        juce::Component::SafePointer<VoicePage> self(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(scaleBtn).withStandardItemHeight(30), [self](int r)
+        {
+            if (self == nullptr || r < 1) return;
+            self->scale = r - 2;
+            self->props.setValue("voiceScale", self->scale);
+            self->tune();
+        });
     }
     juce::String keyName(int i) const { return "voiceKey/" + juce::String(vx::characters()[(size_t) i].id); }
     bool moved() const { return mixer.voiceSemis.load() != 0.0f || mixer.voiceTimbre.load() != 0.0f; }
@@ -561,6 +613,7 @@ private:
     vx::Soundboard& board;
     vx::Take& take;
     vx::WordEar& ear;
+    vx::SongEar& song;
     juce::PropertiesFile& props;
     std::function<double()> rate;
     Card you;
@@ -568,7 +621,7 @@ private:
     Orb orb;
     Knob pitch, timbre;
     juce::Label name, notes, free, headings[3];
-    Pill keyBtn { {} }, wordBtn { {} }, talk { tx("Enregistrer 4 s"), Pill::Look::grad }, again { tx("Refaire") }, use { tx("Prendre cette voix"), Pill::Look::grad },
+    Pill keyBtn { {} }, wordBtn { {} }, scaleBtn { {} }, talk { tx("Enregistrer 4 s"), Pill::Look::grad }, again { tx("Refaire") }, use { tx("Prendre cette voix"), Pill::Look::grad },
         keep { tx("+ Soundboard") }, leave { juce::String::fromUTF8("✕") };
     juce::Rectangle<int> strip;
     int buttonsFrom = 0;
@@ -577,7 +630,7 @@ private:
     std::vector<int> keys;
     std::vector<bool> held;
     Booth booth = Booth::closed;
-    int listening = -1, shownFor = 0;
+    int listening = -1, shownFor = 0, scale = -1;  // scale: -1 follows the music
     bool playing = false, premium = true, booster = false, syncing = false;
     double playedAt = 0.0;
     juce::String problem;

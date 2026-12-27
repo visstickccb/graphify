@@ -261,6 +261,7 @@ struct Strip {
     std::atomic<float> gateThr { -45.0f }, gateRel { 120.0f };
     std::atomic<float> compThr { -20.0f }, compRatio { 3.0f }, compMakeup { 0.0f };
     std::atomic<float> voiceSemis { 0.0f }, voiceTimbre { 0.0f }, voiceKind { 0.0f };  // voiceKind: place in characters()
+    std::atomic<float> voiceKey { 0.0f }, voiceOff { 0.0f };  // the scale of the Autotune (0..11), and how far the music is from A 440
     std::atomic<bool> nrOn { false }, uhq { false };  // antibruit; "UHQ" voice = no noise at all + saturated voice
     std::atomic<float> nrAmount { 1.0f };
     std::array<std::atomic<float>, kBands> eq;
@@ -283,7 +284,7 @@ struct Strip {
     {
         for (auto [a, b] : std::initializer_list<std::pair<std::atomic<float>*, const std::atomic<float>*>> {
                  { &gainDb, &o.gainDb }, { &gateThr, &o.gateThr }, { &gateRel, &o.gateRel }, { &compThr, &o.compThr }, { &compRatio, &o.compRatio }, { &compMakeup, &o.compMakeup },
-                 { &voiceSemis, &o.voiceSemis }, { &voiceTimbre, &o.voiceTimbre }, { &voiceKind, &o.voiceKind }, { &nrAmount, &o.nrAmount }, { &ipX, &o.ipX }, { &ipY, &o.ipY } })
+                 { &voiceSemis, &o.voiceSemis }, { &voiceTimbre, &o.voiceTimbre }, { &voiceKind, &o.voiceKind }, { &voiceKey, &o.voiceKey }, { &voiceOff, &o.voiceOff }, { &nrAmount, &o.nrAmount }, { &ipX, &o.ipX }, { &ipY, &o.ipY } })
             a->store(b->load());
         for (auto [a, b] : std::initializer_list<std::pair<std::atomic<bool>*, const std::atomic<bool>*>> {
                  { &gateOn, &o.gateOn }, { &compOn, &o.compOn }, { &voiceOn, &o.voiceOn }, { &nrOn, &o.nrOn }, { &uhq, &o.uhq }, { &ipVoice, &o.ipVoice } })
@@ -340,7 +341,7 @@ struct Strip {
         const int kind = (int) voiceKind.load(std::memory_order_relaxed);
         const float semis = voiceSemis.load(std::memory_order_relaxed), timbre = voiceTimbre.load(std::memory_order_relaxed);
         useVoice = voiceOn.load(std::memory_order_relaxed) && (kind != 0 || semis != 0.0f || timbre != 0.0f);
-        if (useVoice) voice.set(kind, semis, timbre);
+        if (useVoice) voice.set(kind, semis, timbre, (int) voiceKey.load(std::memory_order_relaxed), voiceOff.load(std::memory_order_relaxed));
         else voice.rest();
         look = watched.load(std::memory_order_relaxed);
         if (look) {
@@ -465,6 +466,7 @@ struct Mixer {
     std::atomic<float> musicDb { -12.0f };   // another program's music, for Discord only
     std::atomic<bool> musicDuck { true };    // a quarter of it while someone talks
     std::atomic<float> voiceSemis { 0.0f }, voiceTimbre { 0.0f }, voiceKind { 0.0f }, nrAmount { 1.0f };
+    std::atomic<float> voiceKey { 0.0f }, voiceOff { 0.0f };  // see Strip
 
     void prepare(double fs)
     {
@@ -493,6 +495,8 @@ struct Mixer {
             s.voiceSemis.store(voiceSemis.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.voiceTimbre.store(voiceTimbre.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.voiceKind.store(voiceKind.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.voiceKey.store(voiceKey.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            s.voiceOff.store(voiceOff.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrOn.store(nrOn.load(std::memory_order_relaxed), std::memory_order_relaxed);
             s.nrAmount.store(nrAmount.load(std::memory_order_relaxed), std::memory_order_relaxed);
             if (boost.on.load(std::memory_order_relaxed)) s.boost.like(boost);

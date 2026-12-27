@@ -146,12 +146,12 @@ private:
 inline double noteOf(double hz) { return 69.0 + 12.0 * std::log2(hz / 440.0); }
 inline double hzOf(double note) { return 440.0 * std::pow(2.0, (note - 69.0) / 12.0); }
 
-// The closest note of a C major / A minor scale, held until the voice is clearly on another one
-inline double tuned(double note, double held)
+// The closest note of a scale (0: C major and A minor, 1: a semitone up…), held until the voice is clearly on another one
+inline double tuned(double note, double held, int key)
 {
     double best = 0.0, off = 1e9;
     for (int n = (int) std::floor(note) - 2; n <= (int) std::floor(note) + 3; ++n) {
-        if ((0b101010110101 >> (((n % 12) + 12) % 12) & 1) == 0) continue;  // C D E F G A B
+        if ((0b101010110101 >> ((n - key + 120) % 12) & 1) == 0) continue;  // C D E F G A B
         const double d = std::abs(note - n) - (n == held ? 0.35 : 0.0);
         if (d < off) { off = d; best = n; }
     }
@@ -161,6 +161,8 @@ inline double tuned(double note, double held)
 struct Shifter {
     Tracker tracker;
     double hzIn = 0.0, hzOut = 0.0;  // for the picture
+    int key = 0;       // the scale the Autotune and the Choir sing in
+    double off = 0.0;  // how far the music is from A 440, in semitones
 
     void prepare(double f)
     {
@@ -282,7 +284,7 @@ private:
             double hz = fs / T * std::pow(2.0, also / 12.0);
             if (index == 0) hzIn = fs / T;
             if (who->sing == Sing::robot) hz = hzOf(45.0 + also);
-            if (who->sing == Sing::tune) hz = hzOf(s.held = tuned(noteOf(hz), s.held));
+            if (who->sing == Sing::tune) hz = hzOf((s.held = tuned(noteOf(hz) - off, s.held, key)) + off);
             if (index == 0) hzOut = hz;
             step = fs / std::clamp(hz, 40.0, 1400.0);
             g.gain = std::sqrt(step * form / T);  // as loud whatever the note
@@ -367,8 +369,10 @@ struct Voice {
     }
 
     // Once per block
-    void set(int kind, double semis, double timbre)
+    void set(int kind, double semis, double timbre, int key = 0, double off = 0.0)
     {
+        shifter.key = key;
+        shifter.off = off;
         const auto& all = characters();
         const auto* c = &all[(size_t) std::clamp(kind, 0, (int) all.size() - 1)];
         shifter.set(*c, semis, timbre);

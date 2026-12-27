@@ -94,6 +94,13 @@ int main()
         std::printf("tuned: 225 Hz -> %.1f, 250 Hz -> %.1f\n", pitchOf(through(sung(225.0), "autotune", 0.0, 0.0)), pitchOf(through(sung(250.0), "autotune", 0.0, 0.0)));
         assert(std::abs(pitchOf(through(man, "robot", 0.0, 0.0)) - 110.0) < 2.0 && std::abs(pitchOf(through(sung(140.0), "robot", 0.0, 0.0)) - 110.0) < 2.0);
         assert(std::abs(pitchOf(through(sung(225.0), "autotune", 0.0, 0.0)) - 220.0) < 1.5);  // A3
+        {   // the same voice in the scale of a song: 250 Hz is B in C major, and B flat or C in E flat major; and on instruments 30 cents higher
+            auto inKey = [](double hz, int key, double off) { vx::Strip s; s.prepare(FS); s.voiceOn = true; s.voiceKind = (float) vx::characterOf("autotune"); s.voiceKey = (float) key; s.voiceOff = (float) off; s.beginBlock();
+                auto x = sung(hz); for (auto& v : x) v = (float) s.process(v); return pitchOf(x); };
+            const double c = inKey(250.0, 0, 0.0), flat = inKey(240.0, 3, 0.0), high = inKey(225.0, 0, 0.3);
+            std::printf("in C: 250 -> %.1f, in E flat: 240 -> %.1f, 30 cents up: 225 -> %.1f\n", c, flat, high);
+            assert(std::abs(c - 246.9) < 1.5 && std::abs(flat - 233.1) < 1.5 && std::abs(high - 223.8) < 1.5);
+        }
         auto quiet = man;
         quiet.resize(quiet.size() + 48000 * 7, 0.0f);
         for (const auto& c : vx::characters()) {

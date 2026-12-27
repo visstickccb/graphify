@@ -123,6 +123,7 @@ private:
     vx::Take take;
     vx::Memory memory;  // the last 30 seconds of Discord
     vx::Bed bed;        // the music sent into the microphone
+    vx::SongEar song { bed };
     std::unique_ptr<juce::PropertiesFile> props;
     std::unique_ptr<vx::WordEar> ear;  // the words that play a sound or put a voice on
     std::unique_ptr<ui::GameSound> game;  // the equalizer of what the PC plays
