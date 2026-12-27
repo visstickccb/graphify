@@ -260,6 +260,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(reticule(\.png)?|crosshair)$/.test(url.pathname)) return vxReticule(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/sens(i)?$/.test(url.pathname)) return vxSensibilite(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(voix|voice)$/.test(url.pathname)) return vxVoix(env, request, url);
+  if (request.method === "GET" && url.pathname === "/visxeur/bot") return vxBotPage(env, request);
   if (request.method === "GET" && /^\/visxeur\/raid(-calculator)?$/.test(url.pathname)) return vxRaidPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
@@ -655,7 +656,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -831,6 +832,7 @@ const VX_DL_OUTILS = {
     [["sensi", "sens"], ["Sensibilité", "Sensitivity"], ["La même dans tous tes jeux, et un test de visée.", "The same in every game, and an aim test."]],
     [["bestof", "montage"], ["Best-of", "Montage"], ["Dépose tes clips, la vidéo se monte toute seule.", "Drop your clips, the video edits itself."]],
     [["defi", ""], ["Défi du jour", ""], ["Quelqu'un te vise. Survis à 5 nuits.", ""]],
+    [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/raid et /duel dans tous tes serveurs.", "/raid and /duel in all your servers."]],
   ],
 };
 

@@ -76,7 +76,7 @@ async function vxDuelCmd(env, it) {
   const code = ouvert ? ouvert.code : Array.from(crypto.getRandomValues(new Uint8Array(5)), b => VX_LETTRES[b % VX_LETTRES.length]).join("");
   if (!ouvert) await env.DB.prepare("INSERT INTO vx_duels (code, graine, cree) VALUES (?, ?, ?)").bind(code, 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 1e8, Date.now()).run();
   return discord(env, "PATCH", "/webhooks/" + it.application_id + "/" + it.token + "/messages/@original", { allowed_mentions: { parse: [] },
-    embeds: [{ color: 0xFF7AC0, title: ouvert ? "Un duel attend déjà un joueur" : "Duel en direct", description: "<@" + it.member.user.id + "> cherche un adversaire.\nLes deux premiers qui cliquent jouent la même nuit, en même temps. Le dernier debout gagne.", footer: { text: "Gratuit, sans compte, sur téléphone ou PC" } }],
+    embeds: [{ color: 0xFF7AC0, title: ouvert ? "Un duel attend déjà un joueur" : "Duel en direct", description: "<@" + (it.user || it.member.user).id + "> cherche un adversaire.\nLes deux premiers qui cliquent jouent la même nuit, en même temps. Le dernier debout gagne.", footer: { text: "Gratuit, sans compte, sur téléphone ou PC" } }],
     components: [{ type: 1, components: [{ type: 2, style: 5, label: "Prendre une place", url: env.URL_BOT + "/visxeur/defi?duel=" + code }] }] });
 }
 

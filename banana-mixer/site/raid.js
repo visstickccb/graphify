@@ -115,7 +115,7 @@ const VX_RAID = {
   tableau: ["Combien d'explosifs pour chaque porte et chaque mur ?", "How many explosives for every door and wall?"], structure: ["Structure", "Structure"], moins: ["Le moins cher", "Cheapest"],
   legende: ["Les sols, les toits et les murs à fenêtre coûtent autant que le mur de la même matière. Une double porte coûte autant qu'une simple.", "Floors, roofs and window walls cost the same as a wall of the same material. A double door costs the same as a single one."],
   direct: ["Raider de nuit, et y voir clair", "Raid at night, and still see"], appli: ["VX Optic éclaire la nuit de Rust, garde tes clips et règle ton réticule. La version gratuite suffit, pour Windows.", "VX Optic brightens Rust nights, keeps your clips and sets your crosshair. The free version is enough, for Windows."], voir: ["Voir VX Optic", "See VX Optic"],
-  base: ["Dessiner une base en 3D et simuler son raid : VX Roam", ""],
+  base: ["Dessiner une base en 3D et simuler son raid : VX Roam", ""], discord: ["Compter un raid à plusieurs dans Discord, avec /raid", "Plan a raid together in Discord, with /raid"],
   questions: [[
     ["Combien de soufre pour un C4, une roquette, un sac explosif ?", "Un C4 demande %0 soufre, une roquette %1, un sac explosif %3 et une balle explosive %4. Un rocher de soufre entier en donne 300 : un C4, c'est donc plus de sept rochers."],
     ["Pourquoi la page me donne des balles explosives ?", "Parce qu'elles coûtent le moins de soufre par dégât sur les portes. Mais elles sont lentes et bruyantes : décoche-les si tu veux aller vite, et compare."],
@@ -158,7 +158,7 @@ async function vxRaidPage(env, request, url) {
     "<h2>" + x.tableau + '</h2><p class="sous">' + x.legende + '</p><div class="tout"><table><thead><tr><th>' + x.structure + "</th>" + tous.map(e => "<th>" + x.explosifs[e] + "</th>").join("") + "<th>" + x.moins + "</th></tr></thead><tbody>" +
     VX_R.CIBLES.map(c => "<tr><th>" + nom(c) + "</th>" + c[3].map(n => "<td>" + (n || "–") + "</td>").join("") + "<td>" + moins(c) + "</td></tr>").join("") + "</tbody></table></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">' + x.voir + "</a></section>" +
-    (x.base ? '<p class="roam"><a href="https://vx-roam.visstickcb.workers.dev">' + x.base + "</a></p>" : "") +
+    (x.base ? '<p class="roam"><a href="https://vx-roam.visstickcb.workers.dev">' + x.base + "</a></p>" : "") + '<p class="roam"><a href="/visxeur/bot">' + x.discord + "</a></p>" +
     '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1].replace(/%(\d)/g, (_, e) => nb(VX_R.EXPLOSIFS[e][1][0])).replace("%d", date) + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section></main>" +
     "<script>(" + vxRaidJeu + ")((" + vxRaid + ")()," + JSON.stringify({ debut: VX_RAID_DEBUT, images: VX_R.CIBLES.map(vxRaidImage), dit: page, langue: ["fr", "en"][en] }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("img-src", "img-src https://files.facepunch.com") }) });
@@ -243,6 +243,53 @@ function vxRaidJeu(M, R) {
     await navigator.clipboard.writeText(d.url); const b = un("#envoyer"), t = b.textContent; b.textContent = X.copie; setTimeout(() => { b.textContent = t; }, 1600);
   };
   dessiner();
+}
+
+// ---------- /raid et /duel sur Discord, dans tous les serveurs et en privé (commandes globales : visxeur-discord/12-partout.json) ----------
+// Le chemin et la langue sont dans l'identifiant du menu : rien n'est gardé. shortcut: deux clics au même instant, le dernier gagne ; garder le chemin en base si ça gêne
+const VX_RAID_BOT = {
+  vide: ["Qu'est-ce qu'il y a entre vous et leur coffre ?", "What's between you and their loot?"], choisir: ["Ajoute une porte ou un mur", "Add a door or a wall"], enlever: ["Enlève", "Remove"],
+  soufre: ["%s soufre", "%s sulfur"], faire: ["Le moins cher", "Cheapest"], ou: ["Ou un seul explosif", "Or only one explosive"], pied: ["%s rochers de soufre à miner · tout le salon peut ajouter une porte", "%s sulfur nodes to mine · anyone here can add a door"],
+  voir: ["Voir le raid", "See the raid"], partout: ["Avoir /raid partout", "Get /raid everywhere"],
+};
+// /visxeur/bot : l'adresse courte qui ajoute /raid et /duel à son compte Discord
+async function vxBotPage(env, request) {
+  if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "bot");
+  return Response.redirect("https://discord.com/oauth2/authorize?client_id=" + env.BOT_ID + "&integration_type=1&scope=applications.commands", 302);
+}
+function vxRaidMessage(env, en, chemin) {
+  const x = k => VX_RAID_BOT[k][en], nb = n => n.toLocaleString(["fr", "en"][en]), noms = VX_RAID.cibles[en], liste = Object.entries(chemin).map(([t, n]) => [VX_R.CIBLES[t][0], n]), id = en + ":" + VX_R.ecrire(chemin), page = env.URL_BOT + "/visxeur/" + ["raid", "raid-calculator"][en];
+  const menu = (action, texte, options) => ({ type: 1, components: [{ type: 3, custom_id: action + ":" + id, placeholder: texte, options }] });
+  const embed = { color: 0xFFC857, title: x("vide") };
+  if (liste.length) {
+    const n = VX_R.EXPLOSIFS.map((_, e) => liste.reduce((s, [c, k]) => s + k * VX_RAID_MOINS[c][e], 0)), total = VX_R.soufre(n), nom = (k, e) => "**" + nb(k) + "** " + VX_RAID[k > 1 ? "explosifs" : "un"][en][e];
+    const premier = n.map((k, e) => [k * VX_R.EXPLOSIFS[e][1][0], e]).sort((a, b) => b[0] - a[0])[0][1];
+    Object.assign(embed, {
+      title: x("soufre").replace("%s", nb(total)), description: liste.map(([c, k]) => (k > 1 ? k + " × " : "") + noms[c]).join("\n"), thumbnail: { url: "https://files.facepunch.com/rust/item/" + VX_R.EXPLOSIFS[premier][0] + "_256.png" },
+      fields: [{ name: x("faire"), value: n.map((k, e) => k ? nom(k, e) : "").filter(Boolean).join("\n"), inline: true },
+        { name: x("ou"), value: [0, 1, 3, 4].map(e => [VX_R.seul(chemin, e), e]).filter(k => k[0] < Infinity).map(k => nom(...k)).join("\n"), inline: true }],
+      footer: { text: x("pied").replace("%s", nb(Math.ceil(total / 300))) },
+    });
+  }
+  return { embeds: [embed], allowed_mentions: { parse: [] }, components: [
+    menu("raid+", x("choisir"), VX_R.CIBLES.map(c => ({ value: c[0], label: noms[c[0]] }))),
+    ...(liste.length ? [menu("raid-", x("enlever"), liste.map(([c]) => ({ value: c, label: noms[c] })))] : []),
+    { type: 1, components: [{ type: 2, style: 5, label: x("voir"), url: page + (liste.length ? "?r=" + VX_R.ecrire(chemin) : "") }, { type: 2, style: 5, label: x("partout"), url: env.URL_BOT + "/visxeur/bot" }] },
+  ] };
+}
+// Ce qui marche hors du serveur Visxeur, où « member » manque en message privé. null : au reste du bot de répondre
+function vxPartout(env, it, ctx) {
+  const d = it.data || {}, m = it.type === 3 && /^raid([+-]):([01]):([a-z\d-]*)$/.exec(d.custom_id);
+  if (m) {
+    const chemin = VX_R.lire(m[3]), t = VX_R.CIBLES.findIndex(c => c[0] === (d.values || [])[0]);
+    if (t >= 0) { chemin[t] = Math.min(VX_R.PLUSIEURS, (chemin[t] || 0) + (m[1] === "+" ? 1 : -1)); if (chemin[t] < 1) delete chemin[t]; }
+    return Response.json({ type: 7, data: vxRaidMessage(env, Number(m[2]), chemin) });
+  }
+  if (it.type !== 2 || !/^(raid|duel)$/.test(d.name)) return null;
+  ctx.waitUntil(vxCompter(env, "bot-" + d.name));
+  if (d.name === "duel") { ctx.waitUntil(vxDuelCmd(env, it).catch(() => repondre(env, it, "Ça n'a pas marché, réessaie.", false))); return Response.json({ type: 5 }); }
+  const o = Object.fromEntries((d.options || []).map(k => [k.name, k.value]));
+  return Response.json({ type: 4, data: vxRaidMessage(env, /^fr/.test(it.locale || "fr") ? 0 : 1, VX_R.lire(o.quoi ? o.quoi + (o.combien || 1) : "")) });
 }
 
 const VX_CSS_RAID = [
