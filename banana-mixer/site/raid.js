@@ -240,7 +240,8 @@ function vxRaidJeu(M, R) {
   un("#envoyer").onclick = async () => {
     const d = { text: X.message.replace("%s", nb(total)), url: location.href };
     if (navigator.share && matchMedia("(pointer:coarse)").matches) return navigator.share(d).catch(() => {});
-    await navigator.clipboard.writeText(d.url); const b = un("#envoyer"), t = b.textContent; b.textContent = X.copie; setTimeout(() => { b.textContent = t; }, 1600);
+    try { await navigator.clipboard.writeText(d.url); } catch (e) { return prompt("", d.url); }
+    const b = un("#envoyer"), t = b.textContent; b.textContent = X.copie; setTimeout(() => { b.textContent = t; }, 1600);
   };
   dessiner();
 }

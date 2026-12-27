@@ -122,7 +122,7 @@ async function preparer(j) {
   else { const o = j.type === 'jour' ? baseDuJour(j.n, structures) : base(j.n, structures); P = creerPartie(o.b, o.sac, structures); }
   plan = lisible(P.b); V = voisins(P.b.cellules); niv = null; toits = demo = false; cible = null; mode('attente'); W.calmer(); W.charger(plan, { cadrer: true }); Object.assign(W.v, { niv: 99, haut: .5, zoom: large() });
   $('#titre').textContent = $('#nom').textContent = titre(); $('#deja').textContent = j.type === 'jour' && lireScores()[j.n] ? T.deja : ''; $('#cible').hidden = $('#drone').hidden = true; dire('');
-  $('#debut').showModal(); marges(); const moi = tour; if (j.type === 'jour') classer().then(l => { if (moi === tour && l?.length) $('#deja').textContent = [$('#deja').textContent, T.bande(l.length, l[0].e && nb(l[0].d))].filter(Boolean).join(' '); }); if (!calme) W.animer(dt => { if (moi !== tour) return false; W.v.tour += dt * .16; return true; });
+  $('#debut').show(); marges(); const moi = tour; if (j.type === 'jour') classer().then(l => { if (moi === tour && l?.length) $('#deja').textContent = [$('#deja').textContent, T.bande(l.length, l[0].e && nb(l[0].d))].filter(Boolean).join(' '); }); if (!calme) W.animer(dt => { if (moi !== tour) return false; W.v.tour += dt * .16; return true; });
 }
 const chemin = l => l.map(c => EMOJI(P.b.p[c.i]) + ENGIN[c.x]).join(' ');
 function finir() {
@@ -162,7 +162,7 @@ async function lancer() {
   piloter(W, { molette: matchMedia('(pointer: fine)').matches, clic, survol(x, y) { if (etat === 'jeu' && !cible) { const o = x === null ? null : W.viser(x, y), oui = o && P.aPortee(o.i); W.marquer(oui ? o.i : null, ROUGE, .2); $('#vue').style.cursor = oui ? 'crosshair' : ''; } } });
   $('#vue').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); suivante(); } });
   const o = new ResizeObserver(marges); o.observe($('.bas')); o.observe($('#debut'));
-  $('#partir').onclick = () => { $('#debut').close(); marges(); drone(); }; $('#debut').addEventListener('cancel', e => e.preventDefault()); $('#fin').addEventListener('cancel', e => e.preventDefault());
+  $('#partir').onclick = () => { $('#debut').close(); marges(); drone(); }; $('#fin').addEventListener('cancel', e => e.preventDefault());
   $('#revoir').onclick = () => { if (etat !== 'jeu') return; P.drones++; drone().then(surveiller); };
   $('#son').onclick = e => { son.muet = !son.muet; e.currentTarget.setAttribute('aria-pressed', son.muet); };
   $('#modele').onclick = modele; $('#encore').onclick = () => { const n = Math.floor(Math.random() * 99999) + 1; history.replaceState(null, '', `?e=${n}`); preparer({ type: 'hasard', n }); };

@@ -368,7 +368,7 @@ function vxSousTitresPage(R, O) {
         }; });
       } finally { moi.pas = null; if (mag.state !== "inactive") mag.stop(); await pose; prise.disconnect(vers); flux.getTracks().forEach(z => z.stop()); v.pause(); }
       moi.fait = new Blob(bouts, { type: type.split(";")[0] }); const l = un("#lecteur"), a = un("#garder");
-      l.src = a.href = URL.createObjectURL(moi.fait); a.download = "visxeur-" + (location.pathname.includes("captions") ? "captions" : "sous-titres") + (type.includes("mp4") ? ".mp4" : ".webm");
+      l.poster = toile.toDataURL("image/jpeg", 0.8); l.src = a.href = URL.createObjectURL(moi.fait); a.download = "visxeur-" + (location.pathname.includes("captions") ? "captions" : "sous-titres") + (type.includes("mp4") ? ".mp4" : ".webm");
       l.hidden = false; toile.hidden = un("#monter").hidden = un("#barre").hidden = true; a.hidden = un("#refaire").hidden = false; dire(""); avancer(null); a.focus(); compter("st-video");
     } catch (e) { film = null; un("#reglages").inert = un("#barre").inert = false; un("#changer").hidden = false; dire({ stop: "", quitte: X.quitte }[e.message] ?? X.vieux, e.message !== "stop"); avancer(null); sale = true; }
     un("#monter").textContent = X.creer; if (veille) veille.release();
@@ -405,6 +405,6 @@ const VX_CSS_ST = [
   ".teintes label span{height:44px}.teintes label span:before{content:\"\";width:22px;height:22px;border-radius:50%;background:var(--c)}.teintes input:checked+span{background:#3a3f4a}",
   ".ouis{display:flex;flex-wrap:wrap;gap:12px 28px}.oui{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}.oui input{width:22px;height:22px;margin:0;accent-color:var(--a)}",
   "#texte h2{margin:14px 0 4px}#texte .note{margin:0 0 14px}#phrases{display:grid;gap:8px}#phrases div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:0 8px}#phrases button{height:48px;border-radius:12px;background:var(--creux);color:var(--d);font-weight:600;font-variant-numeric:tabular-nums}#phrases button:hover{color:var(--t)}#phrases input{height:48px;min-width:0;padding:0 16px;border:0;border-radius:12px;background:var(--creux);font-weight:500}#phrases small{grid-column:2;padding:4px 16px 6px;color:#ffc857;font-size:14px}",
-  ".suite{flex-wrap:wrap}#monter,#garder{flex:1 0 auto}",
+  "",
   "@media(max-width:860px){.moniteur{display:contents}.barre,#dit,#encore,progress{margin:-10px 0 0}.moniteur .suite{order:1;position:sticky;bottom:12px;z-index:2;margin:0}.moniteur .suite:has(#monter:disabled){position:static}.moniteur #changer{flex:1 0 auto}.table .scene{height:min(50vh,480px);width:auto;max-width:100%}.table:has(#depot:not([hidden])) .scene{height:30vh}.table .scene.large{height:auto;width:100%}#depot{min-height:220px}main:has(#depot[hidden]) h1,main:has(#depot[hidden]) .intro{display:none}}@media(max-width:560px){#reglages{grid-template-columns:minmax(0,1fr)}#reglages[inert]{display:none}}",
 ].join("");

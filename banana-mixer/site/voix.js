@@ -232,7 +232,7 @@ function vxVoixPage(R) {
     const mag = new MediaRecorder(flux, { mimeType: type, videoBitsPerSecond: 8e6, audioBitsPerSecond: 192e3 }), t0 = c.currentTime + 0.2, nom = R.voix[i][2];
     mag.ondataavailable = e => { if (e.data.size) bouts.push(e.data); };
     mag.onstop = () => {
-      const blob = new Blob(bouts, { type: type.split(";")[0] }), v = un("#lecteur"); v.src = URL.createObjectURL(blob); v.hidden = false; toile.hidden = true;
+      const blob = new Blob(bouts, { type: type.split(";")[0] }), v = un("#lecteur"); v.poster = toile.toDataURL("image/jpeg", 0.8); v.src = URL.createObjectURL(blob); v.hidden = false; toile.hidden = true;
       un("#fini").hidden = false; dire(); un("#garder").onclick = e => { e.preventDefault(); donner(blob, "visxeur-" + R.voix[i][1] + (type.includes("mp4") ? ".mp4" : ".webm")); }; un("#garder").href = v.src; un("#garder").focus();
       flux.getTracks().forEach(p => p.stop());
     };

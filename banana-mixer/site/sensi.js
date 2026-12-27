@@ -242,7 +242,7 @@ function vxSensiPage(M, X) {
 }
 
 const VX_CSS_SENSI = [
-  ".saisie{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px}.saisie span{display:block;margin:0 4px 6px;font-size:14px;color:var(--d)}.saisie input,.saisie select{width:100%;height:60px;padding:0 18px;border:0;border-radius:16px;background:var(--creux);font-size:20px;font-weight:600}",
+  ".saisie{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:12px}.saisie span{display:block;margin:0 4px 6px;font-size:14px;color:var(--d)}.saisie input,.saisie select{width:100%;height:60px;padding:0 18px;border:0;border-radius:16px;background-color:var(--creux);font-size:20px;font-weight:600}.saisie select{padding-right:32px}",
   "#tour{min-height:26px;margin:14px 4px 20px;color:var(--a);font-weight:500}",
   ".jeux{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.jeux div{padding:18px 20px;border-radius:18px;background:var(--carte)}.jeux span{display:block;font-size:14px;color:var(--d)}.jeux b{display:block;margin:2px 0;font-size:30px;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.jeux small{display:block;min-height:18px;font-size:13px;color:var(--d)}.jeux .moi{background:#2a3046}",
   ".essai{margin-top:56px;padding:32px;border-radius:24px;background:var(--carte)}.essai h2{margin:0 0 8px}.essai p{max-width:620px;margin:0 0 22px;color:var(--d)}#lancer,.choix button{height:54px;padding:0 28px;border-radius:14px;background:var(--a);color:#101114;font-weight:700}#lancer:disabled{opacity:.4}",
