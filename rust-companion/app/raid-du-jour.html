@@ -34,6 +34,7 @@
 <p id="deja"></p><button type="button" class="p" id="partir" autofocus>Lancer le drone</button></dialog>
 <dialog id="fin" aria-labelledby="fini"><h2 id="fini"></h2><div id="etoiles" role="img"></div>
 <dl><dt>Tu as dépensé</dt><dd class="gros" id="depense"></dd><dd class="voie" id="moi"></dd><dt>Le raid parfait</dt><dd class="gros" id="parfait"></dd><dd class="voie" id="ideal"></dd></dl><p id="mieux"></p><p id="suite"></p>
+<div id="bande" hidden><div><h3>Ta bande</h3><input id="pseudo" maxlength="16" placeholder="Ton pseudo" aria-label="Ton pseudo" autocomplete="nickname"></div><ol id="classement"></ol></div>
 <button type="button" class="p" id="partager">Partager mon raid</button><div class="deux"><button type="button" id="modele">Voir le raid parfait</button><button type="button" id="encore">Une autre base</button></div></dialog>
 <section class="regles">
 <h2>Comment jouer</h2>
@@ -45,7 +46,9 @@
 <h3>Je peux faire raider ma propre base ?</h3>
 <p>Oui. <a href="/#/atelier/nouveau">Dessine-la en 3D</a>, puis touche « Défier un ami de la raider » : il reçoit un lien et doit trouver ton armoire.</p>
 <h3>Il faut un compte ?</h3>
-<p>Non. Tes résultats restent dans ton navigateur.</p>
+<p>Non. Tes résultats restent dans ton navigateur. Si tu partages ton raid ou si tu joues par le lien d'un pote, ton pseudo et ton score du jour vont dans le classement de ce lien, et s'effacent au bout d'une semaine.</p>
+<h3>Comment jouer avec mes potes ?</h3>
+<p>Envoie-leur ton raid : tous ceux qui jouent par ton lien sont classés ensemble, chaque jour. Sur Discord, tape <a href="https://visstick-communaute.visstickcb.workers.dev/visxeur/bot">/base</a> : le salon entier a son classement.</p>
 <p class="fin"><a href="/daily-raid" hreflang="en" lang="en">Play in English</a>. Projet de joueur, ni affilié à Facepunch Studios, ni approuvé par eux. Images des explosifs : Facepunch Studios.</p>
 </section>
 <script type="module" src="./raid-du-jour.js"></script>

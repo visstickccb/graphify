@@ -277,7 +277,7 @@ function vxRaidMessage(env, en, chemin) {
     { type: 1, components: [{ type: 2, style: 5, label: x("voir"), url: page + (liste.length ? "?r=" + VX_R.ecrire(chemin) : "") }, { type: 2, style: 5, label: x("partout"), url: env.URL_BOT + "/visxeur/bot" }] },
   ] };
 }
-// Ce qui marche hors du serveur Visxeur, où « member » manque en message privé. null : au reste du bot de répondre
+// Ce qui marche hors du serveur Visxeur, où « member » manque en message privé. Rend une réponse ou sa promesse, null : au reste du bot de répondre
 function vxPartout(env, it, ctx) {
   const d = it.data || {}, m = it.type === 3 && /^raid([+-]):([01]):([a-z\d-]*)$/.exec(d.custom_id);
   if (m) {
@@ -285,10 +285,13 @@ function vxPartout(env, it, ctx) {
     if (t >= 0) { chemin[t] = Math.min(VX_R.PLUSIEURS, (chemin[t] || 0) + (m[1] === "+" ? 1 : -1)); if (chemin[t] < 1) delete chemin[t]; }
     return Response.json({ type: 7, data: vxRaidMessage(env, Number(m[2]), chemin) });
   }
-  if (it.type !== 2 || !/^(raid|duel|wipe)$/.test(d.name)) return null;
+  const b = it.type === 3 && /^base:([01]):(\d{1,5}):([A-Z2-9]{8})$/.exec(d.custom_id);
+  if (b) return vxBaseMessage(env, Number(b[1]), Number(b[2]), b[3]).then(data => Response.json({ type: 7, data }));
+  if (it.type !== 2 || !/^(raid|duel|wipe|base)$/.test(d.name)) return null;
   const en = /^fr/.test(it.locale || "fr") ? 0 : 1;
   ctx.waitUntil(vxCompter(env, "bot-" + d.name));
   if (d.name === "duel") { ctx.waitUntil(vxDuelCmd(env, it).catch(() => repondre(env, it, "Ça n'a pas marché, réessaie.", false))); return Response.json({ type: 5 }); }
+  if (d.name === "base") return vxTables(env).then(() => vxBaseSalon(it.channel_id)).then(g => vxBaseMessage(env, en, vxBaseJour(), g)).then(data => Response.json({ type: 4, data }));
   if (d.name === "wipe") return Response.json({ type: 4, data: vxWipeMessage(env, en) });
   const o = Object.fromEntries((d.options || []).map(k => [k.name, k.value]));
   return Response.json({ type: 4, data: vxRaidMessage(env, en, VX_R.lire(o.quoi ? o.quoi + (o.combien || 1) : "")) });

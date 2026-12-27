@@ -39,6 +39,7 @@ async function vxTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_visites (jour TEXT, type TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (jour, type))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_defis (jour TEXT, jeu TEXT, score INTEGER, n INTEGER DEFAULT 0, PRIMARY KEY (jour, jeu, score))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_duels (code TEXT PRIMARY KEY, graine INTEGER, cree INTEGER, cle_a TEXT, cle_b TEXT, vu_a INTEGER, vu_b INTEGER, etat_a TEXT, etat_b TEXT, depart INTEGER, gagnant TEXT, suite TEXT)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_bases (g TEXT, jour INTEGER, qui TEXT, nom TEXT, d INTEGER, e INTEGER, cree INTEGER, PRIMARY KEY (g, jour, qui))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_crashs (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, version TEXT, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_avis (id INTEGER PRIMARY KEY AUTOINCREMENT, compte_id INTEGER, app TEXT, version TEXT, note INTEGER, texte TEXT, cree INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS vx_likes (config_id INTEGER, compte_id INTEGER, PRIMARY KEY (config_id, compte_id))"),
@@ -267,6 +268,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/setup(-test)?$/.test(url.pathname)) return vxSetupPage(env, request, url);
   if (request.method === "GET" && VX_VOLER_ADRESSES.includes(url.pathname)) return vxVolerPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(base|daily-raid)$/.test(url.pathname)) return vxBaseDuJour(env, request, url);
+  if (request.method === "POST" && url.pathname === "/visxeur/api/base") return vxBaseApi(env, request);
   if (request.method === "GET" && /^\/visxeur\/gene(s|tics)$/.test(url.pathname)) return vxGenesPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(heures|hours)$/.test(url.pathname)) return vxHeuresPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
@@ -663,7 +665,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, setup: 0, heures: 0, genes: 0, base: 0, reticules: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, setup: 0, heures: 0, genes: 0, base: 0, reticules: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -863,7 +865,7 @@ const VX_DL_OUTILS = {
     [["sensi", "sens"], ["Sensibilité", "Sensitivity"], ["La même dans tous tes jeux, et un test de visée.", "The same in every game, and an aim test."]],
     [["bestof", "montage"], ["Best-of", "Montage"], ["Dépose tes clips, la vidéo se monte toute seule.", "Drop your clips, the video edits itself."]],
     [["defi", ""], ["Défi du jour", ""], ["Quelqu'un te vise. Survis à 5 nuits.", ""]],
-    [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/raid, /wipe et /duel dans tous tes serveurs.", "/raid, /wipe and /duel in all your servers."]],
+    [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/base, /raid, /wipe et /duel dans tous tes serveurs.", "/base, /raid, /wipe and /duel in all your servers."]],
   ],
 };
 

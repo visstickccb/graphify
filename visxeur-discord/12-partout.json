@@ -212,5 +212,26 @@
     "fr": "C'est quand, le prochain wipe Rust ? Compte à rebours à l'heure de chacun"
    }
   }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "base",
+   "description": "Today's 3D Rust base to raid, with this channel's ranking",
+   "description_localizations": {
+    "fr": "La base Rust du jour à raider en 3D, avec le classement du salon"
+   }
+  }
  ]
 ]
