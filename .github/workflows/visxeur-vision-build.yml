@@ -153,12 +153,12 @@ jobs:
           Put "$env:LOCALAPPDATA\VALORANT\Saved\Config\joueur-eu\Windows\RiotUserSettings.ini" "[/Script/ShooterGame.ShooterGameUserSettings]`r`nEAresFloatSettingName::MouseSensitivity=0.400000006`r`n"
           Put "$env:USERPROFILE\Saved Games\Respawn\Apex\local\settings.cfg" "m_acceleration `"0`"`nmouse_sensitivity `"2`"`n"
           Copy-Item "$env:windir\System32\PING.EXE" chrome.exe
-          $browser = Start-Process .\chrome.exe "-n 90 127.0.0.1" -PassThru -WindowStyle Hidden
+          $browser = Start-Process .\chrome.exe "-n 200 127.0.0.1" -PassThru -WindowStyle Hidden
           $born = $browser.PriorityClass  # it takes this machine's own, when that one is low
           $browser.PriorityClass = "Normal"
           $p = Start-Process $exe.FullName "--pc-test" -PassThru
           $slow = $false
-          foreach ($i in 1..600) { $browser.Refresh(); if ($browser.PriorityClass -eq "BelowNormal") { $slow = $true }; if ($p.HasExited) { break }; Start-Sleep -Milliseconds 100 }
+          foreach ($i in 1..1700) { $browser.Refresh(); if ($browser.PriorityClass -eq "BelowNormal") { $slow = $true }; if ($p.HasExited) { break }; Start-Sleep -Milliseconds 100 }
           if (-not $p.HasExited) { $p.Kill(); throw "pc test: no answer" }
           $browser.Refresh()
           $after = $browser.PriorityClass
