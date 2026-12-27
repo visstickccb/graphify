@@ -79,6 +79,12 @@ assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
 assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
 assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
+{  // la page de connexion en anglais : chaque message traduit est encore un message du site, mot pour mot
+  const w = readFileSync(new URL("./visxeur-worker.js", import.meta.url), "utf8"), bloc = w.slice(w.indexOf("var ERREURS = {"), w.indexOf("};", w.indexOf("var ERREURS = {")));
+  const cles = [...bloc.matchAll(/"([^"]+)": "/g)].map(x => x[1]);
+  assert.equal(cles.length, 7);
+  for (const k of cles) assert.ok(w.replace(bloc, "").includes('"' + k + '"'), "message disparu du site : " + k);
+}
 {
   const n = async t => ((await env.DB.prepare("SELECT n FROM vx_visites WHERE type = ?").bind(t).first()) || { n: 0 }).n;
   assert.deepEqual([await n("cx"), await n("cx-ok")], [1, 1], "une connexion commencée, une finie");

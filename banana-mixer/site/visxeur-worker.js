@@ -999,19 +999,26 @@ h1{margin:0;font-size:28px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:a
 `;
 
 const VX_CORPS = `<main id="vx">
-<div class="art"><svg viewBox="0 0 206 206" aria-hidden="true"><circle class="anneau" cx="103" cy="103" r="86"/><circle cx="103" cy="103" r="27" fill="#fff"/></svg>Un seul compte Visxeur</div>
+<div class="art"><svg viewBox="0 0 206 206" aria-hidden="true"><circle class="anneau" cx="103" cy="103" r="86"/><circle cx="103" cy="103" r="27" fill="#fff"/></svg><span id="vx-art">Un seul compte Visxeur</span></div>
 <div class="corps"><h1 id="vx-titre">Chargement…</h1><p id="vx-sous">Ton compte pour Visxeur Audio et VX Optic.</p><div id="vx-contenu"></div><p id="vx-msg" role="status"></p></div>
 </main>
 <script>
 "use strict";
 var BOT_ID = "__BOT_ID__", ADRESSE = "__ADRESSE__";
+var EN = !/^fr/i.test(navigator.language || "fr");
+function L(fr, en) { return EN ? en : fr; }
 function $(s) { return document.querySelector(s); }
+if (EN) { document.documentElement.lang = "en"; document.title = "Your Visxeur account"; $("#vx-art").textContent = "One Visxeur account"; $("#vx-titre").textContent = "Loading…"; $("#vx-sous").textContent = "Your account for Visxeur Audio and VX Optic."; }
+// Les réponses du site sont en français : celles qu'on peut voir ici
+var ERREURS = { "Connexion refusée.": "Sign-in refused.", "Discord n'a pas validé la connexion, réessaie.": "Discord did not confirm the sign-in, try again.", "Connecte-toi d'abord.": "Sign in first.",
+  "Ce code a expiré : relance la connexion depuis l'appli.": "This code has expired: start the sign-in again from the app.", "Connexion Google expirée, réessaie.": "Google sign-in expired, try again.", "Connexion Google annulée.": "Google sign-in cancelled.",
+  "Google a refusé la connexion.": "Google refused the sign-in." };
 function e(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-function msg(t, erreur) { $("#vx-msg").textContent = t || ""; $("#vx-msg").className = erreur ? "erreur" : ""; }
+function msg(t, erreur) { $("#vx-msg").textContent = EN && ERREURS[t] || t || ""; $("#vx-msg").className = erreur ? "erreur" : ""; }
 function api(chemin, corps) {
   return fetch(chemin, { method: corps === undefined ? "GET" : "POST", headers: { "X-Visxeur": "1", "Content-Type": "application/json" }, body: corps === undefined ? undefined : JSON.stringify(corps), credentials: "same-origin" })
-    .catch(function () { throw new Error("Pas de connexion internet."); })
-    .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erreur || "Erreur"); return d; }); });
+    .catch(function () { throw new Error(L("Pas de connexion internet.", "No internet connection.")); })
+    .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erreur || L("Erreur", "Error")); return d; }); });
 }
 // Le code de l'appli survit à l'aller-retour chez Discord ou Google ; « via » non : jamais de boucle
 var q = new URLSearchParams(location.search), via = q.get("erreur") ? null : q.get("via"), fait = false;
@@ -1036,38 +1043,38 @@ function montrer(etat, titre, sous, contenu) {
 }
 function afficher(d) {
   var code = codeAppli();
-  if (fait) return montrer("ferme", "C'est bon, " + d.nom + " !", "L'appli est connectée. Tu peux fermer cette page et y retourner.", "");
+  if (fait) return montrer("ferme", L("C'est bon, " + d.nom + " !", "All set, " + d.nom + "!"), L("L'appli est connectée. Tu peux fermer cette page et y retourner.", "The app is signed in. You can close this page and go back to it."), "");
   if (!d.connecte) {
     if (via === "discord") return lienDiscord();
     if (via === "google" && d.google) { location.href = "/visxeur/google"; return; }
-    return montrer("", codeAmi() ? "Un ami t’invite" : "Connecte-toi", codeAmi() ? "Crée ton compte Visxeur avec Discord." : code ? "Pour activer l'appli Visxeur sur ton PC." : "Un compte pour Visxeur Audio et VX Optic.",
-      '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Continuer avec Discord</button>" +
-      (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + "Continuer avec Google</a>" : ""));
+    return montrer("", codeAmi() ? L("Un ami t’invite", "A friend invites you") : L("Connecte-toi", "Sign in"), codeAmi() ? L("Crée ton compte Visxeur avec Discord.", "Create your Visxeur account with Discord.") : code ? L("Pour activer l'appli Visxeur sur ton PC.", "To activate the Visxeur app on your PC.") : L("Un compte pour Visxeur Audio et VX Optic.", "One account for Visxeur Audio and VX Optic."),
+      '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + L("Continuer avec Discord", "Continue with Discord") + "</button>" +
+      (d.google ? '<a class="b google" href="/visxeur/google">' + GOOGLE_SVG + L("Continuer avec Google", "Continue with Google") + "</a>" : ""));
   }
-  var qui = '<button class="lien" data-a="sortir" type="button">Connecté : ' + e(d.nom) + ". Changer de compte</button>";
-  if (code) return montrer("attente", "C'est bien ton appli ?", "Compare ce code avec celui affiché dans l'appli, sur ton PC.",
+  var qui = '<button class="lien" data-a="sortir" type="button">' + L("Connecté : ", "Signed in: ") + e(d.nom) + L(". Changer de compte", ". Switch account") + "</button>";
+  if (code) return montrer("attente", L("C'est bien ton appli ?", "Is this your app?"), L("Compare ce code avec celui affiché dans l'appli, sur ton PC.", "Compare this code with the one shown in the app, on your PC."),
     '<div class="code" aria-label="Code ' + e(code) + '"><span>' + code.slice(0, 4).split("").map(e).join("</span><span>") + "</span><i></i><span>" + code.slice(4).split("").map(e).join("</span><span>") + "</span></div>" +
-    '<button class="b fort" data-a="valider" type="button">Oui, activer l’appli</button><button class="b" data-a="refuser" type="button">Non, ce n’est pas le même</button>' + qui);
-  var rang = d.essai_fin ? "Premium offert : encore " + duree(d.essai_fin - Date.now()) : { ceo: "Creator", cocreator: "Co-Creator", staff: "Staff", investor: "Investisseur", streamer: "Streamer", premium: "Premium", booster: "Booster" }[d.rang] || "Basic";
-  montrer("ferme", d.nom, d.discord ? "Discord lié : " + d.discord : "Discord pas encore lié : ton grade ne peut pas être reconnu.",
+    '<button class="b fort" data-a="valider" type="button">' + L("Oui, activer l’appli", "Yes, activate the app") + '</button><button class="b" data-a="refuser" type="button">' + L("Non, ce n’est pas le même", "No, it is not the same") + "</button>" + qui);
+  var rang = d.essai_fin ? L("Premium offert : encore ", "Free Premium: time left ") + duree(d.essai_fin - Date.now()) : { ceo: "Creator", cocreator: "Co-Creator", staff: "Staff", investor: L("Investisseur", "Investor"), streamer: "Streamer", premium: "Premium", booster: "Booster" }[d.rang] || "Basic";
+  montrer("ferme", d.nom, d.discord ? L("Discord lié : ", "Discord linked: ") + d.discord : L("Discord pas encore lié : ton grade ne peut pas être reconnu.", "Discord not linked yet: your rank cannot be recognised."),
     '<span class="rang ' + (d.rang === "basic" ? "" : d.rang) + '">' + rang + "</span>" + (d.email ? '<p class="note">' + e(d.email) + "</p>" : "") +
-    (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + "Lier mon Discord</button>") +
-    (d.premium ? "" : '<a class="b fort" href="' + e(d.invitation) + '" target="_blank" rel="noopener">Passer Premium sur le Discord</a>') +
-    '<div id="vx-amis"></div><button class="b" data-a="sortir" type="button">Se déconnecter</button>');
+    (d.discord ? "" : '<button class="b discord" data-a="discord" type="button">' + DISCORD_SVG + L("Lier mon Discord", "Link my Discord") + "</button>") +
+    (d.premium ? "" : '<a class="b fort" href="' + e(d.invitation) + '" target="_blank" rel="noopener">' + L("Passer Premium sur le Discord", "Get Premium on the Discord") + "</a>") +
+    '<div id="vx-amis"></div><button class="b" data-a="sortir" type="button">' + L("Se déconnecter", "Sign out") + "</button>");
   if (codeAmi() && d.discord) return ACTIONS.ami(codeAmi());
   api("/visxeur/api/parrainage").then(function (a) {
-    $("#vx-amis").innerHTML = '<div class="amis"><b>Invite un ami</b><span>' + (a.invites ? a.invites + " ami" + (a.invites > 1 ? "s" : "") + " déjà invité" + (a.invites > 1 ? "s" : "") + ". " : "") +
-      'Ton code : <strong>' + e(a.code) + '</strong></span><button class="b" data-a="copier" data-lien="' + e(a.lien) + '" type="button">Copier mon lien</button>' +
+    $("#vx-amis").innerHTML = '<div class="amis"><b>' + L("Invite un ami", "Invite a friend") + "</b><span>" + (a.invites ? a.invites + L(" ami", " friend") + (a.invites > 1 ? "s" : "") + L(" déjà invité" + (a.invites > 1 ? "s" : ""), " already invited") + ". " : "") +
+      L("Ton code : ", "Your code: ") + "<strong>" + e(a.code) + '</strong></span><button class="b" data-a="copier" data-lien="' + e(a.lien) + '" type="button">' + L("Copier mon lien", "Copy my link") + "</button>" +
       "</div>";
   }).catch(function () {});
 }
 var ACTIONS = {
   discord: lienDiscord,
-  refuser: function () { oublier(); msg("Rien n'a été activé. Relance la connexion depuis l'appli."); charger(); },
+  refuser: function () { oublier(); msg(L("Rien n'a été activé. Relance la connexion depuis l'appli.", "Nothing was activated. Start the sign-in again from the app.")); charger(); },
   valider: function () {
     api("/visxeur/api/appareil/valider", { code: codeAppli() }).then(function () { oublier(); fait = true; msg(""); return charger(); }).catch(function (err) { msg(err.message, true); });
   },
-  copier: function (b) { navigator.clipboard.writeText(b.dataset.lien).then(function () { b.textContent = "Lien copié"; }, function () { msg(b.dataset.lien); }); },
+  copier: function (b) { navigator.clipboard.writeText(b.dataset.lien).then(function () { b.textContent = L("Lien copié", "Link copied"); }, function () { msg(b.dataset.lien); }); },
   ami: function (code) {
     oublierAmi();  // une seule fois : un refus ne doit pas revenir en boucle
     api("/visxeur/api/parrainage", { code: code }).then(charger, charger);
@@ -1081,8 +1088,8 @@ if (p.get("state") && /^vx/.test(p.get("state"))) {
   history.replaceState(null, "", "/visxeur");
   via = null;
   var attendu = null; try { attendu = sessionStorage.getItem("vx_etat"); } catch (err) {}
-  if (p.get("error")) { msg("Connexion Discord annulée."); charger(); }
-  else if (!attendu || attendu !== p.get("state")) { msg("Connexion expirée, réessaie.", true); charger(); }
+  if (p.get("error")) { msg(L("Connexion Discord annulée.", "Discord sign-in cancelled.")); charger(); }
+  else if (!attendu || attendu !== p.get("state")) { msg(L("Connexion expirée, réessaie.", "Sign-in expired, try again."), true); charger(); }
   else api("/visxeur/api/discord", { token: p.get("access_token") }).then(charger).catch(function (err) { msg(err.message, true); charger(); });
 } else charger();
 </script>`;
