@@ -236,7 +236,7 @@ async function vxAppareil(env) {
 }
 
 // Pour les moteurs de recherche : chaque page publique, en français puis en anglais
-const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"], ["raid", "raid-calculator"], ["wipe", "next-wipe"]];
+const VX_PAGES = [["telecharger", "download"], ["defi"], ["reticule", "crosshair"], ["sensi", "sens"], ["voix", "voice"], ["micro", "mic"], ["bestof", "montage"], ["raid", "raid-calculator"], ["wipe", "next-wipe"], ["setup", "setup-test"]];
 function vxPlan(env) {
   const lien = p => env.URL_BOT + "/visxeur/" + p;
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
@@ -263,6 +263,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && url.pathname === "/visxeur/bot") return vxBotPage(env, request);
   if (request.method === "GET" && /^\/visxeur\/raid(-calculator)?$/.test(url.pathname)) return vxRaidPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(wipe(\.ics)?|next-wipe)$/.test(url.pathname)) return vxWipePage(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/setup(-test)?$/.test(url.pathname)) return vxSetupPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(bestof|montage)$/.test(url.pathname)) return vxMontage(env, request, url);
   await vxTables(env);
@@ -657,7 +658,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, setup: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -828,6 +829,7 @@ const VX_DL_OUTILS = {
   pages: [
     [["raid", "raid-calculator"], ["Raid Rust", "Rust raid"], ["Combien de C4 et de roquettes pour chaque porte.", "How many C4 and rockets for every door."]],
     [["wipe", "next-wipe"], ["Prochain wipe Rust", "Next Rust wipe"], ["Le compte à rebours, et toutes les dates.", "The countdown, and every date."]],
+    [["setup", "setup-test"], ["Teste ton setup", "Test your setup"], ["Les vrais Hz de ton écran, ta souris, tes réflexes.", "Your real screen Hz, your mouse, your reflexes."]],
     [["voix", "voice"], ["Changeur de voix", "Voice changer"], ["Une phrase, 22 voix.", "One sentence, 22 voices."]],
     [["micro", "mic"], ["Test micro", "Mic test"], ["Écoute-toi comme tes potes t'entendent.", "Hear yourself the way your friends do."]],
     [["reticule", "crosshair"], ["Créateur de réticule", "Crosshair maker"], ["Pour Valorant, CS2 et tous les autres.", "For Valorant, CS2 and every other game."]],
