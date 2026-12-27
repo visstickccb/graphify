@@ -22,4 +22,7 @@ Running | Stop-Process -Force; Start-Sleep 1
 Go 1 150
 $now = (Get-Item $old).VersionInfo.FileVersion; $all = Running; $shown = @($all | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count
 "agreed: version $now, $($all.Count) running, $shown window, " + $(if ((Get-FileHash $old).Hash -ne $before -and $all.Count -eq 1 -and $shown -eq 0) { 'updated by itself, ok' } else { 'WRONG' })
+if ((Get-FileHash $old).Hash -eq $before) {  # why: GitHub refused to answer, nobody tried, or the try did not end
+  "  GitHub still answers $((Invoke-RestMethod https://api.github.com/rate_limit).resources.core.remaining) questions, tried: $((Select-String "$dir\$App.settings" -Pattern 'updateTried" val="([^"]*)').Matches | ForEach-Object { $_.Groups[1].Value }), files: $((Get-ChildItem update).Name -join ' ')"
+}
 $all | Stop-Process -Force; Start-Sleep 1; Remove-Item "$dir\$App.settings" -Force
