@@ -92,8 +92,8 @@ const borne = (v, a, b) => Math.min(b, Math.max(a, v)), scal = (a, b) => a[0] * 
 const mul = (a, b) => { const r = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return r; };
 const regard = (X, Y, Z, o) => new Float32Array([X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, -scal(X, o), -scal(Y, o), -scal(Z, o), 1]);
 
-// photo : [largeur, hauteur] d'une image fixe. suivi(dt) est appelée à chaque image tant qu'elle rend vrai.
-export function creerVue(canvas, { photo } = {}) {
+// photo : [largeur, hauteur] d'une image fixe. taille : pareil pour un film, dessiné image par image par l'appelant et cadré comme à l'écran. suivi(dt) est appelée à chaque image tant qu'elle rend vrai.
+export function creerVue(canvas, { photo, taille = photo } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, preserveDrawingBuffer: !!photo });
   if (!gl) return null;
   const calme = !!photo || matchMedia('(prefers-reduced-motion: reduce)').matches, UNITES = ['tBruit', 'tOmbre', 'tProf', 'tAO'];
@@ -151,7 +151,7 @@ export function creerVue(canvas, { photo } = {}) {
     img = 0; const dt = avant ? Math.min(.05, (t - avant) / 1000) : .016; avant = t;
     // Si l'appareil peine pendant une animation, on baisse un peu la finesse plutôt que la fluidité.
     if (dt > .034) { if (++lent > 8 && ratio > .8) { ratio *= .85; lent = 0; } } else lent = 0;
-    const r = photo ? 1 : Math.min(ratio, devicePixelRatio || 1), l = Math.round((photo?.[0] || canvas.clientWidth) * r), h = Math.round((photo?.[1] || canvas.clientHeight) * r);
+    const r = taille ? 1 : Math.min(ratio, devicePixelRatio || 1), l = Math.round((taille?.[0] || canvas.clientWidth) * r), h = Math.round((taille?.[1] || canvas.clientHeight) * r);
     if (!l || !h) return;
     if (canvas.width !== l || canvas.height !== h) { canvas.width = l; canvas.height = h; }
     let bouge = false;
@@ -184,7 +184,7 @@ export function creerVue(canvas, { photo } = {}) {
     gl.depthMask(true); gl.polygonOffset(0, 0); gl.bindVertexArray(null);
     if (bouge) demander(); else avant = 0;
   }
-  const demander = () => { if (!img && !photo) img = requestAnimationFrame(dessiner); };
+  const demander = () => { if (!img && !taille) img = requestAnimationFrame(dessiner); };
 
   /* ---------- Explosions, débris, fumée ---------- */
   const al = (a, b = 0) => b + Math.random() * (a - b);

@@ -148,6 +148,12 @@ async function modele() {
 }
 const proche = (de, a) => a + 2 * Math.PI * Math.round((de - a) / (2 * Math.PI));
 
+// Fabrique une vidéo verticale : une autre base que celle du jour pour ne pas la dévoiler, ou celle qu'un joueur a dessinée.
+async function filmer() {
+  tour++; W.calmer(); $('#debut').close(); if ($('#fin').open) $('#fin').close(); const { ouvrir } = await import('./film-du-jour.js');
+  ouvrir({ structures, sienne: jeu.type === 'defi' ? { b: P.b, sac: P.sac } : null, fermer: () => preparer(jeu) });
+}
+
 /* ---------- Départ ---------- */
 const surveiller = async () => { if (etat === 'jeu' && P.perdu()) { mode('fin'); await pause(500); } if (etat === 'fin' && !$('#fin').open) finir(); };
 async function lancer() {
@@ -160,6 +166,7 @@ async function lancer() {
   $('#revoir').onclick = () => { if (etat !== 'jeu') return; P.drones++; drone().then(surveiller); };
   $('#son').onclick = e => { son.muet = !son.muet; e.currentTarget.setAttribute('aria-pressed', son.muet); };
   $('#modele').onclick = modele; $('#encore').onclick = () => { const n = Math.floor(Math.random() * 99999) + 1; history.replaceState(null, '', `?e=${n}`); preparer({ type: 'hasard', n }); };
+  $('#filmer').onclick = filmer;
   $('#pseudo').onchange = e => { bande.nom = e.target.value.trim(); garder(); montrerBande(); };
   $('#partager').onclick = async e => {
     const b = e.currentTarget, t = b.textContent; if (jeu.type === 'jour' && !bande.g) { bande.g = hasard(8, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'); garder(); montrerBande(); }
@@ -169,5 +176,6 @@ async function lancer() {
   const u = new URLSearchParams(location.search), e = Number(u.get('e')), jour = { type: 'jour', n: numero() };
   if (/^[A-Z2-9]{8}$/.test(u.get('g'))) { bande.g = u.get('g'); garder(); }   // shortcut: une seule bande à la fois, la dernière rejointe
   try { await preparer(u.get('b') ? { type: 'defi', lien: u.get('b') } : Number.isInteger(e) && e > 0 && e < 1e6 ? { type: 'hasard', n: e } : jour); } catch (x) { await preparer(jour); $('#deja').textContent = x.message === T.impossible ? T.impossible : T.casse; }
+  if (u.has('film')) filmer();
 }
 lancer();

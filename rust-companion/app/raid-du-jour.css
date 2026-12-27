@@ -37,3 +37,5 @@ dialog h2 { font-size: 34px; } dialog ol { margin: 16px 0 20px; padding-left: 1.
 @media (max-width: 560px) { #reste { font-size: 30px; } .soufre span { width: 120px; } .haut h1 { font-size: 21px; } .haut { padding: 12px 14px; } dialog { padding: 20px; } dialog h2 { font-size: 30px; } .outils button { padding: 0 12px; } }
 @media (max-height: 620px) { #sac img { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.lien { color: var(--vif); text-decoration: underline; text-underline-offset: 4px; }
+#film { text-align: center; } #film h2 { font-size: 28px; } #film canvas, #film video { display: block; width: auto; height: min(56svh, 620px); max-width: 100%; aspect-ratio: 9 / 16; margin: 14px auto; border-radius: 6px; background: #0c0e0c; } #film p { min-height: 3.1em; margin-bottom: 12px; color: var(--t2); } #film a.p { display: grid; place-items: center; text-decoration: none; } #film .copier { color: var(--vif); text-decoration: underline; text-underline-offset: 4px; }

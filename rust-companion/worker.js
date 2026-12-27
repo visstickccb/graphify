@@ -1,10 +1,10 @@
 // Worker Cloudflare « vx-roam » : sert l'appli depuis KV, relaie les infos de serveurs et héberge les escouades en direct. Aucun compte, aucune adresse IP gardée.
 // Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là. Ensuite outils/assets.js.
 const DEPOT = 'https://raw.githubusercontent.com/visstickccb/graphify';
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', mp3: 'audio/mpeg', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
 // connect-src https: est nécessaire : un joueur peut charger la carte de son serveur depuis n'importe quel hébergeur.
 const SECURITE = {
-  'content-security-policy': "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://files.facepunch.com; connect-src 'self' https: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://files.facepunch.com; connect-src 'self' https: wss:; media-src blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(), microphone=(), geolocation=()', 'strict-transport-security': 'max-age=31536000',
 };
 class Erreur extends Error { constructor(statut, texte) { super(texte); this.statut = statut; } }

@@ -29,6 +29,7 @@
  "exemple/relief.bin",
  "exemple/sol.webp",
  "fichiers.json",
+ "film-du-jour.js",
  "icones.js",
  "ile-formes.js",
  "ile-nuances.js",
@@ -85,5 +86,7 @@
  "sw.js",
  "terrain.js",
  "tir.js",
- "ui.js"
+ "ui.js",
+ "voix/film-en.mp3",
+ "voix/film-fr.mp3"
 ]

@@ -28,3 +28,7 @@ for (const k of ['portes', 'mur', 'toit', 'etage', 'longs']) assert.ok(vues[k] >
 // Une base dessinée dans l'atelier se joue aussi.
 for (const x of lire('builds.json').builds) { const P = creerPartie(depuisBuild(x), ['explosive.timed', 'ammo.rocket.basic', 'explosive.satchel'], structures); if (P.parfait) { jouer(P, P.parfait.pas); assert.ok(P.gagne(), x.id); } }
 console.log(`raid du jour : ${N} jours, ${JSON.stringify(vues)}, ${pire} essais au pire, ${((Date.now() - t) / N).toFixed(1)} ms par jour`);
+// Le film : une base qui se prête au jeu, et trois lettres dont une seule est la bonne.
+globalThis.document = { documentElement: {} }; globalThis.matchMedia = () => ({});
+const { baseAFilmer, choisir } = await import('../app/film-du-jour.js'); let g = 5;
+for (let k = 0; k < 30; k++) { const P = baseAFilmer(structures, () => (g = g * 48271 % 2147483647) / 2147483647), l = choisir(P, ([x, , y]) => [x, y]); assert.ok(P.n >= 100000 && P.n < 1e6 && P.parfait.pas.length < 6); assert.equal(new Set(l.map(o => o.c)).size, 3); assert.equal(l.filter(o => o.bonne && o.c === P.b.p[P.tc].r[0]).length, 1); assert.ok(l[0].x <= l[1].x && l[1].x <= l[2].x); }
