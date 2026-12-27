@@ -1092,6 +1092,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         evenBtn.onClick = [this] { board.even.store(evenBtn.getToggleState()); props.setValue("boardEven", evenBtn.getToggleState()); };
 
         ghostBtn.setTooltip(tx("Toutes les 1 à 4 minutes, un de tes sons part tout seul dans ton micro. S'éteint quand tu fermes l'appli"));
+        tellBtn.setTooltip(tx("Tes potes demandent comment tu fais ? Colle-leur le lien : ils essaient dans leur navigateur."));
+        tellBtn.onClick = [this]
+        {
+            juce::SystemClipboard::copyTextToClipboard(tx("Ta phrase en chanson, c'était Visxeur Audio. Essaie ici, sans rien installer : https://vx.visstickcb.workers.dev/tube"));
+            tellBtn.setVisible(false);
+            say(tx("Copié. Colle-le dans Discord."), false);
+        };
+        addChildComponent(tellBtn);  // shown once a song went to the friends
         ghostBtn.onClick = [this]
         {
             if (ghostBtn.getToggleState() && board.size() == 0) { ghostBtn.setToggleState(false, juce::dontSendNotification); say(tx("Ajoute d'abord un son."), true); return; }
@@ -1221,7 +1229,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
                 if (song != nullptr)
                 {
                     self->board.play(song, !live);
-                    if (live) self->onAir = song;
+                    if (live) { self->onAir = song; self->tellBtn.setVisible(true); }
                     if (live && self->limit >= 0 && self->board.size() >= self->limit) return self->say(tx("La chanson passe dans ton micro. Soundboard pleine : elle n'est pas gardée."), false);
                     self->sung = live ? tx("La chanson passe dans ton micro. Rappuie pour la couper.") : tx("Ta chanson est prête, toi seul l'entends. Clique dessus pour l'envoyer à tes potes.");
                     return self->add(*song, title);
@@ -1586,7 +1594,9 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         bar.removeFromRight(6);
         vol.setBounds(bar.removeFromRight(juce::jmin(220, bar.getWidth() - 74)));
         volLabel.setBounds(bar.removeFromRight(58));
-        msg.setBounds(r.removeFromTop(24).withTrimmedLeft(4));
+        auto line = r.removeFromTop(28).withTrimmedLeft(4);
+        tellBtn.setBounds(line.removeFromRight(240));
+        msg.setBounds(line);
         view.setBounds(r);
         layoutPads();
     }
@@ -1626,7 +1636,7 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     int lastStyle = 0;
     int came = 0;
     bool video = false;
-    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, ghostBtn { tx("Fantôme"), Pill::Look::chan }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
+    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, ghostBtn { tx("Fantôme"), Pill::Look::chan }, tellBtn { tx("Copier le lien pour tes potes") }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;
     std::string speaker;
