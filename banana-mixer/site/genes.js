@@ -113,7 +113,7 @@ const VX_GENES = {
   parfait1: ["Parfait, en une seule jardinière.", "Perfect, with a single planter."], parfait: ["Parfait, en %s tours.", "Perfect, in %s rounds."], presque: ["%s bons gènes sur 6 : le mieux possible avec ces plants.", "%s good genes out of 6: the best these plants can do."], prends: ["Tu l'as déjà, pas besoin de croiser.", "You already have it, no crossing needed."],
   manque: ["Pour finir, cherche un plant avec %g en position %p.", "To finish, look for a plant with %g in slot %p."], encore: ["Ajoute d'autres plants : plus tu en as, plus c'est facile.", "Add more plants: the more you have, the easier it gets."], ou: [" ou ", " or "], et: [" et ", " and "],
   choix: ["Quel plan ?", "Which plan?"], meilleur: ["Le meilleur : %s jardinières", "The best: %s planters"], simple: ["Une seule jardinière", "A single planter"], chance: [", 1 chance sur %s", ", 1 chance in %s"],
-  tour: ["Tour %s", "Round %s"], bac: [", jardinière %s", ", planter %s"], milieu: ["Milieu", "Centre"], clone: ["Clone %s", "Clone %s"], donne: ["Ça donne", "You get"],
+  tour: ["Tour %s", "Round %s"], bac: [", jardinière %s", ", planter %s"], milieu: ["Milieu", "Centre"], donne: ["Ça donne", "You get"],
   hasard: ["1 chance sur %s. Raté ? Recommence avec les mêmes boutures.", "1 chance in %s. Missed? Try again with the same clones."],
   ordre: ["Dans quel ordre planter ?", "What order do you plant in?"],
   ordres: [["Plante celui du milieu d'abord.", "Dès que le jeu affiche « Sapling », plante les autres autour. Laisse les cases vides vides.", "Quand il passe à « Crossbreed », ses gènes changent. Prends tes boutures sur celui du milieu."], ["Plant the centre one first.", "As soon as the game says “Sapling”, plant the others around it. Keep the empty slots empty.", "When it reaches “Crossbreed”, its genes change. Take your clones from the centre one."]],
@@ -144,7 +144,7 @@ async function vxGenesPage(env, request, url) {
   for (const k in VX_GENES) x[k] = VX_GENES[k][en];
   const recu = VX_G.lire(url.searchParams.get("p"));
   const apercu = recu.length ? vxApercu(x.apercu2.replace("%s", recu.slice(0, 3).join(", ") + (recu.length > 3 ? "…" : "")), x.resume, adresses[en] + "?p=" + recu.join("-")) : vxApercu(x.apercu, x.resume, adresses[en]);
-  const page = Object.fromEntries(["exemple", "clavier", "enlever", "deja", "plein", "cherche", "vide", "parfait1", "parfait", "presque", "prends", "manque", "encore", "ou", "et", "choix", "meilleur", "simple", "chance", "tour", "bac", "milieu", "clone", "donne", "hasard", "copie", "message"].map(k => [k, x[k]]));
+  const page = Object.fromEntries(["exemple", "clavier", "enlever", "deja", "plein", "cherche", "vide", "parfait1", "parfait", "presque", "prends", "manque", "encore", "ou", "et", "choix", "meilleur", "simple", "chance", "tour", "bac", "milieu", "donne", "hasard", "copie", "message"].map(k => [k, x[k]]));
   return new Response('<!doctype html>\n<html lang="' + ["fr", "en"][en] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     "<title>" + x.titre + "</title>" + apercu +
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
