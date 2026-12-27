@@ -2,7 +2,9 @@
 $ErrorActionPreference = 'Continue'
 Start-Service Audiosrv
 New-Item -ItemType Directory -Force cable | Out-Null
-Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip -OutFile cable\pack.zip
+# Their servers have bad moments: up to 6 tries
+function Fetch($url, $to) { foreach ($i in 1..6) { try { Invoke-WebRequest $url -OutFile $to -UserAgent VisxeurAudio -ErrorAction Stop; return } catch { "download try $($i): $($_.Exception.Message)" | Out-Host; Start-Sleep 10 } } }
+Fetch https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip cable\pack.zip
 Expand-Archive cable\pack.zip cable -Force
 Get-ChildItem cable -Filter *.cat | ForEach-Object {
   $c = (Get-AuthenticodeSignature $_.FullName).SignerCertificate
@@ -73,7 +75,7 @@ Get-Content net-test.txt; "net test: " + $(if ($done -and $p.ExitCode -eq 0) { '
 New-Item -ItemType Directory -Force apo | Out-Null; Set-Content apo\config.txt 'Include: peace.txt'
 New-Item HKLM:\SOFTWARE\EqualizerAPO -Force | Out-Null; Set-ItemProperty HKLM:\SOFTWARE\EqualizerAPO ConfigPath "$PWD\apo"
 function Game($n) { $f = @(Select-String apo\visxeur.txt -Pattern '^Filter').Count; $c = (Get-Content apo\config.txt) -join ' / '; "$f filters, $c, " + $(if ($f -eq $n -and $c -eq 'Include: visxeur.txt / Include: peace.txt') { 'ok' } else { 'WRONG' }) }
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="muteKey" val="65651"/><VALUE name="muteMode" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="startTab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="muteKey" val="65651"/><VALUE name="muteMode" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
 Add-Type 'using System;using System.Runtime.InteropServices;public class K{[DllImport("user32.dll")]public static extern void keybd_event(byte k,byte s,uint f,UIntPtr e);public static void Tap(byte k){keybd_event(k,0,0,UIntPtr.Zero);System.Threading.Thread.Sleep(80);keybd_event(k,0,2,UIntPtr.Zero);}}'
 Add-Type 'using System;using System.Runtime.InteropServices;public class W{[StructLayout(LayoutKind.Sequential)]public struct R{public int l,t,r,b;}[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern IntPtr FindWindowW(string c,string n);[DllImport("user32.dll")]public static extern bool GetWindowRect(IntPtr h,out R r);[DllImport("user32.dll")]public static extern bool IsWindowVisible(IntPtr h);[DllImport("user32.dll")]public static extern int GetWindowLongW(IntPtr h,int i);}'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
@@ -97,7 +99,7 @@ if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 
 # The same keys without an account: the app is locked, F8 catches nothing, F7 and F6 leave the voice alone, and what a crash left on in the game goes
 Remove-Item "$dir\clips" -Recurse -Force -ErrorAction SilentlyContinue; Set-Content apo\visxeur.txt 'Filter: ON PK Fc 60 Hz Gain 20 dB Q 1'
-Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="tab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="gameOn" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
+Set-Content "$dir\VisxeurAudio.settings" '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="startTab" val="3"/><VALUE name="grabOn" val="1"/><VALUE name="grabFrom" val="NoteA.exe"/><VALUE name="grabKey" val="65655"/><VALUE name="voiceKey/grave" val="65654"/><VALUE name="boostKey" val="65653"/><VALUE name="gameKey" val="65652"/><VALUE name="gameOn" val="1"/><VALUE name="boostPre" val="12.8"/><VALUE name="boostDb3" val="18"/><VALUE name="boostDb4" val="12"/></PROPERTIES>'
 $v = Start-Process out\VisxeurAudio.exe -PassThru
 Start-Sleep 9
 [K]::Tap(0x77); Start-Sleep 3; [K]::Tap(0x76); Start-Sleep 1; [K]::Tap(0x75); Start-Sleep 1; [K]::Tap(0x74); Start-Sleep 1; "game while locked: $(Game 0)"
@@ -124,7 +126,7 @@ function Mixer { "$(.\Mix.exe NoteA) $(.\Mix.exe NoteB) $(.\Mix.exe Discord)" }
 $a, $b | Where-Object { -not $_.HasExited } | Stop-Process -Force
 $a = Start-Process .\NoteA.exe 440 -PassThru -WindowStyle Hidden; $b = Start-Process .\NoteB.exe 1000 -PassThru -WindowStyle Hidden; Start-Sleep 2
 .\Mix.exe NoteB 0.6 | Out-Null; $start = Mixer
-$set = '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="vxDiscord" val="essai"/><VALUE name="tab" val="2"/>{0}</PROPERTIES>'
+$set = '<?xml version="1.0" encoding="UTF-8"?><PROPERTIES><VALUE name="metSetup" val="1"/><VALUE name="vxToken" val="essai"/><VALUE name="vxName" val="Essai"/><VALUE name="vxPremium" val="1"/><VALUE name="vxDiscord" val="essai"/><VALUE name="startTab" val="2"/>{0}</PROPERTIES>'
 Set-Content "$dir\VisxeurAudio.settings" ($set -f '<VALUE name="sideDuck" val="1"/>')
 $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $idle = Mixer
 $c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; $talk = Mixer
@@ -205,7 +207,7 @@ $v, $a, $b, $web | Where-Object { -not $_.HasExited } | Stop-Process -Force
 
 # Equalizer APO for real, put on this output by the app without a window of its own, then taken away by its own uninstaller: the effects are as they were
 Remove-Item HKLM:\SOFTWARE\EqualizerAPO -Recurse -Force
-Invoke-WebRequest https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe -OutFile apo.exe -UserAgent VisxeurAudio
+Fetch https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe apo.exe
 $render = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'; $id = (Get-ChildItem $render | Where-Object { (Get-ItemProperty $_.PSPath).DeviceState -eq 1 } | Select-Object -First 1).PSChildName
 function Effects { (5..7 | ForEach-Object { (Get-ItemProperty "$render\$id\FxProperties" -ErrorAction SilentlyContinue)."{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},$_" }) -join ' ' }
 function Work($file) { $p = Start-Process out\VisxeurAudio.exe "--apo $id `"$file`"" -PassThru; if ($p.WaitForExit(90000)) { $p.ExitCode } else { $p.Kill(); 'no answer' } }

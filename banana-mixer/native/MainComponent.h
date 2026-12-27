@@ -28,6 +28,7 @@ struct OutPage;
 struct ForumPage;
 struct BoardPage;
 struct VoicePage;
+struct HomePage;
 struct EqPage;
 class GameSound;
 struct RemoteView;
@@ -97,6 +98,8 @@ private:
     void micBarred(bool now);
     bool micWorks() const;
     void deviceStatus();
+    void homeStatus();
+    void homeSounds();
     void dialog(const juce::String& title, const juce::String& message, const juce::StringArray& buttons,
                 std::function<void(int, const juce::StringArray&)> done = {},
                 const std::vector<std::pair<juce::String, juce::String>>& fields = {});
@@ -159,6 +162,7 @@ private:
     std::unique_ptr<juce::SystemTrayIconComponent> tray;  // the mixer keeps running with the window closed
     bool toldTray = false, toldBarred = false;
     int muteKey = 0;           // JUCE key code of the microphone (0 = none)
+    static constexpr int kHome = 7;
     enum MicKey { holdToMute, pressToMute, holdToTalk };
     int muteMode = holdToMute;
     bool quiet = false, micDown = false;  // pressToMute: closed by the key now
@@ -189,6 +193,7 @@ private:
     std::unique_ptr<ui::VoicePage> voicePage;
     std::unique_ptr<ui::EqPage> eqPage;
     std::unique_ptr<ui::ForumPage> forumPage;
+    std::unique_ptr<ui::HomePage> homePage;  // it works the pages above
     std::unique_ptr<ui::RemoteView> remoteView;  // over the page, while it is open
     ui::Pill phoneBtn { ui::tx("Télécommande"), ui::Pill::Look::chan };
     std::unique_ptr<ui::SetupView> setupView;    // the same, for the first steps
@@ -200,7 +205,7 @@ private:
     int micBar = 0;        // 0 allowed, 1 Windows refuses the microphone, 2 a bubble said it, 3 the window did
     int deaf = 0;          // how many looks in a row found Discord on another microphone, -1 once it was said
     float micPeak = 0.0f;  // the loudest of the microphone since the last look
-    int currentTab = 0;
+    int currentTab = kHome;
 
     juce::ComponentDragger dragger;
     juce::Rectangle<int> restoreBounds;

@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.16.0",
+  "fichier": "v2.16.0/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.16\n**🏠 Une vraie page d'accueil : tout ce qui sert, au même endroit**\n- L'appli s'ouvre sur **Accueil**, plus sur une table de mixage\n- **Est-ce que mes potes m'entendent ?** La ligne du haut répond. Verte, tout marche. Sinon, elle dit ce qui cloche (micro débranché, micro virtuel qui manque, Discord sur un autre micro…), et un bouton répare quand c'est possible\n- **Ta voix en un clic** : Démon, Robot, Chipmunk, Autotune… et la page prend sa couleur\n- **Tes sons** : un clic, et ça part dans le vocal. Pas encore de son ? Un bouton t'en met trois\n- **4 interrupteurs** : Antibruit, Entendre les pas, Jeu plus bas quand on parle, Attrape ça\n- **Test 5 s** : parle, et écoute exactement ce que tes potes entendent\n**🧭 Le menu est rangé**\n- Dans l'ordre où on s'en sert : Accueil, Voix, Soundboard, Égaliseur, Effets, Mixeur, Sortie, Forum. Rien n'a disparu"
+  ]
+ },
+ {
   "id": "audio-2.15.0",
   "fichier": "v2.15.0/VisxeurAudio.exe",
   "logo": "logo-audio.png",

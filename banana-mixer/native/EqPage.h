@@ -169,6 +169,16 @@ struct EqPage : juce::Component
         pick(*now);
     }
 
+    // "Entendre les pas", from the first page
+    bool hearsSteps() const { return sides[0].boost.on.load() && GameSound::steps().sounds(BoostSet(sides[0].boost)); }
+    void flipSteps()
+    {
+        const bool on = !hearsSteps();
+        pick(sides[0]);
+        if (on) put(GameSound::steps());
+        turn(sides[0], on);
+    }
+
     void save(const juce::String& wanted)
     {
         auto set = BoostSet(now->boost);

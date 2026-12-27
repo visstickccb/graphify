@@ -3,6 +3,7 @@
 #include "Controls.h"
 #include "VoicePage.h"
 #include "EqPage.h"
+#include "Home.h"
 #include "ListenCards.h"
 #include "Scissors.h"
 #include "MagicPage.h"
@@ -1423,6 +1424,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
             pads.push_back(std::move(p));
         }
         layoutPads();
+        if (onChange) onChange();
+    }
+    std::function<void()> onChange;  // the list of sounds is another one
+    int keyOf(int i) const { return keys[(size_t) i]; }
+    void flipGrab()  // on without a key yet: it asks for one
+    {
+        grab.turn(!grab.on);
+        if (grab.on && grabKey <= 0) startCapture(kGrab);
     }
 
     // Binds are saved per file name, so they follow the sound across restarts and reordering
@@ -1694,6 +1703,9 @@ constexpr int kHeader = 56, kRail = 92;
 const ui::Explained& explained(int tab)
 {
     static const ui::Explained all[] {
+        { 7, "Accueil", "Ta voix, tes sons et l'essentiel, au même endroit. En haut, tu vois si tes potes t'entendent.",
+          { "La ligne du haut est verte ? Tout marche. Sinon, son bouton répare.", "Clique sur une voix : elle est en place, partout.", "Clique sur un son : il part dans ton micro." },
+          "« Test 5 s » t'enregistre et te fait écouter ce que tes potes entendent." },
         { 0, "Mixeur", "Règle le volume de tout ce que Discord entend : ta voix, tes sons, ta musique.",
           { "Monte ou baisse un curseur.", "« Muet » fait taire une voie. Tu peux donner une touche à ton micro pour le couper en jeu.", "« S'écouter », en haut, te fait entendre ta voix dans ton casque." },
           "Si ça passe dans le rouge, baisse un peu : ta voix reste propre." },
@@ -1759,7 +1771,7 @@ MainComponent::MainComponent()
     game = std::make_unique<ui::GameSound>(*props);
     levels = std::make_unique<vx::Levels>(props->getFile().getSiblingFile("volumes.txt").getFullPathName().toStdString());
     balance();
-    currentTab = juce::jlimit(0, 6, props->getIntValue("tab", 0));
+    currentTab = juce::jlimit(0, (int) kHome, props->getIntValue("startTab", kHome));  // only the build machine's tests write it
     pcAuto = props->getBoolValue("pcAuto", true);
     board.loadSaved([this](const juce::File& f) { return ui::BoardPage::cutOf(*props, f); });
     logo = juce::ImageCache::getFromMemory(BinaryData::logo_png, BinaryData::logo_pngSize);
@@ -1897,8 +1909,8 @@ MainComponent::MainComponent()
     addAndMakeVisible(maxBtn);
     addAndMakeVisible(closeBtn);
 
-    const std::tuple<const char*, const char*, int> bar[] { { "faders", "Mixeur", 0 }, { "wave", "Effets", 1 }, { "bass", "Égaliseur", 6 }, { "mic", "Voix", 4 },
-                                                            { "grid", "Soundboard", 3 }, { "head", "Sortie", 2 }, { "chat", "Forum", 5 } };
+    const std::tuple<const char*, const char*, int> bar[] { { "home", "Accueil", kHome }, { "mic", "Voix", 4 }, { "grid", "Soundboard", 3 }, { "bass", "Égaliseur", 6 },
+                                                            { "wave", "Effets", 1 }, { "faders", "Mixeur", 0 }, { "head", "Sortie", 2 }, { "chat", "Forum", 5 } };
     for (auto& [icon, label, index] : bar)
     {
         nav.push_back(std::make_unique<ui::NavButton>(icon, tx(label)));
@@ -2065,6 +2077,33 @@ void MainComponent::createPages()
     boardPage->onLocked = locked;
     voicePage->onLocked = locked;
     fxPage->onLocked = locked;
+    homePage = std::make_unique<ui::HomePage>(mixer, board);
+    addChildComponent(*homePage);
+    homePage->onVoice = [this](int i) { voicePage->choose(i); };
+    homePage->onSound = [this](int i) { boardPage->trigger(i); };
+    homePage->act.onClick = [this] { if (quiet || mixer.strips[0].mute.load()) toggleMic(); else openSetup(); homeStatus(); };
+    homePage->voices.onClick = [this] { selectTab(4); };
+    homePage->sounds.onClick = [this] { selectTab(3); };
+    homePage->more.onClick = [this] { selectTab(3); boardPage->openLibrary(); };
+    homePage->start.onClick = [this] { boardPage->startTile.onClick(); };
+    homePage->micBtn.onClick = [this] { toggleMic(); homeStatus(); };
+    homePage->testBtn.onClick = [this] { boardPage->testBtn.onClick(); };
+    auto& [noise, steps, duck, grab] = homePage->switches;
+    noise.isOn = [this] { return mixer.nrOn.load(); };
+    noise.flip = [this] { fxPage->denoise.head.power.triggerClick(); };
+    steps.isOn = [this] { return eqPage->hearsSteps(); };
+    steps.flip = [this] { eqPage->flipSteps(); };
+    duck.isOn = [this] { return outPage->duck.getToggleState(); };
+    duck.flip = [this] { outPage->duck.triggerClick(); };
+    grab.isOn = [this] { return boardPage->grab.on; };
+    grab.flip = [this] { boardPage->flipGrab(); if (boardPage->capturing >= 0) selectTab(3); };
+    voicePage->onChange = [this]
+    {
+        homePage->setVoice(voicePage->shownVoice(), voicePage->shownName(), [this](int i) { return voicePage->active(i); }, [this](int i) { return voicePage->allowed(i); });
+    };
+    voicePage->onChange();
+    boardPage->onChange = [this] { homeSounds(); };
+    homeSounds();
     boardPage->onMagic = voicePage->onMagic = [this](const juce::String& to, const juce::String& name) { openWord(to, name); };
 
     if (getWidth() > 0) resized();
@@ -2300,13 +2339,18 @@ void MainComponent::installApo(bool on)
         auto done = vx::ApoDone::works;
         if (fetch)
         {
-            setup.deleteFile();
-            int status = 0;
-            const auto in = net->get(juce::URL("https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe"),
-                                     "User-Agent: VisxeurAudio", 15000, &status);
-            juce::FileOutputStream out(setup);  // whether it is whole and genuine is checked by vx::setUpApo
-            if (in == nullptr || status != 200 || !out.openedOk() || out.writeFromInputStream(*in, -1) <= 0) done = vx::ApoDone::failed;
-            else say(tx("Accepte la fenêtre de Windows."));
+            done = vx::ApoDone::failed;
+            for (int i = 0; i < 3 && done == vx::ApoDone::failed && !juce::ThreadPoolJob::getCurrentThreadPoolJob()->shouldExit(); ++i)  // each try gets another mirror
+            {
+                if (i > 0) juce::Thread::sleep(1500);
+                setup.deleteFile();
+                int status = 0;
+                const auto in = net->get(juce::URL("https://downloads.sourceforge.net/project/equalizerapo/1.4.2/EqualizerAPO-x64-1.4.2.exe"),
+                                         "User-Agent: VisxeurAudio", 15000, &status);
+                juce::FileOutputStream out(setup);  // whether it is genuine is checked by vx::setUpApo
+                if (in != nullptr && status == 200 && out.openedOk() && out.writeFromInputStream(*in, -1) > 5000000) done = vx::ApoDone::works;  // 12 MB
+            }
+            if (done == vx::ApoDone::works) say(tx("Accepte la fenêtre de Windows."));
         }
         if (done == vx::ApoDone::works)
             done = vx::setUpApo(fetch ? setup.getFullPathName().toStdString() : std::string(), window, [&, told = false]() mutable
@@ -2393,11 +2437,12 @@ void MainComponent::askEars()
             self->micBarred(refused);
             const auto all = ui::hearings(ears, self->micVx);
             self->outPage->setEars(all);
+            self->homePage->ears = all;
             if (self->setupView != nullptr) self->setupView->setEars(all);
             if (self->deaf < 0) return;
             const auto bad = std::find_if(all.begin(), all.end(), [](auto& h) { return h.chat && !h.right; });
             self->deaf = bad != all.end() && self->micVx.isNotEmpty() ? self->deaf + 1 : 0;
-            if (self->deaf < 2 || (self->isShowing() && (self->currentTab == 2 || self->setupView != nullptr))) return;  // seen twice: Windows may just be changing its microphone
+            if (self->deaf < 2 || (self->isShowing() && (self->currentTab == 2 || self->currentTab == kHome || self->setupView != nullptr))) return;  // seen twice: Windows may just be changing its microphone
             self->deaf = -1;
             self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, bad->who + tx(" n'entend pas Visxeur : ouvre l'onglet Sortie"), 6000);
         });
@@ -2754,7 +2799,6 @@ void MainComponent::saveSettings()
     if (xml != nullptr) props->setValue("audioDevices", xml.get());
     props->setValue("monitorDevice", monitorDevice);
     props->setValue("monitorVolume", monitorVolume);
-    props->setValue("tab", currentTab);
     props->setValue("pcAuto", pcAuto);
     if (auto* w = dynamic_cast<juce::ResizableWindow*>(getTopLevelComponent()))
         if (w->isOnDesktop() && !w->isMinimised()) props->setValue("window", w->getWindowStateAsString());
@@ -2958,7 +3002,7 @@ void MainComponent::resized()
     sub.setBounds(body.removeFromTop(22));
     body.removeFromTop(14);
     for (juce::Component* p : { (juce::Component*) mixPage.get(), (juce::Component*) fxPage.get(), (juce::Component*) outPage.get(),
-                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get(), (juce::Component*) eqPage.get() })
+                                (juce::Component*) boardPage.get(), (juce::Component*) voicePage.get(), (juce::Component*) eqPage.get(), (juce::Component*) homePage.get() })
         p->setBounds(body);
 }
 
@@ -2973,7 +3017,8 @@ void MainComponent::selectTab(int index)
     static const char* titles[][2] { { "Mixeur", "Les volumes, le panoramique et la sortie générale." }, { "Effets", "Nettoie ta voix : antibruit, timbre, porte et compresseur." },
                                      { "Sortie", "Ton micro, ton casque et ce que Discord entend." }, { "Soundboard", "Tes sons, sur la touche de ton choix, même en jeu." },
                                      { "Voix", "Change ta voix en direct, partout dans Windows." }, { "Forum", "" },
-                                     { "Égaliseur", "Le son du jeu et ta voix, chacun son réglage, jusqu'au gros son saturé." } };
+                                     { "Égaliseur", "Le son du jeu et ta voix, chacun son réglage, jusqu'au gros son saturé." },
+                                     { "Accueil", "Ta voix, tes sons et l'essentiel, au même endroit." } };
     for (auto& b : nav) b->setToggleState(b->tab == index, juce::dontSendNotification);
     heading.setText(tx(titles[index][0]), juce::dontSendNotification);
     sub.setText(tx(titles[index][1]), juce::dontSendNotification);
@@ -2986,6 +3031,8 @@ void MainComponent::selectTab(int index)
     voicePage->setVisible(index == 4);
     eqPage->setVisible(index == 6);
     forumPage->setVisible(index == 5);
+    homePage->setVisible(index == kHome);
+    if (index == kHome) homeStatus();
     if (index == 5) forumRefresh();
     if (index == 2) deviceStatus();
     if (ui::code) repaint();
@@ -3282,7 +3329,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
     const juce::juce_wchar c = key.getTextCharacter();
     if (key.getModifiers().isAltDown())
     {
-        if (c >= '1' && c <= '7') { leaveSetup(); selectTab((int) (c - '1')); return true; }
+        if (c >= '1' && c <= '8') { leaveSetup(); selectTab((int) (c - '1')); return true; }
         return false;
     }
     if (key == juce::KeyPress::spaceKey) { board.stopAll(); return true; }
@@ -3329,14 +3376,14 @@ void MainComponent::timerCallback()
     boardPage->pollKeys(typing);
     voicePage->pollKeys(typing);
     eqPage->pollKeys(typing);
-    for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
+    for (auto& s : mixer.strips) s.watched.store((currentTab == 4 || currentTab == kHome) && isShowing());
     micKey(typing);
     boardPage->haunt(mixer.strips[0].mute.load() || mixer.strips[0].holdMute.load());
     if (ticks % 6 == 0) voicePage->tune();
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); song.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
-    if (ticks % (micBar > 0 || (isShowing() && (currentTab == 2 || setupView != nullptr)) ? 60 : 450) == 0) askEars();  // every 2 s where it is written or while the microphone is awaited, 15 s elsewhere
+    if (ticks % (micBar > 0 || (isShowing() && (currentTab == 2 || currentTab == kHome || setupView != nullptr)) ? 60 : 450) == 0) askEars();  // every 2 s where it is written or while the microphone is awaited, 15 s elsewhere
     if (!isShowing()) return;
     if (remoteView != nullptr) remoteView->refresh();
     if (setupView != nullptr) setupView->refresh(micPeak);
@@ -3347,6 +3394,8 @@ void MainComponent::timerCallback()
     if (currentTab == 4) voicePage->refresh();
     if (currentTab == 6) eqPage->refresh();
     if (currentTab == 2 && ticks % 15 == 0) deviceStatus();
+    if (currentTab == kHome) homePage->refresh(quiet || mixer.strips[0].mute.load());
+    if (currentTab == kHome && ticks % 15 == 0) homeStatus();
     if (currentTab == 2) outPage->showSide(levels->speaking());
     if (listen.getToggleState() != mixer.monitorOn.load()) listen.setToggleState(mixer.monitorOn.load(), juce::dontSendNotification);
 }
@@ -3544,6 +3593,44 @@ bool MainComponent::micWorks() const
 }
 
 // Sortie tab: is each chosen device actually there and running?
+// The first thing between the voice and the friends, for the first page
+void MainComponent::homeStatus()
+{
+    auto* dev = deviceManager.getCurrentAudioDevice();
+    const bool out = dev != nullptr && dev->isOpen() && dev->isPlaying() && there(chosen.outputDeviceName, false);
+    ui::Health h;
+    h.mic = micWorks();
+    h.cable = out && chosen.outputDeviceName.containsIgnoreCase("CABLE");
+    h.phones = mainIsMonitor.load() ? out : monitor.isOpen() && there(monitorDevice, false);
+    const auto chat = !homePage->ears.empty() && homePage->ears.front().chat ? homePage->ears.front() : ui::Hearing { {}, {}, true, false };
+    h.act = tx("Réparer");
+    if (micBar > 0) { h.title = tx("Windows bloque ton micro"); h.why = tx("Clique sur « Réparer » : on te montre où l'autoriser."); }
+    else if (!h.mic) { h.title = tx("Ton micro ne répond pas"); h.why = tx("Il est débranché, éteint, ou ce n'est pas le bon."); }
+    else if (!h.cable) { h.title = tx("Tes potes n'entendent pas encore Visxeur"); h.why = tx("Il manque le micro virtuel. C'est gratuit, et Visxeur l'installe pour toi."); }
+    else if (!h.phones) { h.title = tx("Ton casque ne répond pas"); h.why = tx("Il est débranché, éteint, ou ce n'est pas le bon."); }
+    else if (quiet || mixer.strips[0].mute.load()) { h.title = tx("Ton micro est coupé"); h.why = tx("Tes potes ne t'entendent pas."); h.act = tx("Rouvrir"); }
+    else if (!chat.right) { h.title = chat.who + tx(" écoute un autre micro"); h.why = ui::hearingHelp(chat); h.act = {}; }
+    else
+    {
+        h.good = true;
+        h.act = {};
+        h.title = chat.who.isNotEmpty() ? chat.who + tx(" t'entend, avec tes effets") : tx("Tout est prêt");
+        h.why = chat.who.isNotEmpty() ? tx("Change de voix ou lance un son : ça passe en direct.") : tx("Va dans un vocal : tes potes entendront la voix que tu choisis ici.");
+    }
+    homePage->setHealth(h);
+}
+
+void MainComponent::homeSounds()
+{
+    std::vector<std::unique_ptr<ui::QuickSound>> all;
+    for (int i = 0; i < board.size() && i < 24; ++i)
+    {
+        const int key = boardPage->keyOf(i);
+        all.push_back(std::make_unique<ui::QuickSound>(board.clip(i).name, ui::Pad::tintOf(i), key > 0 ? juce::KeyPress(key).getTextDescription().toUpperCase() : juce::String(), boardPage->pads[(size_t) i]->locked));
+    }
+    homePage->setSounds(std::move(all));
+}
+
 void MainComponent::deviceStatus()
 {
     auto& tb = outPage->toolbar;

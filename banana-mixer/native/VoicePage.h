@@ -156,6 +156,21 @@ private:
     Motion move { *this, [this](float s) { return step(s); }, true };
 };
 
+// The shape and the note under it follow the louder of the two inputs. looks: how many times it was asked
+inline void followVoice(vx::Mixer& mixer, Orb& orb, juce::Label& notes, int looks)
+{
+    auto& a = mixer.strips[0];
+    auto& b = mixer.strips[1];
+    const float pa = a.seen.exchange(0.0f), pb = b.seen.exchange(0.0f);
+    const auto& s = pb > pa ? b : a;
+    const float in = s.hzIn.load(), out = s.hzOut.load();
+    orb.hear(juce::jmax(pa, pb), out);
+    if (in > 0.0f && looks % 4 == 0)  // the numbers eight times a second: faster is unreadable
+        notes.setText(std::abs(out - in) < 2.0f ? juce::String(juce::roundToInt(in)) + " Hz"
+                                                : juce::String(juce::roundToInt(in)) + tx(" Hz  →  ") + juce::String(juce::roundToInt(out)) + " Hz",
+                      juce::dontSendNotification);
+}
+
 struct VoicePage : juce::Component
 {
     static constexpr int kFree = 1;  // "Grave", the only character of the free version
@@ -273,7 +288,10 @@ struct VoicePage : juce::Component
         if (scaleBtn.isVisible() != sings()) { scaleBtn.setVisible(sings()); resized(); }
         tune();
         capture(false);
+        if (onChange) onChange();
     }
+    juce::String shownName() const { return name.getText(); }
+    int shownVoice() const { return mixer.voiceOn.load() ? current() : 0; }
 
     // The scale of the Autotune and the Choir: the one chosen, else the one of the music that plays (five times a second)
     void tune()
@@ -305,16 +323,7 @@ struct VoicePage : juce::Component
     // 30 times a second while the page is on screen
     void refresh()
     {
-        auto& a = mixer.strips[0];
-        auto& b = mixer.strips[1];
-        const float pa = a.seen.exchange(0.0f), pb = b.seen.exchange(0.0f);
-        const auto& s = pb > pa ? b : a;
-        const float in = s.hzIn.load(), out = s.hzOut.load();
-        orb.hear(juce::jmax(pa, pb), out);
-        if (in > 0.0f && ++shownFor % 4 == 0)  // the numbers eight times a second: faster is unreadable
-            notes.setText(std::abs(out - in) < 2.0f ? juce::String(juce::roundToInt(in)) + " Hz"
-                                                    : juce::String(juce::roundToInt(in)) + tx(" Hz  →  ") + juce::String(juce::roundToInt(out)) + " Hz",
-                          juce::dontSendNotification);
+        followVoice(mixer, orb, notes, ++shownFor);
         if (booth == Booth::recording)
         {
             if (take.done()) render(0);
@@ -435,6 +444,7 @@ struct VoicePage : juce::Component
     std::function<void(const juce::String&)> onLocked;
     std::function<void(std::shared_ptr<vx::Clip>, const juce::String&)> onKeep;
     std::function<void(const juce::String&, const juce::String&)> onMagic;  // teach a word that puts this voice on
+    std::function<void()> onChange;  // another voice, or this account may use others
     std::function<bool(int)> taken;  // the key already does something else
     bool capturing = false;
 
@@ -475,7 +485,6 @@ private:
     }
     juce::String keyName(int i) const { return "voiceKey/" + juce::String(vx::characters()[(size_t) i].id); }
     bool moved() const { return mixer.voiceSemis.load() != 0.0f || mixer.voiceTimbre.load() != 0.0f; }
-    int shownVoice() const { return mixer.voiceOn.load() ? current() : 0; }
     void switchOn() { if (moved()) mixer.voiceOn.store(true); }
 
     void capture(bool on)

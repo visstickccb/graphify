@@ -9,6 +9,7 @@ inline const juce::Path& iconPath(const juce::String& id)
 {
     static std::map<juce::String, juce::Path> cache;
     static const std::map<juce::String, const char*> svg {
+        { "home", "M4 11L12 4L20 11V19.5H14.5V14H9.5V19.5H4Z" },
         { "sliders", "M4 7H13M19 7H20M4 17H5M11 17H20M16 4.5A2.5 2.5 0 1 1 16 9.5A2.5 2.5 0 1 1 16 4.5M8 14.5A2.5 2.5 0 1 1 8 19.5A2.5 2.5 0 1 1 8 14.5" },
         { "film", "M5 4H19A2 2 0 0 1 21 6V18A2 2 0 0 1 19 20H5A2 2 0 0 1 3 18V6A2 2 0 0 1 5 4ZM8 4V20M16 4V20M3 9.5H8M3 14.5H8M16 9.5H21M16 14.5H21" },
         { "pad", "M7 6.5H17A5 5 0 0 1 22 11.5V14A3.5 3.5 0 0 1 15.8 16.2L14.8 15H9.2L8.2 16.2A3.5 3.5 0 0 1 2 14V11.5A5 5 0 0 1 7 6.5ZM8 9V13M6 11H10M15.5 12.2V12.3M18 9.8V9.9" },
