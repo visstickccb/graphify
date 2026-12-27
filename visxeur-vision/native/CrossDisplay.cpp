@@ -112,14 +112,14 @@ juce::Image render(const Values& v0, float zoom, float extra)
         silhouette(g, v, zoom, wider, R, inner, outside);
         return i;
     };
-    const auto body = layer(0, true, false), edge = layer(grow, true, two), far = two ? layer(0, false, true) : body;
+    const auto body = layer(0, true, false), edge = layer(grow, true, two), beyond = two ? layer(0, false, true) : body;
 
     // Blend: the colour where the crosshair is, the black outline only around it (never under it, so a
     // see-through crosshair does not show its outline through)
     const auto colour = juce::Colour::fromHSV(v[hue] / 360.0f, v[saturation] / 100.0f, v[brightness] / 100.0f, 1.0f);
     const float mainAlpha = v[opacity] / 100.0f, farAlpha = two ? v[outOpacity] / 100.0f : 0.0f, edgeAlpha = grow > 0 ? v[outlineOpacity] / 100.0f : 0.0f;
     juce::Image out(juce::Image::ARGB, side, side, true, juce::SoftwareImageType());
-    juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly), f(far, juce::Image::BitmapData::readOnly),
+    juce::Image::BitmapData m(body, juce::Image::BitmapData::readOnly), e(edge, juce::Image::BitmapData::readOnly), f(beyond, juce::Image::BitmapData::readOnly),
         o(out, juce::Image::BitmapData::writeOnly);
     for (int y = 0; y < side; ++y)
         for (int x = 0; x < side; ++x)
