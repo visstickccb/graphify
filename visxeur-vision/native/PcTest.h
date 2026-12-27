@@ -174,6 +174,7 @@ juce::String pcSelfTest()
         const bool ok = heard.size() == 6 && all.startsWith(juce::String::fromUTF8("hello, VX Optic|Rust|Profil \"\xc3\xa9\"|2, still there 1, |Rust|Profil \"\xc3\xa9\"|2, hello, |Rust|Profil ")) && quit < 2500;
         say("Discord status", (ok ? "ok " : "FAILED ") + all + ", gone in " + juce::String((int) quit) + " ms");
     }
+    say("Culprit", vv::culpritSelfTest());
     vv::calmBackground(true);  // the workflow looks at a browser's priority meanwhile
     juce::Thread::sleep(3000);
     vv::calmBackground(false);

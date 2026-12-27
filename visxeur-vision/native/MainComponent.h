@@ -11,7 +11,7 @@
 #include "AccountSheet.h"
 #include "Backup.h"
 #include "Clips.h"
-#include "BestCard.h"
+#include "CulpritView.h"
 #include "Killcam.h"
 #include "Live.h"
 #include "Presence.h"
@@ -216,6 +216,7 @@ private:
     struct { juce::String exe, name; std::vector<juce::File> clips; bool making = false; } match;  // the last game played, and what was kept of it
     std::unique_ptr<ui::Killcam> killcam;                     // over the game: the last seconds again, slowed
     std::unique_ptr<ui::BestCard> bestCard;                   // on the screen once the game is closed: its best-of
+    std::unique_ptr<ui::CulpritCard> culpritCard;             // the same: what got in its way
     std::unique_ptr<vv::Presence> discord;                    // the player's Discord profile says what they play, if they want
     juce::String onDiscord;                                   // the game it says
     juce::int64 discordSince = 0, discordSeen = 0;            // when that game began, and was last in front
@@ -288,6 +289,12 @@ private:
     int lives = 0;        // in CS2: the replay of a death does not come once back in the game
     std::unique_ptr<vv::Cs2> cs2;
     vv::Eye eye { recorder };
+    std::unique_ptr<vv::MatchWatch> watch;                    // while a game runs: what gets in its way
+    ui::OneMatch watched;                                     // that game
+    juce::String watchedExe;
+    void watchMatch();
+    void endWatch();
+    void matchOver(ui::OneMatch m);
     bool fpsWanted = false;                       // the FPS test starts as soon as a game fills the screen
     std::shared_ptr<std::atomic<bool>> fpsQuit;   // the test under way (null: none), and how to end it
     juce::String fpsGame;
@@ -348,7 +355,7 @@ private:
     bool knownHere = false;                   // already used on this PC before today's start
     bool barred = false, toldBarred = false;  // no Discord account: only its sign-in page works (gate)
     bool wasOn = false, crossWas = false;     // what to put back once it is there
-    static constexpr const char* kNews = "1.24";  // the last news page; to change when there is something worth showing
+    static constexpr const char* kNews = "1.25";  // the last news page; to change when there is something worth showing
 
     friend struct FluidTest;
     std::unique_ptr<FluidTest> fluid;

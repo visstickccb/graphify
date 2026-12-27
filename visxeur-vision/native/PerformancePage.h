@@ -1,6 +1,7 @@
 #pragma once
 #include "CheckView.h"
 #include "ClipsPage.h"
+#include "CulpritView.h"
 #include "FpsView.h"
 #include "PingView.h"
 #include "TuneView.h"
@@ -59,23 +60,26 @@ struct PerformancePage : juce::Component, private juce::Timer
         addChildComponent(check);  // last: over the rest
         addChildComponent(fps);
         addChildComponent(net);
+        addChildComponent(culprit);
         addChildComponent(tune);
         side.setInterceptsMouseClicks(false, true);
         side.pills.back()->setVisible(false);
         show(pc);
     }
 
-    enum Side { pc, itsCheck, itsFps, itsNet, itsTune };
+    enum Side { pc, itsCheck, itsFps, itsNet, itsCulprit, itsTune };
     void show(int which)
     {
         side.set(which);
         check.setVisible(which == itsCheck);
         fps.setVisible(which == itsFps);
         net.setVisible(which == itsNet);
+        culprit.setVisible(which == itsCulprit);
         tune.setVisible(which == itsTune);
         sub.setText(which == itsCheck ? tx("Ce qui freine tes jeux, et quoi faire.")
                     : which == itsFps ? tx("Tes images par seconde, mesurées avant puis après tes réglages.")
                     : which == itsNet ? tx("Ton ping, et d'où viennent les coupures.")
+                    : which == itsCulprit ? tx("Ce qui a gêné ton jeu pendant ta partie, et quoi faire.")
                     : which == itsTune ? tx("Ta carte un peu plus vite que d'origine.") : tx("Ce qui compte en jeu, dans Windows et ta carte graphique."), juce::dontSendNotification);
     }
 
@@ -271,7 +275,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     {
         auto r = getLocalBounds();
         auto head = r.removeFromTop(58);
-        const int tabs = 5 * 90, seen = side.pills.back()->isVisible() ? tabs : tabs - 90;
+        const int tabs = 6 * 90, seen = side.pills.back()->isVisible() ? tabs : tabs - 90;
         const auto at = head.removeFromRight(seen).withSizeKeepingCentre(seen, 40);
         side.setBounds(at.getX() - 74, at.getY(), 74 + tabs, at.getHeight());  // 74: a Choice's title, empty here
         heading.setBounds(head.removeFromTop(36));
@@ -280,6 +284,7 @@ struct PerformancePage : juce::Component, private juce::Timer
         check.setBounds(r);
         fps.setBounds(r);
         net.setBounds(r);
+        culprit.setBounds(r);
         tune.setBounds(r);
         tiles = r.removeFromTop(86);
         faster.setBounds(tiles.withTrimmedLeft(tiles.getWidth() - 160).withHeight(28).translated(-12, 10));  // in the screen's tile
@@ -311,6 +316,7 @@ struct PerformancePage : juce::Component, private juce::Timer
     CheckView check;
     FpsView fps { props };
     PingView net { props };
+    CulpritView culprit { props };
     TuneView tune;
 
 private:
@@ -320,7 +326,7 @@ private:
     std::array<std::unique_ptr<Switch>, kCalm + 1> win;
     std::array<bool, kCalm + 1> refusedHere {};
     std::array<std::unique_ptr<Switch>, 4> rows;
-    Choice side { {}, { "PC", tx("Bilan"), tx("Test FPS"), tx("Réseau"), "Overclock" }, [this](int i) { show(i); } };
+    Choice side { {}, { "PC", tx("Bilan"), tx("Test FPS"), tx("Réseau"), tx("Coupable"), "Overclock" }, [this](int i) { show(i); } };
     const juce::Array<int> limits { 0, 60, 120, 144, 240 };
     Choice limit { "FPS max", { tx("Non"), "60", "120", "144", "240" }, [this](int i) { setLimit(i); } };
     Switch amd { tx("Mise à l'échelle par la carte") };

@@ -390,6 +390,8 @@ struct Screen : ScreenCopy
     }
 
     enum class Got { fresh, same, lost };
+    LONGLONG shown = 0;  // when the last picture came
+    int stuck = 0;       // ms, the longest wait since the recorder took it
     // The newest picture, if the screen changed since the last call (whatever happened in between is skipped, at no cost)
     Got grab(int fps)
     {
@@ -398,7 +400,13 @@ struct Screen : ScreenCopy
         ComPtr<IDXGIResource> r;
         const auto hr = copy->AcquireNextFrame(0, &info, &r);
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) return Got::same;
-        if (FAILED(hr)) { copy.Reset(); return Got::lost; }
+        if (FAILED(hr)) { copy.Reset(); shown = 0; return Got::lost; }
+        if (const auto p = info.LastPresentTime.QuadPart; p != 0)
+        {
+            static const LONGLONG perMs = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return std::max<LONGLONG>(1, f.QuadPart / 1000); }();
+            if (const auto wait = (p - shown) / perMs; shown != 0 && wait >= 150 && wait <= 3000) stuck = std::max(stuck, (int) wait);  // longer: a loading
+            shown = p;
+        }
         ComPtr<ID3D11Texture2D> t;
         const bool fresh = info.LastPresentTime.QuadPart != 0 && SUCCEEDED(r.As(&t)) && ((soft ? last != nullptr : processor != nullptr) || prepare(fps));
         if (fresh) context->CopyResource(last.Get(), t.Get());
@@ -596,6 +604,7 @@ struct Recorder::Impl
     std::thread worker;
     std::atomic<bool> quit { false }, paused { false }, running { false }, saving[2] { false, false }, measuring { false }, strong { false };
     std::atomic<int> measured { -1 };  // for Eye: middle << 8 | bright, -1 once it is taken
+    std::atomic<int> frozen { 0 };     // for froze()
     mutable std::mutex lock;  // everything below
     ClipBuffer buffer;
     juce::String device, encoder, error;
@@ -659,7 +668,7 @@ struct Recorder::Impl
                 if (timer != nullptr && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 200);
                 else Sleep((DWORD) (wait / 10000));
             }
-            if (paused) { wasPaused = true; Sleep(100); next = now(); continue; }
+            if (paused) { wasPaused = true; screen.shown = 0; Sleep(100); next = now(); continue; }
             if (wasPaused)
             {
                 wasPaused = false;
@@ -669,6 +678,7 @@ struct Recorder::Impl
                 buffer.clear();
             }
             const auto got = screen.grab(fps);
+            if (const int s = std::exchange(screen.stuck, 0); s > frozen) frozen = s;
             if (got == Screen::Got::lost)
             {
                 Sleep(200);
@@ -741,6 +751,7 @@ void Recorder::stop()
 bool Recorder::isRunning() const { return impl->running; }
 void Recorder::setPaused(bool p) { impl->paused = p; }
 bool Recorder::heard() { return impl->strong.exchange(false); }
+int Recorder::froze() { return impl->frozen.exchange(0); }
 juce::String Recorder::device() const { return impl->device; }
 juce::String Recorder::encoder() const { const std::lock_guard<std::mutex> l(impl->lock); return impl->encoder; }
 juce::String Recorder::error() const { const std::lock_guard<std::mutex> l(impl->lock); return impl->error; }
@@ -1924,6 +1935,7 @@ void Recorder::stop() { impl->running = false; }
 bool Recorder::isRunning() const { return impl->running; }
 void Recorder::setPaused(bool) {}
 bool Recorder::heard() { const juce::File f(juce::SystemStats::getEnvironmentVariable("VXOPTIC_SHOUT", "/none")); return f.exists() && f.deleteFile(); }
+int Recorder::froze() { return 0; }
 juce::String Recorder::device() const { return impl->device; }
 juce::String Recorder::encoder() const { return impl->running ? "NVIDIA H.264 Encoder MFT" : ""; }
 juce::String Recorder::error() const { return {}; }

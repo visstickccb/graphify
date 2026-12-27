@@ -30,6 +30,7 @@ public:
     juce::String encoder() const;  // name of the video chip's encoder, "" until it runs
     juce::String error() const;    // why it stopped by itself
     bool heard();                  // something strong since the last call (ClipSettings::ear)
+    int froze();                   // ms, the longest wait for a new picture since the last call, 0 when none was felt
 
     // Writes the clip on a background thread; done(true / false) comes back on the message thread
     void save(const juce::File& mp4, std::function<void(bool)> done, int last = 0);  // last: that many seconds only

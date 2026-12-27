@@ -481,12 +481,12 @@ bool setWindowsOption(int i, bool on, juce::String& before)
 bool pipeThere(const juce::String& name) { return WaitNamedPipeW(("\\\\.\\pipe\\" + name).toWideCharPointer(), 50) != 0; }
 int processId() { return (int) GetCurrentProcessId(); }
 
-void calmBackground(bool on)
+void calmBackground(bool heavyOnes, const juce::StringArray& more)
 {
     static std::vector<HANDLE> calmed;  // kept open: a number could belong to another program by then
     for (auto h : calmed) { SetPriorityClass(h, NORMAL_PRIORITY_CLASS); CloseHandle(h); }
     calmed.clear();
-    if (!on) return;
+    if (!heavyOnes && more.isEmpty()) return;
     static const juce::StringArray heavy { "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe",
                                            "eadesktop.exe", "upc.exe", "battle.net.exe", "onedrive.exe" };
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -495,7 +495,7 @@ void calmBackground(bool on)
     e.dwSize = sizeof(e);
     for (BOOL ok = Process32FirstW(snap, &e); ok; ok = Process32NextW(snap, &e))
     {
-        if (!heavy.contains(juce::String(e.szExeFile), true)) continue;
+        if (const juce::String name(e.szExeFile); !(heavyOnes && heavy.contains(name, true)) && !more.contains(name, true)) continue;
         HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
         if (h == nullptr) continue;
         // One that chose its own priority keeps it
@@ -808,7 +808,7 @@ bool saveMode(const juce::String&) { return true; }
 static bool fakeOptions[5] { true, false, false, false, false };
 bool windowsOption(int i) { return fakeOptions[i]; }
 bool setWindowsOption(int i, bool on, juce::String&) { fakeOptions[i] = on; return true; }
-void calmBackground(bool) {}
+void calmBackground(bool, const juce::StringArray&) {}
 bool pipeThere(const juce::String& name) { return juce::File("/tmp/" + name + "_in").exists(); }
 int processId() { return 1; }
 void pcLoad(int& cpu, int& ram) { cpu = 23; ram = 61; }

@@ -78,7 +78,7 @@ bool windowsOption(int i);
 // before: what it replaced, kept by the caller and given back when switching off ("" = unknown: Windows' own default)
 bool setWindowsOption(int i, bool on, juce::String& before);
 // The browsers and launchers left open give way to the game while it is on, then go back to normal. Never a game, a voice chat nor a recorder
-void calmBackground(bool on);
+void calmBackground(bool heavy, const juce::StringArray& more = {});
 // A named pipe someone is listening on; and this program's number (Presence.h)
 bool pipeThere(const juce::String& name);
 int processId();

@@ -5,6 +5,7 @@
 #include "SightPage.h"
 #include "PointerPage.h"
 #include "CrossPage.h"
+#include "CulpritView.h"
 #include "Skins.h"
 
 namespace ui
@@ -12,7 +13,7 @@ namespace ui
 // Once after an update: what is new, shown moving rather than told
 struct NewsPage : juce::Component
 {
-    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best, again, kills };
+    enum Art { vision, test, wheel, reel, live, update, potato, fps, pointer, look, strength_, forum, week, themes, help, cross, code, screen, finder, net, rated, perGame, word, best, again, kills, culprit };
     struct Item { Art art; juce::String title, line, button; std::function<void()> go; };
     static constexpr int kArts = 4;  // at most
 
@@ -430,6 +431,20 @@ private:
                 drawIcon(g, "cross", line.withSizeKeepingCentre(18.0f, 18.0f), text.withAlpha(in), 1.8f);
             }
             badge(g, { a.getCentreX(), r.getBottom() - 20.0f }, "3 kills" + tx(" : clip sauvé"), cyan, ease((t - 2.4) / 0.25) * out);
+        }
+        else if (i == culprit)  // the match goes by, then the one who was in its way
+        {
+            vv::MatchLine m;
+            m.line.assign(vv::kSlices, -1);
+            const float seen = ease((t - 0.2) / 1.9);
+            for (int k = 0; k < vv::kSlices; ++k) if (((k >= 30 && k < 38) || (k >= 62 && k < 66)) && (float) k < seen * (float) vv::kSlices) m.line[(size_t) k] = 0;
+            const auto r = a.withSizeKeepingCentre(a.getWidth() - 56.0f, 46.0f).translated(0.0f, -20.0f);
+            {
+                juce::Graphics::ScopedSaveState s(g);
+                g.reduceClipRegion(r.withWidth(r.getWidth() * seen * out).getSmallestIntegerContainer());
+                drawMatch(g, r, m);
+            }
+            badge(g, { a.getCentreX(), r.getBottom() + 34.0f }, juce::String::fromUTF8("Google Chrome  ·  38 %"), ui::hot, ease((t - 2.2) / 0.25) * out);
         }
         else if (i == word)  // a word said three times, then it does the job
         {

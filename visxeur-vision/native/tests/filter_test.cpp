@@ -19,6 +19,7 @@
 #include "Overclock.h"
 #include "Ping.h"
 #include "Checkup.h"
+#include "Culprit.h"
 #include "Montage.h"
 #include "../../../banana-mixer/native/Match.h"
 #include <memory>
@@ -36,6 +37,35 @@ int main()
     for (int c = 0; c < 3; ++c)
         for (int i = 0; i < 256; ++i) assert(std::abs(r0[c][i] - i / 255.0f) < 1e-4f);
     assert(isIdentity(matrix(defaults())));
+
+    // The culprit: who took what from the game, and when
+    {
+        auto match = [](int length, auto&& at) { MatchLog l; for (int i = 0; i < length; ++i) { Second s; s.cpu = 60; s.ram = 50; s.speed = 110; s.others = { { "chrome.exe", 4, 1, 900 }, { "discord.exe", 2, 0, 300 } }; if (i % 2 == 0) { s.box = 2; s.net = 14; } at(i, s); l.add(s); } return l.finish(); };
+        assert(match(600, [](int, Second&) {}).culprits.empty());                                   // a quiet match accuses nobody
+        assert(match(600, [](int, Second& s) { s.others[0].cpu = 30; }).culprits.empty());          // nor does a program that had room
+        auto m = match(960, [](int i, Second& s) { if (i >= 480 && i < 560) { s.cpu = 97; s.others[0].cpu = i == 500 ? 41.0f : 25.0f; } if (i == 520) s.frozen = 400; });
+        assert(m.seconds == 960 && m.freezes == 1 && m.culprits.size() == 1 && m.culprits[0].name == "chrome.exe" && m.culprits[0].seconds == 80 && m.culprits[0].worst == 41.0f && m.culprits[0].freezes == 1);
+        assert(m.line[47] == -1 && m.line[48] == 0 && m.line[55] == 0 && m.line[56] == -1);
+        m = match(600, [](int i, Second& s) { if (i < 29) { s.cpu = 100; s.others[0].cpu = 50; s.frozen = 900; } });
+        assert(m.culprits.empty() && m.freezes == 0);                                                // the loading does not count
+        m = match(600, [](int i, Second& s) { if (i == 300) s.others = { { "msmpeng.exe", 22, 80, 200 } }; if (i == 301) s.frozen = 250; });
+        assert(m.culprits.size() == 1 && m.culprits[0].name == "msmpeng.exe" && m.culprits[0].freezes == 1);  // seen in the second before the picture came back
+        m = match(600, [](int i, Second& s) { if (i == 300) s.net = -1; });
+        assert(m.culprits.empty());                                                                  // one question lost on the way
+        m = match(600, [](int i, Second& s) { if (i >= 300 && i < 312 && i % 2 == 0) s.net = -1; });
+        assert(m.culprits.size() == 1 && m.culprits[0].what == Blame::internet && m.culprits[0].worst == 0 && m.culprits[0].seconds == 12);
+        m = match(600, [](int i, Second& s) { if (i >= 300 && i < 312 && i % 2 == 0) s.net = 160, s.box = 140; });
+        assert(m.culprits.size() == 1 && m.culprits[0].what == Blame::box && m.culprits[0].worst == 160);
+        assert(match(600, [](int, Second& s) { s.box = s.net = -1; }).culprits.empty());              // a network that never answers
+        m = match(600, [](int i, Second& s) { if (i > 200) s.ram = 97; if (i > 300) { s.speed = 55; s.battery = true; } });
+        assert(m.culprits.size() == 2 && m.culprits[0].what == Blame::battery && m.culprits[0].worst == 55 && m.culprits[1].what == Blame::memory && m.culprits[1].name == "chrome.exe");
+        m = match(20, [](int, Second& s) { s.frozen = 300; });
+        assert(m.culprits.empty() && (int) m.line.size() == kSlices);
+        MatchLog none;
+        assert(none.finish().seconds == 0);
+        assert(remedyFor("Chrome.exe") == Remedy::calm && remedyFor("MsMpEng.exe") == Remedy::antivirus && remedyFor("svchost.exe") == Remedy::windows && remedyFor("System") == Remedy::windows
+               && remedyFor("BEService.exe") == Remedy::cheat && remedyFor("Discord.exe") == Remedy::voice && remedyFor("VX Optic.exe") == Remedy::ours && remedyFor("TiWorker.exe") == Remedy::update);
+    }
 
     // Overclocking: only the clocks the card lets change, never under the factory setting nor over its own limits
     {

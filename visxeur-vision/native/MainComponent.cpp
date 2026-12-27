@@ -808,6 +808,7 @@ MainComponent::MainComponent()
     performancePage = std::make_unique<ui::PerformancePage>(*props);
     performancePage->fps.onTest = [this] { askFps(); };
     performancePage->check.onPost = [this](const juce::Image& img) { savePicture(img, tx("Bilan du PC")); };
+    performancePage->culprit.onPost = [this](const juce::Image& img) { savePicture(img, tx("Le coupable")); };
     performancePage->fps.onPost = [this](const juce::Image& img) { savePicture(img, "Test FPS"); };
     performancePage->tune.onAsk = [this](const juce::String& what, std::function<void(bool)> answer)
     {
@@ -920,7 +921,6 @@ MainComponent::MainComponent()
     if (!props->getBoolValue("wheelKey") && !macrosPage->uses(vv::vkOf(juce::KeyPress::F9Key))
         && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [](auto& k) { return k.second.containsIgnoreCase("F9"); })) keysPage->keys["wheel"] = "F9";
     props->setValue("wheelKey", true);
-    readKeys();
     if (ui::code)
     {
         rain = std::make_unique<ui::Rain>();
@@ -957,6 +957,7 @@ MainComponent::MainComponent()
     addChildComponent(*cross);
     for (auto& [id, key] : cross->takeKeys())  // the ones it had of its own, unless one here has that key
         if (keysPage->keys.count(id) == 0 && std::none_of(keysPage->keys.begin(), keysPage->keys.end(), [k = key](auto& o) { return o.second == k; })) keysPage->keys[id] = key;
+    readKeys();
     static const juce::StringArray kept { "custom", "profiles", "selected", "games", "hotkeys", "wheel", "wheelKey", "bubbles", "sounds", "scaling", "vision", "visionForce", "backdrop", "shown", "blind", "strength", "pointerLook", "onDiscord" };
     auto keep = [](const juce::String& k) { return kept.contains(k) || k.startsWith("macros") || (k.startsWith("clip") && k != "clipScreen"); };  // not what belongs to this PC: screens, files, driver
     backup = std::make_unique<vx::Backup>(*account, "optic", std::vector<vx::Backup::Source> { { props.get(), keep }, { &cross->settings(), keep } });
@@ -1448,10 +1449,10 @@ void MainComponent::openNews(bool newcomer)
     const auto& wheelKey = keysPage->keys["wheel"];
     news = std::make_unique<ui::NewsPage>(newcomer ? tx("Bienvenue dans VX Optic") : tx("Du nouveau dans VX Optic"), newcomer ? tx("Quatre choses à essayer pour commencer.") : tx("Voilà ce que tu peux faire maintenant."),
         !newcomer ? std::vector<ui::NewsPage::Item> {
+            { ui::NewsPage::culprit, tx("Ton jeu lague ? Voilà le coupable"), tx("Après chaque partie, VX Optic te dit quel programme ou quelle coupure a gêné ton jeu, et quoi faire."), tx("Voir la page"), [this] { selectTab(4); performancePage->show(ui::PerformancePage::itsCulprit); } },
             { ui::NewsPage::kills, tx("CS2 : 3 kills, clip gardé"), tx("CS2 prévient VX Optic, par la voie officielle de Valve : tes gros rounds se gardent tout seuls, et ta mort passe en killcam."), tx("Voir mes jeux"), [this] { selectTab(10); } },
             { ui::NewsPage::again, "Killcam", tx("Tu meurs ? Appuie sur F11 : tes dernières secondes repassent au ralenti, par-dessus le jeu."), tx("Voir mes clips"), [this] { selectTab(6); } },
-            { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } },
-            { ui::NewsPage::cross, tx("24 réticules tout prêts"), tx("Le robot, la fleur, le point… Un clic, et il est sur ton écran. Tes codes Valorant sont repris en entier."), tx("Ouvrir la galerie"), [this] { selectTab(5); cross->openGallery(); } } }
+            { ui::NewsPage::best, tx("Le best-of de ta partie"), tx("Garde au moins 2 clips en jouant. Tu fermes le jeu : la vidéo se monte toute seule, sur le rythme, prête pour TikTok."), tx("Voir mes clips"), [this] { selectTab(6); } } }
         : std::vector<ui::NewsPage::Item> {
             { ui::NewsPage::vision, tx("Vision auto"), tx("Le filtre suit la lumière du jeu : il s'ouvre dans le noir et se retire en plein jour."), tx("Activer"), [this] { selectTab(0); setVision(true); if (!active) setActive(true); } },
             { ui::NewsPage::test, tx("Test de vision"), tx("Trouve les silhouettes cachées pendant une minute. La force se règle pour tes yeux."), tx("Faire le test"), [this] { selectTab(0); openSight(); } },
@@ -1764,7 +1765,7 @@ void MainComponent::updateRecorder()
         if (props->getBoolValue(id + "KeyGiven", false)) continue;
         props->setValue(id + "KeyGiven", true);
         const bool taken = std::any_of(keysPage->keys.begin(), keysPage->keys.end(), [&first = first](auto& k) { return k.second == first; });
-        if (!taken && keysPage->keys.count(id) == 0) { keysPage->keys[id] = first; save(); }
+        if (!taken && keysPage->keys.count(id) == 0) { keysPage->keys[id] = first; keysPage->onChange(); }
     }
     const auto screen = p.screen();
     if (!recorder.isRunning() && recording.seconds > 0 && recorderFailed.isEmpty())
@@ -2023,7 +2024,7 @@ void MainComponent::bestOfMatch()
             juce::MessageManager::callAsync([self, made, game, n, picture = vv::videoThumbnail(made)]
             {
                 if (self == nullptr || self->playing.isNotEmpty()) return;
-                self->bestCard = std::make_unique<ui::BestCard>(made, picture, game, n);
+                self->bestCard = std::make_unique<ui::BestCard>(made, picture, game, n, self->culpritCard != nullptr ? self->culpritCard->getHeight() + 10 : 0);
                 self->bestCard->onLeave = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->bestCard = nullptr; }); };
                 vv::savedSound();
             });
@@ -3121,6 +3122,7 @@ void MainComponent::find()
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });
     add(tx("La même sensi dans tous tes jeux"), tx("Jeux"), tx("sensibilité souris convertir rust valorant cs2 apex fortnite visée"), "cross", [this] { selectTab(10); });
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
+    add(tx("Le coupable"), "Performance", tx("lag gel saccade ralentit programme qui fait ramer mon jeu"), "search", side(P::itsCulprit));
     add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));
     if (account->team()) add("Overclock", "Performance", tx("carte graphique MHz nvidia amd"), "flame", side(P::itsTune));
     for (auto& o : vv::windowsOptions) add(tx(o.label), "Performance", tx(o.detail), "gauge", side(P::pc));
@@ -3303,11 +3305,13 @@ void MainComponent::seeGame()
             if (match.exe != playingExe) match = { playingExe, playing, {}, match.making };
             if (match.making) clipsPage->dropped = true;  // the PC is for the game: once more when it ends
             bestCard = nullptr;
+            culpritCard = nullptr;
         }
-        vv::calmBackground(playing.isNotEmpty() && props->getBoolValue("calm"));
+        vv::calmBackground(playing.isNotEmpty() && props->getBoolValue("calm"), playing.isNotEmpty() ? performancePage->culprit.calmed() : juce::StringArray());
     }
     if (fpsQuit != nullptr && playing != fpsGame) stopFps(tx("Test arrêté : le jeu n'était plus en plein écran."));
     else if (fpsWanted && playing.isNotEmpty()) startFps();
+    watchMatch();
     const auto t = juce::Time::getMillisecondCounterHiRes();
     const double since = std::exchange(looked, t);
     if (playing.isEmpty()) return bestOfMatch();
@@ -3325,6 +3329,52 @@ void MainComponent::seeGame()
         props->setValue("played", juce::JSON::toString(juce::var(days), true));
     }
     if (!met.contains(playing) && games.count(vv::gameKey(playingExe)) == 0) offered = { playing, playingExe };
+}
+
+// Every 3 s: from the start of a game until it is closed for good (not Alt + Tab), what gets in its way is noted
+void MainComponent::watchMatch()
+{
+    const bool wanted = !barred && props->getBoolValue("culprit", true);
+    if (watch != nullptr && (!wanted || (playing.isNotEmpty() ? playingExe != watchedExe : !vv::runningPrograms().contains(watchedExe)))) endWatch();
+    if (watch == nullptr && wanted && playing.isNotEmpty())
+    {
+        watch = std::make_unique<vv::MatchWatch>(playingExe.toStdString(), recorder);
+        watched = {};
+        watched.game = playing;
+        watched.when = juce::Time::currentTimeMillis();
+        watchedExe = playingExe;
+    }
+    if (watch != nullptr) watch->rest(playing.isEmpty());
+}
+
+void MainComponent::endWatch()
+{
+    watched.is = std::exchange(watch, nullptr)->finish();
+    if (watched.is.seconds < 180) return;  // too short to say anything of it
+    juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this), m = std::move(watched)]() mutable
+    {
+        for (auto& c : m.is.culprits) m.titles.add(c.name.empty() ? juce::String() : ui::titleOf(c.name, vv::programTitle(c.name)));  // read in the files of those programs
+        juce::MessageManager::callAsync([self, m = std::move(m)]() mutable { if (self != nullptr) self->matchOver(std::move(m)); });
+    });
+}
+
+void MainComponent::matchOver(ui::OneMatch m)
+{
+    performancePage->culprit.add(m);
+    if (m.is.culprits.empty() || playing.isNotEmpty() || vv::weight(m.is.culprits[0]) < 15.0f) return;
+    // The same one is not told at each match: once a week
+    const auto& c = m.is.culprits[0];
+    const auto key = "told " + juce::String((int) c.what) + (c.what == vv::Blame::program ? juce::String::fromUTF8(c.name.c_str()) : juce::String());
+    const auto today = juce::Time::currentTimeMillis() / 86400000;
+    auto told = juce::JSON::parse(props->getValue("culpritTold"));
+    if (!told.isObject()) told = juce::var(new juce::DynamicObject());
+    if (today - (juce::int64) told.getProperty(key, 0) < 7) return;
+    told.getDynamicObject()->setProperty(key, today);
+    props->setValue("culpritTold", juce::JSON::toString(told, true));
+    culpritCard = std::make_unique<ui::CulpritCard>(m);
+    const juce::Component::SafePointer<MainComponent> self(this);
+    culpritCard->onSee = [self] { if (self == nullptr) return; self->showWindow(); self->selectTab(4); self->performancePage->show(ui::PerformancePage::itsCulprit); };
+    culpritCard->onLeave = [self] { juce::MessageManager::callAsync([self] { if (self != nullptr) self->culpritCard = nullptr; }); };
 }
 
 int MainComponent::playedMinutes() const

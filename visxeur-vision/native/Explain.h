@@ -30,7 +30,7 @@ inline const Explained& explained(int tab)
           { "Choisis ton écran.", "Clique sur une résolution : 4/3, 16/10, 16/9…", "Confirme. Sans réponse, tout revient comme avant." },
           "« Revenir à la normale » remet ton écran comme au départ." },
         { 4, "Performance", "Règle Windows et ta carte graphique pour gagner en fluidité.",
-          { "Dans « Bilan », regarde ce qui freine ton PC.", "Dans « PC », clique sur « Tout optimiser ».", "Lance un « Test FPS » avant et après : tu vois ce que tu as vraiment gagné." },
+          { "Dans « Bilan », regarde ce qui freine ton PC. Après une partie, « Coupable » dit ce qui a gêné ton jeu.", "Dans « PC », clique sur « Tout optimiser ».", "Lance un « Test FPS » avant et après : tu vois ce que tu as vraiment gagné." },
           "Tout s'annule d'un clic : « Tout remettre comme avant »." },
         { 7, "Macros", "Une touche en envoie plusieurs autres à ta place.",
           { "Clique sur « Nouvelle macro ».", "Choisis ta touche, puis celles qu'elle doit envoyer.", "Règle combien de fois, et à quelle vitesse. Échap arrête tout." },
