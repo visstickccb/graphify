@@ -72,11 +72,11 @@ async function vxVoix(env, request, url) {
     '<div class="suite" id="suite" hidden><button type="button" id="video">' + x.video + '</button><button type="button" id="son">' + x.son + '</button><button type="button" id="refaire">' + x.refaire + "</button></div></div></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#audio">' + x.prendre + "</a></section>" +
     '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p></section>" + vxAutres(en, "voix") + "</main>" +
-    "<script>(" + vxVoixPage + ")(" + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, court: VX_COURT, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
+    "<script>(" + vxVoixPage + ")(" + vxPrise + "," + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, court: VX_COURT, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") + "; media-src blob:" }) });
 }
 
-function vxVoixPage(R) {
+function vxVoixPage(prise, R) {
   "use strict";
   const un = s => document.querySelector(s), X = R.dit, MAX = 6, NOIR = "#0e0f12", CARTE = "#17191e", calme = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dessins = R.voix.map(v => new Path2D(v[4])), boutons = [...document.querySelectorAll(".voix button")];
@@ -179,22 +179,17 @@ function vxVoixPage(R) {
   async function parler() {
     if (micro) return micro.finir();
     dire(); charger().catch(() => {}); son();
-    if (!navigator.mediaDevices || !window.MediaRecorder) return dire(X.sans, 1);
+    if (!navigator.mediaDevices) return dire(X.sans, 1);
     sortie("play-and-record"); un("#parler").disabled = true;  // le temps que le navigateur demande l'accord
     let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch (e) { return dire(e.name === "NotAllowedError" ? X.refus : X.sans, 1); } finally { un("#parler").disabled = false; }
-    const mag = new MediaRecorder(flux), bouts = [], ecoute = c.createAnalyser(), source = c.createMediaStreamSource(flux), d = new Float32Array(1024), t0 = c.currentTime, l = [];
+    const ecoute = c.createAnalyser(), source = c.createMediaStreamSource(flux), d = new Float32Array(1024), t0 = c.currentTime, l = [];
     ecoute.fftSize = 1024; source.connect(ecoute);
     un("#parler span").textContent = X.arreter; un("#parler").classList.add("rouge"); un("#ouvrir").hidden = true; dire(X.vas);
-    micro = { l, finir: () => { clearTimeout(micro.minute); if (mag.state !== "inactive") mag.stop(); }, minute: setTimeout(() => micro.finir(), MAX * 1000),
+    micro = { l, finir: prise(c, flux, MAX, b => {
+      source.disconnect(); micro = null; un("#parler span").textContent = X.parler; un("#parler").classList.remove("rouge"); un("#ouvrir").hidden = false; dire(X.prepare); pret(b);
+    }),
       mesurer: () => { const t = c.currentTime - t0; ecoute.getFloatTimeDomainData(d); let h = 0; for (const s of d) h = Math.max(h, Math.abs(s)); for (let k = l.length; k <= Math.floor(t * 30); k++) l.push(Math.min(1, h * 1.6)); un("#parler").style.setProperty("--fait", Math.min(1, t / MAX)); return t; } };
-    mag.ondataavailable = e => { if (e.data.size) bouts.push(e.data); };
-    mag.onstop = async () => {
-      flux.getTracks().forEach(p => p.stop()); source.disconnect(); micro = null;
-      un("#parler span").textContent = X.parler; un("#parler").classList.remove("rouge"); un("#ouvrir").hidden = false; dire(X.prepare);
-      let b = null; try { b = await c.decodeAudioData(await new Blob(bouts, { type: mag.mimeType }).arrayBuffer()); } catch (e) { /* trop court pour être lu : comme un silence */ }
-      pret(b);
-    };
-    mag.start(); montrer(0, l);
+    montrer(0, l);
   }
   un("#parler").onclick = parler;
   un("#fichier").onchange = async e => {
