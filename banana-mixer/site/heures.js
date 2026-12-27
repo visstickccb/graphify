@@ -160,17 +160,18 @@ function vxHeuresJeu(calcul, R) {
   // ---- Le son, fabriqué ici : une basse, un rythme, un coup à chaque scène
   let c = null, sortie = null, muet = false;
   const contexte = () => { c = c || new (window.AudioContext || window.webkitAudioContext)(); if (c.state === "suspended") c.resume(); return c; };
-  function bande(vers, depuis, zero) {
+  function bande(fin, depuis, zero) {
+    const vers = c.createGain(), doux = c.createWaveShaper(); vers.gain.value = .5; doux.oversample = "2x"; doux.curve = Float32Array.from({ length: 2049 }, (_, i) => .95 * Math.tanh(7 * (i / 1024 - 1))); vers.connect(doux).connect(fin); // au volume des autres TikTok, les pointes arrondies
     const souffle = c.createBuffer(1, c.sampleRate / 2, c.sampleRate), d = souffle.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const note = (t, f, duree, fort, type, f2) => { if (t < depuis) return; const o = c.createOscillator(), g = c.createGain(), a = zero + t - depuis; o.type = type || "sine"; o.frequency.setValueAtTime(f, a); if (f2) o.frequency.exponentialRampToValueAtTime(f2, a + duree * .6); g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(fort, a + .006); g.gain.exponentialRampToValueAtTime(.0008, a + duree); o.connect(g).connect(vers); o.start(a); o.stop(a + duree + .02); };
     const bruit = (t, duree, fort, hz) => { if (t < depuis) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), a = zero + t - depuis; s.buffer = souffle; f.type = "highpass"; f.frequency.value = hz; g.gain.setValueAtTime(fort, a); g.gain.exponentialRampToValueAtTime(.0008, a + duree); s.connect(f).connect(g).connect(vers); s.start(a, 0, duree); };
-    const b = 60 / 112; for (let k = 0; k * b < T[6] + 2; k++) { const t = k * b, f = [49, 49, 58.27, 65.41][(k >> 2) % 4]; note(t, 130, .24, .5, "sine", 48); if (k % 2) bruit(t, .13, .16, 1400); bruit(t + b / 2, .04, .09, 6500); note(t, f * 2, .2, .1, "sawtooth"); note(t + b * .75, f * 3, .16, .07, "sawtooth"); }
-    for (const t of T.slice(1)) { note(t, 95, .7, .7, "sine", 34); bruit(t, .3, .22, 500); }
+    const b = 60 / 112; for (let k = 0; k * b < T[6] + 2; k++) { const t = k * b, f = [49, 49, 58.27, 65.41][(k >> 2) % 4], tierce = (k >> 2) % 4 === 2 ? 4 : 3; note(t, 190, .2, .34, "sine", 52); if (k % 4 === 0) [0, 7, 12 + tierce].forEach(m => note(t, f * 4 * 2 ** (m / 12), b * 5.5, .1, "sawtooth")); if (k % 2) bruit(t, .13, .2, 1400); bruit(t + b / 2, .04, .12, 6500); note(t, f * 2, .2, .12, "sawtooth"); note(t + b * .75, f * 3, .16, .09, "sawtooth"); [0, 7, 12, 12 + tierce].forEach((m, i) => note(t + i * b / 4, f * 8 * 2 ** (m / 12), .16, .13, "triangle")); } // l'arpège : un téléphone ne joue pas les graves
+    for (const t of T.slice(1)) { note(t, 150, .5, .4, "sine", 40); bruit(t, .3, .26, 500); }
     for (let i = 0; i < 26; i++) for (const s of [0, 1, 2, 3]) note(T[s] + .15 + i / 26 * 1.7, 500 + i * 22, .05, .035, "square");
     [523, 659, 784, 1047].forEach((f, i) => note(T[6] + 2.2 + i * .07, f, 1.6, .12, "triangle"));
   }
   const taire = () => { if (sortie) { sortie.disconnect(); sortie = null; } };
-  function sonner(depuis, vers) { taire(); sortie = c.createGain(); sortie.gain.value = muet && !vers ? 0 : .8; const fort = c.createDynamicsCompressor(); fort.threshold.value = -30; fort.ratio.value = 5; sortie.connect(fort).connect(c.destination); if (vers) fort.connect(vers); bande(sortie, depuis, c.currentTime + .06); }
+  function sonner(depuis, vers) { taire(); sortie = c.createGain(); sortie.gain.value = muet && !vers ? 0 : .9; sortie.connect(c.destination); if (vers) sortie.connect(vers); bande(sortie, depuis, c.currentTime + .06); }
 
   // ---- La story : elle avance seule, on touche à droite pour passer, à gauche pour revenir
   const scene = un("#scene"), suite = un("#suite"), barres = un(".barres"); let t0 = 0, joue = false, enreg = null, jet = 0;
@@ -196,7 +197,7 @@ function vxHeuresJeu(calcul, R) {
   un("#apres").onclick = () => { if (enreg || !joue) return; const i = ouEst(maintenant()); aller(i < 6 ? T[i + 1] : FIN - .05); };
   un("#avant").onclick = () => { if (enreg) return; const t = Math.min(FIN, maintenant()), i = ouEst(t); aller(t - T[i] > 1.2 || !i ? T[i] : T[i - 1]); };
   un("#fermer").onclick = un("#encore").onclick = fermer; un("#revoir").onclick = () => { if (!enreg) { contexte(); aller(0); } };
-  un("#son").onclick = () => { muet = !muet; un("#son").setAttribute("aria-pressed", String(!muet)); if (sortie && !enreg) sortie.gain.value = muet ? 0 : .8; };
+  un("#son").onclick = () => { muet = !muet; un("#son").setAttribute("aria-pressed", String(!muet)); if (sortie && !enreg) sortie.gain.value = muet ? 0 : .9; };
   addEventListener("keydown", e => { if (!scene.classList.contains("ouverte") || e.target.id === "h") return; if (e.key === "Escape") fermer(); if (e.key === "ArrowRight") un("#apres").click(); if (e.key === "ArrowLeft") un("#avant").click(); });
 
   // ---- La vidéo et l'image à poster, le lien qui défie un pote
