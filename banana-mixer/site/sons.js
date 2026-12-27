@@ -45,8 +45,8 @@ const VX_SONS = [
 ];
 
 const VX_SONS_DIT = {
-  titre: ["Soundboard en ligne : 36 sons à lancer, sans rien installer · Visxeur", "Online soundboard: 36 sounds to play, nothing to install · Visxeur"],
-  resume: ["Corne de stade, trombone triste, « skill issue »… Appuie, ça part. Enregistre les tiens, ou piège un pote : l'écran devient noir et le son part tout seul.", "Stadium horn, sad trombone, “skill issue”… Press and it plays. Record your own, or prank a friend: the screen goes black and the sound plays by itself."],
+  titre: ["Soundboard en ligne : 36 sons à lancer ou à mettre sur Discord · Visxeur", "Online soundboard: 36 sounds to play or add to Discord · Visxeur"],
+  resume: ["Corne de stade, trombone triste, « skill issue »… Appuie, ça part. Mets-les sur ton serveur Discord, enregistre les tiens, ou piège un pote : l'écran devient noir et le son part tout seul.", "Stadium horn, sad trombone, “skill issue”… Press and it plays. Put them on your Discord server, record your own, or prank a friend: the screen goes black and the sound plays by itself."],
   apercu: ["Soundboard : 36 sons", "Soundboard: 36 sounds"], recuApercu: ["Un pote t'a envoyé un son", "A friend sent you a sound"], recuResume: ["Monte le volume, puis ouvre.", "Turn the volume up, then open."],
   langue: ["English", "Français"], voix: ["Changeur de voix", "Voice changer"], telecharger: ["Télécharger", "Download"],
   h1: ["Appuie. Ça part.", "Press. It plays."], intro: ["36 sons, et les tiens.", "36 sounds, plus your own."],
