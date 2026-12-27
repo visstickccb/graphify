@@ -1332,6 +1332,10 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.equal(pages.length, 38);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
+  // Un lien piégé ne doit jamais devenir du code : chaque page, chaque réglage de son adresse
+  const piege = "a\"'></title></script><svg onload=1>", noms = new Set([...code.matchAll(/(?:\bq|searchParams)\.(?:get|has)\("(\w+)"\)|\b(?:lit|nb)\("(\w+)"/g)].map(m => m[1] || m[2]));
+  assert.ok(noms.size > 15, "réglages trouvés : " + [...noms]);
+  for (const p of [...pages, "/visxeur/reticule.png", "/visxeur/wipe.ics", "/visxeur/base", "/visxeur"]) for (const suite of [[...noms].map(n => n + "=" + encodeURIComponent(piege)).join("&"), ...[...noms].map(n => n + "=" + encodeURIComponent(piege))]) assert.ok(!/<svg onload|<\/script><svg/i.test((await lire(p + "?" + suite))[1]), p + "?" + suite);
 }
 const pan2 = await mod.vxPanel(env);
 assert.ok(pan2.comptes.every(c => "email" in c && "rang" in c && "manuel" in c));

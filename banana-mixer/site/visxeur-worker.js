@@ -879,7 +879,7 @@ const VX_DL_OUTILS = {
     [["sensi", "sens"], ["Sensibilité", "Sensitivity"], ["La même dans tous tes jeux, et un test de visée.", "The same in every game, and an aim test."]],
     [["bestof", "montage"], ["Best-of", "Montage"], ["Dépose tes clips, la vidéo se monte toute seule.", "Drop your clips, the video edits itself."]],
     [["defi", "challenge"], ["Défi du jour", "Daily challenge"], ["Quelqu'un te vise. Survis à 5 nuits.", "Someone’s aiming at you. Survive 5 nights."]],
-    [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/duo, /raid, /base, /wipe et /duel dans tous tes serveurs.", "/duo, /raid, /base, /wipe and /duel in all your servers."]],
+    [["bot", "bot"], ["Dans ton Discord", "In your Discord"], ["/generique, /duo, /raid, /base, /wipe et /duel dans tous tes serveurs.", "/credits, /duo, /raid, /base, /wipe and /duel in all your servers."]],
   ],
 };
 
