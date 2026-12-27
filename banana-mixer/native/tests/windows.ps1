@@ -132,6 +132,8 @@ $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $idle = Mixer
 $c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; $talk = Mixer
 $v.Refresh(); $cpu = $v.TotalProcessorTime.TotalSeconds; Start-Sleep 10; $v.Refresh(); $cost = ($v.TotalProcessorTime.TotalSeconds - $cpu) * 10
 Stop-Process $c -Force; Start-Sleep 4; $after = Mixer
+# The friend hangs up in the middle of a word, at other moments of the two seconds between two looks at the programs
+foreach ($t in 2000, 2500, 3000) { $c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep -Milliseconds $t; Stop-Process $c -Force; Start-Sleep 4; $m = Mixer; if ($m -ne $start) { $after = $m } }
 $c = Start-Process .\Discord.exe 300 -PassThru -WindowStyle Hidden; Start-Sleep 5; Stop-Process $v -Force; Start-Sleep 1; $crash = Mixer; $left = Test-Path "$dir\volumes.txt"
 Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 7; $healed = Mixer; $gone = -not (Test-Path "$dir\volumes.txt")
 $v.CloseMainWindow() | Out-Null; Start-Sleep 1; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
