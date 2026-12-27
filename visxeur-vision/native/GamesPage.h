@@ -600,7 +600,11 @@ struct GamesPage : juce::Component
         paintCard(g, left.toFloat());
         paintCard(g, right.toFloat());
         const auto* game = current();
-        if (game == nullptr) return;
+        if (game == nullptr)
+        {
+            if (looked) paintNone(g);
+            return;
+        }
         auto r = right.toFloat();
         juce::Path round;
         round.addRoundedRectangle(r, corner(20.0f));
@@ -661,6 +665,30 @@ struct GamesPage : juce::Component
     Pill week { tx("Ta semaine de jeu") };
 
 private:
+    // No game yet: what one of them will bring
+    void paintNone(juce::Graphics& g) const
+    {
+        auto c = right.toFloat().withSizeKeepingCentre(juce::jmin(520.0f, (float) right.getWidth() - 40.0f), 250.0f);
+        auto discs = c.removeFromTop(110.0f);
+        const float w = discs.getWidth() / 3.0f;
+        for (auto& row : rows)
+        {
+            auto one = discs.removeFromLeft(w);
+            const auto disc = one.removeFromTop(72.0f).withSizeKeepingCentre(72.0f, 72.0f);
+            g.setColour(raised);
+            g.fillEllipse(disc);
+            drawIcon(g, row->icon, disc.reduced(21.0f), cyan, 1.8f);
+            g.setColour(muted);
+            g.setFont(font(13.5f, true));
+            g.drawText(row->getButtonText(), one, juce::Justification::centred, false);
+        }
+        g.setColour(text);
+        g.setFont(font(19.0f, true));
+        g.drawText(tx("Un jeu se lance, tout se met en place"), c.removeFromTop(58.0f), juce::Justification::centredBottom, true);
+        g.setColour(muted);
+        g.setFont(font(13.5f));
+        g.drawFittedText(tx("Tu choisis une fois pour chaque jeu. Quand tu le fermes, ton écran redevient comme avant."), c.removeFromTop(48.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
+    }
     juce::StringArray lines(const char* key) const { auto all = juce::StringArray::fromLines(props.getValue(key)); all.removeEmptyStrings(); return all; }
     const Game* current() const { for (auto& g : list) if (g.program == chosen) return &g; return nullptr; }
     int secondsOf(const Game& g) const

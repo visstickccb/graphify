@@ -1814,6 +1814,8 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { ". Quand tu le fermes, tout revient comme avant.", ". When you close it, everything goes back." },
             { "Ajouter un jeu…", "Add a game…" },
             { "Aucun jeu trouvé pour l'instant. Lance un jeu une fois et il apparaît ici, ou ajoute-le toi-même.", "No game found yet. Start a game once and it appears here, or add it yourself." },
+            { "Un jeu se lance, tout se met en place", "A game starts, everything falls into place" },
+            { "Tu choisis une fois pour chaque jeu. Quand tu le fermes, ton écran redevient comme avant.", "Choose once for each game. When you close it, your screen goes back to how it was." },
             { "Choisis un jeu : tout se met en place quand tu le lances, et revient quand tu le fermes.", "Choose a game: everything goes into place when you start it, and goes back when you close it." },
             { "Ne rien changer", "Leave as it is" },
             { "Pas joué cette semaine", "Not played this week" },

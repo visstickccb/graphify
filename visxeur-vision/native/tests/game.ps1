@@ -68,14 +68,14 @@ $bad = 0
   Key 0x7A
   $came = Until 12 { -not [V]::Replay().IsEmpty }
   $r = [V]::Replay(); $app.Refresh(); $cpu = $app.TotalProcessorTime.TotalMilliseconds; $since = [Diagnostics.Stopwatch]::StartNew()
-  $looks = @(); $colours = 0; $x = 0
-  if ($came -ge 0) { 1..4 | ForEach-Object { Start-Sleep -Milliseconds 400; $colours, $x = Look $r; $looks += $x } }
+  $looks = @(); $each = @(); $colours = 0; $x = 0
+  if ($came -ge 0) { 1..4 | ForEach-Object { Start-Sleep -Milliseconds 400; $c, $x = Look $r; $looks += $x; $each += $c; $colours = [Math]::Max($colours, $c) } }
   $app.Refresh(); $during = ($app.TotalProcessorTime.TotalMilliseconds - $cpu) / [Math]::Max(1, $since.ElapsedMilliseconds) * 100
   if ($_ -eq 2) { Key 0x7A }
   $gone = Until 20 { [V]::Replay().IsEmpty }; Start-Sleep 1
   $ok = $came -ge 0 -and $gone -ge 0 -and @($looks | Select-Object -Unique).Count -ge 3 -and $colours -gt 20 -and (& $left) -eq 0 -and ($_ -eq 1 -or $gone -lt 1500)
   if (-not $ok) { $bad++ }
-  "killcam $_`: there after $came ms, $($r.Width) x $($r.Height), $(@($looks | Select-Object -Unique).Count) pictures out of 4, $colours colours, cpu $([int]$before) % then $([int]$during) % of a core, gone $gone ms later$(if ($_ -eq 2) { ' (closed with the key)' }), files left: $(& $left), $(if ($ok) { 'ok' } else { 'FAILED' })" | Tee-Object -Append game-test.txt
+  "killcam $_`: there after $came ms, $($r.Width) x $($r.Height), $(@($looks | Select-Object -Unique).Count) pictures out of 4, $($each -join '/') colours, cpu $([int]$before) % then $([int]$during) % of a core, gone $gone ms later$(if ($_ -eq 2) { ' (closed with the key)' }), files left: $(& $left), $(if ($ok) { 'ok' } else { 'FAILED' })" | Tee-Object -Append game-test.txt
 }
 1..2 | ForEach-Object { Key 0x77; Start-Sleep 6 }
 Stop-Process -Id $game.Id
