@@ -25,10 +25,11 @@ public static class V {
 }
 "@
 [V]::SetProcessDPIAware() | Out-Null
+trap { $app, $game | Where-Object { $_ } | Stop-Process -ErrorAction SilentlyContinue; break }  # an app left open makes every later step fail
 $none = [UIntPtr]::Zero
 function Look($r) {  # what the screen shows there: how many colours, and a number for the picture
   $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($b)
-  $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size, [System.Drawing.CopyPixelOperation]'SourceCopy, CaptureBlt'); $g.Dispose()
+  $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $g.Dispose()
   $c = for ($y = 8; $y -lt $b.Height; $y += 24) { for ($x = 8; $x -lt $b.Width; $x += 24) { $b.GetPixel($x, $y).ToArgb() } }; $b.Dispose()
   @($c | Select-Object -Unique).Count; ($c -join ',').GetHashCode() }
 function Key($vk) { [V]::keybd_event($vk, [V]::MapVirtualKey($vk, 0), 0, $none); Start-Sleep -Milliseconds 120; [V]::keybd_event($vk, [V]::MapVirtualKey($vk, 0), 2, $none) }
