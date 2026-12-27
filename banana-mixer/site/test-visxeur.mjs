@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\nexport { vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\n" + readFileSync("voler.js", "utf8") + "\n" + readFileSync("genes.js", "utf8") + "\nexport { vxGenes, VX_GENES_EXEMPLE, vxHeures, VX_A_VOLER, vxTraits, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -1055,13 +1055,40 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
 }
 { // Every tool page ends with three other tools and the apps, never itself, in its own language, and no link is dead
   const affiches = new Set();
-  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "reticules", "crosshairs"]) {
+  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours", "reticules", "crosshairs", "genes", "genetics"]) {
     const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
     const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
     const affiche = (await ouvrir(p))[1].match(/og:image" content="[^"]*\/images\/(lien-[a-z]+-(fr|en)\.jpg)"/); assert.ok(affiche && existsSync("images/" + affiche[1]), p + ": its own picture"); affiches.add(affiche[1]);
     assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (l !== "bot") assert.equal((await ouvrir(l))[0], 200, l);
   }
-  assert.equal(affiches.size, 20);
+  assert.equal(affiches.size, 22);
+}
+{ // Rust genes: every round is replayed with the game's own rule (green 0.6, red 1, the centre keeps a tie), with only plants you have by then
+  const M = mod.vxGenes(), poids = (l) => "WX".includes(l) ? 1 : 0.6;
+  const finir = (mots, but) => { const it = M.chercher(mots, M.viser(but)); let r; while (!(r = it.next()).done); return r.value; };
+  const jouer = (e) => [0, 1, 2, 3, 4, 5].map((i) => {
+    const v = {}; for (const a of e.autour) v[a[i]] = (v[a[i]] || 0) + poids(a[i]);
+    const haut = Math.max(...Object.values(v)); return haut > poids(e.milieu[i]) + 1e-9 ? Object.keys(v).filter((l) => haut - v[l] < 1e-9) : [e.milieu[i]];
+  });
+  assert.deepEqual(M.lire("ggwyxx, XYYGHW\nzzz GYH ggwyxx"), ["GGWYXX", "XYYGHW"]); assert.equal(M.lire(null).length, 0); assert.equal(M.viser("GGYYY"), null); assert.equal(M.viser("GGYYYW"), null);
+  assert.deepEqual(finir([], "GGYYYY"), []); assert.equal(finir(["YGYGYY"], "GGYYYY")[0].etapes.length, 0);
+  for (const [liste, but] of [[mod.VX_GENES_EXEMPLE, "GGYYYY"], [mod.VX_GENES_EXEMPLE, "GGGYYY"], ["WYGHWW XWWWWG YXYXXW YHYGYX YHXXHH GYGGYG", "GGYYYY"], ["GYXHWG", "GGYYYY"]]) {
+    const mots = M.lire(liste);
+    for (const chemin of finir(mots, but)) {
+      const ai = new Set(mots); let tour = 1, prets = [];
+      for (const e of chemin.etapes) {
+        if (e.tour > tour) { prets.forEach((m) => ai.add(m)); prets = []; tour = e.tour; }
+        assert.ok(ai.has(e.milieu) && e.autour.length <= 8 && e.autour.every((m) => ai.has(m)), "only plants you have");
+        const c = jouer(e); assert.ok(c.every((o, i) => o.includes(e.resultat[i])), JSON.stringify([e, c])); assert.equal(c.reduce((n, o) => n * o.length, 1), e.chance); prets.push(e.resultat);
+      }
+      assert.ok([...ai, ...prets].includes(chemin.resultat));
+    }
+  }
+  assert.equal(finir(M.lire(mod.VX_GENES_EXEMPLE), "GGYYYY")[0].note, 6);
+  const page = async (p) => { const u = new URL("https://bot" + p), r = await mod.visxeur(env, new Request(u), u); return r.text(); };
+  const [fr, en, recu, piege] = [await page("/visxeur/genes"), await page("/visxeur/genetics"), await page("/visxeur/genes?p=GGWYXX-XYYGHW"), await page('/visxeur/genes?p="><script>alert(1)</script>')];
+  assert.ok(fr.includes("Le clone parfait") && !/[«»éèà]/.test(en.split("<main>")[1].split("<script>")[0]) && recu.includes("Mes plants : GGWYXX, XYYGHW") && !piege.includes("alert(1)"));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).genes, 4);
 }
 { // Crosshairs to steal: only what differs from Valorant's defaults, inside its limits; CS2 codes only for the plain ones, and they read back the same
   const defaut = { c: 0, h: 1, t: 1, o: 0.5, d: 0, z: 2, a: 1, b: 0, "0b": 1, "0t": 2, "0l": 6, "0v": 6, "0g": 0, "0o": 3, "0a": 0.8, "0f": 1, "1b": 1, "1t": 2, "1l": 2, "1v": 2, "1g": 0, "1o": 10, "1a": 0.35, "1m": 1, "1f": 1 }, max = { t: 6, z: 6, "0t": 10, "0l": 20, "0v": 20, "0o": 20, "1t": 10, "1l": 10, "1v": 10, "1o": 40 };
@@ -1128,7 +1155,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 23);
+  assert.equal(pages.length, 25);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);
