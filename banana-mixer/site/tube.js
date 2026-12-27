@@ -133,7 +133,9 @@ function vxTubePage(prise, R) {
     if (t < s.drop) {  // la phrase, comme elle a été dite
       const dite = t < phrase.duration + 0.1;
       if (haute || !un("#paroles").value) ecrire(g, X.dit, L / 2, H * 0.24, L * 0.84, u * 92, "#f4f5f7");
-      if (un("#paroles").value) ecrire(g, "« " + un("#paroles").value.trim() + " »", L / 2, H * (haute ? 0.33 : 0.24), L * 0.86, u * (haute ? 62 : 84), vif);
+      const m = un("#paroles").value.trim().split(" "), long = m.join(" ").length, gros = u * (haute ? 62 : 84);
+      let k = m.length; if (long > 32) for (let i = 1; i < m.length; i++) if (Math.abs(m.slice(0, i).join(" ").length * 2 - long) < Math.abs(m.slice(0, k).join(" ").length * 2 - long)) k = i;  // une phrase longue tient sur deux lignes
+      if (long) ["«\u00a0" + m.slice(0, k).join(" ") + (k < m.length ? "" : "\u00a0»"), ...k < m.length ? [m.slice(k).join(" ") + "\u00a0»"] : []].forEach((x, i) => ecrire(g, x, L / 2, H * (haute ? 0.33 : k < m.length ? 0.2 : 0.24) + i * gros * 1.25, L * 0.86, gros, vif));
       if (dite) return onde(g, u, L / 2, Y - H * 0.06, l, Math.floor(t * 30), "#f4f5f7");
       const n = Math.ceil((s.drop - t) / s.battement); if (n < 5) ecrire(g, n, L / 2, Y - H * 0.05, L, u * 330 * (1 + 0.25 * ((s.drop - t) / s.battement - n + 1)), vif);
       return;
