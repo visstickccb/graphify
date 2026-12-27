@@ -2502,13 +2502,22 @@ void MainComponent::timerCallback()
     if (ticks % 30 == 0 && !barred) watchGames();
     if (ticks % 600 == 0 && ui::updatesAlone(*props, updateVersion) && unseen()) installUpdate(updateUrl, true);
     if (ticks % 30 == 0) tellDiscord();
-    if ((offered.first.isNotEmpty() || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
+    const bool clipsLater = !props->containsKey("clipAsked") && !clipsPage->on.getToggleState() && playedMinutes() >= 20;
+    if ((offered.first.isNotEmpty() || clipsLater || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
         && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr)
     {
         if (offered.first.isNotEmpty())
         {
             offerProfile();
             if (!props->containsKey("onDiscord")) discordSeen = 0;  // one question at a time: the other after the next game
+        }
+        else if (clipsLater)
+        {
+            props->setValue("clipAsked", true);
+            discordSeen = 0;
+            dialog(tx("Garder tes meilleurs moments ?"),
+                   tx("Quand ça tire fort ou que tu cries, le clip se sauve tout seul. Quand tu fermes le jeu, ton best-of est prêt à poster. Pour ça, VX Optic garde les dernières secondes de ta partie et écoute le jeu et ton micro. Ta voix n'est pas dans les clips, et rien ne quitte ton PC. Ça s'éteint dans « Clips »."),
+                   { tx("Oui, les garder"), tx("Non merci") }, [this](int r, const juce::StringArray&) { if (r == 1) { clipsPage->begin(); selectTab(6); } });
         }
         else
             dialog(tx("Le montrer à tes potes ?"),
@@ -3304,6 +3313,13 @@ void MainComponent::seeGame()
         props->setValue("played", juce::JSON::toString(juce::var(days), true));
     }
     if (!met.contains(playing) && games.count(vv::gameKey(playingExe)) == 0) offered = { playing, playingExe };
+}
+
+int MainComponent::playedMinutes() const
+{
+    int s = 0;
+    for (auto& [day, list] : played) for (auto& [name, seconds] : list) s += seconds;
+    return s / 60;
 }
 
 // Back from a game that has its official profile: said once per game

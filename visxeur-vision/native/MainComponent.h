@@ -104,6 +104,7 @@ private:
     void stopFps(const juce::String& why = {});
     void seeGame();
     void offerProfile();
+    int playedMinutes() const;  // over the last month
     void tellDiscord();
     void showOnDiscord(bool on);
     void openWeek();

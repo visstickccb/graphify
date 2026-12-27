@@ -288,6 +288,16 @@ struct ClipsPage : juce::Component
         if (onChange) onChange();
     }
 
+    // Said yes to it after a game: they save themselves too, so that the best-of has something to make
+    void begin()
+    {
+        s.ear = 2;
+        s.mic = false;  // as the question said
+        mic.setToggleState(false, juce::dontSendNotification);
+        on.setToggleState(true, juce::dontSendNotification);
+        changed();
+    }
+
     void show()
     {
         length.set(juce::Array<int> { 15, 30, 60, 120, kLongest }.indexOf(s.seconds));
