@@ -245,15 +245,16 @@ function vxGeneriqueJeu(fabrique, R) {
   function sonner(b, vers) { taire(); sortie = sortie || c.createGain(); if (!sortie.vu) { sortie.connect(c.destination); sortie.vu = true; } sortie.gain.value = muet ? 0 : 1; source = c.createBufferSource(); source.buffer = b; source.connect(sortie); if (vers) source.connect(vers); const t = c.currentTime + .08; source.start(t); return t; }
 
   // ---- La projection
-  const scene = un("#scene"), suite = un("#suite"); let depart = 0, joue = false, enreg = null, jet = 0;
+  const scene = un("#scene"), suite = un("#suite"); let depart = 0, debut = 0, fige = 0, joue = false, enreg = null, jet = 0;
   function battre() {
-    if (!joue) return; const t = Math.max(0, Math.min(F.FIN - .001, c.currentTime - depart)); image(t); if (enreg) un("#dit").textContent = X.cree.replace("%s", Math.ceil(F.FIN - t));
+    if (!joue) return; const mur = performance.now() / 1000; if (c.currentTime === fige && mur - debut > 1.5) { fige = -1; debut = mur; } // sans carte son, l'horloge du son ne part jamais : celle de la page prend le relais
+    const t = Math.max(0, Math.min(F.FIN - .001, fige < 0 ? mur - debut : c.currentTime - depart)); image(t); if (enreg) un("#dit").textContent = X.cree.replace("%s", Math.ceil(F.FIN - t));
     if (t < F.FIN - .01) { jet = requestAnimationFrame(battre); return; } joue = false; if (enreg) { const e = enreg; enreg = null; e.stop(); } fini();
   }
   function fini() { suite.hidden = false; suite.classList.remove("cree"); un("#dit").textContent = un("#garder").hidden ? "" : X.prete; const lu = un("#lu"); lu.hidden = false; lu.replaceChildren(...[X.heros + " : " + F.n, ...F.p.map((n, i) => X.roles[F.roles[i]] + " : " + n)].map(s => { const l = document.createElement("li"); l.textContent = s; return l; })); }
   async function projeter(mag, vers) {
     cancelAnimationFrame(jet); joue = false; taire(); contexte(); scene.classList.add("ouverte"); document.body.classList.add("story"); suite.hidden = false; suite.classList.add("cree"); un("#dit").textContent = X.prepare; if (!mag) affiche(); const f = F, b = await (piste || musique()); if (!b || f !== F || !scene.classList.contains("ouverte")) return; suite.hidden = !mag; un("#dit").textContent = "";
-    if (mag) { image(0); mag.start(); enreg = mag; } depart = sonner(b, vers); joue = true; battre();
+    if (mag) { image(0); mag.start(); enreg = mag; } fige = c.currentTime; debut = performance.now() / 1000; depart = sonner(b, vers); joue = true; battre();
   }
   const oublier = () => { un("#garder").hidden = true; un("#video").hidden = false; un("#dit").textContent = ""; };
   function fermer() { if (enreg) return; joue = false; taire(); scene.classList.remove("ouverte"); document.body.classList.remove("story"); suite.hidden = true; affiche(); }
