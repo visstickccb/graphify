@@ -109,6 +109,7 @@ public:
         // Started by Windows at login ("Application automatique"): filter on, straight to the tray icon
         window = std::make_unique<MainWindow>(getApplicationName(), !commandLine.contains("--minimized"));
         if (commandLine.contains("--fluid-test")) dynamic_cast<MainComponent*>(window->getContentComponent())->playAlone();
+        if (commandLine.contains("--mic")) dynamic_cast<MainComponent*>(window->getContentComponent())->micIsBack();
     }
 
     void shutdown() override { wordTest = nullptr; window = nullptr; }  // MainComponent's destructor takes the filter off the screen

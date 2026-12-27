@@ -958,10 +958,11 @@ std::vector<vx::Ear> vx::listeners()
 }
 bool vx::micRefused()
 {
+    static bool refused = false;  // like Windows: until the program starts again
     const char* file = std::getenv("VISXEUR_NO_MIC");
     FILE* f = file != nullptr ? fopen(file, "r") : nullptr;
     if (f != nullptr) fclose(f);
-    return f != nullptr;
+    return refused = refused || f != nullptr;
 }
 uint32_t vx::findProgram(const std::string& exe) { return exe == "chrome.exe" ? 0 : 1; }
 struct vx::Levels::Impl { bool speaks = false; explicit Impl(const std::string&) {} };

@@ -56,6 +56,7 @@ public:
     MainComponent();
     ~MainComponent() override;
     void playAlone();  // "--fluid-test"
+    void micIsBack();
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -73,6 +74,7 @@ public:
 
 private:
     void timerCallback() override;
+    bool startAgain(const juce::File& me, const juce::String& how);
     void changed(int id, float value);
     void select(const juce::String& name);
     void setActive(bool on);

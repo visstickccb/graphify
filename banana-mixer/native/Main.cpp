@@ -150,6 +150,7 @@ public:
         window = std::make_unique<MainWindow>(getApplicationName());
         // Started by Windows at login ("Au démarrage"): straight to the tray icon
         if (commandLine.contains("--minimized")) window->setVisible(false);
+        if (commandLine.contains("--mic")) dynamic_cast<MainComponent*>(window->getContentComponent())->micIsBack();
     }
 
     void shutdown() override { window = nullptr; }

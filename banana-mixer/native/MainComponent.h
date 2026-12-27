@@ -15,6 +15,7 @@
 #include "Forum.h"
 #include "Skins.h"
 #include "Ears.h"
+#include "MicRight.h"
 #include "SetupView.h"
 #include "WordView.h"
 
@@ -41,6 +42,7 @@ public:
     MainComponent();
     ~MainComponent() override;
     juce::String windowState() const;  // saved window position and size, for Main.cpp
+    void micIsBack();  // "--mic": started again by micBarred
 
     void prepareToPlay(int samplesPerBlockExpected, double sampleRate) override;
     void getNextAudioBlock(const juce::AudioSourceChannelInfo& info) override;
@@ -190,6 +192,7 @@ private:
     ui::Pill setupBtn { ui::tx("Vérifier mon installation"), ui::Pill::Look::chan };
     ui::Cable cable = ui::Cable::missing;
     juce::String micVx;    // Visxeur's microphone as Windows names it, "" without the cable
+    vx::MicRight micRight;
     int micBar = 0;        // 0 allowed, 1 Windows refuses the microphone, 2 a bubble said it, 3 the window did
     int deaf = 0;          // how many looks in a row found Discord on another microphone, -1 once it was said
     float micPeak = 0.0f;  // the loudest of the microphone since the last look

@@ -327,12 +327,13 @@ struct Screen : ScreenCopy
     ComPtr<ID3D11VideoProcessorInputView> source;
     std::map<std::pair<ID3D11Texture2D*, UINT>, ComPtr<ID3D11VideoProcessorOutputView>> targets;
     int outW = 0, outH = 0;
+    bool soft = false;  // the build machine has no graphics card: the processor does its work, far too slowly for a game
 
     // encode: to record, not only to look
     juce::String find(const juce::String& name, bool encode = true)
     {
-        const auto e = ScreenCopy::find(name, encode ? D3D11_CREATE_DEVICE_VIDEO_SUPPORT : 0u);
-        if (e.isNotEmpty() || !encode) return e;
+        const auto e = ScreenCopy::find(name, encode && !soft ? D3D11_CREATE_DEVICE_VIDEO_SUPPORT : 0u);
+        if (e.isNotEmpty() || !encode || soft) return e;
         ComPtr<ID3D10Multithread> safe;
         if (SUCCEEDED(device.As(&safe))) safe->SetMultithreadProtected(TRUE);
         hurry();
@@ -356,6 +357,7 @@ struct Screen : ScreenCopy
         source.Reset();
         last = texture();
         if (last == nullptr) return false;
+        if (soft) return true;
         D3D11_VIDEO_PROCESSOR_CONTENT_DESC c {};
         c.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
         c.InputFrameRate = c.OutputFrameRate = { (UINT) fps, 1 };
@@ -378,6 +380,7 @@ struct Screen : ScreenCopy
 
     bool makePool(int fps)
     {
+        if (soft) return true;
         ComPtr<IMFAttributes> a;
         MFCreateAttributes(&a, 2);
         a->SetUINT32(MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET);
@@ -397,7 +400,7 @@ struct Screen : ScreenCopy
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) return Got::same;
         if (FAILED(hr)) { copy.Reset(); return Got::lost; }
         ComPtr<ID3D11Texture2D> t;
-        const bool fresh = info.LastPresentTime.QuadPart != 0 && SUCCEEDED(r.As(&t)) && (processor != nullptr || prepare(fps));
+        const bool fresh = info.LastPresentTime.QuadPart != 0 && SUCCEEDED(r.As(&t)) && ((soft ? last != nullptr : processor != nullptr) || prepare(fps));
         if (fresh) context->CopyResource(last.Get(), t.Get());
         copy->ReleaseFrame();
         return fresh ? Got::fresh : Got::same;
@@ -406,6 +409,7 @@ struct Screen : ScreenCopy
     // `last`, resized and in the encoder's colours, on the card; nullptr when the encoder still holds every picture of the pool
     ComPtr<IMFSample> convert()
     {
+        if (soft) return byHand();
         ComPtr<IMFSample> s;
         ComPtr<IMFMediaBuffer> b;
         ComPtr<IMFDXGIBuffer> d;
@@ -430,6 +434,40 @@ struct Screen : ScreenCopy
         DWORD size = 0;
         if (SUCCEEDED(b->GetMaxLength(&size))) b->SetCurrentLength(size);
         return s;
+    }
+
+    ComPtr<IMFSample> byHand()
+    {
+        if (last == nullptr) return {};
+        D3D11_TEXTURE2D_DESC d {};
+        last->GetDesc(&d);
+        d.Usage = D3D11_USAGE_STAGING;
+        d.BindFlags = d.MiscFlags = 0;
+        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> here;
+        ComPtr<IMFSample> s;
+        ComPtr<IMFMediaBuffer> b;
+        D3D11_MAPPED_SUBRESOURCE m {};
+        BYTE* to = nullptr;
+        const DWORD size = (DWORD) (outW * outH * 3 / 2);
+        if (FAILED(MFCreateSample(&s)) || FAILED(MFCreateMemoryBuffer(size, &b)) || FAILED(s->AddBuffer(b.Get())) || FAILED(device->CreateTexture2D(&d, nullptr, &here))) return {};
+        context->CopyResource(here.Get(), last.Get());
+        if (FAILED(b->Lock(&to, nullptr, nullptr))) return {};
+        const bool ok = SUCCEEDED(context->Map(here.Get(), 0, D3D11_MAP_READ, 0, &m));
+        for (int y = 0; ok && y < outH; ++y)
+            for (int x = 0; x < outW; ++x)
+            {
+                const auto* p = (const BYTE*) m.pData + (size_t) (y * h / outH) * m.RowPitch + (size_t) (x * w / outW) * 4;
+                to[y * outW + x] = (BYTE) (16 + (47 * p[2] + 157 * p[1] + 16 * p[0]) / 256);
+                if ((x | y) & 1) continue;
+                auto* c = to + outW * outH + y / 2 * outW + x;
+                c[0] = (BYTE) (128 + (112 * p[0] - 26 * p[2] - 86 * p[1]) / 256);
+                c[1] = (BYTE) (128 + (112 * p[2] - 102 * p[1] - 10 * p[0]) / 256);
+            }
+        if (ok) context->Unmap(here.Get(), 0);
+        b->Unlock();
+        b->SetCurrentLength(size);
+        return ok ? s : ComPtr<IMFSample>();
     }
 };
 
@@ -575,6 +613,7 @@ struct Recorder::Impl
         const Session session;
         if (!session.ok) { fail(vxlang::tx("Il manque le « Media Feature Pack » de Windows (éditions N).")); return; }
         Screen screen;
+        screen.soft = juce::SystemStats::getEnvironmentVariable("VXOPTIC_SOFT_VIDEO", {}).isNotEmpty();
         if (const auto e = screen.find(device); e.isNotEmpty()) { fail(vxlang::tx("Écran inaccessible : ") + e); return; }
         for (int i = 0; i < 20 && !screen.duplicate() && !quit; ++i) Sleep(250);  // a game still opening can hold the screen for a few seconds
         if (screen.copy == nullptr) { if (!quit) fail(vxlang::tx("Windows ne laisse pas copier cet écran.")); return; }
@@ -584,8 +623,7 @@ struct Recorder::Impl
         screen.outH = juce::jmin(settings.height, screen.h) & ~1;
         screen.outW = juce::roundToInt((float) screen.outH * shape) & ~1;
         Encoder enc;
-        const bool soft = juce::SystemStats::getEnvironmentVariable("VXOPTIC_SOFT_VIDEO", {}).isNotEmpty();  // the build machine has no graphics card
-        if (!screen.makePool(fps) || !enc.open(soft ? nullptr : screen.manager.Get(), screen.vendor, soft, screen.outW, screen.outH, fps, clipBitrate(screen.outH, fps)))
+        if (!screen.makePool(fps) || !enc.open(screen.manager.Get(), screen.vendor, screen.soft, screen.outW, screen.outH, fps, clipBitrate(screen.outH, fps)))
         {
             fail(vxlang::tx("Ta carte graphique n'a pas de puce vidéo utilisable. Sans elle, les clips feraient perdre trop de FPS."));
             return;
@@ -1979,7 +2017,11 @@ std::function<void(std::vector<float>&)> micReader()
         for (int i = 0; i < n; ++i) x.push_back((float) b[i] / 32768.0f);
     };
 }
-bool micRefused() { return juce::SystemStats::getEnvironmentVariable("VXOPTIC_NO_MIC", {}).isNotEmpty(); }
+bool micRefused()
+{
+    static bool refused = false;  // like Windows: until the program starts again
+    return refused = refused || juce::File(juce::SystemStats::getEnvironmentVariable("VISXEUR_NO_MIC", "/")).existsAsFile();
+}
 // On Linux builds, for testing only: each sound is added to the folder VXOPTIC_SOUNDS, named by its time
 void playWav(const std::vector<char>* wav)
 {

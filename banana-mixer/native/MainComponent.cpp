@@ -2304,7 +2304,7 @@ void MainComponent::askEars()
     });
 }
 
-// Windows' privacy settings: said once, with the button that opens them. Allowed again, the microphone comes back at the next look
+// Windows' privacy settings: said once, with the button that opens them. Allowed again, the app starts again by itself: Windows asks for it
 void MainComponent::micBarred(bool now)
 {
     if (!now)
@@ -2312,9 +2312,14 @@ void MainComponent::micBarred(bool now)
         const int was = std::exchange(micBar, 0);
         if (was > 0) lost = 0;
         if (was < 2) return;
-        bubble.say(juce::Colour(0xff5ee6a8), [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, tx("Micro autorisé par Windows"), 2500);
+        micIsBack();
         if (auto* d = juce::Component::getCurrentlyModalComponent(); d != nullptr && d->getName() == tx("Windows bloque ton micro")) d->exitModalState(0);
         return;
+    }
+    if (micRight.back())
+    {
+        saveSettings();
+        if (juce::File::getSpecialLocation(juce::File::currentExecutableFile).startAsProcess(isShowing() ? "--updated --mic" : "--updated --mic --minimized")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
     }
     micBar = juce::jmax(1, micBar);
     if (!isShowing() && micBar == 1)
@@ -2327,6 +2332,8 @@ void MainComponent::micBarred(bool now)
     dialog(tx("Windows bloque ton micro"), tx("Personne ne peut t'entendre pour l'instant. Allume « Autoriser les applications de bureau à accéder à votre microphone », en bas de la page des réglages : Visxeur retrouve ton micro tout seul."),
            { tx("Autoriser dans Windows"), tx("Plus tard") }, [](int r, const juce::StringArray&) { if (r == 1) juce::URL("ms-settings:privacy-microphone").launchInDefaultBrowser(); });
 }
+
+void MainComponent::micIsBack() { bubble.say(juce::Colour(0xff5ee6a8), [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, tx("Micro autorisé par Windows"), 2500); }
 
 // ---------------------------------------------------------------- Forum
 

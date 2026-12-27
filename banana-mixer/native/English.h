@@ -307,7 +307,7 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Monter un best-of", "Make a best-of" },
             { "Autoriser le micro", "Allow the microphone" },
             { "Windows bloque ton micro : allume « Autoriser les applications de bureau à accéder à votre microphone », en bas de la page des réglages.", "Windows blocks your microphone: turn on “Let desktop apps access your microphone”, at the bottom of the settings page." },
-            { "Bloqué par Windows : autorise-le tout en bas de la page ouverte", "Blocked by Windows: allow it at the bottom of the page that opened" },
+            { "Bloqué par Windows : autorise-le en bas de la page", "Blocked by Windows: allow it at the bottom of the page" },
             { "Dis ton mot : ", "Say your word: " },
             { "Dis ton mot, et le clip est sauvé", "Say your word, and the clip is saved" },
             { "Dis le mot de ton choix", "Say any word you like" },

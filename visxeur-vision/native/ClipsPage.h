@@ -2,6 +2,7 @@
 #include "BestOfView.h"
 #include "Wheel.h"
 #include "WordView.h"
+#include "MicRight.h"
 
 namespace ui
 {
@@ -182,8 +183,8 @@ struct ClipsPage : juce::Component
         {
             s.mic = mic.getToggleState();
             changed();
-            const bool blocked = s.mic && vv::micRefused();
-            mic.detail = blocked ? tx("Bloqué par Windows : autorise-le tout en bas de la page ouverte") : tx("Ajoute ta voix au son du jeu");
+            const bool blocked = s.mic && micIsRefused();
+            mic.detail = blocked ? tx("Bloqué par Windows : autorise-le en bas de la page") : tx("Ajoute ta voix au son du jeu");
             mic.repaint();
             if (blocked) juce::URL("ms-settings:privacy-microphone").launchInDefaultBrowser();
         };
@@ -399,6 +400,10 @@ struct ClipsPage : juce::Component
         paintCard(g, right.toFloat());
     }
 
+    // Allowed in Windows since it was refused: only a new start brings it back
+    bool micIsBack() { return refused && micRight.back(); }
+    bool micIsRefused() { return refused = vv::micRefused(); }
+
     // The word that keeps the clip, over the whole page as well
     void openWord()
     {
@@ -407,7 +412,7 @@ struct ClipsPage : juce::Component
         {
             juce::MessageManager::callAsync([self] { if (self != nullptr) self->closeWord(); });
         };
-        if (vv::micRefused()) wordView->micIsRefused();
+        if (micIsRefused()) wordView->micIsRefused();
         addAndMakeVisible(*wordView);
         wordView->setBounds(getLocalBounds());
     }
@@ -497,6 +502,8 @@ struct ClipsPage : juce::Component
     std::function<void()> onChange, onSave, onReplay, onLongest, onBestOf;
     vx::WordEar ear;                      // it only listens while the clips record, and only once a word was taught
     std::unique_ptr<WordView> wordView;
+    vx::MicRight micRight;
+    bool refused = false;  // the microphone, by Windows
     std::function<void(const juce::File&)> onRename, onShare, onEdit;
     std::function<void(const juce::File&, bool vertical)> onReel;
 

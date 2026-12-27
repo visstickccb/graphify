@@ -2437,6 +2437,27 @@ void MainComponent::save()
     props->setValue("bubbles", keysPage->bubbles.getToggleState());
 }
 
+// The new copy, in the place of this one. The filter is off before it starts, so it reads the screen's own ramp as its base
+bool MainComponent::startAgain(const juce::File& me, const juce::String& how)
+{
+    const bool wasOn = active;
+    props->setValue("resumeOn", wasOn);
+    save();
+    props->saveIfNeeded();
+    display.off();
+    if (me.startAsProcess(how)) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return true; }
+    props->removeValue("resumeOn");
+    if (wasOn) setActive(true);
+    return false;
+}
+
+// "--mic": the microphone was refused, the player allowed it, and the app started again by itself
+void MainComponent::micIsBack()
+{
+    selectTab(6);
+    bubble.say(juce::Colour(0xff5ee6a8), [](auto& g, auto box) { ui::drawIcon(g, "mic", box, ui::dark); }, tx("Micro autorisé par Windows"), 2500);
+}
+
 void MainComponent::timerCallback()
 {
     // Ten times a second only while there is a game's light to watch, twice otherwise
@@ -2451,6 +2472,7 @@ void MainComponent::timerCallback()
     if (previewDirty && isShowing()) showPreview();
     if (newsDue && isShowing() && !barred) { newsDue = false; if (knownHere) openNews(false); else openGuide(); }
     ticks += step;
+    if (ticks % 20 == 0 && clipsPage->micIsBack() && startAgain(juce::File::getSpecialLocation(juce::File::currentExecutableFile), "--updated --mic")) return;
     if (barred && !toldBarred && ticks > 30 && !isShowing())  // started with Windows, straight near the clock
     {
         toldBarred = true;
@@ -3008,15 +3030,7 @@ void MainComponent::downloadUpdate(const juce::String& url, const juce::String& 
                        {
                            if (fresh.moveFileTo(me))
                            {
-                               // Filter off before the new copy starts, so it reads the screen's own ramp as its base
-                               const bool wasOn = m.active;
-                               m.props->setValue("resumeOn", wasOn);
-                               m.save();
-                               m.props->saveIfNeeded();
-                               m.display.off();
-                               if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
-                               m.props->removeValue("resumeOn");
-                               if (wasOn) m.setActive(true);
+                               if (m.startAgain(me, "--updated")) return;
                            }
                            old.moveFileTo(me);  // put the running version back
                        }

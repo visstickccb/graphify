@@ -148,18 +148,10 @@ function MicRule($way) { foreach ($h in 'HKLM', 'HKCU') { foreach ($k in 'microp
 function Words($like) { @($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match $like }) }
 MicRule Deny; Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 12; $v.Refresh()
 $told = (Words 'Windows bloque|Windows blocks') -join ' | '
-# Does Windows itself give it back to a program that was refused, or only to one that starts after?
-Add-Type 'using System;using System.Text;using System.Runtime.InteropServices;public static class Rec{[DllImport("winmm.dll",CharSet=CharSet.Unicode)]static extern int mciSendStringW(string c,StringBuilder r,int n,IntPtr w);static int S(string c){return mciSendStringW(c,null,0,IntPtr.Zero);}
-public static string Try(){int a=S("open new type waveaudio alias essai"),b=S("record essai");System.Threading.Thread.Sleep(300);S("stop essai");S("close essai");return a+" "+b;}}'
-$old = [Rec]::Try()
-MicRule Allow; $back = 0; for ($i = 1; $i -le 30 -and $back -eq 0; $i++) { Start-Sleep 1; if (-not (Words 'Windows bloque|Windows blocks')) { $back = $i } }
-if ($back -eq 0) {
-  $same = [Rec]::Try(); $c = Start-Process .\oreille\Discord.exe -PassThru -WindowStyle Hidden; Start-Sleep 2; $new = Get-Content ecoute.txt; Stop-Process $c -Force
-  "  this program: refused '$old', allowed '$same'; a new one: '$new'; the app says: $((Words 'icro|bloqu') -join ' | ')"
-  Restart-Service camsvc -Force -ErrorAction Continue; for ($i = 1; $i -le 15 -and $back -eq 0; $i++) { Start-Sleep 1; if (-not (Words 'Windows bloque|Windows blocks')) { $back = 100 + $i } }
-  "  once Windows' permission service has started again: $back, this program '$([Rec]::Try())'"
-}
-"microphone kept by Windows: '$told', allowed: the message leaves after $back s, " + $(if ($told -and $back -gt 0 -and $back -lt 100) { 'ok' } else { 'WRONG' })
+# Windows only gives it back to a program that starts after (checked with another one): the app starts again by itself
+MicRule Allow; $w = [Diagnostics.Stopwatch]::StartNew(); $again = $v.WaitForExit(30000); $back = $w.Elapsed.TotalSeconds; Start-Sleep 14
+$v = Get-Process VisxeurAudio -ErrorAction Ignore | Select-Object -First 1; $still = if ($v) { (Words 'Windows bloque|Windows blocks') -join ' | ' } else { 'closed' }
+"microphone kept by Windows: '$told', allowed: started again $again after $('{0:N1}' -f $back) s, then '$still', " + $(if ($told -and $again -and $v -and -not $still) { 'ok' } else { 'WRONG' })
 [E]::End($v.MainWindowHandle); $v.WaitForExit(20000) | Out-Null; if (-not $v.HasExited) { $v.Kill(); $v.WaitForExit() }
 function Said { ($ui::FromHandle($v.MainWindowHandle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'Discord entend|Discord hears|pas Visxeur$|not Visxeur$|^Personne|^Nobody' }) -join ' | ' }
 Set-Content "$dir\VisxeurAudio.settings" ($set -f ''); $v = Start-Process out\VisxeurAudio.exe -PassThru; Start-Sleep 8; $v.Refresh(); $alone = Said
