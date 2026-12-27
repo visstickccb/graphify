@@ -110,7 +110,7 @@ function vxHeuresJeu(calcul, R) {
     // Les jours : une case par jour
     u => {
       G.fillStyle = "#ffcf3f"; G.fillRect(0, 0, W, H); const n = Math.max(1, Math.round(F.jours)), col = Math.ceil(Math.sqrt(n)), c = 850 / col, k = seuil(u, .35, 2), plein = n * k, y0 = 1210 - Math.ceil(n / col) * c / 2, e = Math.min(12, c * .12);
-      for (let i = 0; i < Math.ceil(plein); i++) { const x = 115 + i % col * c, y = y0 + Math.floor(i / col) * c, a = Math.min(1, (plein - i) * 1.4); rect(x + e / 2 + (1 - a) * c / 4, y + e / 2 + (1 - a) * c / 4, (c - e) * (.5 + .5 * a), (c - e) * (.5 + .5 * a), Math.min(24, c * .16), i === Math.ceil(plein) - 1 ? "#ff4438" : NOIR); if (c > 74 && a === 1) texte(String(i + 1), x + c / 2, y + c * .62, c * .36, "#ffcf3f"); }
+      for (let i = 0; i < Math.ceil(plein); i++) { const x = 115 + i % col * c, y = y0 + Math.floor(i / col) * c, a = Math.min(1, (plein - i) * 1.4); rect(x + e / 2 + (1 - a) * c / 4, y + e / 2 + (1 - a) * c / 4, (c - e) * (.5 + .5 * a), (c - e) * (.5 + .5 * a), Math.min(24, c * .16), i === Math.ceil(plein) - 1 ? "#ff4438" : NOIR); if (c > 60 && a === 1) texte(String(i + 1), x + c / 2, y + c * .62, c * .36, "#ffcf3f"); }
       titre(jours(k), 440, 210, NOIR, seuil(u, 0, .22)); titre(X.sommeil, 560, 72, "#5c4300", seuil(u, .3, .52));
     },
     // L'argent : les billets l'enterrent
