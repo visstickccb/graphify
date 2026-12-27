@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily raid: a new 3D Rust base to raid every day</title>
+<meta name="description" content="A new 3D Rust base every day, the same for everyone. The drone shows you the inside for 5 seconds, then reach the tool cupboard with as little sulfur as you can. Free, no account.">
+<meta property="og:title" content="Daily raid: reach the tool cupboard with the least sulfur">
+<meta property="og:description" content="One 3D Rust base a day, the same for everyone. 5 seconds of drone, then raid it.">
+<meta property="og:image" content="SITE/images/raid-du-jour-en.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c0e0c">
+<link rel="canonical" href="https://vx-roam.visstickcb.workers.dev/daily-raid">
+<link rel="alternate" hreflang="fr" href="https://vx-roam.visstickcb.workers.dev/raid-du-jour">
+<link rel="alternate" hreflang="en" href="https://vx-roam.visstickcb.workers.dev/daily-raid">
+<link rel="icon" href="./logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./logo-180.png">
+<link rel="preload" href="./lib/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./raid-du-jour.css">
+</head>
+<body>
+<main class="jeu">
+<canvas id="vue" tabindex="0" role="img" aria-label="The base in 3D. Drag to turn, pinch or scroll to zoom, Space to go from one piece to the next."></canvas>
+<div class="haut"><div><a href="/">VX Roam</a><button type="button" id="son" aria-pressed="false">Sound</button><h1 id="nom">Daily raid</h1></div><div class="soufre"><b id="reste">…</b><small>sulfur left</small><span><i id="jauge"></i></span></div></div>
+<div id="drone" hidden><div><p id="etage"></p><b id="sec">5.0</b><p>Remember the way to the tool cupboard, in green</p></div></div>
+<div class="bas">
+<p id="dit" role="status"></p><p id="aide" hidden>Tap a door, a wall or the roof to see what it costs.</p>
+<div id="cible" hidden><p><span id="quoi"></span><span id="pv"></span></p><div id="sac"></div></div>
+<div class="outils"><div id="vues" role="group" aria-label="View"></div><button type="button" id="revoir" disabled>Drone again (300)</button></div>
+</div>
+</main>
+<dialog id="debut" aria-labelledby="titre"><h2 id="titre">Daily raid</h2>
+<ol><li><b>The drone flies over for 5 seconds.</b> Spot the tool cupboard and the weakest way in.</li><li><b>The roof closes.</b> Tap a door or a wall, then pick your explosive.</li><li><b>Reach the tool cupboard</b> with as little sulfur as you can.</li></ol>
+<p id="deja"></p><button type="button" class="p" id="partir" autofocus>Launch the drone</button></dialog>
+<dialog id="fin" aria-labelledby="fini"><h2 id="fini"></h2><div id="etoiles" role="img"></div>
+<dl><dt>You spent</dt><dd class="gros" id="depense"></dd><dd class="voie" id="moi"></dd><dt>The perfect raid</dt><dd class="gros" id="parfait"></dd><dd class="voie" id="ideal"></dd></dl><p id="mieux"></p><p id="suite"></p>
+<button type="button" class="p" id="partager">Share my raid</button><div class="deux"><button type="button" id="modele">Watch the perfect raid</button><button type="button" id="encore">Another base</button></div></dialog>
+<section class="regles">
+<h2>How to play</h2>
+<p>A new base appears every day at midnight, and everyone raids the same one. You see the inside for five seconds, then you play from memory: the tool cupboard sits behind a run of sheet metal doors, or right behind a wall someone left in wood.</p>
+<p>You get three stars if you come close to the cheapest possible raid, worked out for every base. Mondays and Tuesdays are easy, weekends are hard.</p>
+<h2>Questions</h2>
+<h3>Are the numbers the real ones?</h3>
+<p>Yes for health and explosive damage. Splash damage on nearby pieces isn't counted. To plan a real raid, use the <a href="https://visstick-communaute.visstickcb.workers.dev/visxeur/raid-calculator">raid calculator</a>.</p>
+<h3>Do I need an account?</h3>
+<p>No. Your results stay in your browser.</p>
+<p class="fin"><a href="/raid-du-jour" hreflang="fr" lang="fr">Jouer en français</a>. A fan project, not affiliated with or endorsed by Facepunch Studios. Explosive images: Facepunch Studios.</p>
+</section>
+<script type="module" src="./raid-du-jour.js"></script>
+</body>
+</html>

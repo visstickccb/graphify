@@ -1059,9 +1059,14 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
     const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
     const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
     const affiche = (await ouvrir(p))[1].match(/og:image" content="[^"]*\/images\/(lien-[a-z]+-(fr|en)\.jpg)"/); assert.ok(affiche && existsSync("images/" + affiche[1]), p + ": its own picture"); affiches.add(affiche[1]);
-    assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (l !== "bot") assert.equal((await ouvrir(l))[0], 200, l);
+    assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (!["bot", "base", "daily-raid"].includes(l)) assert.equal((await ouvrir(l))[0], 200, l);
   }
   assert.equal(affiches.size, 22);
+}
+{ // Daily raid: counted here, played on VX Roam, in the player's language
+  const va = async (p, langue) => { const r = await mod.visxeur(env, new Request("https://x.test" + p, { headers: langue ? { "Accept-Language": langue } : {} }), new URL("https://x.test" + p)); return r.status + " " + r.headers.get("Location"); }, R = "302 https://vx-roam.visstickcb.workers.dev/";
+  assert.deepEqual([await va("/visxeur/base", "fr-FR,fr;q=0.9,en;q=0.8"), await va("/visxeur/base?e=77"), await va("/visxeur/base", "en-US,en;q=0.9"), await va("/visxeur/daily-raid?e=5", "fr")], [R + "raid-du-jour", R + "raid-du-jour?e=77", R + "daily-raid", R + "daily-raid?e=5"]);
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).base, 4);
 }
 { // Rust genes: every round is replayed with the game's own rule (green 0.6, red 1, the centre keeps a tie), with only plants you have by then
   const M = mod.vxGenes(), poids = (l) => "WX".includes(l) ? 1 : 0.6;

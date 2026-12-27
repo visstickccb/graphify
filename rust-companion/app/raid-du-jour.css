@@ -1,0 +1,37 @@
+@font-face { font-family: Archivo; src: url(lib/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root { color-scheme: dark; --fond: #0c0e0c; --s1: #121512; --s2: #191d19; --s3: #222722; --ligne: #2b322b; --t1: #edf0e9; --t2: #a8afa3; --vif: #b9f34a; --encre: #10150a; --mal: #f0684f; }
+* { box-sizing: border-box; }
+html { background: var(--fond); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--t1); font: 400 16px/1.55 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; } a { color: inherit; } [hidden] { display: none !important; }
+h1, h2, h3, #reste, .gros { font-stretch: 74%; font-weight: 680; line-height: 1.05; text-wrap: balance; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; } button:disabled { opacity: .38; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--vif); outline-offset: 2px; }
+.jeu { position: relative; height: calc(100svh - 58px); min-height: 480px; overflow: hidden; background: radial-gradient(ellipse at 50% 56%, #2a3125, #0c0e0c 72%); user-select: none; -webkit-user-select: none; }
+.jeu canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline-offset: -3px; }
+.jeu > :not(canvas) { position: absolute; z-index: 1; }
+.haut { left: 0; right: 0; top: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 18px; pointer-events: none; text-shadow: 0 1px 10px #000a; }
+.haut a { pointer-events: auto; color: var(--t2); font-size: 14px; text-decoration: none; } .haut h1 { font-size: 24px; }
+.soufre { text-align: right; } #reste { display: block; font-size: 38px; } .soufre small { color: var(--t2); font-size: 14px; }
+.soufre span { display: block; width: 168px; height: 6px; margin-top: 6px; background: #fff2; } #jauge { display: block; height: 100%; background: var(--vif); transform-origin: right; transition: transform .35s; } #jauge.bas { background: var(--mal); }
+.bas { left: 0; right: 0; bottom: 0; display: grid; gap: 10px; justify-items: center; padding: 0 14px 14px; pointer-events: none; } .bas > * { pointer-events: auto; }
+#aide, #dit { max-width: 44ch; text-align: center; text-wrap: balance; text-shadow: 0 1px 8px #000, 0 0 2px #000; pointer-events: none; } #dit:empty { display: none; } #dit { color: var(--vif); font-weight: 560; }
+#cible { width: min(560px, 100%); padding: 12px; background: var(--s1); border: 1px solid var(--ligne); border-radius: 6px; } #cible p { display: flex; justify-content: space-between; padding: 0 2px 10px; } #quoi { font-weight: 640; } #pv { color: var(--t2); }
+#sac { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } #sac button { display: grid; justify-items: center; gap: 1px; padding: 8px 4px 9px; background: var(--s3); border-radius: 4px; line-height: 1.25; transition: background .15s; } #sac button:hover:not(:disabled) { background: #323a31; } #sac button:active:not(:disabled) { transform: translateY(1px); } #sac b { font-weight: 620; font-size: 15px; } #sac small { color: var(--t2); font-size: 14px; }
+.outils { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } #vues { display: flex; } .outils button { min-height: 44px; padding: 0 15px; background: var(--s1); border: 1px solid var(--ligne); border-radius: 4px; font-size: 15px; } #vues button + button { margin-left: -1px; } #vues button:not(:last-child) { border-radius: 4px 0 0 4px; } #vues button:not(:first-child) { border-radius: 0 4px 4px 0; } #vues button:not(:first-child):not(:last-child) { border-radius: 0; } .outils [aria-pressed=true] { background: var(--t1); color: var(--encre); border-color: var(--t1); }
+#son { pointer-events: auto; margin: -8px 0 -8px 6px; padding: 8px; color: var(--t2); font-size: 14px; } #son:hover { color: var(--t1); } #son[aria-pressed=true] { text-decoration: line-through; }
+#drone { inset: 0; display: grid; place-items: end center; padding: 0 20px 34px; text-align: center; pointer-events: none; background: linear-gradient(#0000 70%, #0009); }
+#drone::before { content: ''; position: absolute; inset: 78px 22px 22px; --c: linear-gradient(var(--vif) 0 0); background: var(--c) 0 0/26px 3px, var(--c) 0 0/3px 26px, var(--c) 100% 0/26px 3px, var(--c) 100% 0/3px 26px, var(--c) 0 100%/26px 3px, var(--c) 0 100%/3px 26px, var(--c) 100% 100%/26px 3px, var(--c) 100% 100%/3px 26px; background-repeat: no-repeat; }
+#sec { display: block; font-size: 62px; font-stretch: 70%; font-weight: 700; line-height: 1; color: var(--vif); } #etage { color: var(--t2); min-height: 1.5em; }
+dialog { width: min(480px, calc(100vw - 28px)); max-height: calc(100svh - 28px); padding: 26px; color: var(--t1); background: var(--s1); border: 1px solid var(--ligne); border-radius: 8px; overflow-y: auto; } dialog::backdrop { background: #0c0e0c66; }
+#debut { margin-bottom: 14px; } #debut::backdrop { background: linear-gradient(#0c0e0c00 30%, #0c0e0ccc); }
+dialog h2 { font-size: 34px; } dialog ol { margin: 16px 0 20px; padding-left: 1.3em; display: grid; gap: 7px; color: var(--t2); } dialog ol b { color: var(--t1); font-weight: 600; } #deja { color: var(--vif); margin-bottom: 14px; } #deja:empty, #mieux:empty { display: none; }
+.p { display: block; width: 100%; min-height: 52px; background: var(--vif); color: var(--encre); font-weight: 660; font-size: 17px; border-radius: 4px; } .p:hover { background: #cbff62; }
+#etoiles { display: flex; gap: 6px; margin: 10px 0 16px; font-size: 44px; line-height: 1; } #etoiles i { font-style: normal; color: #333a32; } #etoiles i.on { color: var(--vif); animation: pose .45s cubic-bezier(.2,1.6,.4,1) both; } @keyframes pose { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
+#fin dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 14px 0; border-block: 1px solid var(--ligne); } #fin dt { color: var(--t2); } #fin dd { text-align: right; } #fin .gros { font-size: 24px; } #fin .voie { grid-column: 1 / -1; text-align: left; font-size: 18px; letter-spacing: .02em; margin-bottom: 8px; } #mieux { padding-top: 12px; color: var(--vif); }
+#suite { margin: 14px 0; color: var(--t2); font-size: 15px; } .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; } .deux button { min-height: 46px; border: 1px solid #465046; border-radius: 4px; } .deux button:hover { background: var(--s3); }
+.regles { max-width: 700px; margin: 0 auto; padding: 16px 20px 70px; } .regles h2 { font-size: 27px; margin: 38px 0 10px; } .regles > h2:first-child { margin-top: 0; } .regles p, .regles li { color: var(--t2); } .regles p + p { margin-top: 10px; } .regles ol { padding-left: 1.3em; } .regles h3 { font-size: 19px; margin: 20px 0 4px; } .regles a { color: var(--vif); text-underline-offset: 3px; } .regles .fin { margin-top: 40px; font-size: 14px; }
+@media (min-aspect-ratio: 5/4) { #drone { place-items: end start; padding: 0 0 48px 56px; text-align: left; } }
+@media (max-width: 560px) { #reste { font-size: 30px; } .soufre span { width: 120px; } .haut h1 { font-size: 21px; } .haut { padding: 12px 14px; } dialog { padding: 20px; } dialog h2 { font-size: 30px; } .outils button { padding: 0 12px; } }
+@media (max-height: 620px) { #sac img { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

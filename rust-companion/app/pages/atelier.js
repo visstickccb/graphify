@@ -8,6 +8,7 @@ import { creerVue, piloter, TAILLE } from '../plan3d.js';
 import * as K from '../construire.js';
 import { creerAssaut } from '../assaut.js';
 import { son } from '../son.js';
+import { duPointeur, poste, TIR, tirer } from '../tir.js';
 import { ajouterAuFarm, coutPlan, lignesEntretien } from '../suivi.js';
 import { cheminsRaid, vignette } from './builds.js';
 
@@ -95,6 +96,7 @@ function Editeur({ depart, id }) {
   // La base se centre dans la place laissée libre par les panneaux.
   useEffect(() => { const c = toile.current?.getBoundingClientRect(), r = s => document.querySelector(s)?.getBoundingClientRect(), g = r('.palette-pieces'), d = r('.prix-base'); if (!c || !vue.current) return; innerWidth > 820 ? vue.current.marges(g ? g.right - c.left : 0, d && d.height > 90 ? c.right - d.left : 0, 50, 0) : vue.current.marges(0, 0, d ? d.bottom - c.top : 100, g ? c.bottom - g.top : 0); });
   const partager = async () => copier(`${location.origin}${location.pathname}#/atelier/lien?b=${await K.versLien(b)}`, 'Lien copié : colle-le dans Discord');
+  const defier = async () => copier(`${location.origin}/raid-du-jour?b=${await K.versLien(b)}`, 'Lien copié : ton ami devra trouver l’armoire de ta base');
   const photo = () => { const c = document.createElement('canvas'), V = creerVue(c, { photo: [1920, 1200] }); V.charger(K.lisible(b)); Object.assign(V.v, { tour: vue.current.v.tour, haut: Math.max(.3, vue.current.v.haut), niv: mode === 'raid' ? 99 : outil.t === null ? 99 : niv }); V.dessiner(); const s = document.createElement('canvas'), g = s.getContext('2d'); s.width = 1920; s.height = 1200; const d = g.createRadialGradient(960, 660, 100, 960, 660, 1200); d.addColorStop(0, '#232920'); d.addColorStop(1, '#0e100e'); g.fillStyle = d; g.fillRect(0, 0, 1920, 1200); g.drawImage(c, 0, 0); s.toBlob(o => { const a = document.createElement('a'); a.href = URL.createObjectURL(o); a.download = `${b.nom}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); V.detruire(); }); };
   const tuile = (o, img, nom) => html`<button type="button" class="tuile" key=${nom} aria-pressed=${outil.t === o.t && (outil.forme || 0) === (o.forme || 0)} onClick=${() => setOutil(o)}>${img}<small>${nom}</small></button>`;
   // La prochaine chose à faire, tant que la base n'est pas complète.
@@ -126,14 +128,13 @@ function Editeur({ depart, id }) {
           <h3>La raider coûte</h3>${!infos.tc ? html`<p class="doux petit">Pose une armoire pour le savoir.</p>` : !infos.tout || !Number.isFinite(infos.tout.cout) ? html`<p class="doux petit">Impossible à calculer pour ce plan.</p>` : infos.tout.cout < 1 ? html`<p class="att">Ta base est ouverte : on arrive à l'armoire sans rien casser.</p>` : html`<div class="gros">${nb(infos.tout.cout)}<small>soufre</small></div>`}
           <${Plier} titre="Ce qu'il faut réunir"><${Quantites} tas=${arrondi(infos.cout)} /><${Btn} k="s" i="farm" onClick=${() => ajouterAuFarm(infos.cout)}>Mettre dans ma liste de farm<//><//>
           <${Plier} titre="Entretien par jour"><${Quantites} tas=${arrondi(infos.upk)} /><${Btn} k="s" i="entretien" onClick=${() => { maj(x => { x.base.plan = { ...infos.c }; }); location.hash = '#/entretien'; }}>Ajuster<//><//>
-          <div class="actions-fiche"><${Lien} k="s" i="carte" href=${`#/carte?base=${moi.current || ''}`}>Poser sur ma carte<//><${Btn} k="s" i="photo" onClick=${photo}>En image<//></div>`}</aside>`}
+          <div class="actions-fiche"><${Lien} k="s" i="carte" href=${`#/carte?base=${moi.current || ''}`}>Poser sur ma carte<//><${Btn} k="s" i="photo" onClick=${photo}>En image<//></div>${infos.tout?.cout >= 1 && Number.isFinite(infos.tout.cout) && html`<${Btn} i="raid" onClick=${defier}>Défier un ami de la raider<//>`}`}</aside>`}
     <div class="zoom"><button type="button" aria-label="Zoomer" onClick=${() => pilote.current.zoomer(1.25)}><${Icone} n="plus" /></button><button type="button" aria-label="Dézoomer" onClick=${() => pilote.current.zoomer(.8)}><${Icone} n="moins" /></button><button type="button" aria-label="Recentrer" onClick=${() => { const w = vue.current.v; w.zoom = 1; w.x = w.y = w.z = 0; mode === 'construire' && vue.current.charger(K.lisible(b)); vue.current.demander(); }}><${Icone} n="cible" /></button></div>
   </div>`;
 }
 const aide = (t, b, niv) => !b.p.length ? 'Commence par une fondation' : t === 'fondation' ? niv ? 'Les fondations se posent au rez-de-chaussée' : 'Vise le bord d’une fondation' : PLAFOND.has(t) ? 'Il faut un mur en dessous, ou un sol à côté' : estCote(t) ? 'Vise le bord d’un sol de cet étage' : 'Vise un sol de cet étage';
 
 /* ---------- Raider ---------- */
-const TIR = { 'explosive.timed': ['charge', 1.6, 4], 'explosive.satchel': ['charge', 1.15, 3], 'grenade.beancan': ['charge', .75, 2], 'ammo.rocket.basic': ['roquette', 1.35], 'ammo.rocket.hv': ['roquette', 1], 'ammo.rocket.fire': ['roquette', .8], 'ammo.rifle.explosive': ['balle', .16] };
 function Raid({ b, vue, R }) {
   const e = useEtat(), soufre = useMemo(prixSoufre, []), A = useRef(), jeton = useRef(0), barre = useRef(), [arme, setArme] = useState('ammo.rocket.basic'), [permis, setPermis] = useState(D.explosifs.map(x => x.id).filter(x => !(e.raid.exclus || []).includes(x)));
   const [etat, setEtat] = useState({ joue: false, fini: null, depense: {}, casse: 0 }), [vite, setVite] = useState(2), [muet, setMuet] = useState(son.muet), [coupe, setCoupe] = useState(false), viteR = useRef(vite); viteR.current = vite; son.muet = muet;
@@ -147,20 +148,10 @@ function Raid({ b, vue, R }) {
 
   // Un coup complet : le projectile part, touche, puis la pièce encaisse. Rend vrai si la pièce est tombée.
   const coup = async (i, x, de, vers, j, fois = 1) => {
-    const W = vue.current, a = A.current, [type, force, bips] = TIR[x], d = vers.map((q, k) => q - de[k]), L = Math.hypot(...d) || 1, dir = d.map(q => q / L);
-    type === 'balle' ? son.tir() : type === 'roquette' && son.depart();
-    await new Promise(ok => W.tirer(de, vers.map((q, k) => q - dir[k] * .12), type, ok, viteR.current)); if (j !== jeton.current) return false;
-    if (bips) for (let k = 0; k < bips; k++) { son.bip(); W.fumer(vers.map((q, n) => q - dir[n] * .25), { vie: .12, t0: .16, t1: .05, a: 1, c: [3, .25, .1], feu: 1, monte: 0 }); await attendre(230); if (j !== jeton.current) return false; }
-    let r; for (let k = 0; k < fois && !r?.tombe.length; k++) r = a.tirer(i, x); W.explosion(vers.map((q, k) => q - dir[k] * .2), force); son.boum(force);
+    const W = vue.current, a = A.current, o = await tirer(W, a, { i, x, de, vers, fois, vite: () => viteR.current, vivant: () => j === jeton.current }); if (!o) return false; const { r } = o;
     if (!r) { annoncer(`${D.explosifs.find(y => y.id === x).nom} : aucun effet sur cette pièce`, 'ko'); return false; }
-    if (r.tombe.length) { son.casse(); r.tombe.forEach((k, n) => W.briser(k, n ? [0, -.2, 0] : dir, n ? .5 : force)); W.charger(plan, { cadrer: false, sans: a.tombees }); if (barre.current) barre.current.hidden = true; } else montrerVie(i);
+    if (r.tombe.length) { W.charger(plan, { cadrer: false, sans: a.tombees }); if (barre.current) barre.current.hidden = true; } else montrerVie(i);
     W.fissurer(new Map(a.pv.map((v, k) => [k, a.S[k] ? 1 - v / a.S[k].pv : 0]).filter(([k, v]) => v > 0 && !a.tombees.has(k)))); noter(); return r.tombe.length > 0;
-  };
-  // D'où part le tir : devant le mur si on est dehors, du milieu de la pièce sinon.
-  const poste = pas => {
-    const p = b.p[pas.i], c = centre(pas.i); if (pas.de !== 'dehors') { const [n, h] = pas.de.split('@'), g = K.milieu(b.cellules[n]); return estCote(p.t) ? [g[0], h * 3 + 1.4, -g[1]] : [c[0] + .3, c[1] + (p.niv > +h ? -2.2 : 2.2), c[2] + .3]; }
-    if (!estCote(p.t)) return [c[0] + 3, c[1] + 6, c[2] + 5];
-    const [q, o] = [b.cellules[p.r[0]][p.r[1]], b.cellules[p.r[0]][(p.r[1] + 1) % b.cellules[p.r[0]].length]], k = [(o[1] - q[1]) / 3, (q[0] - o[0]) / 3], s = V.de(...p.r) && `${p.r[0]}@${p.niv}` !== pas.vers ? -1 : 1; return [c[0] + k[0] * 11 * s, 1.5, c[2] - k[1] * 11 * s];
   };
   const cadrer = (pas, de) => { const W = vue.current, c = centre(pas.i), dehors = pas.de === 'dehors'; W.cadrer(c, dehors ? 17 : 11); W.montrer({ niv: dehors ? 99 : b.p[pas.i].niv }); setCoupe(!dehors); W.v.tour = plusPres(W.v.tour, Math.atan2(de[0] - c[0], de[2] - c[2]) + .55); W.v.haut = dehors ? .3 : .92; W.demander(); };
   const attaquer = async portes => {
@@ -173,7 +164,7 @@ function Raid({ b, vue, R }) {
         const c = centre(s.tc), W = vue.current, g = K.milieu(b.cellules[b.p[s.tc].r[0]]); W.marquer(s.tc, VERT, .5); W.cadrer(c, 10); W.montrer({ niv: b.p[s.tc].niv }); setCoupe(true); W.v.haut = .95; if (Math.hypot(g[0] - c[0], g[1] + c[2]) > .2) W.v.tour = plusPres(W.v.tour, Math.atan2(g[0] - c[0], -g[1] - c[2])); for (let k = 0; k < 24; k++) vue.current.fumer(c, { v: [Math.random() * 3 - 1.5, 3 + Math.random() * 2, Math.random() * 3 - 1.5], vie: 1.1, t0: .09, t1: .03, a: 1, c: [1.4, 2.6, .5], feu: 1, monte: -4 });
         noter({ joue: false, fini: 'ok' }); return;
       }
-      const i = s.coups[0].i, pas = s.pas.find(p => p.i === i), de = poste(pas); cadrer(pas, de); vue.current.marquer(i, ROUGE, .3); await attendre(650); if (j !== jeton.current) return; vue.current.marquer(null);
+      const i = s.coups[0].i, pas = s.pas.find(p => p.i === i), de = poste(b, V, pas, centre(i)); cadrer(pas, de); vue.current.marquer(i, ROUGE, .3); await attendre(650); if (j !== jeton.current) return; vue.current.marquer(null);
       // Les balles explosives se comptent par centaines : on les tire par rafales.
       const liste = s.coups.filter(c => c.i === i), lot = Math.ceil(liste.filter(c => TIR[c.x][0] === 'balle').length / 24);
       while (liste.length) { const c = liste.shift(), fois = TIR[c.x][0] === 'balle' ? lot : 1; for (let k = 1; k < fois && liste[0]?.x === c.x; k++) liste.shift(); const m = centre(i), h = c.x === 'ammo.rifle.explosive' ? .9 : .35, vers = m.map((q, k) => q + (Math.random() - .5) * h * (k === 1 ? 1.4 : 1)), tombe = await coup(i, c.x, de, vers, j, fois); if (j !== jeton.current) return; await attendre(c.x === 'ammo.rifle.explosive' ? 20 : 260); if (j !== jeton.current) return; if (tombe) break; }
@@ -183,7 +174,7 @@ function Raid({ b, vue, R }) {
   const relancer = portes => { if (etat.fini === 'ok') recommencer(); attaquer(portes); };
   R.raid = {
     survol(x, y) { const W = vue.current; if (etat.joue) return; const o = x === null ? null : W.viser(x, y); W.marquer(o && A.current.S[o.i] ? o.i : null, ROUGE, .3); toile(o); if (o && A.current.S[o.i]) montrerVie(o.i); else if (barre.current) barre.current.hidden = true; },
-    clic(x, y, bouton) { if (bouton || etat.joue) return; const W = vue.current, o = W.viser(x, y); if (!o || !A.current.S[o.i]) return; const c = W.rayon(x, y).o, L = Math.hypot(...o.p.map((q, k) => q - c[k])), f = Math.max(0, 1 - 13 / L), de = o.p.map((q, k) => c[k] + (q - c[k]) * f); de[1] = Math.max(.8, de[1] - 1.2); coup(o.i, arme, de, o.p, jeton.current); },
+    clic(x, y, bouton) { if (bouton || etat.joue) return; const W = vue.current, o = W.viser(x, y); if (!o || !A.current.S[o.i]) return; coup(o.i, arme, duPointeur(W, x, y, o.p), o.p, jeton.current); },
   };
   const toile = o => { vue.current.canvas.style.cursor = o ? 'crosshair' : ''; };
   const total = Object.entries(etat.depense).reduce((t, [x, n]) => t + n * soufre[x], 0), pause = () => { jeton.current++; noter({ joue: false }); };

@@ -266,6 +266,7 @@ async function visxeur(env, request, url) {
   if (request.method === "GET" && /^\/visxeur\/(wipe(\.ics)?|next-wipe)$/.test(url.pathname)) return vxWipePage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/setup(-test)?$/.test(url.pathname)) return vxSetupPage(env, request, url);
   if (request.method === "GET" && VX_VOLER_ADRESSES.includes(url.pathname)) return vxVolerPage(env, request, url);
+  if (request.method === "GET" && /^\/visxeur\/(base|daily-raid)$/.test(url.pathname)) return vxBaseDuJour(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/gene(s|tics)$/.test(url.pathname)) return vxGenesPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/(heures|hours)$/.test(url.pathname)) return vxHeuresPage(env, request, url);
   if (request.method === "GET" && /^\/visxeur\/mic(ro)?$/.test(url.pathname)) return vxTestMicro(env, request, url);
@@ -662,7 +663,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, setup: 0, heures: 0, genes: 0, reticules: 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, setup: 0, heures: 0, genes: 0, base: 0, reticules: 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };
@@ -715,6 +716,13 @@ const VX_DEPOT = "visstickccb/graphify";
 // Visites de la page et clics sur « Télécharger » : un compteur par jour, aucune adresse IP ni donnée perso gardée
 const vxJour = t => new Date(t + 3600000).toISOString().slice(0, 10);
 const VX_ROBOTS = /bot|crawl|spider|preview|slurp|headless|facebookexternalhit|whatsapp|telegram/i;
+// Le raid du jour vit dans VX Roam, qui a le moteur 3D (rust-companion/app/raid-du-jour.js) : ici, on compte et on y mène.
+async function vxBaseDuJour(env, request, url) {
+  if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "base");
+  const en = url.pathname.endsWith("raid") || /^(?!.*\bfr)./i.test(request.headers.get("Accept-Language") || "");
+  return new Response(null, { status: 302, headers: { Location: "https://vx-roam.visstickcb.workers.dev/" + (en ? "daily-raid" : "raid-du-jour") + url.search, "Cache-Control": "no-store" } });
+}
+
 async function vxCompter(env, type) {
   try {
     await vxTables(env);
@@ -844,6 +852,7 @@ const VX_DL_OUTILS = {
   pages: [
     [["heures", "hours"], ["Tes heures de jeu, en vrai", "Your gaming hours, for real"], ["Tape tes heures : jours, argent, voyages vers la Lune.", "Type your hours: days, money, trips to the Moon."]],
     [["raid", "raid-calculator"], ["Raid Rust", "Rust raid"], ["Combien de C4 et de roquettes pour chaque porte.", "How many C4 and rockets for every door."]],
+    [["base", "daily-raid"], ["Raid du jour", "Daily raid"], ["Une base Rust en 3D, 5 secondes pour trouver l'armoire.", "A 3D Rust base, 5 seconds to find the cupboard."]],
     [["genes", "genetics"], ["Gènes Rust", "Rust genetics"], ["Quels plants croiser pour un clone parfait.", "Which plants to cross for a perfect clone."]],
     [["wipe", "next-wipe"], ["Prochain wipe Rust", "Next Rust wipe"], ["Le compte à rebours, et toutes les dates.", "The countdown, and every date."]],
     [["setup", "setup-test"], ["Teste ton setup", "Test your setup"], ["Les vrais Hz de ton écran, ta souris, tes réflexes.", "Your real screen Hz, your mouse, your reflexes."]],

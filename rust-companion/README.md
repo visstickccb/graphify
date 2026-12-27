@@ -3,6 +3,7 @@
 Appli web (PC et téléphone, installable, utilisable hors ligne) pour les joueurs de Rust : carte du serveur en 3D, escouade en direct, atelier de base et simulation de raid, entretien, fabrication, recyclage, farm, électricité, builds, wiki, monuments, événements, commandes.
 
 - `app/` : l'appli, sans étape de compilation. `app/data/*.json` : toutes les données du jeu, avec leur source et leur date dans `sources.json`.
+- `app/raid-du-jour.*`, `app/daily-raid.html` : le jeu quotidien (`/raid-du-jour`, `/daily-raid`), une page à part qui réutilise le moteur 3D. Ses règles et ses bases sont dans `app/raid-regles.js`.
 - `worker.js` : le Worker Cloudflare qui sert l'appli et relaie Steam (ou BattleMetrics), RustMaps et le flux officiel des mises à jour. Il tient aussi les escouades : une par objet durable `Escouade`, effacée 14 jours après sa dernière modification.
 - `outils/` : génération des données. `tests/` : vérifications.
 

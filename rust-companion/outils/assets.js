@@ -4,12 +4,12 @@ async () => {
   const NS = '17c0f44cf5114d3b98d1306c466b5c62', script = '/workers/scripts/vx-roam', texte = o => new TextDecoder().decode(o);
   const appel = (method, path, plus) => cloudflare.request({ method, path: `/accounts/${accountId}${path}`, ...plus });
   const lire = async cle => { const v = await appel('GET', `/storage/kv/namespaces/${NS}/values/${encodeURIComponent(cle)}`); return typeof v === 'string' ? new TextEncoder().encode(v) : ArrayBuffer.isView(v) || v instanceof ArrayBuffer ? new Uint8Array(v) : new TextEncoder().encode(JSON.stringify(v)); };
-  const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', bin: 'application/octet-stream' };
+  const TYPES = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', bin: 'application/octet-stream' };
   const base64 = o => { let s = ''; for (let i = 0; i < o.length; i += 32768) s += String.fromCharCode(...o.subarray(i, i + 32768)); return btoa(s); };
 
   const actif = texte(await lire('actif')), manifest = {}, contenus = {};
-  // Ces trois-là sont réécrits par le Worker à chaque visite.
-  const liste = JSON.parse(texte(await lire(`${actif}/fichiers.json`))).filter(f => !['index.html', 'sw.js', 'manifest.webmanifest'].includes(f));
+  // Ceux-là sont réécrits par le Worker à chaque visite.
+  const liste = JSON.parse(texte(await lire(`${actif}/fichiers.json`))).filter(f => !f.endsWith('.html') && !['sw.js', 'manifest.webmanifest'].includes(f));
   for (let i = 0; i < liste.length; i += 8) await Promise.all(liste.slice(i, i + 8).map(async f => {
     const o = await lire(`${actif}/${f}`), b = base64(o), x = f.split('.').pop(), h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(b + x)));
     const hash = [...h.slice(0, 16)].map(n => n.toString(16).padStart(2, '0')).join('');

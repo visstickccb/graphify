@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Raid du jour : une base Rust en 3D à raider chaque jour</title>
+<meta name="description" content="Chaque jour une nouvelle base Rust en 3D, la même pour tout le monde. Le drone te montre l'intérieur 5 secondes, puis trouve l'armoire en dépensant le moins de soufre possible. Gratuit, sans compte.">
+<meta property="og:title" content="Raid du jour : trouve l'armoire avec le moins de soufre">
+<meta property="og:description" content="Une base Rust en 3D par jour, la même pour tout le monde. 5 secondes de drone, puis à toi de raider.">
+<meta property="og:image" content="SITE/images/raid-du-jour-fr.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c0e0c">
+<link rel="canonical" href="https://vx-roam.visstickcb.workers.dev/raid-du-jour">
+<link rel="alternate" hreflang="fr" href="https://vx-roam.visstickcb.workers.dev/raid-du-jour">
+<link rel="alternate" hreflang="en" href="https://vx-roam.visstickcb.workers.dev/daily-raid">
+<link rel="icon" href="./logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./logo-180.png">
+<link rel="preload" href="./lib/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./raid-du-jour.css">
+</head>
+<body>
+<main class="jeu">
+<canvas id="vue" tabindex="0" role="img" aria-label="La base en 3D. Glisse pour tourner, pince ou molette pour zoomer, Espace pour passer d'une pièce à l'autre."></canvas>
+<div class="haut"><div><a href="/">VX Roam</a><button type="button" id="son" aria-pressed="false">Son</button><h1 id="nom">Raid du jour</h1></div><div class="soufre"><b id="reste">…</b><small>soufre restant</small><span><i id="jauge"></i></span></div></div>
+<div id="drone" hidden><div><p id="etage"></p><b id="sec">5,0</b><p>Retiens le chemin jusqu'à l'armoire, en vert</p></div></div>
+<div class="bas">
+<p id="dit" role="status"></p><p id="aide" hidden>Touche une porte, un mur ou le toit pour voir ce qu'il coûte.</p>
+<div id="cible" hidden><p><span id="quoi"></span><span id="pv"></span></p><div id="sac"></div></div>
+<div class="outils"><div id="vues" role="group" aria-label="Vue"></div><button type="button" id="revoir" disabled>Revoir au drone (300)</button></div>
+</div>
+</main>
+<dialog id="debut" aria-labelledby="titre"><h2 id="titre">Raid du jour</h2>
+<ol><li><b>Le drone passe 5 secondes.</b> Repère l'armoire et le chemin le moins solide.</li><li><b>Le toit se referme.</b> Touche une porte ou un mur, puis choisis ton explosif.</li><li><b>Atteins l'armoire</b> en dépensant le moins de soufre possible.</li></ol>
+<p id="deja"></p><button type="button" class="p" id="partir" autofocus>Lancer le drone</button></dialog>
+<dialog id="fin" aria-labelledby="fini"><h2 id="fini"></h2><div id="etoiles" role="img"></div>
+<dl><dt>Tu as dépensé</dt><dd class="gros" id="depense"></dd><dd class="voie" id="moi"></dd><dt>Le raid parfait</dt><dd class="gros" id="parfait"></dd><dd class="voie" id="ideal"></dd></dl><p id="mieux"></p><p id="suite"></p>
+<button type="button" class="p" id="partager">Partager mon raid</button><div class="deux"><button type="button" id="modele">Voir le raid parfait</button><button type="button" id="encore">Une autre base</button></div></dialog>
+<section class="regles">
+<h2>Comment jouer</h2>
+<p>Chaque jour à minuit, une nouvelle base apparaît. Tout le monde raide la même. Tu vois l'intérieur pendant cinq secondes, puis tu joues de mémoire : l'armoire est au bout des portes en tôle, ou juste derrière un mur resté en bois.</p>
+<p>Tu gagnes trois étoiles si tu fais presque aussi bien que le raid le moins cher, calculé pour chaque base. Le lundi et le mardi sont simples, le week-end est dur.</p>
+<h2>Questions</h2>
+<h3>Les chiffres sont ceux du jeu ?</h3>
+<p>Oui pour les points de vie et les dégâts des explosifs. Les dégâts qui débordent sur les pièces voisines ne sont pas comptés. Pour préparer un vrai raid, utilise le <a href="https://visstick-communaute.visstickcb.workers.dev/visxeur/raid">calculateur de raid</a>.</p>
+<h3>Je peux faire raider ma propre base ?</h3>
+<p>Oui. <a href="/#/atelier/nouveau">Dessine-la en 3D</a>, puis touche « Défier un ami de la raider » : il reçoit un lien et doit trouver ton armoire.</p>
+<h3>Il faut un compte ?</h3>
+<p>Non. Tes résultats restent dans ton navigateur.</p>
+<p class="fin"><a href="/daily-raid" hreflang="en" lang="en">Play in English</a>. Projet de joueur, ni affilié à Facepunch Studios, ni approuvé par eux. Images des explosifs : Facepunch Studios.</p>
+</section>
+<script type="module" src="./raid-du-jour.js"></script>
+</body>
+</html>

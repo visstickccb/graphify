@@ -3,7 +3,7 @@ const RACINE = "./", APPLI = 'appli', IMAGES = 'images', MAX_IMAGES = 600;
 
 addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(APPLI), liste = await (await fetch(RACINE + 'fichiers.json')).json();
-  await c.addAll(liste.filter(f => !f.startsWith('exemple/') && !['index.html', 'sw.js', 'manifest.webmanifest'].includes(f)).map(f => RACINE + f));
+  await c.addAll(liste.filter(f => !f.startsWith('exemple/') && !f.endsWith('.html') && !['sw.js', 'manifest.webmanifest'].includes(f)).map(f => RACINE + f));
   await c.put('/', await fetch('/', { cache: 'no-cache' }));
   await skipWaiting();
 })()));
@@ -19,7 +19,7 @@ const garder = async (nom, req, rep) => { if (rep.ok) { const c = await caches.o
 addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
-  if (r.mode === 'navigate' && u.origin === location.origin) return e.respondWith(fetch(r).then(x => garder(APPLI, '/', x)).catch(() => caches.match('/')));
+  if (r.mode === 'navigate' && u.origin === location.origin) return e.respondWith(fetch(r).then(x => garder(APPLI, u.pathname, x)).catch(async () => await caches.match(u.pathname) || caches.match('/')));
   if (u.origin === location.origin && u.pathname.startsWith('/v/')) return e.respondWith(caches.match(r).then(x => x || fetch(r).then(y => garder(APPLI, r, y))));
   if (u.origin === 'https://files.facepunch.com' && u.pathname.startsWith('/rust/item/')) e.respondWith(caches.match(u.href).then(x => x || fetch(u.href, { mode: 'cors' }).then(y => garder(IMAGES, u.href, y))));
 });

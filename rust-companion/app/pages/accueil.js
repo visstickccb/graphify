@@ -11,7 +11,8 @@ export default function Accueil() {
   const e = useEtat(), s = serveurActif();
   return html`<div class="page accueil"><h1>Que veux-tu faire ?</h1>
     <div class="liens"><a class="mon-serveur" href="#/serveurs">${s ? html`<span class=${`point ${s.statut === 'online' ? 'on' : s.manuel ? '' : 'off'}`}></span><b>${s.nom}</b>${s.places > 0 && html`<span>${nb(s.joueurs)} / ${nb(s.places)} joueurs</span>`}<span>wipe ${dans(s.prochainWipe || wipeForce())}</span>` : html`<${Icone} n="serveur" /><b>Ajoute ton serveur</b><span>pour voir sa vraie carte</span>`}<${Icone} n="chevron" t="16" /></a>
-    <a class="mon-serveur" href="#/escouade"><${Icone} n="escouade" /><b>${e.escouade.code ? 'Mon escouade' : 'Joue avec ton équipe'}</b><${Icone} n="chevron" t="16" /></a></div>
+    <a class="mon-serveur" href="#/escouade"><${Icone} n="escouade" /><b>${e.escouade.code ? 'Mon escouade' : 'Joue avec ton équipe'}</b><${Icone} n="chevron" t="16" /></a>
+    <a class="mon-serveur" href="/raid-du-jour"><${Icone} n="raid" /><b>Raid du jour</b><span>une base à raider en 3D, la même pour tous</span><${Icone} n="chevron" t="16" /></a></div>
     <nav class="grands" aria-label="Que veux-tu faire">${CHOIX.map(([id, t, x, i]) => html`<a key=${id} href=${`#/${id}`}>${i ? html`<img src=${image(i)} width="720" height="420" alt="" />` : html`<span class="vrac" aria-hidden="true">${OBJETS.map(o => html`<${Objet} id=${o} t="96" />`)}</span>`}<b>${t}</b><small>${x}</small></a>`)}</nav>
     ${e.minuteries.length > 0 && html`<${Bloc} titre="En cours"><${Minuteries} /><//>`}</div>`;
 }

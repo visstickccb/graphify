@@ -1,7 +1,7 @@
 // Worker Cloudflare « vx-roam » : sert l'appli depuis KV, relaie les infos de serveurs et héberge les escouades en direct. Aucun compte, aucune adresse IP gardée.
 // Mise en ligne : on écrit le commit voulu dans KV (clé « voulu ») ; le réveil de chaque minute va chercher les fichiers et bascule quand tout est là. Ensuite outils/assets.js.
 const DEPOT = 'https://raw.githubusercontent.com/visstickccb/graphify';
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', webmanifest: 'application/manifest+json; charset=utf-8' };
 // connect-src https: est nécessaire : un joueur peut charger la carte de son serveur depuis n'importe quel hébergeur.
 const SECURITE = {
   'content-security-policy': "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://files.facepunch.com; connect-src 'self' https: wss:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -33,10 +33,10 @@ async function fichier(u, env) {
     const f = await env.FICHIERS.get(`${v[1]}/${v[2]}`, { type: 'stream', cacheTtl: 86400 });
     return f ? new Response(f, { headers: { 'content-type': TYPES[ext(v[2])] || 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable', ...SECURITE } }) : json({ erreur: 'Fichier introuvable' }, 404);
   }
-  const nom = { '/': 'index.html', '/sw.js': 'sw.js', '/manifest.webmanifest': 'manifest.webmanifest' }[u.pathname], actif = await env.FICHIERS.get('actif', { cacheTtl: 60 });
+  const nom = { '/': 'index.html', '/sw.js': 'sw.js', '/manifest.webmanifest': 'manifest.webmanifest', '/raid-du-jour': 'raid-du-jour.html', '/daily-raid': 'daily-raid.html' }[u.pathname], actif = await env.FICHIERS.get('actif', { cacheTtl: 60 });
   if (!actif) return new Response('VX Roam arrive dans une minute.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
   if (!nom) return Response.redirect(new URL('/', u), 302);
-  // Les adresses relatives de ces trois fichiers pointent vers la version active : le reste peut être gardé en cache pour toujours. L'image des aperçus (Discord) veut une adresse entière.
+  // Les adresses relatives de ces fichiers pointent vers la version active : le reste peut être gardé en cache pour toujours. L'image des aperçus (Discord) veut une adresse entière.
   const t = (await env.FICHIERS.get(`${actif}/${nom}`, { cacheTtl: 300 })).replaceAll('"./', `"/v/${actif}/`).replace('"SITE/', `"${u.origin}/v/${actif}/`);
   return new Response(t, { headers: { 'content-type': TYPES[ext(nom)], 'cache-control': 'no-cache', ...SECURITE } });
 }
