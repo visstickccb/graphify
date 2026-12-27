@@ -259,7 +259,7 @@ async function vxReticule(env, request, url) {
     '<label class="ecran"><span>' + x.ecran + '</span><select id="ecran">' + [720, 768, 900, 960, 1050, 1080, 1200, 1440, 1600, 2160].map(n => "<option" + (n === 1080 ? " selected" : "") + ">" + n + "</option>").join("") + "</select></label></div></div>" +
     "<h2>" + x.prends + "</h2>" + sortie("valorant", "Valorant", x.ou[0]) + sortie("cs2", "Counter-Strike 2", x.ou[1]) + sortie("optic", '<a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">VX Optic</a>', x.ou[2]) +
     '<button type="button" id="partager">' + x.partager + "</button>" +
-    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section></main>" +
+    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "reticule") + "</main>" +
     "<script>(" + vxReticulePage + ")((" + vxMire + ")()," + JSON.stringify({ code, adresse: adresses[en], copie: x.copie, copier: x.copier, lien: x.lien, lu: x.lu, refus: x.refus, perdu: x.perdu, sansValorant: x.sansValorant, sansCS2: x.sansCS2, rang: x.rang, reduit: x.reduit, ou: x.ou, partager: x.partager, recu: x.recu }) + ")</script></body></html>",
   { headers: VX_ENTETES_DL });
 }

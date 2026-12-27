@@ -83,7 +83,7 @@ async function vxTestMicro(env, request, url) {
     '<div id="bilan" hidden><h2 id="verdict" tabindex="-1"></h2><div class="deux"><div>' + piste("brut", x.brut) + piste("regle", x.regle) + '<p id="faible" hidden>' + x.bas2 + '</p></div><dl id="lignes"></dl></div></div>' +
     '<div class="pied" id="pied" hidden><label>' + x.micro + '<select id="lequel"></select></label><button type="button" id="refaire">' + x.refaire + "</button></div></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#audio">' + x.prendre + "</a></section>" +
-    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section></main>" +
+    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "micro") + "</main>" +
     "<script>(" + vxMicroPage + ")((" + vxMicro + ")()," + JSON.stringify({ wasm: VX_MICRO_WASM, dit: page }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") }) });
 }

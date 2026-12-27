@@ -65,7 +65,7 @@ async function vxWipePage(env, request, url) {
     dates.slice(0, 12).map((t, i) => { const j = Math.floor((t - la) / 864e5); return "<tr><th><time datetime=\"" + new Date(t).toISOString() + '">' + vxWipeJour(t, en) + "</time></th><td>" + heure(t) + "</td><td>" + (j ? x.jours.replace("%s", j).replace(/^1 (jour|day)s/, "1 $1") : x.demain) + "</td><td>" + x.semaines.replace("%s", Math.round((dates[i + 1] - t) / 6048e5)) + "</td></tr>"; }).join("") + "</tbody></table></div>" +
     '<div class="part"><section><h2>' + x.part + "</h2>" + liste(x.partent) + "</section><section><h2>" + x.reste + "</h2>" + liste(x.restent) + "</section></div>" +
     '<section class="direct"><div><h2>' + x.avant + "</h2><p>" + x.avant2 + '</p></div><a href="/visxeur/' + ["raid", "raid-calculator"][en] + '">' + x.raid + "</a></section>" +
-    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section></main>" +
+    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section>" + vxAutres(en, "wipe") + "</main>" +
     "<script>(" + vxWipeJeu + ")(" + JSON.stringify({ dates: [avant, ...dates], dit: page, langue: ["fr", "en"][en], page: adresses[en] }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: VX_ENTETES_DL });
 }

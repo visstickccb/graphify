@@ -159,7 +159,7 @@ async function vxRaidPage(env, request, url) {
     VX_R.CIBLES.map(c => "<tr><th>" + nom(c) + "</th>" + c[3].map(n => "<td>" + (n || "–") + "</td>").join("") + "<td>" + moins(c) + "</td></tr>").join("") + "</tbody></table></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">' + x.voir + "</a></section>" +
     (x.base ? '<p class="roam"><a href="https://vx-roam.visstickcb.workers.dev">' + x.base + "</a></p>" : "") + '<p class="roam"><a href="/visxeur/' + ["wipe", "next-wipe"][en] + '">' + x.wipe + '</a></p><p class="roam"><a href="/visxeur/bot">' + x.discord + "</a></p>" +
-    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1].replace(/%(\d)/g, (_, e) => nb(VX_R.EXPLOSIFS[e][1][0])).replace("%d", date) + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section></main>" +
+    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1].replace(/%(\d)/g, (_, e) => nb(VX_R.EXPLOSIFS[e][1][0])).replace("%d", date) + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section>" + vxAutres(en, "raid") + "</main>" +
     "<script>(" + vxRaidJeu + ")((" + vxRaid + ")()," + JSON.stringify({ debut: VX_RAID_DEBUT, images: VX_R.CIBLES.map(vxRaidImage), dit: page, langue: ["fr", "en"][en] }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("img-src", "img-src https://files.facepunch.com") }) });
 }

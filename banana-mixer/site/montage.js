@@ -54,7 +54,7 @@ async function vxMontage(env, request, url) {
     choix("duree", x.duree, x.durees, 1) + choix("forme", x.forme, x.formes, 0) + choix("musique", x.musique, x.musiques, 0) + '<p class="note" id="note">' + x.notes[0] + '</p><input type="file" id="son" accept="audio/*,video/*" hidden></div>' +
     '<div class="suite"><button type="button" id="monter">' + x.monter + '</button><a id="garder" hidden>' + x.garder + '</a><button type="button" id="refaire" hidden>' + x.refaire + "</button></div></div></div>" +
     '<section class="direct"><div><h2>' + x.sans + "</h2><p>" + x.appli + '</p></div><a href="' + ici("telecharger", "download") + '#optic">' + x.prendre + "</a></section>" +
-    '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p><h3>" + x.comment + "</h3><p>" + x.comment2 + "</p></section></main>" +
+    '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p><h3>" + x.comment + "</h3><p>" + x.comment2 + "</p></section>" + vxAutres(en, "bestof") + "</main>" +
     "<script>(" + vxMontagePage + ")(" + JSON.stringify({ wasm: VX_MONTAGE_WASM, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") + "; media-src blob:" }) });
 }

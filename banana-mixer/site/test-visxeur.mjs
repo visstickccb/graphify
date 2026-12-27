@@ -1053,6 +1053,13 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(e.includes('lang="en"') && d.includes('content="231 ms reaction time. What about you?"') && d.includes('"pote":231') && faux.includes('"pote":0') && !faux.includes("<b>\""));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).setup, 4);
 }
+{ // Every tool page ends with three other tools and the apps, never itself, in its own language, and no link is dead
+  for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours"]) {
+    const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
+    const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (l !== "bot") assert.equal((await ouvrir(l))[0], 200, l);
+  }
+}
 { // Hours: the sums are right at the edges, a friend's link only takes a number, and both pages are whole
   const { faits } = mod.vxHeures(), f = (h, en = 0) => faits(h, en);
   assert.deepEqual([f(24).jours, f(1000).argent, f(1000, 1).argent, f(200).dist, f(600).langues, f(599).langues < 1, Math.round(f(200, 1).dist)], [1, 12510, 7250, 1000, 1, true, 621]);

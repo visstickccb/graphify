@@ -77,7 +77,7 @@ async function vxSetupPage(env, request, url) {
     (pote ? deux + ecran : ecran + deux) +
     '<section class="montre"><div><h2>' + x.montre + "</h2><p>" + x.montre2 + '</p></div><div class="liens"><button type="button" id="image">' + x.image + '</button><button type="button" id="defier">' + x.defier + "</button></div></section>" +
     '<div class="regler"><section><h2>' + x.regler + "</h2><ol>" + x.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol></section><section><h2>" + x.regler2 + "</h2><ol>" + x.etapes2.map(e => "<li>" + e + "</li>").join("") + '</ol></section></div><section class="montre optic"><div><h2>' + x.optic + "</h2><p>" + x.optic2 + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.avoir + "</a></section>" +
-    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section></main>" +
+    '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "setup") + "</main>" +
     "<script>(" + vxSetupJeu + ")((" + vxSetup + ")()," + JSON.stringify({ dit: page, langue: ["fr", "en"][en], page: adresses[en], court: VX_COURT, pote }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: VX_ENTETES_DL });
 }

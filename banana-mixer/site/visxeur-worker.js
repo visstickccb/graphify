@@ -814,15 +814,23 @@ function vxTelecharger(env, en = 0) {
     "<title>" + x.titre + "</title>" + vxApercu(x.h1.slice(0, -1), x.resume, adresses[en]) +
     '<link rel="canonical" href="' + adresses[en] + '"><link rel="alternate" hreflang="fr" href="' + adresses[0] + '"><link rel="alternate" hreflang="en" href="' + adresses[1] + '">' +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">' +
-    "<style>" + VX_CSS_DL + "</style></head><body>" +
+    "<style>" + VX_CSS_DL + VX_CSS_OUTILS + "</style></head><body>" +
     '<header><b>Visxeur</b><nav><a href="' + adresses[1 - en] + '" hreflang="' + ["en", "fr"][en] + '">' + x.langue + "</a>" +
     '<a href="#audio">Audio</a><a href="#optic">Optic</a><a class="garde" href="#outils">' + VX_DL_OUTILS.nom[en] + "</a>" + (discord ? '<a href="' + vxEsc(discord) + '" rel="noopener">Discord</a>' : "") + "</nav></header>" +
     "<main><h1>" + x.h1 + '</h1><p class="intro">' + x.intro + "</p>" +
     '<a class="defi" href="' + defi[0] + '"><b>' + defi[1] + "</b><span>" + defi[2] + "</span></a>" +
     produit("audio", VX_LOGICIELS.audio) + produit("optic", VX_LOGICIELS.optic) +
-    '<section id="outils"><h2>' + VX_DL_OUTILS.titre[en] + '</h2><div class="outils">' + VX_DL_OUTILS.pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div></section>" +
+    '<section id="outils"><h2>' + VX_DL_OUTILS.titre[en] + '</h2>' + vxOutils(VX_DL_OUTILS.pages, en) + "</section>" +
     '<p class="pied">' + x.pied + "</p></main>" +
     "<script>var DIT = " + JSON.stringify(js) + ";" + VX_JS_DL + "</script></body></html>";
+}
+
+const VX_CSS_OUTILS = ".outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:18px}.outils a{padding:20px 22px;border-radius:18px;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils b{display:block;font-size:18px}.outils span{color:var(--d)}";
+const vxOutils = (pages, en) => '<div class="outils">' + pages.filter(p => p[0][en]).map(p => '<a href="/visxeur/' + p[0][en] + '"><b>' + p[1][en] + "</b><span>" + p[2][en] + "</span></a>").join("") + "</div>";
+// En bas de chaque page sans installation : les trois suivantes, puis les applis. ici : l'adresse française de la page
+function vxAutres(en, ici) {
+  const l = VX_DL_OUTILS.pages.filter(p => p[0][en]), i = l.findIndex(p => p[0][0] === ici);
+  return "<style>" + VX_CSS_OUTILS + "main{padding-bottom:72px}</style><section><h2>" + ["Essaie aussi", "Try these too"][en] + "</h2>" + vxOutils([1, 2, 3].map(n => l[(i + n) % l.length]).concat([[["telecharger", "download"], ["Les applis Visxeur", "The Visxeur apps"], ["Ta voix, ton son, tes couleurs, tes clips. Gratuites, sur Windows.", "Your voice, your sound, your colours, your clips. Free, on Windows."]]]), en) + "</section>";
 }
 
 // Les pages qui marchent sans rien installer : adresse, nom, ce qu'elle fait (français puis anglais)
@@ -859,7 +867,7 @@ h2{margin:0;font-size:28px;letter-spacing:-.02em;line-height:1.2}
 .capture{display:block;width:100%;height:auto;border-radius:14px;background:var(--fond)}
 .bas{display:grid;grid-template-columns:5fr 6fr;gap:48px;margin:32px 0 28px}
 .texte{margin:0 0 22px;font-size:18px}.essai{display:inline-block;margin-top:14px;padding:8px 0;color:var(--t);font-weight:600;text-underline-offset:4px}
-#outils{margin:56px 0;scroll-margin-top:20px}.outils{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:18px}.outils a{padding:20px 22px;border-radius:18px;background:var(--carte);color:var(--t);text-decoration:none}.outils a:hover{background:#20232a}.outils b{display:block;font-size:18px}.outils span{color:var(--d)}
+#outils{margin:56px 0;scroll-margin-top:20px}
 .defi{display:block;margin:-20px 0 32px;padding:22px 28px;border-radius:20px;background:#8ea6ff;color:#101114;text-decoration:none}.defi b{display:block;font-size:22px;letter-spacing:-.02em}.defi:hover{filter:brightness(1.06)}
 .telecharger{display:inline-block;border:0;font:inherit;cursor:pointer;padding:14px 30px;border-radius:12px;background:var(--a);color:#101114;font-weight:700;text-decoration:none}
 .telecharger:hover{filter:brightness(1.1)}a:focus-visible,summary:focus-visible{outline:2px solid var(--t);outline-offset:3px}

@@ -71,7 +71,7 @@ async function vxVoix(env, request, url) {
     '<div class="choix"><div class="voix">' + VX_VOIX.map((d, i) => '<button type="button" data-i="' + i + '" style="--c:' + d[4] + '" aria-pressed="false" disabled>' + dessin(d[5]) + "<span>" + vxEsc(i ? d[2 + en] : x.moi) + "</span></button>").join("") + "</div>" +
     '<div class="suite" id="suite" hidden><button type="button" id="video">' + x.video + '</button><button type="button" id="son">' + x.son + '</button><button type="button" id="refaire">' + x.refaire + "</button></div></div></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#audio">' + x.prendre + "</a></section>" +
-    '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p></section></main>" +
+    '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p></section>" + vxAutres(en, "voix") + "</main>" +
     "<script>(" + vxVoixPage + ")(" + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, court: VX_COURT, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") + "; media-src blob:" }) });
 }
