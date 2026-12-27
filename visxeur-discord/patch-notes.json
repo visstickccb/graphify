@@ -1,5 +1,13 @@
 [
  {
+  "id": "audio-2.16.1",
+  "fichier": "v2.16.1/VisxeurAudio.exe",
+  "logo": "logo-audio.png",
+  "textes": [
+   "## Visxeur Audio 2.16.1\n**💻 Les petits portables**\n- Sur un écran de portable (ou avec l'affichage de Windows à 150 %), la fenêtre dépassait de l'écran et on ne pouvait plus la fermer. Elle tient maintenant en entier, et une fenêtre partie trop haut revient toute seule"
+  ]
+ },
+ {
   "id": "optic-1.27.0",
   "fichier": "optic-v1.27.0/VXOptic.exe",
   "logo": "logo-optic.png",

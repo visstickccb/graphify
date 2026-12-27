@@ -180,9 +180,17 @@ private:
             auto* content = new MainComponent();
             setContentOwned(content, false);
             setResizable(true, false);
+            // Small laptops: the pages need 1200 x 720, so there everything is drawn a little smaller
+            auto& desk = juce::Desktop::getInstance();
+            const auto room = desk.getDisplays().getPrimaryDisplay()->userArea.toFloat();
+            desk.setGlobalScaleFactor(juce::jmin(1.0f, room.getWidth() / 1200.0f, room.getHeight() / 720.0f));
+            const auto screen = desk.getDisplays().getPrimaryDisplay()->userArea;
             setResizeLimits(1200, 720, 4000, 3000);
-            centreWithSize(1300, 820);
+            centreWithSize(juce::jmin(1300, screen.getWidth()), juce::jmin(820, screen.getHeight()));
             if (content->windowState().isNotEmpty()) restoreWindowStateFromString(content->windowState());
+            // Kept from before, or from a bigger screen: the title bar must stay within reach
+            if (auto* d = desk.getDisplays().getDisplayForRect(getBounds()))
+                if (!d->userArea.contains(getBounds())) setBounds(getBounds().withSize(juce::jmin(getWidth(), d->userArea.getWidth()), juce::jmin(getHeight(), d->userArea.getHeight())).constrainedWithin(d->userArea));
             setVisible(true);
             getContentComponent()->grabKeyboardFocus();
         }

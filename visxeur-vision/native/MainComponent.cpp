@@ -1585,13 +1585,14 @@ void MainComponent::whyNothing()
     if (!vision->on.getToggleState() && blind() == vv::seesAll && effective() == vv::defaults())
         return dialog(tx("Ton profil ne change rien"), tx("Le filtre est allumé, mais tous ses réglages sont au neutre. Essaie « Jeu » : il éclaire les ombres et ravive les couleurs. Tu pourras tout ajuster après."),
                       { tx("Essayer « Jeu »"), tx("Plus tard") }, [this](int r, const juce::StringArray&) { if (r == 1) select(ui::raw("Jeu")); });
-    dialog(tx("Regarde bien ton écran"), tx("Il va s'assombrir pendant 2 secondes, puis revenir comme avant. Dis-moi ensuite si tu l'as vu."), { tx("Vas-y"), tx("Annuler") }, [this](int r, const juce::StringArray&)
+    const juce::Component::SafePointer<MainComponent> self(this);
+    dialog(tx("Regarde bien ton écran"), tx("Il va s'assombrir pendant 2 secondes, puis revenir comme avant. Dis-moi ensuite si tu l'as vu."), { tx("Vas-y"), tx("Annuler") }, [this, self](int r, const juce::StringArray&)
     {
         if (r != 1 || !active) return;
         auto dark = vv::defaults();
         dark[vv::brightness] = -60.0f;
         for (auto& [d, v] : lit) display.tone(d, v = dark);
-        juce::Timer::callAfterDelay(2000, [self = juce::Component::SafePointer<MainComponent>(this)]
+        juce::Timer::callAfterDelay(2000, [self]
         {
             if (self == nullptr || !self->active) return;
             self->glide();
