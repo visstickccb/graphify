@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(VisxeurAudio VERSION 2.12.0)
+project(VisxeurAudio VERSION 2.13.0)
 
 # JUCE is fetched at configure time (on the Windows build machine, not vendored)
 include(FetchContent)
@@ -50,7 +50,7 @@ endif()
 # Who made it and what it is, in the file's own properties: a program that says nothing of itself looks suspicious, to Windows too
 juce_add_gui_app(VisxeurAudio PRODUCT_NAME "Visxeur Audio" COMPANY_NAME "Visxeur" COMPANY_COPYRIGHT "Visxeur" COMPANY_WEBSITE "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger"
     DESCRIPTION "Visxeur Audio - micro, voix et soundboard" ICON_BIG assets/logo.png ICON_SMALL assets/logo.png)
-file(GLOB SONS CONFIGURE_DEPENDS assets/sons/*.ogg)  # ready-made sounds, from assets/sons.py
+file(GLOB SONS CONFIGURE_DEPENDS assets/sons/*.ogg ../site/sons/*.ogg)  # ready-made sounds, from assets/sons.py, and the lines of the Soundboard page
 juce_add_binary_data(VisxeurData SOURCES assets/logo.png assets/remote.html assets/mots.bin ${SONS})
 target_sources(VisxeurAudio PRIVATE Main.cpp MainComponent.cpp Platform.cpp Bubble.cpp Crash.cpp)
 target_compile_definitions(VisxeurAudio PRIVATE

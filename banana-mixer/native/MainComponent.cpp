@@ -1023,10 +1023,11 @@ struct Pad : juce::Component
     std::function<void()> onPlay, onDelete, onBind, onCut, onWord;
 };
 
-// The last tile of the soundboard: adds a file
+// The last tile of the soundboard: adds a file. With no sound yet, a second one puts three to start with
 struct AddTile : juce::Component
 {
-    AddTile() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    AddTile(const juce::String& t, const juce::String& h) : title(t), hint(h) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    const juce::String title, hint;
     juce::String busy;  // the file on its way in
     void paint(juce::Graphics& g) override
     {
@@ -1039,10 +1040,10 @@ struct AddTile : juce::Component
         g.fillPath(dashed);
         g.setColour(text);
         g.setFont(font(14.0f, true));
-        g.drawText(busy.isEmpty() ? tx("+ Ajouter un son") : tx("Import en cours…"), r.withTrimmedBottom(r.getHeight() * 0.5f - 2.0f), juce::Justification::centredBottom, true);
+        g.drawText(busy.isEmpty() ? title : tx("Import en cours…"), r.withTrimmedBottom(r.getHeight() * 0.5f - 2.0f), juce::Justification::centredBottom, true);
         g.setColour(muted);
         g.setFont(font(12.0f));
-        g.drawText(busy.isEmpty() ? tx("MP3, WAV, vidéo… ou glisse-le ici") : busy, r.withTrimmedTop(r.getHeight() * 0.5f + 4.0f).reduced(8.0f, 0.0f), juce::Justification::centredTop, true);
+        g.drawText(busy.isEmpty() ? hint : busy, r.withTrimmedTop(r.getHeight() * 0.5f + 4.0f).reduced(8.0f, 0.0f), juce::Justification::centredTop, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
@@ -1061,6 +1062,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         grab.key.onClick = [this] { startCapture(kGrab); };
         grab.now.onClick = [this] { catchIt(true); };
         addTile.onClick = [this] { choose(); };
+        startTile.onClick = [this]
+        {
+            juce::StringArray three;
+            for (size_t i = 0; i < readySounds().size(); ++i) for (auto* k : { "corne", "talent", "triste" }) if (juce::String(readySounds()[i].first) == k) three.add(readyFile(i).getFullPathName());
+            importFiles(three);
+        };
         readyBtn.setToggleState(true, juce::dontSendNotification);
         readyBtn.onClick = [this] { openLibrary(); };
         sayBtn.setToggleState(true, juce::dontSendNotification);
@@ -1084,6 +1091,14 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         evenBtn.setTooltip(tx("Les sons trop forts baissent, les trop faibles montent. Éteint, chacun garde le volume de son fichier"));
         evenBtn.onClick = [this] { board.even.store(evenBtn.getToggleState()); props.setValue("boardEven", evenBtn.getToggleState()); };
 
+        ghostBtn.setTooltip(tx("Toutes les 1 à 4 minutes, un de tes sons part tout seul dans ton micro. S'éteint quand tu fermes l'appli"));
+        ghostBtn.onClick = [this]
+        {
+            if (ghostBtn.getToggleState() && board.size() == 0) { ghostBtn.setToggleState(false, juce::dontSendNotification); say(tx("Ajoute d'abord un son."), true); return; }
+            ghostIn = wait();
+            say(ghostBtn.getToggleState() ? tx("Fantôme : le premier son part dans 1 à 4 minutes. Tes potes vont chercher longtemps.") : juce::String(), false);
+        };
+
         styleLabel(volLabel, 13.0f, muted);
         volLabel.setText(tx("Volume"), juce::dontSendNotification);
         styleSlider(vol, juce::Slider::LinearHorizontal, -60.0, 6.0, 0.5, board.gainDb.load(), 0.0, magenta);
@@ -1096,11 +1111,12 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         };
         styleLabel(msg, 13.0f, muted);
         grid.addAndMakeVisible(addTile);
+        grid.addChildComponent(startTile);
 
         view.setViewedComponent(&grid, false);
         view.setScrollBarsShown(true, false);
         view.setScrollBarThickness(8);
-        for (auto* c : std::initializer_list<juce::Component*> { &grab, &music, &readyBtn, &testBtn, &stopBtn, &evenBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view })
+        for (auto* c : std::initializer_list<juce::Component*> { &grab, &music, &readyBtn, &testBtn, &stopBtn, &evenBtn, &ghostBtn, &phrase, &voiceBtn, &sayBtn, &volLabel, &vol, &volVal, &msg, &view })
             addAndMakeVisible(c);
         rebuild();
     }
@@ -1434,6 +1450,20 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         else if (i < board.size()) board.toggle(i);
     }
 
+    // 30 Hz from the main timer. "Fantôme": now and then one of the sounds leaves by itself, never twice the same in a row
+    void haunt()
+    {
+        if (!ghostBtn.getToggleState() || --ghostIn > 0) return;
+        ghostIn = wait();
+        const int n = limit >= 0 ? juce::jmin(limit, board.size()) : board.size();
+        if (n == 0) return;
+        int i = dice.nextInt(n);
+        if (n > 1 && i == lastGhost) i = (i + 1) % n;
+        lastGhost = i;
+        if (!board.isPlaying(i)) board.toggle(i);
+    }
+    int wait() { return 30 * (60 + dice.nextInt(180)); }
+
     // -1 = unlimited (Premium)
     void setLimit(int l)
     {
@@ -1503,6 +1533,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         stopBtn.setBounds(bar.removeFromLeft(130));
         bar.removeFromLeft(4);
         evenBtn.setBounds(bar.removeFromLeft(140));
+        bar.removeFromLeft(4);
+        ghostBtn.setBounds(bar.removeFromLeft(110));
         volVal.setBounds(bar.removeFromRight(64));
         bar.removeFromRight(6);
         vol.setBounds(bar.removeFromRight(juce::jmin(220, bar.getWidth() - 74)));
@@ -1520,6 +1552,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         for (size_t i = 0; i < pads.size(); ++i)
             pads[i]->setBounds((int) (i % (size_t) cols) * pw, (int) (i / (size_t) cols) * ph, pw, ph);
         addTile.setBounds((int) (pads.size() % (size_t) cols) * pw, (int) (pads.size() / (size_t) cols) * ph, pw, ph);
+        startTile.setBounds(addTile.getBounds().translated(pw, 0).withWidth(pw * 2));
+        startTile.setVisible(pads.empty());
         grid.setSize(w, (int) (pads.size() / (size_t) cols + 1) * ph);
     }
 
@@ -1536,13 +1570,13 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     vx::Memory& memory;
     GrabCard grab;
     MusicCard music;
-    AddTile addTile;
+    AddTile addTile { tx("+ Ajouter un son"), tx("MP3, WAV, vidéo… ou glisse-le ici") }, startTile { tx("Commencer avec 3 sons"), tx("Corne de stade, Skill issue, Trombone triste") };
     struct Coming { juce::File file; double from, to; bool ours; };
     std::vector<Coming> coming;
     juce::String trouble, note;
     int came = 0;
     bool video = false;
-    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
+    Pill readyBtn { tx("Sons prêts"), Pill::Look::grad }, testBtn, stopBtn, evenBtn { tx("Même volume"), Pill::Look::chan }, ghostBtn { tx("Fantôme"), Pill::Look::chan }, voiceBtn { {} }, sayBtn { tx("Parler"), Pill::Look::grad };
     juce::TextEditor phrase;
     std::vector<vx::Speaker> voices;
     std::string speaker;
@@ -1557,6 +1591,8 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
     std::vector<std::unique_ptr<Pad>> pads;
     std::unique_ptr<juce::FileChooser> chooser;
     bool dragOver = false;
+    juce::Random dice;
+    int ghostIn = 0, lastGhost = -1;
     int limit = -1;
     std::function<void(const juce::String&)> onLocked;
 };
@@ -3156,6 +3192,7 @@ void MainComponent::find()
     add(tx("Sons prêts"), "Soundboard", tx("bibliothèque ajouter"), "note", [this] { selectTab(3); boardPage->openLibrary(); });
     add(tx("Tout arrêter"), "Soundboard", tx("stop silence sons"), "mute", [this] { board.stopAll(); });
     add(tx("Attrape ça"), "Soundboard", tx("discord ami enregistrer dernières secondes"), "clip", [this] { selectTab(3); });
+    add(tx("Fantôme"), "Soundboard", tx("son au hasard tout seul blague piège"), "note", [this] { selectTab(3); });
     add(tx("Mot magique"), "Soundboard", tx("dire un mot parler commande vocale sans touche"), "mic", [this] { selectTab(3); });
     add(tx("Télécommande sur ton téléphone"), "Soundboard", tx("qr code wifi iphone android sons voix micro à distance"), "phone", [this] { openRemote(); });
     add(tx("Bass boost"), tx("Égaliseur"), tx("basses jeu casque"), "bass", [this] { selectTab(6); });
@@ -3227,6 +3264,7 @@ void MainComponent::timerCallback()
     if (ticks % 3 == 0 && remote->someone()) tellPhone();
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);
+    boardPage->haunt();
     voicePage->pollKeys(typing);
     eqPage->pollKeys(typing);
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());

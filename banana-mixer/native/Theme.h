@@ -418,6 +418,7 @@ public:
 #else
         const juce::Colour menu(0xf00c0c12);
 #endif
+        setColour(juce::ScrollBar::thumbColourId, juce::Colour(0x38ffffff));  // JUCE's own is a blue that no theme has
         setColour(juce::PopupMenu::backgroundColourId, menu);
         setColour(juce::PopupMenu::textColourId, ui::text);
         setColour(juce::PopupMenu::highlightedBackgroundColourId, magenta.withAlpha(0.3f));

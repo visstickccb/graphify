@@ -5,10 +5,12 @@
 
 namespace ui
 {
-// The sounds that come with the app (assets/sons.py makes them): file in BinaryData, name on the pad
+// The sounds that come with the app (assets/sons.py makes them): file in BinaryData, name on the pad. The first eight are lines said by its own voices
 inline const std::vector<std::pair<const char*, const char*>>& readySounds()
 {
     static const std::vector<std::pair<const char*, const char*>> all {
+        { "derriere", "Il est derrière toi" }, { "talent", "Skill issue" }, { "porte", "Ouvre la porte" }, { "lag", "C'est le lag" },
+        { "venir", "Pas dû venir ici" }, { "mission", "Mission échouée" }, { "encore", "Encore raté" }, { "respire", "Respire" },
         { "corne", "Corne de stade" }, { "applaudir", "Applaudissements" }, { "tada", "Tada" }, { "badum", "Ba dum tss" },
         { "roulement", "Roulement" }, { "suspense", "Suspense" }, { "triste", "Trombone triste" }, { "violon", "Violon triste" },
         { "juste", "Bonne réponse" }, { "faux", "Mauvaise réponse" }, { "grillons", "Grillons" }, { "bip", "Bip censure" },
@@ -23,7 +25,9 @@ inline const std::vector<std::pair<const char*, const char*>>& readySounds()
 inline juce::File readyFile(size_t i)
 {
     int size = 0;
-    const auto* data = BinaryData::getNamedResource((juce::String(readySounds()[i].first) + "_ogg").toRawUTF8(), size);
+    const juce::String key(readySounds()[i].first);
+    const auto* data = BinaryData::getNamedResource((key + "_ogg").toRawUTF8(), size);
+    if (data == nullptr) data = BinaryData::getNamedResource((key + (vxlang::english() ? "en_ogg" : "fr_ogg")).toRawUTF8(), size);  // a line, in the language of the app
     const auto f = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("VisxeurSons").getChildFile(tx(readySounds()[i].second) + ".ogg");
     f.getParentDirectory().createDirectory();
     f.replaceWithData(data, (size_t) size);
