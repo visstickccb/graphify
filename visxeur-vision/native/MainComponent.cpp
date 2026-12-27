@@ -2682,7 +2682,7 @@ void MainComponent::gate()
 void MainComponent::insist()
 {
     sheet->onClose = nullptr;
-    sheet->insist(tx("VX Optic s'utilise avec ton compte Discord : ton grade, tes réglages et le forum te suivent sur tous tes PC."));
+    sheet->insist(tx("VX Optic s'utilise avec ton compte Discord : ton grade, tes réglages et le forum te suivent sur tous tes PC."), [] { return std::make_unique<ui::Taste>(); });
 }
 
 // The account window, under the title bar so the app can still be moved while the browser is open

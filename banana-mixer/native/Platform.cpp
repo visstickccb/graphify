@@ -556,7 +556,8 @@ struct vx::Levels::Impl
             for (auto& [id, one] : all) if (std::abs(one.next - one.now) > 0.002f) one.volume->SetMasterVolume(one.next, nullptr);
             if (!on) { all.clear(); write(textOf(away)); }
             if (last) return;
-            WaitForSingleObject(wake, on ? (ducks && friends ? Duck::kStep : 2000) : away.empty() ? 0 : 10000);
+            // Until the volume is back too: the friend may hang up in the middle of a word
+            WaitForSingleObject(wake, on ? (ducks && (friends || down.gain < 1.0f) ? Duck::kStep : 2000) : away.empty() ? 0 : 10000);
         }
     }
 };

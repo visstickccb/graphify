@@ -197,12 +197,13 @@ struct Preview : juce::Component
     static constexpr int kSun = 26;  // room of the icons at both ends of the slider
     juce::Rectangle<int> sky() const
     {
-        const int left = tile((int) shots.size()).getRight() + 28, w = juce::jmin(300, getWidth() - left);
+        const int left = tile(chips() - 1).getRight() + 28, w = juce::jmin(300, getWidth() - left);
         return w < 170 ? juce::Rectangle<int>() : juce::Rectangle<int>(getWidth() - w, getHeight() - 34, w, 34);
     }
 
     juce::Rectangle<int> hero() const { return getLocalBounds().withTrimmedBottom(kChips); }
     juce::String chip(int i) const { return i == (int) shots.size() ? tx("+ Ma capture") : shots[(size_t) i].name; }
+    int chips() const { return (int) shots.size() + (tour ? 0 : 1); }
     juce::Rectangle<int> tile(int i) const  // the last one is "+"
     {
         // shortcut: chips past the right edge are cut off; make the row scroll if people keep more than about 6 captures
@@ -219,7 +220,7 @@ struct Preview : juce::Component
     }
     int at(juce::Point<int> p) const
     {
-        for (int i = 0; i <= (int) shots.size(); ++i) if (tile(i).contains(p)) return i;
+        for (int i = 0; i < chips(); ++i) if (tile(i).contains(p)) return i;
         return -1;
     }
 
@@ -297,7 +298,7 @@ struct Preview : juce::Component
             }
         }
         if (!g.getClipBounds().intersects(getLocalBounds().removeFromBottom(kChips))) return;
-        for (int i = 0; i <= (int) shots.size(); ++i)
+        for (int i = 0; i < chips(); ++i)
         {
             const auto t = tile(i).toFloat();
             const bool on = i == selected;
@@ -343,6 +344,7 @@ struct Preview : juce::Component
         setMouseCursor(hero().contains(e.getPosition()) && !raw ? juce::MouseCursor::LeftRightResizeCursor
                        : at(e.getPosition()) >= 0 || sky().contains(e.getPosition()) ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         setHover(at(e.getPosition()));
+        if (tour && hero().contains(e.getPosition())) slide(e);
     }
     void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
     void setHover(int i) { if (i != hover) { hover = i; repaint(getLocalBounds().removeFromBottom(kChips)); } }
@@ -393,6 +395,7 @@ struct Preview : juce::Component
     float split = 0.5f;
     float hour = 0.0f;
     bool raw = false, sliding = false, darkening = false;
+    bool tour = false;  // beside the sign-in: the line follows the mouse, and no picture of one's own
     juce::Image source, before, scene, after;  // the picture, as large as here, at that hour, with the filter
     std::unique_ptr<vv::Table> lens;           // the filter, and from which column "after" went through it
     int ready = 0;
@@ -406,5 +409,51 @@ struct Preview : juce::Component
     }, true };
     std::function<void(bool filesChanged)> onChange;
     std::function<void()> onImport;
+};
+
+// Beside the sign-in: the filter on the pictures of the game, under the mouse
+struct Taste : juce::Component
+{
+    Taste()
+    {
+        styleLabel(title, 22.0f, text, true);
+        title.setText(tx("Essaie, avant de te connecter"), juce::dontSendNotification);
+        styleLabel(said, 14.0f, muted, false);
+        said.setText(tx("Passe la souris sur l'image. C'est le profil Jeu, il est gratuit"), juce::dontSendNotification);
+        view.tour = true;
+        view.selected = 2;  // the tunnel: somebody is in there
+        view.split = still ? 0.4f : 0.96f;
+        view.onChange = [this](bool) { view.show(vv::presetValues(vv::presets[1]), false); };  // another picture, another hour
+        view.onChange(false);
+        for (auto* c : std::initializer_list<juce::Component*> { &title, &said, &view }) addAndMakeVisible(c);
+        sweep.start();
+    }
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(bg);
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), corner(14.0f));
+    }
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(18, 20);
+        title.setBounds(r.removeFromTop(30));
+        said.setBounds(r.removeFromTop(24));
+        r.removeFromTop(12);
+        view.setBounds(r);
+    }
+
+private:
+    juce::Label title, said;
+    Preview view;
+    Motion sweep { view, [this](float s)  // the line shows by itself what it does, once
+    {
+        if (view.scene.isNull()) view.refit();  // no picture while the window is away
+        if (view.scene.isNull()) return true;
+        if (view.hero().contains(view.getMouseXYRelative())) return false;
+        view.split += (0.4f - view.split) * towards(s, 0.35f);
+        view.develop();
+        view.repaint(view.hero());
+        return view.split > 0.405f;
+    } };
 };
 } // namespace ui

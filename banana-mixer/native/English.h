@@ -1980,6 +1980,18 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
             { "Une tâche de Windows. Si ça revient souvent, redémarre ton PC avant de jouer.", "A Windows task. If it comes back often, restart your PC before playing." },
             { "en tout ", "for a total of " },
             { "Ça se passe chez toi : passe par un câble, ou rapproche-toi de la box.", "It happens at your place: use a cable, or move closer to the router." },
+            { "Discord nous donne ton pseudo, pas tes messages ni ton e-mail", "Discord gives us your username, not your messages or your email" },
+            { "Gratuit, et tu ne le fais qu'une fois", "Free, and you only do it once" },
+            { ", avec Premium", ", with Premium" },
+            { ", dans la version gratuite", ", in the free version" },
+            { "Avec ma voix, 4 secondes", "With my voice, 4 seconds" },
+            { "Essaie, avant de te connecter", "Try it before you sign in" },
+            { "J'écoute…", "Listening…" },
+            { "Je n'ai rien entendu : ton micro est coupé ou débranché", "I heard nothing: your mic is muted or unplugged" },
+            { "Mets ton casque et clique sur une voix", "Put your headphones on and click a voice" },
+            { "Parle, je t'écoute…", "Speak, I'm listening…" },
+            { "Recommencer ma phrase", "Record it again" },
+            { "Passe la souris sur l'image. C'est le profil Jeu, il est gratuit", "Move your mouse over the picture. This is the Game profile, it's free" },
         };
         std::unordered_map<std::string_view, const char*> m;
         for (auto& p : pairs) m.emplace(p[0], p[1]);

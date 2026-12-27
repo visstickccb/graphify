@@ -71,8 +71,15 @@ struct AccountSheet : juce::Component, private juce::Timer
 
     void say(const juce::String& m) { error = m; refresh(); }  // trouble from the account, shown in the window
     std::function<void()> onClose;
-    // The app needs a Discord account: no way around this window, and nothing but Discord in it
-    void insist(const juce::String& why) { must = why; setOpaque(true); refresh(); }  // opaque: the app behind it is not drawn for nothing
+    // The app needs a Discord account: no way around this window, and nothing but Discord in it.
+    // taste: something of the app to try meanwhile, in place of the big logo
+    void insist(const juce::String& why, const std::function<std::unique_ptr<juce::Component>()>& taste)
+    {
+        must = why;
+        setOpaque(true);  // the app behind it is not drawn for nothing
+        if (demo == nullptr && state() != 3) { demo = taste(); addAndMakeVisible(*demo); }
+        refresh();
+    }
 
     bool keyPressed(const juce::KeyPress& k) override
     {
@@ -94,7 +101,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         {
             juce::Graphics::ScopedSaveState s(g);
             g.reduceClipRegion(shape);
-            paintArt(g, art().toFloat());
+            if (demo == nullptr) paintArt(g, art().toFloat());
         }
         if (account.busy()) paintCode(g);
         else if (inviting) paintInvite(g);
@@ -109,6 +116,7 @@ struct AccountSheet : juce::Component, private juce::Timer
         const int s = state();
         const bool in = s == 3 && !inviting;
         friends.setBounds(art().reduced(22, 20).removeFromBottom(46));
+        if (demo != nullptr) demo->setBounds(art().reduced(14));
         r.removeFromTop(in ? 4 : s == 0 && !google() ? 76 : 42);
         title.setBounds(in ? r.removeFromTop(38).withTrimmedLeft(82) : r.removeFromTop(38));
         sub.setBounds((in ? r.removeFromTop(30).withTrimmedLeft(82) : r.removeFromTop(48)).expanded(0, 2));
@@ -124,9 +132,9 @@ struct AccountSheet : juce::Component, private juce::Timer
 
 private:
     static constexpr float kGap = 0.92f;  // the logo's opening, radians
-    juce::Rectangle<int> panel() const { return getLocalBounds().withSizeKeepingCentre(820, 506).translated(0, -12); }
-    juce::Rectangle<int> art() const { return panel().removeFromLeft(300); }
-    juce::Rectangle<int> body() const { return panel().withTrimmedLeft(300).reduced(40, 34); }
+    juce::Rectangle<int> panel() const { return (must.isEmpty() ? getLocalBounds().withSizeKeepingCentre(820, 506) : getLocalBounds().withSizeKeepingCentre(1060, 566)).translated(0, -12); }
+    juce::Rectangle<int> art() const { return panel().removeFromLeft(must.isEmpty() ? 300 : 540); }
+    juce::Rectangle<int> body() const { return panel().withLeft(art().getRight()).reduced(40, 34); }
 
     bool google() const { return account.google() && must.isEmpty(); }
     bool unlinked() const { return state() == 3 && account.known() && account.discordName().isEmpty(); }
@@ -150,7 +158,7 @@ private:
     {
         gap += (opening() - gap) * towards(seconds, 0.22f);
         if (account.busy()) turn += seconds * 2.55f;
-        repaint(art());
+        if (demo == nullptr) repaint(art());
         if (state() == 1) repaint(body());  // the light in the empty cells
         return rolls();
     }
@@ -159,6 +167,7 @@ private:
     {
         const int s = state();
         if (s != 3) inviting = false;
+        else demo = nullptr;  // connected: the logo closes
         friends.setVisible(s == 3);
         friends.setButtonText(inviting ? tx("Mon compte") : tx("Inviter un ami"));
         title.setText(inviting ? tx("Invite un ami") : s == 3 ? account.displayName() : s == 0 ? (must.isEmpty() ? tx("Connecte-toi") : tx("Connecte ton Discord")) : tx("Valide dans ton navigateur"), juce::dontSendNotification);
@@ -243,6 +252,11 @@ private:
     void paintNotes(juce::Graphics& g)
     {
         auto r = content.toFloat().withTrimmedTop(google() ? 148.0f : 80.0f);
+        if (must.isNotEmpty())
+        {
+            note(g, r.removeFromTop(28.0f), "check", tx("Gratuit, et tu ne le fais qu'une fois"), muted);
+            note(g, r.removeFromTop(28.0f), "chat", tx("Discord nous donne ton pseudo, pas tes messages ni ton e-mail"), muted);
+        }
         note(g, r.removeFromTop(28.0f), "lock", tx("L'appli ne voit jamais ton mot de passe"), muted);
         if (error.isNotEmpty()) note(g, r.removeFromTop(28.0f), "close", error, hot);
     }
@@ -332,6 +346,7 @@ private:
 
     vx::Account& account;
     const bool sound;
+    std::unique_ptr<juce::Component> demo;  // insist()
     juce::Label title, sub;
     ProviderButton discordBtn { true }, googleBtn { false };
     Pill main { "", Pill::Look::grad }, second { "" }, out { tx("Se déconnecter") };

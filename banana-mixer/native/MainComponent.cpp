@@ -4,6 +4,7 @@
 #include "VoicePage.h"
 #include "EqPage.h"
 #include "Home.h"
+#include "Taste.h"
 #include "ListenCards.h"
 #include "Scissors.h"
 #include "MagicPage.h"
@@ -2210,7 +2211,8 @@ void MainComponent::balance()
 void MainComponent::insist()
 {
     sheet->onClose = nullptr;
-    sheet->insist(tx("Visxeur Audio s'utilise avec ton compte Discord. En attendant, ton micro passe tel quel, sans effets."));
+    sheet->insist(tx("Visxeur Audio s'utilise avec ton compte Discord. En attendant, ton micro passe tel quel, sans effets."),
+                  [this] { return std::make_unique<ui::Taste>(board, take, [this] { return rate; }); });
 }
 
 // The account window, under the title bar so the app can still be moved while the browser is open
@@ -2920,11 +2922,28 @@ void MainComponent::getNextAudioBlock(const juce::AudioSourceChannelInfo& info)
     const bool sameDevice = mainIsMonitor.load(std::memory_order_relaxed);
     if (barred.load(std::memory_order_relaxed))
     {
-        if (sameDevice) { info.clearActiveBufferRegion(); return; }  // no cable: that would be your own voice in your ears
-        const float* in[2] {};
-        for (int s = 0; s < 2; ++s)
-            if (!mixer.strips[s].mute.load(std::memory_order_relaxed)) in[s] = buf.getReadPointer(s, info.startSample);
-        vx::bareMic(in, 2, buf.getWritePointer(0, info.startSample), buf.getWritePointer(1, info.startSample), info.numSamples);
+        // Only the bare microphone leaves. What is tried beside the sign-in (Taste) is for the headphones
+        for (int done = 0; done < info.numSamples;)
+        {
+            const int n = juce::jmin(capacity, info.numSamples - done);
+            float* outL = buf.getWritePointer(0, info.startSample + done);
+            float* outR = buf.getWritePointer(1, info.startSample + done);
+            const float* in[2] { outL, outR };
+            take.push(in, n);
+            board.render(bL, bR, xL, xR, n, rate);
+            if (sameDevice)  // no cable: the microphone would be your own voice in your ears
+            {
+                juce::FloatVectorOperations::copy(outL, xL, n);
+                juce::FloatVectorOperations::copy(outR, xR, n);
+            }
+            else
+            {
+                for (int s = 0; s < 2; ++s) if (mixer.strips[s].mute.load(std::memory_order_relaxed)) in[s] = nullptr;
+                vx::bareMic(in, 2, outL, outR, n);
+                monitor.push(xL, xR, n);
+            }
+            done += n;
+        }
         for (int ch = 2; ch < buf.getNumChannels(); ++ch) buf.clear(ch, info.startSample, info.numSamples);
         return;
     }
