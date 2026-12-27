@@ -886,6 +886,18 @@ MainComponent::MainComponent()
     clipsPage->ear.onWord = [this](const juce::String&) { if (clipsPage->wordView == nullptr) saveClip(); };
     clipsPage->onLongest = [this] { askPremium(tx("Les clips de 3 minutes sont réservés aux Boosters et au Premium."), 1); };
     clipsPage->onShare = [this](const juce::File& f) { shareClip(f); };
+    // The page of the site writes them: the clip only has to be dropped on it
+    clipsPage->onCaption = [this](const juce::File& f)
+    {
+        dialog(tx("Sous-titres TikTok"), tx("La page s'ouvre dans ton navigateur, et ton clip dans son dossier. Glisse-le sur la page : les sous-titres se font tout seuls, sans rien envoyer.")
+                   + (props->getBoolValue("clipMic") ? juce::String() : "\n" + tx("Il faut entendre ta voix dans le clip : pour les prochains, allume « Micro » sur cette page.")),
+               { tx("Ouvrir"), tx("Annuler") }, [f](int r, const juce::StringArray&)
+        {
+            if (r != 1) return;
+            juce::URL(vx::Account::link("/visxeur/" + tx("soustitres"))).launchInDefaultBrowser();
+            juce::Timer::callAfterDelay(1500, [f] { f.revealToUser(); });  // after the page, or it would hide the folder
+        });
+    };
     clipsPage->onRename = [this](const juce::File& f) { renameClip(f); };
     clipsPage->onReel = [this](const juce::File& f, bool vertical) { makeReel(f, vertical); };
     clipsPage->onEdit = [this](const juce::File& f) { editClip(f); };

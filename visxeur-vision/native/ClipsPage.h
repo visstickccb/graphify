@@ -94,7 +94,7 @@ struct ClipTile : juce::Component
         g.drawText(file.getFileNameWithoutExtension(), t, juce::Justification::topLeft, true);
         g.setColour(muted);
         g.setFont(font(11.5f));
-        g.drawText(comma(juce::String((double) file.getSize() / 1048576.0, 1)) + tx(" Mo") + tx("  ·  clic droit : partager, renommer"), t, juce::Justification::bottomLeft, true);
+        g.drawText(comma(juce::String((double) file.getSize() / 1048576.0, 1)) + tx(" Mo") + tx("  ·  clic droit : sous-titrer, partager"), t, juce::Justification::bottomLeft, true);
     }
     void mouseEnter(const juce::MouseEvent&) override { over = true; repaint(); }
     void mouseExit(const juce::MouseEvent&) override { over = false; overButton = -1; repaint(); }
@@ -386,6 +386,7 @@ struct ClipsPage : juce::Component
             m.addItem(6, tx("Vidéo TikTok : avant / après le filtre"));
             m.addItem(7, tx("Copie avec le filtre"));
         }
+        m.addItem(9, tx("Sous-titres TikTok"));
         m.addItem(5, tx("Partager sur le forum"));
         m.addItem(2, tx("Voir dans le dossier"));
         m.addItem(3, tx("Renommer"));
@@ -397,6 +398,7 @@ struct ClipsPage : juce::Component
             if (r == 1) f.startAsProcess();
             if (r == 2) f.revealToUser();
             if (r == 5 && self->onShare) self->onShare(f);
+            if (r == 9 && self->onCaption) self->onCaption(f);
             if ((r == 6 || r == 7) && self->onReel) self->onReel(f, r == 6);
             if (r == 8 && self->onEdit) self->onEdit(f);
             if (r == 3 && self->onRename) self->onRename(f);
@@ -514,7 +516,7 @@ struct ClipsPage : juce::Component
     std::unique_ptr<WordView> wordView;
     vx::MicRight micRight;
     bool refused = false;  // the microphone, by Windows
-    std::function<void(const juce::File&)> onRename, onShare, onEdit;
+    std::function<void(const juce::File&)> onRename, onShare, onEdit, onCaption;
     std::function<void(const juce::File&, bool vertical)> onReel;
 
 private:
