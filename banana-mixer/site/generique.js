@@ -2,7 +2,7 @@
 
 // Le scénario et la musique, sans page : testés dans Node, utilisés dans le navigateur. Le même film donne toujours les mêmes rôles : il tient dans son lien
 function vxGenerique() {
-  const TITRES = 6, ROLES = 10, LIGNES = 12, propre = s => String(s || "").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 12);
+  const TITRES = 6, ROLES = 10, LIGNES = 12, propre = s => Array.from(String(s || "").normalize("NFKC").replace(/[^\p{L}\p{N} ._-]/gu, "").trim()).slice(0, 12).join("");
   const hasard = g => () => (g = g * 16807 % 2147483647) / 2147483647, tirer = (r, n, k) => { const l = Array.from({ length: n }, (_, i) => i); for (let i = 0; i < k; i++) { const j = i + Math.floor(r() * (n - i)); [l[i], l[j]] = [l[j], l[i]]; } return l.slice(0, k); };
   // f : n le pseudo, p les potes (quatre au plus), j le jeu, h les heures (0 : pas dites), s le tirage
   function film(f) {
@@ -90,17 +90,20 @@ const VX_GENERIQUE = {
   aide: [[
     ["Comment avoir la vidéo ?", "Regarde ton film, puis touche « Créer ma vidéo ». Elle se fabrique dans ton navigateur le temps d'une lecture, en vertical, prête pour TikTok, Reels et Shorts."],
     ["Je peux choisir les rôles ?", "Non, c'est le casting qui décide. Si un rôle fait trop mal, touche « Changer les rôles » : tout est tiré à nouveau."],
+    ["Et avec tout mon Discord ?", 'Oui : <a href="/visxeur/bot">ajoute la commande /generique</a>. Chacun clique pour jouer dedans, et son rôle tombe devant tout le salon.'],
     ["Les pseudos sont gardés quelque part ?", "Non. Tout se passe dans ton navigateur. Le lien pour tes potes contient les pseudos que tu as tapés : c'est toi qui choisis à qui tu l'envoies."],
   ], [
     ["How do I get the video?", "Watch your movie, then tap “Make my video”. Your browser records it in one playthrough, vertical, ready for TikTok, Reels and Shorts."],
     ["Can I pick the parts?", "No, casting decides. If a part hurts too much, tap “Swap the parts”: everything is drawn again."],
+    ["Can my whole Discord be in it?", 'Yes: <a href="/visxeur/bot">add the /credits command</a>. Everyone clicks to join, and gets a part in front of the whole channel.'],
     ["Are the names stored anywhere?", "No. Everything happens in your browser. The link for your friends holds the names you typed: you choose who gets it."],
   ]],
 };
 const VX_GENERIQUE_ADRESSES = ["/visxeur/generique", "/visxeur/credits"];
+const vxGeneriqueAnnee = () => { const d = new Date(Date.now() + 36e5); return d.getUTCFullYear() - (d.getUTCMonth() < 2 ? 1 : 0); }; // en janvier et février, on parle encore de l'année finie
 
 async function vxGeneriquePage(env, request, url) {
-  const en = url.pathname === VX_GENERIQUE_ADRESSES[0] ? 0 : 1, x = {}, lu = vxGenerique().lire(url.searchParams), d = new Date(Date.now() + 36e5), annee = d.getUTCFullYear() - (d.getUTCMonth() < 2 ? 1 : 0); // en janvier et février, on parle encore de l'année finie
+  const en = url.pathname === VX_GENERIQUE_ADRESSES[0] ? 0 : 1, x = {}, lu = vxGenerique().lire(url.searchParams), annee = vxGeneriqueAnnee();
   for (const k in VX_GENERIQUE) x[k] = JSON.parse(JSON.stringify(VX_GENERIQUE[k][en]).replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0"));
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "generique");
   const adresses = VX_GENERIQUE_ADRESSES.map(p => env.URL_BOT + p), dit = Object.fromEntries(["jeux", "titres", "film", "heros", "vrai", "vraies", "roles", "lag", "lignes", "duJeu", "aucun", "fin", "une", "revient", "prepare", "cree", "prete", "sans", "copie", "message"].map(k => [k, x[k]]));
@@ -120,6 +123,31 @@ async function vxGeneriquePage(env, request, url) {
     '<ul id="lu" class="lu" hidden></ul><section class="questions">' + x.aide.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section>" + vxAutres(en, "generique") + "</main>" +
     "<script>(" + vxGeneriqueJeu + ")(" + vxGenerique + "," + JSON.stringify({ dit, en, annee, lu, page: adresses[en], court: VX_COURT + ["generique", "credits"][en] }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"] + "; worker-src blob:" }) });
+}
+
+// ---------- /generique (/credits) sur Discord, dans tous les serveurs et en privé : chacun clique, son rôle tombe devant tout le salon ----------
+// Le film entier tient dans l'adresse du bouton « Voir le film » : rien n'est gardé. shortcut: deux clics au même instant, le dernier gagne ; garder la troupe en base si ça gêne
+const VX_GENERIQUE_BOT = {
+  jouer: ["Je joue dedans", "I'm in it"], voir: ["Voir le film", "Watch the movie"], roles: ["Changer les rôles", "Swap the parts"], partout: ["Avoir /generique partout", "Get /credits everywhere"],
+  appel: ["Qui joue dedans ? Personne ne choisit son rôle.", "Who's in it? Nobody picks their part."], places: ["Encore %s places", "%s parts left"], place: ["Encore une place", "One part left"], complet: ["Casting complet", "Cast complete"], deja: ["Tu joues déjà dedans.", "You're already in it."], joueur: ["Joueur", "Player"],
+};
+function vxGeneriqueMessage(env, en, f) {
+  const x = k => VX_GENERIQUE_BOT[k][en], M = vxGenerique(), dit = k => VX_GENERIQUE[k][en], adresse = () => env.URL_BOT + VX_GENERIQUE_ADRESSES[en] + M.lien(f), reste = 4 - f.p.length;
+  if (adresse().length > 512) { const court = n => Array.from(n).slice(0, 6).join("").trim(); f = Object.assign({}, f, { n: court(f.n), p: f.p.map(court) }); } // la limite de Discord pour un bouton
+  const F = M.film(f), bouton = (style, label, plus) => Object.assign({ type: 2, style, label }, plus);
+  return { allowed_mentions: { parse: [] }, embeds: [{
+    color: 0xFFB45E, author: { name: dit("film").replace("%a", vxGeneriqueAnnee()).replace("%n", f.n) }, title: dit("titres")[F.titre].join(" "),
+    description: [[f.n, dit("heros")], ...f.p.map((n, i) => [n, dit("roles")[F.roles[i]]]), dit("lag").slice().reverse()].map(l => "**" + vxDuoNom(l[0]) + "** · " + l[1]).join("\n") + (reste ? "\n\n" + x("appel") : ""),
+    image: { url: VX_IMAGES + "lien-generique-" + ["fr", "en"][en] + ".jpg" }, footer: { text: reste > 1 ? x("places").replace("%s", reste) : x(reste ? "place" : "complet") } }],
+  components: [{ type: 1, components: [bouton(1, x("jouer"), { custom_id: "gen:" + en, disabled: !reste }), bouton(5, x("voir"), { url: adresse() }), bouton(2, x("roles"), { custom_id: "gen:" + en + ":s" }), bouton(5, x("partout"), { url: env.URL_BOT + "/visxeur/bot" })] }] };
+}
+function vxGeneriqueCmd(env, it) {
+  const u = it.user || it.member.user, clic = it.type === 3 && it.data.custom_id.split(":"), en = clic ? Number(clic[1]) : /^fr/.test(it.locale || "fr") ? 0 : 1, nom = vxPseudo((it.member && it.member.nick) || u.global_name || u.username) || VX_GENERIQUE_BOT.joueur[en], tirage = () => Math.floor(Math.random() * 1000);
+  if (!clic) return Response.json({ type: 4, data: vxGeneriqueMessage(env, en, { n: nom, p: [], j: ((it.data.options || []).find(o => o.name === "jeu") || { value: 9 }).value, h: 0, s: tirage() }) });
+  const f = vxGenerique().lire(new URL(it.message.components[0].components[1].url).searchParams);
+  const non = !clic[2] && (f.n === nom || f.p.includes(nom) ? "deja" : f.p.length > 3 ? "complet" : ""); if (non) return Response.json({ type: 4, data: { flags: 64, content: VX_GENERIQUE_BOT[non][en] } });
+  if (clic[2]) f.s = tirage(); else f.p.push(nom);
+  return Response.json({ type: 7, data: vxGeneriqueMessage(env, en, f) });
 }
 
 function vxGeneriqueJeu(fabrique, R) {

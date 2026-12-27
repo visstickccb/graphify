@@ -672,7 +672,7 @@ async function vxPanel(env) {
   ]);
   // 30 jours pleins (les jours sans visite valent 0) : vue = visites de la page, audio / optic / cross = clics sur « Télécharger »
   const jours = [];
-  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, tube: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, setup: 0, heures: 0, duo: 0, coupable: 0, generique: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
+  for (let i = 29; i >= 0; i--) jours.push({ jour: vxJour(Date.now() - i * 86400000), vue: 0, audio: 0, optic: 0, cross: 0, envoi: 0, defi: 0, reticule: 0, sensi: 0, voix: 0, tube: 0, bestof: 0, micro: 0, raid: 0, bot: 0, "bot-raid": 0, "bot-duel": 0, wipe: 0, "bot-wipe": 0, "bot-base": 0, "bot-duo": 0, "bot-credits": 0, setup: 0, heures: 0, duo: 0, coupable: 0, generique: 0, genes: 0, base: 0, reticules: 0, sons: 0, soustitres: 0, "st-ok": 0, "st-reseau": 0, "st-rate": 0, "st-video": 0 });
   for (const v of visites.results) { const j = jours.find(x => x.jour === v.jour); if (j) j[v.type] = v.n; }
   const parApp = { audio: { publications: 0, installs: 0 }, optic: { publications: 0, installs: 0 }, cross: { publications: 0, installs: 0 }, core: { publications: 0, installs: 0 } };
   for (const r of forum.results) parApp[r.app] = { publications: r.publications, installs: r.installs };

@@ -68,7 +68,7 @@ const VX_DUO = {
   ]],
 };
 const VX_DUO_ADRESSES = ["/visxeur/duo", "/visxeur/duo-test"];
-const vxPseudo = s => String(s || "").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 12);
+const vxPseudo = s => Array.from(String(s || "").normalize("NFKC").replace(/[^\p{L}\p{N} ._-]/gu, "").trim()).slice(0, 12).join(""); // les lettres fantaisie redeviennent lisibles
 
 async function vxDuoPage(env, request, url) {
   const en = url.pathname === VX_DUO_ADRESSES[0] ? 0 : 1, x = {}, M = vxDuo(), lit = k => M.lire(url.searchParams.get(k)) && url.searchParams.get(k);

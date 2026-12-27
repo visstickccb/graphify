@@ -269,5 +269,89 @@
     }
    ]
   }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "credits",
+   "name_localizations": {
+    "fr": "generique"
+   },
+   "description": "Your gaming year as a movie: friends click to join, nobody picks their part",
+   "description_localizations": {
+    "fr": "Votre année de jeu en film : chacun clique pour jouer dedans, personne ne choisit son rôle"
+   },
+   "options": [
+    {
+     "type": 4,
+     "name": "jeu",
+     "name_localizations": {
+      "en-US": "game",
+      "en-GB": "game"
+     },
+     "description": "Your game of the year",
+     "description_localizations": {
+      "fr": "Votre jeu de l'année"
+     },
+     "required": false,
+     "choices": [
+      {
+       "name": "Rust",
+       "value": 0
+      },
+      {
+       "name": "Valorant",
+       "value": 1
+      },
+      {
+       "name": "CS2",
+       "value": 2
+      },
+      {
+       "name": "Fortnite",
+       "value": 3
+      },
+      {
+       "name": "LoL",
+       "value": 4
+      },
+      {
+       "name": "Minecraft",
+       "value": 5
+      },
+      {
+       "name": "GTA",
+       "value": 6
+      },
+      {
+       "name": "Roblox",
+       "value": 7
+      },
+      {
+       "name": "EA FC",
+       "value": 8
+      },
+      {
+       "name": "Another one",
+       "value": 9,
+       "name_localizations": {
+        "fr": "Un autre"
+       }
+      }
+     ]
+    }
+   ]
+  }
  ]
 ]

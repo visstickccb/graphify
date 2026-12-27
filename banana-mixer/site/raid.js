@@ -289,12 +289,14 @@ function vxPartout(env, it, ctx) {
   const b = it.type === 3 && /^base:([01]):(\d{1,5}):([A-Z2-9]{8})$/.exec(d.custom_id);
   if (b) return vxBaseMessage(env, Number(b[1]), Number(b[2]), b[3]).then(data => Response.json({ type: 7, data }));
   if (it.type === 3 && /^duo(:[0-3]{1,7})?$/.test(d.custom_id)) return vxDuoCmd(env, it, ctx);
-  if (it.type !== 2 || !/^(raid|duel|wipe|base|duo)$/.test(d.name)) return null;
+  if (it.type === 3 && /^gen:[01](:s)?$/.test(d.custom_id)) return vxGeneriqueCmd(env, it);
+  if (it.type !== 2 || !/^(raid|duel|wipe|base|duo|credits)$/.test(d.name)) return null;
   const en = /^fr/.test(it.locale || "fr") ? 0 : 1;
   ctx.waitUntil(vxCompter(env, "bot-" + d.name));
   if (d.name === "duel") { ctx.waitUntil(vxDuelCmd(env, it).catch(() => repondre(env, it, "Ça n'a pas marché, réessaie.", false))); return Response.json({ type: 5 }); }
   if (d.name === "base") return vxTables(env).then(() => vxBaseSalon(it.channel_id)).then(g => vxBaseMessage(env, en, vxBaseJour(), g)).then(data => Response.json({ type: 4, data }));
   if (d.name === "duo") return vxDuoCmd(env, it, ctx);
+  if (d.name === "credits") return vxGeneriqueCmd(env, it);
   if (d.name === "wipe") return Response.json({ type: 4, data: vxWipeMessage(env, en) });
   const o = Object.fromEntries((d.options || []).map(k => [k.name, k.value]));
   return Response.json({ type: 4, data: vxRaidMessage(env, en, VX_R.lire(o.quoi ? o.quoi + (o.combien || 1) : "")) });

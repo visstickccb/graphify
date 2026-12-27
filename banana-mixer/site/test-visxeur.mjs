@@ -1040,9 +1040,9 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.deepEqual(Object.keys(mod.VX_RAID.cibles[0]).sort(), R.CIBLES.map((c) => c[0]).sort()); assert.deepEqual(Object.keys(mod.VX_RAID.cibles[1]).sort(), R.CIBLES.map((c) => c[0]).sort());
   assert.equal((await mod.vxPanel(env)).visites.at(-1).raid, 3);
   // /raid and /duel anywhere on Discord: also in a private message (no "member"), in the player's language, and never too long for Discord
-  const [[, , cRaid], [, , cDuel], [, , cWipe], [, , cBase], [, , cDuo]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
+  const [[, , cRaid], [, , cDuel], [, , cWipe], [, , cBase], [, , cDuo], [, , cFilm]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
   assert.deepEqual(cRaid.options[0].choices, R.CIBLES.map((c) => ({ name: mod.VX_RAID.cibles[1][c[0]], name_localizations: { fr: mod.VX_RAID.cibles[0][c[0]] }, value: c[0] })));
-  for (const c of [cRaid, cDuel, cWipe, cBase, cDuo]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
+  for (const c of [cRaid, cDuel, cWipe, cBase, cDuo, cFilm]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
   const fini = [], ctx = { waitUntil: (p) => fini.push(p) }, dit = async (it) => { const r = await mod.vxPartout(env, it, ctx); return r && r.json(); };
   const lancer = (locale, options) => dit({ type: 2, locale, user: { id: "7" }, data: { name: "raid", options } }), clic = (id, v) => dit({ type: 3, user: { id: "8" }, data: { custom_id: id, values: [v] } });
   const vide = await lancer("fr"), un = await lancer("en-US", [{ name: "quoi", value: "pg" }, { name: "combien", value: 2 }]);
@@ -1113,6 +1113,17 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (p) => { const u = new URL("https://bot/visxeur/" + p), r = await mod.visxeur(env, new Request(u), u); return r.text(); }, f = await lire("generique"), e = await lire("credits?n=Nova&p=Max&j=1&s=5"), mal = await lire("generique?n=%3Cscript%3Ealert(1)&p=%3C/script%3E");
   assert.ok(f.includes("<h1>Le générique de ton année</h1>") && e.includes("<h1>Nova made a movie of the year.</h1>") && e.includes('id="regarder"') && !f.includes('id="regarder"') && !mal.includes("<script>alert") && !/undefined|NaN/.test(f.split("<script>")[0]));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).generique, 3);
+  const fantaisie = "x\u{1D4DB}\u{1D4EE}\u{1D4F8}\u{1D4F7}\u{1D4DB}\u{1D4EE}\u{1D4F8}\u{1D4F7}\u{1D4DB}"; assert.equal(G.propre(fantaisie), "xLeonLeonL"); assert.doesNotThrow(() => G.lien({ n: G.propre("a" + "\u{20000}".repeat(9)), p: [], j: 0, h: 0, s: 0 }));
+  // /generique on Discord: everyone clicks to join, keeps their part when others come, five at most, and the button opens that very film
+  const ctx = { waitUntil: () => {} }, dit = async (it) => { const r = await mod.vxPartout(env, it, ctx); return r && r.json(); }, qui = (nom) => ({ member: { nick: null, user: { id: "1", username: "x", global_name: nom } } }), clic = (m, nom, id = 0) => dit({ type: 3, message: m.data, ...qui(nom), data: { custom_id: m.data.components[0].components[id].custom_id } }), url = (m) => new URL(m.data.components[0].components[1].url);
+  let m = await dit({ type: 2, locale: "fr", ...qui("Léo_"), data: { name: "credits", options: [{ name: "jeu", value: 2 }] } }); assert.equal(m.type, 4); assert.ok(m.data.embeds[0].description.startsWith("**Léo\\_** · Dans le rôle principal\n**Le lag** · ") && m.data.embeds[0].footer.text === "Encore 4 places");
+  assert.deepEqual((await clic(m, "Léo_")).data, { flags: 64, content: "Tu joues déjà dedans." }); let avant = [];
+  for (const nom of ["Mia", "Tom", "\u{1D4E9}oé", "Ana"]) { m = await clic(m, nom); assert.equal(m.type, 7); const l = m.data.embeds[0].description.split("\n").filter((x) => x.includes(" · ")).slice(0, -1); assert.deepEqual(l.slice(0, avant.length), avant); avant = l; }
+  const lu = G.lire(url(m).searchParams), film = G.film(lu); assert.deepEqual([lu.n, lu.p, lu.j], ["Léo_", ["Mia", "Tom", "Zoé", "Ana"], 2]); assert.deepEqual(avant.slice(1).map((l) => l.split(" · ")[1]), film.roles.map((r) => mod.VX_GENERIQUE.roles[0][r])); assert.ok(url(m).pathname === "/visxeur/generique" && m.data.components[0].components[0].disabled && m.data.embeds[0].footer.text === "Casting complet");
+  assert.equal((await clic(m, "Sam")).data.content, "Casting complet"); const autre = await clic(m, "Sam", 2); assert.deepEqual([autre.type, G.lire(url(autre).searchParams).p], [7, lu.p]);
+  let han = await dit({ type: 2, locale: "de", user: { username: "漢".repeat(12) }, data: { name: "credits" } }); for (let i = 0; i < 4; i++) han = await clic(han, "漢".repeat(11) + i); assert.ok(url(han).href.length <= 512 && url(han).pathname === "/visxeur/credits" && G.lire(url(han).searchParams).p.length === 4);
+  for (const x of [m, autre, han]) assert.ok(!/undefined|NaN|%s|%a|%n|\[object/.test(JSON.stringify(x.data).replace(/https:[^"]*/g, "")) && x.data.components[0].components.every((b) => b.label.length <= 80));
+  assert.equal(await dit({ type: 3, data: { custom_id: "gen:2" } }), null); assert.equal((await mod.vxPanel(env)).visites.at(-1)["bot-credits"], 2);
 }
 { // "Who's making your game lag?": what is measured, and who gets blamed
   const C = mod.vxCoupable(), bon = Array.from({ length: 90 }, (_, i) => 14 + i % 5), calme = Array.from({ length: 900 }, (_, i) => 3 + i % 3 * .2), sain = { net: C.reseau(bon), cpu: C.processeur(calme, Array(20).fill("nominal")), puce: { type: "vraie", nom: "x" }, pile: false, hz: 144 };
