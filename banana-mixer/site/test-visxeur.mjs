@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\nexport { VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\nexport { vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -1002,9 +1002,9 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.deepEqual(Object.keys(mod.VX_RAID.cibles[0]).sort(), R.CIBLES.map((c) => c[0]).sort()); assert.deepEqual(Object.keys(mod.VX_RAID.cibles[1]).sort(), R.CIBLES.map((c) => c[0]).sort());
   assert.equal((await mod.vxPanel(env)).visites.at(-1).raid, 3);
   // /raid and /duel anywhere on Discord: also in a private message (no "member"), in the player's language, and never too long for Discord
-  const [[, , cRaid], [, , cDuel]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
+  const [[, , cRaid], [, , cDuel], [, , cWipe]] = JSON.parse(readFileSync("../../visxeur-discord/12-partout.json", "utf8"));
   assert.deepEqual(cRaid.options[0].choices, R.CIBLES.map((c) => ({ name: mod.VX_RAID.cibles[1][c[0]], name_localizations: { fr: mod.VX_RAID.cibles[0][c[0]] }, value: c[0] })));
-  for (const c of [cRaid, cDuel]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
+  for (const c of [cRaid, cDuel, cWipe]) assert.deepEqual([c.integration_types, c.contexts, c.description.length <= 100, c.description_localizations.fr.length <= 100], [[0, 1], [0, 1, 2], true, true]);
   const fini = [], ctx = { waitUntil: (p) => fini.push(p) }, dit = async (it) => { const r = mod.vxPartout(env, it, ctx); return r && r.json(); };
   const lancer = (locale, options) => dit({ type: 2, locale, user: { id: "7" }, data: { name: "raid", options } }), clic = (id, v) => dit({ type: 3, user: { id: "8" }, data: { custom_id: id, values: [v] } });
   const vide = await lancer("fr"), un = await lancer("en-US", [{ name: "quoi", value: "pg" }, { name: "combien", value: 2 }]);
@@ -1016,14 +1016,27 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const gros = await clic("raid+:0:" + R.CIBLES.map((c) => c[0] + "99").join("-"), "pt");
   assert.equal(Object.keys(R.lire(gros.data.components[0].components[0].custom_id.slice(8))).length, 17);
   const long = (o) => typeof o !== "object" || !o ? true : (!o.custom_id || o.custom_id.length <= 100) && (!o.label || o.label.length <= 80) && (!o.url || o.url.length <= 512) && (!o.value || typeof o.value !== "string" || (o.value.length && o.value.length <= 1024)) && Object.values(o).every(long);
-  for (const m of [vide, un, deux, gros]) assert.ok(long(m.data) && !/undefined|NaN|Infinity|%s/.test(JSON.stringify(m)));
+  const wipe = await dit({ type: 2, locale: "en-US", user: { id: "7" }, data: { name: "wipe" } }); assert.ok(wipe.data.embeds[0].description.startsWith("## <t:" + mod.vxWipes(Date.now(), 1)[0] / 1000 + ":R>") && wipe.data.components[0].components[0].url.endsWith("/visxeur/next-wipe"));
+  for (const m of [vide, un, deux, gros, wipe]) assert.ok(long(m.data) && !/undefined|NaN|Infinity|%s/.test(JSON.stringify(m)));
   assert.equal(mod.vxPartout(env, { type: 2, data: { name: "ban" } }, ctx), null); assert.equal(mod.vxPartout(env, { type: 3, data: { custom_id: "ticket" } }, ctx), null);
   globalThis.__discord = async (chemin, corps) => { globalThis.__duel = corps; return { ok: true, code: 200, data: {} }; };
   assert.equal((await dit({ type: 2, application_id: "A", token: "T", user: { id: "42" }, data: { name: "duel" } })).type, 5); await Promise.all(fini);
   assert.ok(globalThis.__duel.embeds[0].description.startsWith("<@42>")); db.exec("DELETE FROM vx_duels");
   const u = new URL("https://bot/visxeur/bot"), v = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u);
   assert.deepEqual([v.status, v.headers.get("Location")], [302, "https://discord.com/oauth2/authorize?client_id=BOT&integration_type=1&scope=applications.commands"]);
-  const j = (await mod.vxPanel(env)).visites.at(-1); assert.deepEqual([j.bot, j["bot-raid"], j["bot-duel"]], [1, 2, 1]);
+  const j = (await mod.vxPanel(env)).visites.at(-1); assert.deepEqual([j.bot, j["bot-raid"], j["bot-duel"], j["bot-wipe"]], [1, 2, 1, 1]);
+}
+{ // Next wipe: the first Thursday, 7 PM in London whatever the season. These are the days Rust's updates really came out, from its Steam page
+  const jours = (depuis, n) => mod.vxWipes(Date.parse(depuis), n).map((t) => new Date(t).toLocaleString("sv", { timeZone: "Europe/London" }).slice(0, 13));
+  assert.deepEqual(jours("2025-12-31T00:00Z", 12), ["2026-01-01", "2026-02-05", "2026-03-05", "2026-04-02", "2026-05-07", "2026-06-04", "2026-07-02", "2026-08-06", "2026-09-03", "2026-10-01", "2026-11-05", "2026-12-03"].map((j) => j + " 19"));
+  assert.ok(mod.vxWipes(Date.parse("2020-01-01"), 480).every((t, i, l) => { const d = new Date(t).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", hour: "numeric" }); return /^Thu.*\b[1-7]\b.*19/.test(d) && (!i || t > l[i - 1]); }));
+  const pile = mod.vxWipes(Date.parse("2026-12-10"), 1)[0]; assert.equal(mod.vxWipes(pile, 1)[0] - pile, 28 * 864e5); assert.equal(mod.vxWipes(pile - 1, 1)[0], pile);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return [r, await r.text()]; };
+  const [[, f], [, e], [a, ics]] = [await page("/visxeur/wipe"), await page("/visxeur/next-wipe"), await page("/visxeur/wipe.ics?l=en")];
+  for (const h of [f, e]) assert.ok((h.match(/<time /g) || []).length === 12 && !/undefined|\[object|NaN|Invalid|%[sh]/.test(h.split("<script>")[0]));
+  assert.ok(f.includes("à Paris") && f.includes("<td>20:00</td>") && e.includes("<td>2:00 PM</td>") && e.includes('lang="en"'));
+  assert.ok(a.headers.get("Content-Type").startsWith("text/calendar") && ics.includes("RRULE:FREQ=MONTHLY;BYDAY=1TH\r\n") && ics.split("\r\n").every((l) => l.length <= 75) && ics.includes("/visxeur/next-wipe") && new RegExp("DTSTART;TZID=Europe/London:" + jours(new Date(), 1)[0].slice(0, 10).replace(/-/g, "") + "T190000").test(ics));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).wipe, 2);
 }
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;
@@ -1052,7 +1065,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 15);
+  assert.equal(pages.length, 17);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);

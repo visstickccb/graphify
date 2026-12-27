@@ -191,5 +191,26 @@
     "fr": "Défier quelqu'un en direct, sur téléphone ou PC"
    }
   }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "wipe",
+   "description": "When is the next Rust wipe? Countdown in everyone's time zone",
+   "description_localizations": {
+    "fr": "C'est quand, le prochain wipe Rust ? Compte à rebours à l'heure de chacun"
+   }
+  }
  ]
 ]

@@ -115,7 +115,7 @@ const VX_RAID = {
   tableau: ["Combien d'explosifs pour chaque porte et chaque mur ?", "How many explosives for every door and wall?"], structure: ["Structure", "Structure"], moins: ["Le moins cher", "Cheapest"],
   legende: ["Les sols, les toits et les murs à fenêtre coûtent autant que le mur de la même matière. Une double porte coûte autant qu'une simple.", "Floors, roofs and window walls cost the same as a wall of the same material. A double door costs the same as a single one."],
   direct: ["Raider de nuit, et y voir clair", "Raid at night, and still see"], appli: ["VX Optic éclaire la nuit de Rust, garde tes clips et règle ton réticule. La version gratuite suffit, pour Windows.", "VX Optic brightens Rust nights, keeps your clips and sets your crosshair. The free version is enough, for Windows."], voir: ["Voir VX Optic", "See VX Optic"],
-  base: ["Dessiner une base en 3D et simuler son raid : VX Roam", ""], discord: ["Compter un raid à plusieurs dans Discord, avec /raid", "Plan a raid together in Discord, with /raid"],
+  wipe: ["C'est quand, le prochain wipe ?", "When is the next wipe?"], base: ["Dessiner une base en 3D et simuler son raid : VX Roam", ""], discord: ["Compter un raid à plusieurs dans Discord, avec /raid", "Plan a raid together in Discord, with /raid"],
   questions: [[
     ["Combien de soufre pour un C4, une roquette, un sac explosif ?", "Un C4 demande %0 soufre, une roquette %1, un sac explosif %3 et une balle explosive %4. Un rocher de soufre entier en donne 300 : un C4, c'est donc plus de sept rochers."],
     ["Pourquoi la page me donne des balles explosives ?", "Parce qu'elles coûtent le moins de soufre par dégât sur les portes. Mais elles sont lentes et bruyantes : décoche-les si tu veux aller vite, et compare."],
@@ -158,7 +158,7 @@ async function vxRaidPage(env, request, url) {
     "<h2>" + x.tableau + '</h2><p class="sous">' + x.legende + '</p><div class="tout"><table><thead><tr><th>' + x.structure + "</th>" + tous.map(e => "<th>" + x.explosifs[e] + "</th>").join("") + "<th>" + x.moins + "</th></tr></thead><tbody>" +
     VX_R.CIBLES.map(c => "<tr><th>" + nom(c) + "</th>" + c[3].map(n => "<td>" + (n || "–") + "</td>").join("") + "<td>" + moins(c) + "</td></tr>").join("") + "</tbody></table></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#optic">' + x.voir + "</a></section>" +
-    (x.base ? '<p class="roam"><a href="https://vx-roam.visstickcb.workers.dev">' + x.base + "</a></p>" : "") + '<p class="roam"><a href="/visxeur/bot">' + x.discord + "</a></p>" +
+    (x.base ? '<p class="roam"><a href="https://vx-roam.visstickcb.workers.dev">' + x.base + "</a></p>" : "") + '<p class="roam"><a href="/visxeur/' + ["wipe", "next-wipe"][en] + '">' + x.wipe + '</a></p><p class="roam"><a href="/visxeur/bot">' + x.discord + "</a></p>" +
     '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1].replace(/%(\d)/g, (_, e) => nb(VX_R.EXPLOSIFS[e][1][0])).replace("%d", date) + "</p>").join("") + '<p class="mention">' + x.mention + "</p></section></main>" +
     "<script>(" + vxRaidJeu + ")((" + vxRaid + ")()," + JSON.stringify({ debut: VX_RAID_DEBUT, images: VX_R.CIBLES.map(vxRaidImage), dit: page, langue: ["fr", "en"][en] }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("img-src", "img-src https://files.facepunch.com") }) });
@@ -285,11 +285,13 @@ function vxPartout(env, it, ctx) {
     if (t >= 0) { chemin[t] = Math.min(VX_R.PLUSIEURS, (chemin[t] || 0) + (m[1] === "+" ? 1 : -1)); if (chemin[t] < 1) delete chemin[t]; }
     return Response.json({ type: 7, data: vxRaidMessage(env, Number(m[2]), chemin) });
   }
-  if (it.type !== 2 || !/^(raid|duel)$/.test(d.name)) return null;
+  if (it.type !== 2 || !/^(raid|duel|wipe)$/.test(d.name)) return null;
+  const en = /^fr/.test(it.locale || "fr") ? 0 : 1;
   ctx.waitUntil(vxCompter(env, "bot-" + d.name));
   if (d.name === "duel") { ctx.waitUntil(vxDuelCmd(env, it).catch(() => repondre(env, it, "Ça n'a pas marché, réessaie.", false))); return Response.json({ type: 5 }); }
+  if (d.name === "wipe") return Response.json({ type: 4, data: vxWipeMessage(env, en) });
   const o = Object.fromEntries((d.options || []).map(k => [k.name, k.value]));
-  return Response.json({ type: 4, data: vxRaidMessage(env, /^fr/.test(it.locale || "fr") ? 0 : 1, VX_R.lire(o.quoi ? o.quoi + (o.combien || 1) : "")) });
+  return Response.json({ type: 4, data: vxRaidMessage(env, en, VX_R.lire(o.quoi ? o.quoi + (o.combien || 1) : "")) });
 }
 
 const VX_CSS_RAID = [
