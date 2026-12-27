@@ -2,7 +2,7 @@
 # here), a clip is kept twice, the replay is laid over the game, then the game is closed and its best-of comes by itself
 param([string]$Exe)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
-Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms @"
+Add-Type -ReferencedAssemblies System.Collections, System.Drawing.Common, System.Drawing.Primitives, System.Windows.Forms @"
 using System; using System.Text; using System.Drawing; using System.Runtime.InteropServices;
 public static class V {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
