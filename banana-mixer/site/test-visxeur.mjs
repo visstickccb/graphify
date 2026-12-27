@@ -390,6 +390,13 @@ assert.equal((await call("POST", "/visxeur/api/forum/" + pub.data.id + "/supprim
   for (const x of ["100001", "-1", "a", "<b>", "9999999"]) assert.ok((await page("/visxeur/defi?contre=" + encodeURIComponent(x)))[1].includes('"contre":null'), x);
   for (const [x, v] of [["", "false"], ["?video", '"nuit"'], ["?video=oreille", '"oreille"'], ["?video=<b>", '"nuit"']]) assert.ok((await page("/visxeur/defi" + x, "bot"))[1].includes('"video":' + v), x);
   await page("/visxeur/defi", "Discordbot/2.0");
+  { // Nouvel An : les feux d'artifice le 31/12 et le 01/01 à l'heure de Paris, jamais les autres jours
+    const vrai = Date.now;
+    for (const [quand, oui] of [["2026-12-30T22:59Z", false], ["2026-12-30T23:01Z", true], ["2027-01-01T22:59Z", true], ["2027-01-01T23:01Z", false]]) {
+      Date.now = () => Date.parse(quand); const h = (await page("/visxeur/defi", "Discordbot/2.0"))[1]; Date.now = vrai;
+      assert.ok(h.includes('"fete":' + oui) && h.includes("<p>Nuit du Nouvel An") === oui, quand);
+    }
+  }
   const score = (body, header = true) => call("POST", "/visxeur/defi/score", { body, header });
   assert.equal((await score({ jeu: "nuit", score: 500, premier: true }, false)).status, 403);
   for (const b of [{ jeu: "nuit", score: 100001 }, { jeu: "oreille", score: 1001 }, { jeu: "toString", score: 1 }, { jeu: "nuit", score: -1 }, { jeu: "nuit", score: 1.5 }, { jeu: "nuit", score: "9" }, { jeu: "x", score: 1 }]) assert.equal((await score(b)).status, 400);

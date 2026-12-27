@@ -18,12 +18,13 @@ async function vxDefi(env, request, url) {
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "defi");
   const contre = /^\d{1,6}$/.test(url.searchParams.get("contre") || "") && Number(url.searchParams.get("contre")) <= VX_DEFI_JEUX.nuit ? Number(url.searchParams.get("contre")) : null;
   const duel = /^[A-Z0-9]{5}$/.test(url.searchParams.get("duel") || "") ? url.searchParams.get("duel") : null;
-  const reglages = { jour: vxJour(Date.now()), contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger", court: VX_COURT + "defi" };
+  const jour = vxJour(Date.now()), fete = /-(12-31|01-01)$/.test(jour), survis = "Survis à 5 nuits. Ils bougent, ils se cachent, ils tirent.";  // le Nouvel An : des feux d'artifice éclairent la partie
+  const reglages = { jour, fete, contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger", court: VX_COURT + "defi" };
   return new Response("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
     "<title>Trouve celui qui te vise · Défi du jour Visxeur</title>" +
-    vxApercu(duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?", duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte.", reglages.adresse) +
+    vxApercu(duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?", duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : fete ? "Nuit du Nouvel An : les feux d'artifice éclairent tes ennemis. Survis à 5 nuits, gratuit et sans compte." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte.", reglages.adresse) +
     '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">' +
-    "<style>" + VX_CSS_DEFI + "</style></head><body>" + VX_CORPS_DEFI + "<script>(" + vxDefiPage + ")(" + JSON.stringify(reglages) + ")</script></body></html>",
+    "<style>" + VX_CSS_DEFI + "</style></head><body>" + (fete ? VX_CORPS_DEFI.replace(survis, "Nuit du Nouvel An : les feux d'artifice éclairent tes ennemis. Survis à 5 nuits.") : VX_CORPS_DEFI) + "<script>(" + vxDefiPage + ")(" + JSON.stringify(reglages) + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"] + "; media-src blob:" }) });
 }
 
@@ -235,6 +236,24 @@ function vxDefiPage(R) {
     g.restore();
   }
 
+  // ----- La nuit du Nouvel An : une fusée monte, éclate et éclaire tout -----
+  const MONTEE = .9, COULEURS = ["255,200,87", "94,200,255", "255,110,190", "120,235,150", "200,160,255", "255,130,90"];
+  const fusee = (r, t, x0) => ({ t, x: x0 + (.12 + .76 * r()) * W, y: (.19 + .11 * r()) * H, r: 200 + 130 * r(), c: COULEURS[Math.floor(r() * COULEURS.length)] });
+  function feux(g, fusees, t) {
+    g.save(); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+    fusees.forEach(f => {
+      const p = t - f.t - MONTEE;
+      if (p < 0) { const y = H * .46 + (f.y - H * .46) * (1 - (p / MONTEE) ** 2); g.strokeStyle = "rgba(255,225,170,.7)"; g.lineWidth = 5; g.beginPath(); g.moveTo(f.x, y); g.lineTo(f.x, y - 90 * p / MONTEE); g.stroke(); return; }
+      if (p > 2) return;
+      const vie = 1 - p / 2, halo = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, 900); halo.addColorStop(0, "rgba(" + f.c + "," + .42 * vie * vie + ")"); halo.addColorStop(1, "rgba(" + f.c + ",0)"); g.fillStyle = halo; g.fillRect(f.x - 900, f.y - 900, 1800, 1800);
+      const loin = q => 1 - Math.exp(-3.4 * Math.max(0, q));
+      g.globalCompositeOperation = "source-over"; g.strokeStyle = "rgba(" + f.c + "," + vie + ")"; g.lineWidth = 2 + 5 * vie; g.beginPath();
+      for (let i = 0; i < 48; i++) { const a = i * 2.39996, l = f.r * (.35 + .65 * (i % 12) / 11); [p, p - .13].forEach((q, n) => g[n ? "lineTo" : "moveTo"](f.x + Math.cos(a) * l * loin(q), f.y + Math.sin(a) * l * loin(q) + 45 * q * q)); }
+      g.stroke(); g.globalCompositeOperation = "lighter";
+    });
+    g.restore();
+  }
+
   // Une nuit figée, avec un seul joueur : l'accueil, le avant / après et la vidéo
   function nuit(graine, niveau, largeur, bords, force) {
     const d = decor(graine, niveau, largeur, W, ""), { r, entre, k, milieu, pres, pris } = d, n = NUITS[niveau];
@@ -329,6 +348,18 @@ function vxDefiPage(R) {
     if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
     let allume = false;
     clair.classList.remove("montre");
+    if (R.fete) {
+      const debut = performance.now(), r = hasard(7), k = sombre.width / W; let f = [fusee(r, .3, 0)], finLueur = 0;
+      const peindre = (toile, source, t) => { const g = toile.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(source, 0, 0); g.scale(k, k); feux(g, f, t); };
+      vitrine = setInterval(() => {
+        const t = (performance.now() - debut) / 1000, d = f[f.length - 1];
+        if (!d.vu && t > d.t + MONTEE) { d.vu = true; reveler(n, true); finLueur = t + .9; }
+        if (finLueur && t > finLueur) { finLueur = 0; clair.classList.remove("montre"); cercle.hidden = true; }
+        if (t > d.t + 2.4) { f = f.slice(-1); f.push(fusee(r, t, 0)); }
+        peindre(sombre, n.sombre, t); peindre(clair, n.clair, t);
+      }, 33);
+      return;
+    }
     vitrine = setInterval(() => { allume = !allume; if (allume) { reveler(n, true); } else { clair.classList.remove("montre"); cercle.hidden = true; } }, 2100);
   }
 
@@ -378,7 +409,7 @@ function vxDefiPage(R) {
       const limite = j.duel && (n ? performance.now() + 9000 : j.duel.depart);
       while (n && choix.length < 3) choix.push(libres.splice(Math.floor(r() * libres.length), 1)[0]);
       const gestes = SOURIS ? [["Souris", "regarder autour"], ["Clic", "tirer"], ["Clic droit", "lunette"], ["Espace", "Vision"], ["R", "recharger"]] : [["Glisse", "regarder autour"], ["Touche", "tirer"], ["Reste appuyé", "lunette, lâche pour tirer"], ["Bouton Vision", "éclairer, garde-le appuyé"]];
-      el.innerHTML = "<small>Nuit " + (n + 1) + (j.sansFin ? "" : " sur 5") + "</small><h2>" + soir.nom + "</h2><p>" + soir.dit + "</p>" +
+      el.innerHTML = "<small>Nuit " + (n + 1) + (j.sansFin ? "" : " sur 5") + "</small><h2>" + soir.nom + "</h2><p>" + soir.dit + (R.fete && !n ? " Ce soir, chaque feu d'artifice éclaire tes ennemis : profites-en." : "") + "</p>" +
         (n ? "<p><b>Choisis un bonus</b> <b id=\"compte\"></b></p>" + choix.map(b => '<button class="b bonus" data-b="' + b + '"><b>' + BONUS[b][0] + "</b><span>" + BONUS[b][1] + "</span></button>").join("")
           : "<dl>" + gestes.map(x => "<dt>" + x[0] + "</dt><dd>" + x[1] + "</dd>").join("") + '</dl><button class="b fort" id="compte">C\'est parti</button>');
       el.hidden = false; $("#hud").hidden = true;
@@ -399,7 +430,8 @@ function vxDefiPage(R) {
     const sortie = c.createDynamicsCompressor(); sortie.connect(c.destination);
     const ambiance = [bruit(c, sortie, c.currentTime, 900, "lowpass", 260, .4, .06, .5)];
     if (pluie) ambiance.push(bruit(c, sortie, c.currentTime, 900, "highpass", 1700, .3, .05, .5));
-    const gens = [], textes = [], traits = [], impacts = [];
+    const gens = [], textes = [], traits = [], impacts = [], hf = hasard(graineDuJour * 10 + j.nuit);  // les mêmes fusées pour tout le monde
+    let fusees = [], feu = R.fete ? 1 : Infinity;
     let t = 0, cam = (MONDE - W) / 2, vers = cam, vision = 0, eclair = 0, lueur = 0, secousse = 0, rouge = 0, abri = 0, recharge = 0, prochain = .6, renfort = 1, orage = 3, fin = 0, degats = 0, mort = false, appui = false, lunette = null, avant = 0, battement = 0;
     j.balles = j.chargeur; j.batterie = j.batterieMax;
 
@@ -532,6 +564,12 @@ function vxDefiPage(R) {
     addEventListener("keyup", e => { if (e.key === " ") appui = false; delete touches[e.key]; }, ecoute);
     document.addEventListener("visibilitychange", () => { if (document.hidden) { appui = false; c.suspend(); } else c.resume(); }, ecoute);
 
+    function lancer() {
+      const f = fusee(hf, t, cam), p = cote(f.x); feu = t + 2.8 + 2 * hf(); fusees = fusees.filter(x => t < x.t + 3); fusees.push(f);
+      note(c, p, c.currentTime, MONTEE, 700, .05).frequency.exponentialRampToValueAtTime(1900, c.currentTime + MONTEE);
+      bruit(c, p, c.currentTime + MONTEE + .2, 1.3, "lowpass", 240, .6, .6, .01); for (let i = 0; i < 9; i++) bruit(c, p, c.currentTime + MONTEE + .5 + i * .09, .05, "highpass", 3200, .7, .09);
+    }
+
     // ----- L'image -----
     function tableau(x0, l, lumiere) {
       const couche = p => { const s0 = x0 * s.k, s1 = l * s.k; g.drawImage(p[0], s0, 0, s1, p[0].height, x0, 0, l, H); if (lumiere > .01) { g.globalAlpha = lumiere; g.drawImage(p[1], s0, 0, s1, p[1].height, x0, 0, l, H); g.globalAlpha = 1; } };
@@ -549,7 +587,7 @@ function vxDefiPage(R) {
         const reste = soir.vise * j.calme * (e.type === "s" ? 1.35 : 1) - e.t;
         if (e.etat === "vise" && (e.type === "s" || reste < 1.3) && e.t % 1.15 < .2) eclat(...canon(e), 40, "rgba(230,240,255,.95)");
       };
-      couche(couches.fond); gens.forEach(e => e.devant || personne(e)); couche(couches.devant); gens.forEach(e => e.devant && personne(e));
+      couche(couches.fond); feux(g, fusees, t); gens.forEach(e => e.devant || personne(e)); couche(couches.devant); gens.forEach(e => e.devant && personne(e));
       impacts.forEach(i => { const p = (t - i.t) / .4; if (p < 1) { g.globalAlpha = (1 - p) * .5; g.fillStyle = "#c9d2e4"; g.beginPath(); g.arc(i.x, i.y, 8 + 26 * p, 0, 7); g.fill(); g.globalAlpha = 1; } });
     }
     function dessiner() {
@@ -594,6 +632,8 @@ function vxDefiPage(R) {
         vision += ((voit ? 1 : 0) - vision) * lent(16); lueur *= 1 - lent(14); eclair *= 1 - lent(2.6); rouge *= 1 - lent(2.2); secousse *= 1 - lent(7); abri -= dt;
         if (recharge > 0 && (recharge -= dt) <= 0) j.balles = j.chargeur;
         if (soir.ciel === "orage" && t > orage && !fin) { orage = t + 4.5 + r() * 4; eclair = calme ? .4 : .9; bruit(c, sortie, c.currentTime + .7, 2.6, "lowpass", 150, .6, .7, .08); }
+        if (t > feu && !fin) lancer();
+        fusees.forEach(f => { if (!f.vu && t > f.t + MONTEE) { f.vu = true; eclair = Math.max(eclair, calme ? .4 : .85); } });
         if (j.vies === 1 && !fin && t > battement) { battement = t + .95; note(c, sortie, c.currentTime, .16, 52, .4); note(c, sortie, c.currentTime + .17, .16, 46, .28); }
         if (attente.length && t > prochain && ennemis().length < soir.ensemble) { gens.push(attente.shift()); prochain = t + .7 + r() * 1.2; }
         if (duel && duel.recus < duel.autre.envois && t > renfort && !fin) { duel.recus++; renfort = t + 1.5; const e = nouveau("f"); gens.push(e); traits.push({ x: e.x0, t, c: "#ff7ac0", long: true }); textes.push({ x: cam + W / 2, y: H * .36, t, texte: "Ton pote t'envoie un fonceur", couleur: "#ff7ac0" }); }
