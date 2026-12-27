@@ -234,6 +234,16 @@ jobs:
         run: |
           $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
           visxeur-vision\native\tests\screens.ps1 $exe.FullName
+      # "Always, by itself": an old version of this exe takes the published one alone, and only if its player agreed
+      - name: Update test
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path visxeur-vision\native\CMakeLists.txt -Pattern 'project\(VisxeurVision VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Optic*.exe" | Select-Object -First 1
+          banana-mixer\native\tests\update.ps1 -Exe $exe.FullName -App VisxeurVision -Version $v | Tee-Object update-test.txt
+          if (Select-String update-test.txt -Pattern 'WRONG$' -CaseSensitive) { throw 'a check above says WRONG' }
       # CS2 tells a round: the clip kept, the replay on the death
       - name: CS2 test
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}

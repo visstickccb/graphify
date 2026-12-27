@@ -3,6 +3,7 @@
 #if JUCE_WINDOWS
  #define NOMINMAX
  #include <windows.h>
+ #include <shellapi.h>
 #endif
 
 namespace vv
@@ -71,7 +72,17 @@ juce::Rectangle<int> frontArea()
     if (!GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mi)) return {};
     return { (int) mi.rcMonitor.left, (int) mi.rcMonitor.top, (int) (mi.rcMonitor.right - mi.rcMonitor.left), (int) (mi.rcMonitor.bottom - mi.rcMonitor.top) };
 }
+
+bool nobodyHere(int minutes)
+{
+    LASTINPUTINFO last { sizeof(LASTINPUTINFO), 0 };
+    QUERY_USER_NOTIFICATION_STATE st {};
+    return GetLastInputInfo(&last) && GetTickCount() - last.dwTime >= (DWORD) minutes * 60000
+        && SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_ACCEPTS_NOTIFICATIONS || st == QUNS_QUIET_TIME || st == QUNS_NOT_PRESENT);
+}
 #else
+bool nobodyHere(int) { return std::getenv("VISXEUR_NOBODY") != nullptr; }
+
 // Linux builds (tests only): a transparent JUCE window
 struct Overlay::Window : juce::Component
 {

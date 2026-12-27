@@ -1734,6 +1734,7 @@ MainComponent::MainComponent()
         std::function<void()> show;
         std::function<void(juce::PopupMenu&)> voices;  // fills the voice items (ids from 100)
         std::function<void(int)> pickVoice;
+        juce::PropertiesFile* props = nullptr;
         void mouseDown(const juce::MouseEvent& e) override
         {
             if (!e.mods.isPopupMenu()) { show(); return; }
@@ -1742,6 +1743,7 @@ MainComponent::MainComponent()
             m.addItem(1, tx("Ouvrir Visxeur Audio"));
             m.addSeparator();
             m.addSubMenu(tx("Voix"), v, v.getNumItems() > 0);
+            m.addItem(3, tx("Mises à jour toutes seules"), true, props->getBoolValue("updateAlone"));
             m.addSeparator();
             m.addItem(2, tx("Quitter"));
             juce::Process::makeForegroundProcess();
@@ -1749,11 +1751,13 @@ MainComponent::MainComponent()
             {
                 if (r == 1) show();
                 if (r == 2) juce::JUCEApplication::getInstance()->systemRequestedQuit();
+                if (r == 3) props->setValue("updateAlone", !props->getBoolValue("updateAlone"));
                 if (r >= 100) pickVoice(r - 100);
             });
         }
     };
     auto t = std::make_unique<Tray>();
+    t->props = props.get();
     t->show = [this]
     {
         auto* w = getTopLevelComponent();
@@ -3199,6 +3203,7 @@ bool MainComponent::keyPressed(const juce::KeyPress& key)
 void MainComponent::timerCallback()
 {
     if (++ticks % 30 == 0) tellUpdate();
+    if (ticks % 1800 == 0) updateQuietly();
     if (ticks % 150 == 0) watchSound();
     game->tick(!barred);
     if (isShowing() != (tips != nullptr))  // it looks at the mouse 8 times a second: never while the window is hidden
@@ -3301,7 +3306,7 @@ void MainComponent::showUpdate()
 // when it is found and then every 3 hours until it is installed
 void MainComponent::tellUpdate()
 {
-    if (updateUrl.isEmpty() || updateBusy) return;
+    if (updateUrl.isEmpty() || updateBusy || ui::updatesAlone(*props, updateVersion)) return;
     if (isShowing() && juce::Process::isForegroundProcess())
     {
         if (props->getValue("updateAsked") != updateVersion && juce::Component::getCurrentlyModalComponent() == nullptr)  // never over a question or a menu already open
@@ -3316,48 +3321,76 @@ void MainComponent::tellUpdate()
 
 void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
 {
-    // Trust boundary: only this repository's release files
-    if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/")) return;
     props->setValue("updateAsked", version);
     updateTold = juce::Time::getMillisecondCounter();  // "later" is not a second later on the screen
+    const bool alone = props->getBoolValue("updateAlone");
     dialog(tx("Mise à jour ") + version,
-           tx("Visxeur Audio ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes réglages, tes sons et ton compte sont gardés."),
-           { tx("Mettre à jour"), tx("Plus tard") },
-           [this, url](int r, const juce::StringArray&)
+           tx("Visxeur Audio ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes réglages, tes sons et ton compte sont gardés.")
+               + (alone ? juce::String() : tx("\n\n« Toujours toute seule » : les prochaines s'installeront quand tu n'es pas devant ton PC.")),
+           alone ? juce::StringArray { tx("Mettre à jour"), tx("Plus tard") } : juce::StringArray { tx("Mettre à jour"), tx("Toujours toute seule"), tx("Plus tard") },
+           [this, url, alone](int r, const juce::StringArray&)
            {
-               if (r != 1 || updateBusy) return;
-               updateBusy = true;
-               showUpdate();
-               updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
-               juce::Component::SafePointer<MainComponent> self(this);
-               jobs.addJob([self, url, net = account->net]
-               {
-                   const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
-                   const auto fresh = me.getSiblingFile("VisxeurAudio.new.exe");
-                   const bool ok = net->program(url, fresh, "VisxeurAudio");
-                   juce::MessageManager::callAsync([self, ok, me, fresh]
-                   {
-                       if (self == nullptr) return;
-                       auto& m = *self;
-                       m.updateBusy = false;
-                       m.showUpdate();
-                       const auto old = me.getSiblingFile("VisxeurAudio.old.exe");
-                       old.deleteFile();
-                       if (ok && me.moveFileTo(old))
-                       {
-                           if (fresh.moveFileTo(me))
-                           {
-                               m.saveSettings();
-                               if (me.startAsProcess("--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
-                           }
-                           old.moveFileTo(me);  // put the running version back
-                       }
-                       fresh.deleteFile();
-                       m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
-                                                      "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
-                   });
-               });
+               if (r == 2 && !alone) props->setValue("updateAlone", true);
+               if (r == 1 || (r == 2 && !alone)) installUpdate(url, false);
            });
+}
+
+// Is this a moment when the sound can stop for two seconds without anyone noticing? Also the first minutes after Windows started the app near the clock
+bool MainComponent::unseen() const
+{
+    return !remote->someone() && (vv::nobodyHere(10) || (!isShowing() && ticks < 5400 && !vx::fullScreen()));
+}
+
+// Never while Discord or a game listens: talking needs neither the mouse nor the keyboard. VX Optic only keeps clips, and is not a listener
+void MainComponent::updateQuietly()
+{
+    if (updateBusy || !ui::updatesAlone(*props, updateVersion) || !unseen()) return;
+    jobs.addJob([self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        const auto ears = vx::listeners();
+        if (std::any_of(ears.begin(), ears.end(), [](auto& e) { return !juce::String::fromUTF8(e.exe.c_str()).startsWithIgnoreCase("VXOptic"); })) return;
+        juce::MessageManager::callAsync([self] { if (self != nullptr) self->installUpdate(self->updateUrl, true); });
+    });
+}
+
+// quiet: nobody is there to read a dialog, and the window stays where it was
+void MainComponent::installUpdate(const juce::String& url, bool quiet)
+{
+    // Trust boundary: only this repository's release files
+    if (updateBusy || !url.startsWith("https://github.com/visstickccb/graphify/releases/download/")) return;
+    if (quiet) { props->setValue("updateTried", updateVersion); props->saveIfNeeded(); }
+    updateBusy = true;
+    showUpdate();
+    updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
+    juce::Component::SafePointer<MainComponent> self(this);
+    jobs.addJob([self, url, quiet, net = account->net]
+    {
+        const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+        const auto fresh = me.getSiblingFile("VisxeurAudio.new.exe");
+        const bool ok = net->program(url, fresh, "VisxeurAudio");
+        juce::MessageManager::callAsync([self, ok, me, fresh, quiet]
+        {
+            if (self == nullptr) return;
+            auto& m = *self;
+            m.updateBusy = false;
+            m.showUpdate();
+            const auto old = me.getSiblingFile("VisxeurAudio.old.exe");
+            old.deleteFile();
+            if (ok && (!quiet || m.unseen()) && me.moveFileTo(old))
+            {
+                if (fresh.moveFileTo(me))
+                {
+                    m.saveSettings();
+                    if (me.startAsProcess(quiet && !m.isShowing() ? "--updated --minimized" : "--updated")) { juce::JUCEApplication::getInstance()->systemRequestedQuit(); return; }
+                }
+                old.moveFileTo(me);  // put the running version back
+            }
+            fresh.deleteFile();
+            if (quiet) return;
+            m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
+                                           "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
+        });
+    });
 }
 
 // The flags at the top: every text is set when the window is made

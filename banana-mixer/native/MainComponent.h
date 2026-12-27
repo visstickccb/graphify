@@ -112,6 +112,9 @@ private:
     void showUpdate();
     void tellUpdate();
     void downloadUpdate(const juce::String& url, const juce::String& version);
+    void installUpdate(const juce::String& url, bool quiet);
+    void updateQuietly();
+    bool unseen() const;
 
     // Declared first so the pages that reference them are destroyed after them
     vx::Mixer mixer;

@@ -170,6 +170,8 @@ private:
     void showUpdate();
     void tellUpdate();
     void downloadUpdate(const juce::String& url, const juce::String& version);
+    void installUpdate(const juce::String& url, bool quiet);
+    bool unseen() const;
     vv::Values allowed() const;
     vv::Values effective() const;
     float strengthOf(const juce::String& name) const;

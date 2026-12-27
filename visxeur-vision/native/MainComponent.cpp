@@ -2500,6 +2500,7 @@ void MainComponent::timerCallback()
     if (clipsPage->on.getToggleState() && ticks % 10 == 0) updateRecorder();
     if (cs2->isOn()) if (const int kills = moments.quiet(juce::Time::getMillisecondCounterHiRes() / 1000); kills > 0) cs2Streak(kills);
     if (ticks % 30 == 0 && !barred) watchGames();
+    if (ticks % 600 == 0 && ui::updatesAlone(*props, updateVersion) && unseen()) installUpdate(updateUrl, true);
     if (ticks % 30 == 0) tellDiscord();
     if ((offered.first.isNotEmpty() || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
         && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr)
@@ -2975,7 +2976,7 @@ void MainComponent::checkUpdate(bool manual)
                                          : tx("Rechercher une mise à jour"));
             m.showUpdate();
             if (newer && manual) m.downloadUpdate(url, m.updateVersion);
-            else if (newer && m.isShowing() && juce::Process::isForegroundProcess()) ui::tellUpdate(m, m.tray.get(), *m.props, "VX Optic", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
+            else if (newer && !ui::updatesAlone(*m.props, m.updateVersion) && m.isShowing() && juce::Process::isForegroundProcess()) ui::tellUpdate(m, m.tray.get(), *m.props, "VX Optic", m.updateVersion, [&m, url] { m.downloadUpdate(url, m.updateVersion); });
             else if (newer && m.updateTold == 0) m.tellUpdate();
             else if (manual)
                 m.dialog(tx("Mise à jour"), !reached ? tx("Impossible de joindre GitHub, vérifie ta connexion.")
@@ -2994,52 +2995,68 @@ void MainComponent::showUpdate()
 void MainComponent::tellUpdate()
 {
     const auto now = juce::Time::getMillisecondCounter();
-    if (updateUrl.isEmpty() || (updateTold != 0 && now - updateTold < 20 * 60 * 1000)) return;  // leaving a game for a moment is not its end
+    if (updateUrl.isEmpty() || ui::updatesAlone(*props, updateVersion) || (updateTold != 0 && now - updateTold < 20 * 60 * 1000)) return;  // leaving a game for a moment is not its end
     updateTold = now;
     bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "down", box, ui::dark); }, tx("Mise à jour ") + updateVersion + tx(" disponible : ouvre VX Optic pour l'installer"), 8000);
 }
 
 void MainComponent::downloadUpdate(const juce::String& url, const juce::String& version)
 {
-    // Trust boundary: only this repository's release files
-    if (!url.startsWith("https://github.com/visstickccb/graphify/releases/download/optic-v")) return;
+    const bool alone = props->getBoolValue("updateAlone");
     dialog(tx("Mise à jour ") + version,
-           tx("VX Optic ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes profils, tes réglages et ton compte sont gardés."),
-           { tx("Mettre à jour"), tx("Plus tard") },
-           [this, url](int r, const juce::StringArray&)
+           tx("VX Optic ") + version + tx(" va être téléchargé puis l'appli redémarre toute seule. Tes profils, tes réglages et ton compte sont gardés.")
+               + (alone ? juce::String() : tx("\n\n« Toujours toute seule » : les prochaines s'installeront quand tu n'es pas devant ton PC.")),
+           alone ? juce::StringArray { tx("Mettre à jour"), tx("Plus tard") } : juce::StringArray { tx("Mettre à jour"), tx("Toujours toute seule"), tx("Plus tard") },
+           [this, url, alone](int r, const juce::StringArray&)
            {
-               if (r != 1 || updateBusy) return;
-               updateBusy = true;
-               showUpdate();
-               updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
-               juce::Component::SafePointer<MainComponent> self(this);
-               juce::Thread::launch([self, url, net = account->net]
-               {
-                   const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
-                   const auto fresh = me.getSiblingFile(me.getFileNameWithoutExtension() + ".new.exe");
-                   const bool ok = net->program(url, fresh, "VXOptic");
-                   juce::MessageManager::callAsync([self, ok, me, fresh]
-                   {
-                       if (self == nullptr) return;
-                       auto& m = *self;
-                       m.updateBusy = false;
-                       m.showUpdate();
-                       const auto old = me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe");
-                       old.deleteFile();
-                       if (ok && me.moveFileTo(old))
-                       {
-                           if (fresh.moveFileTo(me))
-                           {
-                               if (m.startAgain(me, "--updated")) return;
-                           }
-                           old.moveFileTo(me);  // put the running version back
-                       }
-                       fresh.deleteFile();
-                       m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
-                                                      "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
-                   });
-               });
+               if (r == 2 && !alone) props->setValue("updateAlone", true);
+               if (r == 1 || (r == 2 && !alone)) installUpdate(url, false);
            });
+}
+
+// Is this a moment when the app can start again without anyone seeing it? Also the first minutes after Windows started it near the clock
+bool MainComponent::unseen() const
+{
+    return playing.isEmpty() && !live.isOpen() && !match.making && (vv::nobodyHere(10) || (!isShowing() && ticks < 1800));
+}
+
+// quiet: nobody is there to read a dialog, and the window stays where it was
+void MainComponent::installUpdate(const juce::String& url, bool quiet)
+{
+    // Trust boundary: only this repository's release files
+    if (updateBusy || !url.startsWith("https://github.com/visstickccb/graphify/releases/download/optic-v")) return;
+    if (quiet) { props->setValue("updateTried", updateVersion); props->saveIfNeeded(); }
+    updateBusy = true;
+    showUpdate();
+    updateBtn.setTooltip(tx("Téléchargement de la mise à jour…"));
+    juce::Component::SafePointer<MainComponent> self(this);
+    juce::Thread::launch([self, url, quiet, net = account->net]
+    {
+        const auto me = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
+        const auto fresh = me.getSiblingFile(me.getFileNameWithoutExtension() + ".new.exe");
+        const bool ok = net->program(url, fresh, "VXOptic");
+        juce::MessageManager::callAsync([self, ok, me, fresh, quiet]
+        {
+            if (self == nullptr) return;
+            auto& m = *self;
+            m.updateBusy = false;
+            m.showUpdate();
+            const auto old = me.getSiblingFile(me.getFileNameWithoutExtension() + ".old.exe");
+            old.deleteFile();
+            if (ok && (!quiet || m.unseen()) && me.moveFileTo(old))
+            {
+                if (fresh.moveFileTo(me))
+                {
+                    if (m.startAgain(me, quiet && !m.isShowing() ? "--updated --minimized" : "--updated")) return;
+                }
+                old.moveFileTo(me);  // put the running version back
+            }
+            fresh.deleteFile();
+            if (quiet) return;
+            m.dialog(tx("Mise à jour"), tx("La mise à jour n'a pas pu s'installer (connexion ou dossier protégé). "
+                                           "Réessaie, ou télécharge-la sur github.com/visstickccb/graphify/releases."), { "OK" });
+        });
+    });
 }
 
 // The flags at the top: every text is set when the window is made
@@ -3217,6 +3234,7 @@ void MainComponent::trayMenu()
     for (int i = 0; i < all.size(); ++i) list.addItem(100 + i, tx(all[i]), true, all[i] == selected);
     m.addItem(1, tx("Ouvrir VX Optic"));
     if (updateUrl.isNotEmpty()) m.addItem(7, tx("Mise à jour ") + updateVersion);
+    m.addItem(9, tx("Mises à jour toutes seules"), true, props->getBoolValue("updateAlone"));
     m.addSeparator();
     if (!barred)
     {
@@ -3239,6 +3257,7 @@ void MainComponent::trayMenu()
         if (r == 5) saveClip();
         if (r == 7) { showWindow(); downloadUpdate(updateUrl, updateVersion); }
         if (r == 8) live.close();
+        if (r == 9) props->setValue("updateAlone", !props->getBoolValue("updateAlone"));
         if (r == 3) juce::JUCEApplication::getInstance()->systemRequestedQuit();
         if (r >= 100 && r - 100 < all.size()) profiles->onSelect(all[r - 100]);  // same Premium gate as a click in the list
     });

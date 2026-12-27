@@ -19,10 +19,17 @@ private:
 };
 
 juce::Rectangle<int> frontArea();  // the screen of the window in front, in its own pixels
+bool nobodyHere(int minutes);       // no key and no mouse for that long, and nothing fills the screen: a film, a game played with a controller
 }
 
 namespace ui
 {
+// "Toujours toute seule", chosen in the update window. One silent try per version, then it is announced like any other
+inline bool updatesAlone(const juce::PropertiesFile& p, const juce::String& version)
+{
+    return version.isNotEmpty() && p.getBoolValue("updateAlone") && p.getValue("updateTried") != version;
+}
+
 // A line at the top of the screen for a second and a half: what a key just changed, without leaving the game
 class Bubble : private juce::Timer
 {

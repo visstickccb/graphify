@@ -55,6 +55,15 @@ jobs:
         run: |
           banana-mixer\native\tests\windows.ps1 | Tee-Object trial.txt
           if (Select-String trial.txt -Pattern 'WRONG$' -CaseSensitive) { throw 'a check above says WRONG' }
+      # "Always, by itself": an old version of this exe takes the published one alone, and only if its player agreed
+      - name: Update test
+        if: ${{ contains(github.event.head_commit.message, '[essai]') }}
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path banana-mixer\native\CMakeLists.txt -Pattern 'project\(VisxeurAudio VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          banana-mixer\native\tests\update.ps1 -Exe out\VisxeurAudio.exe -App VisxeurAudio -Version $v | Tee-Object update-test.txt
+          if (Select-String update-test.txt -Pattern 'WRONG$' -CaseSensitive) { throw 'a check above says WRONG' }
       # A robot that clicks, drags and types anywhere in the app, as no player would: it must neither die nor freeze
       - name: Robot
         if: ${{ contains(github.event.head_commit.message, '[essai]') }}

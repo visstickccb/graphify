@@ -7,6 +7,9 @@ const std::unordered_map<std::string_view, const char*>& vxlang::englishTexts()
     static const std::unordered_map<std::string_view, const char*> all = []
     {
         static const char* const pairs[][2] {
+            { "Toujours toute seule", "Always, by itself" },
+            { "\n\n« Toujours toute seule » : les prochaines s'installeront quand tu n'es pas devant ton PC.", "\n\n\"Always, by itself\": the next ones will install when you're away from your PC." },
+            { "Mises à jour toutes seules", "Update by itself" },
             { "Bilan", "Check-up" },
             { "Bilan du PC", "PC check-up" },
             { "Une note sur 100, ce qui freine tes jeux, et quoi faire. Certaines choses se règlent d'un clic.", "A score out of 100, what holds your games back, and what to do. Some of it is fixed in one click." },
