@@ -79,6 +79,7 @@ assert.equal((await call("POST", "/visxeur/api/appareil/valider", { body: { code
 const pick = await call("GET", "/visxeur/api/appareil/" + dev.data.code);
 assert.match(pick.data.jeton, /^[0-9a-f]{64}$/);
 assert.equal((await call("GET", "/visxeur/api/appareil/" + dev.data.code)).status, 404);
+{ const r = await mod.visxeur(env, new Request("https://site/visxeur/stup"), new URL("https://site/visxeur/stup")); assert.equal(r.status, 302); assert.equal(r.headers.get("Location"), "/visxeur/telecharger"); } // une adresse mal tapée
 // The panel's 2 h Premium trial, then free (3 sounds, grave voice)
 let moi = await call("GET", "/visxeur/api/moi", { bearer: pick.data.jeton });
 assert.equal(moi.data.premium, true);

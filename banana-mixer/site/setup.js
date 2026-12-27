@@ -78,7 +78,7 @@ async function vxSetupPage(env, request, url) {
     '<section class="montre"><div><h2>' + x.montre + "</h2><p>" + x.montre2 + '</p></div><div class="liens"><button type="button" id="image">' + x.image + '</button><button type="button" id="defier">' + x.defier + "</button></div></section>" +
     '<div class="regler"><section><h2>' + x.regler + "</h2><ol>" + x.etapes.map(e => "<li>" + e + "</li>").join("") + "</ol></section><section><h2>" + x.regler2 + "</h2><ol>" + x.etapes2.map(e => "<li>" + e + "</li>").join("") + '</ol></section></div><section class="montre optic"><div><h2>' + x.optic + "</h2><p>" + x.optic2 + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '">' + x.avoir + "</a></section>" +
     '<section class="questions">' + x.questions.map(q => "<h3>" + q[0] + "</h3><p>" + q[1] + "</p>").join("") + "</section></main>" +
-    "<script>(" + vxSetupJeu + ")((" + vxSetup + ")()," + JSON.stringify({ dit: page, langue: ["fr", "en"][en], page: adresses[en], pote }).replace(/</g, "\\u003c") + ")</script></body></html>",
+    "<script>(" + vxSetupJeu + ")((" + vxSetup + ")()," + JSON.stringify({ dit: page, langue: ["fr", "en"][en], page: adresses[en], court: VX_COURT, pote }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: VX_ENTETES_DL });
 }
 
@@ -196,17 +196,17 @@ function vxSetupJeu(calcul, R) {
   // ---- L'image à poster, et le lien qui défie un pote
   un("#image").onclick = async () => {
     await document.fonts.load("700 100px Inter").catch(() => 0);
-    const t = document.createElement("canvas"), c = t.getContext("2d"); t.width = 1080; t.height = 1350;
+    const t = document.createElement("canvas"), c = t.getContext("2d"), lignes = [[X.ecran, moi.hz, "Hz", "#8ea6ff"], [X.souris, moi.souris, "Hz", "#ffc857"], [X.reflexe, moi.ms, "ms", "#7be3b0"]].filter(l => l[1]), H = 420 + lignes.length * 310; t.width = 1080; t.height = H;
     const police = (g, p) => { c.font = g + " " + p + "px Inter,system-ui,sans-serif"; };
-    c.fillStyle = "#0e0f12"; c.fillRect(0, 0, 1080, 1350); c.fillStyle = "#f4f5f7"; police(700, 76); c.fillText(X.carte, 80, 150);
-    [[X.ecran, moi.hz, "Hz", "#8ea6ff"], [X.souris, moi.souris, "Hz", "#ffc857"], [X.reflexe, moi.ms, "ms", "#7be3b0"]].filter(l => l[1]).forEach(([nom, v, unite, couleur], i) => {
+    c.fillStyle = "#0e0f12"; c.fillRect(0, 0, 1080, H); c.fillStyle = "#f4f5f7"; police(700, 76); c.fillText(X.carte, 80, 150);
+    lignes.forEach(([nom, v, unite, couleur], i) => {
       const y = 230 + i * 310; c.fillStyle = "#17191e"; c.beginPath(); c.roundRect(60, y, 960, 280, 40); c.fill();
       c.fillStyle = "#969ca8"; police(600, 38); c.fillText(nom, 110, y + 70); c.fillStyle = couleur; police(700, 180); c.fillText(String(v), 102, y + 232); const l = c.measureText(String(v)).width; c.fillStyle = "#f4f5f7"; police(700, 60); c.fillText(unite, 122 + l, y + 232);
       if (unite === "ms") { c.textAlign = "right"; police(700, 52); c.fillText(rang(), 970, y + 232); c.textAlign = "left"; }
       else if (i === 0) for (let k = 0; k < 3; k++) { c.globalAlpha = .25 + k * .3; joueur(c, 720 + k * 105, y + 240, 170, 1 + k * 1.1, couleur); c.globalAlpha = 1; }
       else for (let k = 0, n = Math.max(8, v / 16); k < n; k++) { const a = k / n * 6.28; c.fillStyle = couleur; c.beginPath(); c.arc(845 + Math.cos(a) * 85, y + 140 + Math.sin(a) * 85, 4, 0, 7); c.fill(); }
     });
-    c.fillStyle = "#969ca8"; police(600, 38); c.fillText(X.tien, 80, 1236); c.fillStyle = "#f4f5f7"; police(600, 34); c.fillText(R.page.replace(/^https?:\/\//, ""), 80, 1288);
+    c.fillStyle = "#969ca8"; police(600, 38); c.fillText(X.tien, 80, H - 114); c.fillStyle = "#f4f5f7"; police(600, 34); c.fillText(R.court + R.page.split("/").pop(), 80, H - 62);
     const f = new File([await new Promise(ok => t.toBlob(ok, "image/png"))], "setup.png", { type: "image/png" });
     if (doigt && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f] }).catch(() => 0);
     const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = "setup.png"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000);

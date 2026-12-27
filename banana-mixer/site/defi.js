@@ -18,7 +18,7 @@ async function vxDefi(env, request, url) {
   if (!VX_ROBOTS.test(request.headers.get("User-Agent") || "")) await vxCompter(env, "defi");
   const contre = /^\d{1,6}$/.test(url.searchParams.get("contre") || "") && Number(url.searchParams.get("contre")) <= VX_DEFI_JEUX.nuit ? Number(url.searchParams.get("contre")) : null;
   const duel = /^[A-Z0-9]{5}$/.test(url.searchParams.get("duel") || "") ? url.searchParams.get("duel") : null;
-  const reglages = { jour: vxJour(Date.now()), contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger" };
+  const reglages = { jour: vxJour(Date.now()), contre, duel, video: url.searchParams.has("video") && (url.searchParams.get("video") === "oreille" ? "oreille" : "nuit"), adresse: env.URL_BOT + "/visxeur/defi", appli: env.URL_BOT + "/visxeur/telecharger", court: VX_COURT + "defi" };
   return new Response("<!doctype html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
     "<title>Trouve celui qui te vise · Défi du jour Visxeur</title>" +
     vxApercu(duel ? "Duel en direct : je t'attends." : contre === null ? "Quelqu'un te vise. Tu le vois ?" : "J'ai fait " + contre + " points. Tu fais mieux ?", duel ? "La même nuit, en même temps. Le dernier debout gagne. Gratuit, sans compte, sur téléphone ou PC." : "Survis à 5 nuits : ils bougent, ils se cachent, ils tirent. Le même défi pour tout le monde aujourd'hui, gratuit et sans compte.", reglages.adresse) +
@@ -814,7 +814,7 @@ function vxDefiPage(R) {
     g.globalAlpha = e;
     g.fillStyle = "#1a1d26"; g.beginPath(); g.roundRect(W / 2 - 120, y - 120, 240, 240, 56); g.fill();
     g.strokeStyle = couleur; g.lineWidth = 25; g.lineCap = "round"; g.beginPath(); g.arc(W / 2, y, 65, .62, .62 + 5.36 * e); g.stroke(); g.fillStyle = "#fff"; g.beginPath(); g.arc(W / 2, y, 21, 0, 7); g.fill();
-    ecrire(g, "Le défi du jour\nest en bio.", 930, 116); ecrire(g, suite, 1210, 50, "#a3b0d6");
+    ecrire(g, "Le défi du jour\nest en bio.", 930, 116); ecrire(g, suite, 1210, 50, "#a3b0d6"); ecrire(g, R.court, 1330, 54);
     g.globalAlpha = 1;
   }
   function bande(c, vers, t0) {

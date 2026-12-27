@@ -39,7 +39,7 @@ const VX_VOIX_DIT = {
   vas: ["Vas-y, parle", "Go ahead, speak"], prepare: ["Un instant…", "One moment…"], moi: ["Ma voix", "My voice"], version: ["Version %s", "%s version"],
   video: ["Faire la vidéo", "Make the video"], son: ["Garder le son", "Save the sound"], refaire: ["Changer de phrase", "New sentence"],
   creation: ["Création : encore %s s. Garde cette page ouverte.", "Creating: %s s left. Keep this page open."], garder: ["Garder la vidéo", "Save the video"], retour: ["Retour aux voix", "Back to the voices"],
-  fin: ["Et toi ?", "You?"], bio: ["Change ta voix en direct", "Change your voice live"],
+  fin: ["Et toi ?", "You?"], bio: ["Change ta voix en direct", "Change your voice live"], court: ["voix", "voice"],
   refus: ["Micro refusé. Autorise-le dans les réglages de cette page, puis réessaie.", "Microphone blocked. Allow it in this page's settings, then try again."],
   sans: ["Aucun micro ici. Prends un son de ton appareil, ou ouvre cette page dans Chrome ou Safari.", "No microphone here. Pick a sound from your device, or open this page in Chrome or Safari."],
   silence: ["Je n'ai rien entendu. Rapproche-toi du micro et réessaie.", "I heard nothing. Get closer to the microphone and try again."],
@@ -72,7 +72,7 @@ async function vxVoix(env, request, url) {
     '<div class="suite" id="suite" hidden><button type="button" id="video">' + x.video + '</button><button type="button" id="son">' + x.son + '</button><button type="button" id="refaire">' + x.refaire + "</button></div></div></div>" +
     '<section class="direct"><div><h2>' + x.direct + "</h2><p>" + x.appli + '</p></div><a href="/visxeur/' + ["telecharger", "download"][en] + '#audio">' + x.prendre + "</a></section>" +
     '<section class="questions"><h3>' + x.prive + "</h3><p>" + x.prive2 + "</p></section></main>" +
-    "<script>(" + vxVoixPage + ")(" + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
+    "<script>(" + vxVoixPage + ")(" + JSON.stringify({ voix: VX_VOIX.map((d, i) => [d[0], d[1], i ? d[2 + en] : x.moi, d[4], d[5]]), choisie: VX_VOIX.indexOf(v), wasm: VX_VOIX_WASM, court: VX_COURT, dit: x }).replace(/</g, "\\u003c") + ")</script></body></html>",
   { headers: Object.assign({}, VX_ENTETES_DL, { "Content-Security-Policy": VX_ENTETES_DL["Content-Security-Policy"].replace("script-src", "script-src 'wasm-unsafe-eval'").replace("connect-src", "connect-src https://raw.githubusercontent.com") + "; media-src blob:" }) });
 }
 
@@ -242,7 +242,7 @@ function vxVoixPage(R) {
       if (t >= FIN) return mag.stop();
       if (t < A - 0.1) peindre(g, 1080, 1920, 0, 0, 1, l0, t - 0.25, X.moi);
       else if (t < B) peindre(g, 1080, 1920, i, 0, Math.min(1, (t - A + 0.1) / 0.4), l1, t - A, X.version.replace("%s", nom));
-      else { peindre(g, 1080, 1920, 0, i, Math.min(1, (t - B) / 0.4), null, 0, X.fin); g.textAlign = "center"; g.fillStyle = "#f4f5f7"; if (t > B + 0.3) { g.font = "700 74px Inter,system-ui,sans-serif"; g.fillText("Visxeur Audio", 540, 1390); g.font = "500 52px Inter,system-ui,sans-serif"; g.fillStyle = "#969ca8"; g.fillText(X.bio, 540, 1476); } }
+      else { peindre(g, 1080, 1920, 0, i, Math.min(1, (t - B) / 0.4), null, 0, X.fin); g.textAlign = "center"; g.fillStyle = "#f4f5f7"; if (t > B + 0.3) { g.font = "700 74px Inter,system-ui,sans-serif"; g.fillText("Visxeur Audio", 540, 1390); g.font = "500 52px Inter,system-ui,sans-serif"; g.fillStyle = "#969ca8"; g.fillText(X.bio, 540, 1476); g.fillStyle = "#ff9fcb"; g.fillText(R.court + X.court, 540, 1590); } }
       dire(X.creation.replace("%s", Math.ceil(FIN - t))); requestAnimationFrame(battre);
     })();
   };

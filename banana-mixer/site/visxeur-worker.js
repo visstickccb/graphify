@@ -4,6 +4,7 @@
 //  Google : variables GOOGLE_CLIENT_ID et secret GOOGLE_CLIENT_SECRET (sans elles, seul Discord est proposé).
 //  S'insère dans le worker visstick-communaute (réutilise json, cookieDe, empreinteJeton, hex, discord, API, PAGE_PANEL).
 // =====================================================================
+const VX_COURT = "vx.visstickcb.workers.dev/"; // l'adresse à taper, montrée dans les images et les vidéos : un petit worker « vx » qui renvoie vers /visxeur/…
 const VX_SERVEUR = "1578928497005568204", VX_ROLE_PREMIUM = "1579610610432217209", VX_CEO = "805183404056379463";
 const VX_SESSION_JOURS = 365, VX_CODE_MIN = 10, VX_SONS_GRATUITS = 3, VX_SONS_BOOSTER = 5;
 const VX_ROLE_CREATOR = "1578930906968887299", VX_ROLE_COCREATOR = "1586103986556117012", VX_ROLE_STAFF = "1578930907983777853", VX_ROLE_INVESTOR = "1586103987860676698", VX_ROLE_STREAMER = "1585084756213637315", VX_ROLE_BOOSTER = "1580993369331470487";
@@ -273,7 +274,7 @@ async function visxeur(env, request, url) {
   if (m === "GET" && p === "/visxeur/google/retour") return vxGoogleRetour(env, request, url);
   let clip;
   if (m === "GET" && (clip = p.match(/^\/visxeur\/clip\/(\d{1,12})(\.jpg)?$/))) return clip[2] ? vxClipImage(env, Number(clip[1])) : vxClipPage(env, request, Number(clip[1]));
-  if (!p.startsWith("/visxeur/api/")) return new Response("Introuvable", { status: 404 });
+  if (!p.startsWith("/visxeur/api/")) return m === "GET" ? new Response(null, { status: 302, headers: { Location: "/visxeur/telecharger" } }) : new Response("Introuvable", { status: 404 }); // une adresse mal tapée mène quand même quelque part
 
   // Appli Windows (pas de cookie : code d'appareil puis jeton Bearer)
   if (p === "/visxeur/api/appareil" && m === "POST") return vxAppareil(env);
