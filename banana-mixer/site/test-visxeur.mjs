@@ -46,7 +46,7 @@ const aimer = async (env, chemin, m) => { globalThis.__coeur = chemin + "/" + m.
 const MEMOIRE = {};
 const mpProprio = async (env, t) => { globalThis.__mp = t; };
 `;
-const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\nexport { vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
+const code = prelude + readFileSync("visxeur-worker.js", "utf8") + "\n" + readFileSync("defi.js", "utf8") + "\n" + readFileSync("reticule.js", "utf8") + "\n" + readFileSync("sensi.js", "utf8") + "\n" + readFileSync("voix.js", "utf8") + "\n" + readFileSync("montage.js", "utf8") + "\n" + readFileSync("micro.js", "utf8") + "\n" + readFileSync("raid.js", "utf8") + "\n" + readFileSync("wipe.js", "utf8") + "\n" + readFileSync("setup.js", "utf8") + "\n" + readFileSync("heures.js", "utf8") + "\nexport { vxHeures, vxSetup, vxWipes, vxWipePage, VX_RAID, vxRaid, vxPartout, VX_R, VX_RAID_DATE, VX_RAID_MOINS, VX_MICRO_WASM, VX_MICRO, vxMicro, VX_MONTAGE_WASM, VX_VOIX, VX_VOIX_WASM, vxSensi, vxMire, vxDuelCmd, visxeur, vxPanel, vxDefinirRang, gwPanel, gwParticiper, gwEnAttente, invPasser, moncompte, tiktokPasser, tiktokPanel, botClic, boosts, panelOutils, parisMs, pnPasser, pnReunir, sanctions, vxSynchro, MEMOIRE, vxInvitationsCmd, vxPremiumCmd, vxAvertirCmd, vxSanctionsCmd, vxClipCmd, vxReviewCmd };";
 const mod = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 globalThis.__discord = async (chemin) => ({ ok: true, code: 200, data: { roles } });
 
@@ -1053,6 +1053,17 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.ok(e.includes('lang="en"') && d.includes('content="231 ms reaction time. What about you?"') && d.includes('"pote":231') && faux.includes('"pote":0') && !faux.includes("<b>\""));
   assert.equal((await mod.vxPanel(env)).visites.at(-1).setup, 4);
 }
+{ // Hours: the sums are right at the edges, a friend's link only takes a number, and both pages are whole
+  const { faits } = mod.vxHeures(), f = (h, en = 0) => faits(h, en);
+  assert.deepEqual([f(24).jours, f(1000).argent, f(1000, 1).argent, f(200).dist, f(600).langues, f(599).langues < 1, Math.round(f(200, 1).dist)], [1, 12510, 7250, 1000, 1, true, 621]);
+  assert.deepEqual([221, 222, 1200, 2000].map((h) => f(h).ville), ["", "Rome", "New York", "Tokyo"]); assert.equal(f(500, 1).ville, "Athens"); // Paris-Rome : 1106 km
+  assert.deepEqual([99, 100, 500, 1000, 3000, 6000].map((h) => f(h).rang), [0, 1, 2, 3, 4, 5]); assert.equal(f(75).lune < 1 && f(76).lune > 1, true);
+  const page = async (chemin) => { const u = new URL("https://bot" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Firefox" } }), u); return r.text(); };
+  const [a, b, d, faux] = [await page("/visxeur/heures"), await page("/visxeur/hours"), await page("/visxeur/hours?h=3000&j=1"), await page("/visxeur/heures?h=%3Cb%3E&j=99")];
+  for (const h of [a, b, d, faux]) assert.ok(!/undefined|\[object|NaN|%s/.test(h.split("<script>")[0]) && h.includes("</script></body></html>"));
+  assert.ok(b.includes('lang="en"') && d.includes("Your friend has 3,000 h. You?") && d.includes('value="1" checked') && d.includes('"pote":3000') && faux.includes('"pote":0'));
+  assert.equal((await mod.vxPanel(env)).visites.at(-1).heures, 4);
+}
 { // Best-of: the engine is the one whose hash the browser checks, it finds the two bursts of a made-up clip and cuts on the beat; both pages are whole
   const wasm = readFileSync("montage.wasm"), n = 48000 * 30;
   assert.equal(mod.VX_MONTAGE_WASM.empreinte, "sha256-" + Buffer.from(await crypto.subtle.digest("SHA-256", wasm)).toString("base64"));
@@ -1080,7 +1091,7 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   const lire = async (chemin) => { const u = new URL("https://site" + chemin), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
   assert.ok((await lire("/robots.txt"))[1].includes("Sitemap: https://site/visxeur/sitemap.xml"));
   const pages = [...(await lire("/visxeur/sitemap.xml"))[1].matchAll(/<loc>https:\/\/site([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(pages.length, 19);
+  assert.equal(pages.length, 21);
   for (const p of pages) { const [code, html] = await lire(p); assert.ok(code === 200 && html.includes("<title>") && !html.includes("noindex"), p); }
 }
 const pan2 = await mod.vxPanel(env);
