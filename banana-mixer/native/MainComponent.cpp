@@ -1450,10 +1450,11 @@ struct BoardPage : juce::Component, juce::FileDragAndDropTarget
         else if (i < board.size()) board.toggle(i);
     }
 
-    // 30 Hz from the main timer. "Fantôme": now and then one of the sounds leaves by itself, never twice the same in a row
-    void haunt()
+    // 30 Hz from the main timer. "Fantôme": now and then one of the sounds leaves by itself, never twice the same in a row.
+    // A microphone the player has closed stays silent: the sound waits until it opens
+    void haunt(bool shut)
     {
-        if (!ghostBtn.getToggleState() || --ghostIn > 0) return;
+        if (!ghostBtn.getToggleState() || --ghostIn > 0 || shut) return;
         ghostIn = wait();
         const int n = limit >= 0 ? juce::jmin(limit, board.size()) : board.size();
         if (n == 0) return;
@@ -3264,11 +3265,11 @@ void MainComponent::timerCallback()
     if (ticks % 3 == 0 && remote->someone()) tellPhone();
     const bool typing = juce::Process::isForegroundProcess() && dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr;
     boardPage->pollKeys(typing);
-    boardPage->haunt();
     voicePage->pollKeys(typing);
     eqPage->pollKeys(typing);
     for (auto& s : mixer.strips) s.watched.store(currentTab == 4 && isShowing());
     micKey(typing);
+    boardPage->haunt(mixer.strips[0].mute.load() || mixer.strips[0].holdMute.load());
     if (ticks % 60 == 0) { memory.tick(); bed.tick(); }  // every 2 s, and only what is on: the program may have been opened or closed
     if (ticks % 600 == 0) saveSettings();       // every 20 s: changes survive a crash or a forced close
     if (ticks % 150 == 0) routePcSound(false);  // every 5 s: catches VB-CABLE or Windows taking the default back
