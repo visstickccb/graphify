@@ -241,7 +241,7 @@ async function vxReticule(env, request, url) {
   const en = url.pathname === "/visxeur/crosshair" ? 1 : 0, x = {}, adresses = ["/visxeur/reticule", "/visxeur/crosshair"].map(p => env.URL_BOT + p), suite = code ? "?c=" + code : "";
   for (const k in VX_RETICULE) x[k] = VX_RETICULE[k][en];
   let apercu = vxApercu(code ? x.recu : x.apercu, x.resume, adresses[en] + suite);
-  if (code) apercu = apercu.replace(VX_APERCU, env.URL_BOT + "/visxeur/reticule.png?c=" + code).replace('"1200"', '"600"').replace('"630"', '"315"');
+  if (code) apercu = apercu.replace(vxAffiche(adresses[en]), env.URL_BOT + "/visxeur/reticule.png?c=" + code).replace('"1200"', '"600"').replace('"630"', '"315"');
   const curseur = (nom, i, haut) => '<label class="reglage"><span>' + nom + '</span><output id="o' + i + '"></output><input type="range" data-i="' + i + '" max="' + haut + '" min="' + [0, 2, 1, 0, 0, 10, 0, 0, 0, 0][i] + '"></label>';
   const sortie = (id, nom, ou) => '<div class="sortie" id="' + id + '"><div><b>' + nom + "</b><small>" + ou + '</small></div><code></code><button type="button">' + x.copier + "</button></div>";
   return new Response('<!doctype html>\n<html lang="' + ["fr", "en"][en] + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +

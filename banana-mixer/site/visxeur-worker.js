@@ -720,8 +720,7 @@ async function vxCompter(env, type) {
   } catch (e) { /* le compteur ne doit jamais casser la page */ }
 }
 // Logos et captures : dans le dépôt, figés à un commit
-const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/fcd688b0ddf3e0cca2e3b35b1dbd81dc621250c8/banana-mixer/site/images/";
-const VX_APERCU = "https://raw.githubusercontent.com/" + VX_DEPOT + "/75b084d9b26f6221d1a236a81faf48a6030050f5/banana-mixer/site/images/apercu.jpg";
+const VX_IMAGES = "https://raw.githubusercontent.com/" + VX_DEPOT + "/8801252c398ae0b4d3d1275486ef013de20a9540/banana-mixer/site/images/";
 const VX_ENTETES_DL = Object.assign({}, VX_ENTETES, {
   "Content-Security-Policy": VX_ENTETES["Content-Security-Policy"].replace("connect-src 'self'", "connect-src 'self' https://api.github.com").replace("img-src 'self'", "img-src 'self' https://raw.githubusercontent.com"),
 });
@@ -786,8 +785,12 @@ const VX_DL_JS_DIT = {
   envoyer: ["M'envoyer le lien pour mon PC", "Send me the link for my PC"], surpc: ["Pour Windows 10 et 11 : ouvre le lien sur ton PC", "For Windows 10 and 11: open the link on your PC"],
   ouvrir: ["À ouvrir sur mon PC :", "To open on my PC:"], copie: ["Lien copié", "Link copied"], copier: ["Copie ce lien :", "Copy this link:"], version: ["Version %s · Windows 10 et 11", "Version %s · Windows 10 and 11"],
 };
-// L'image et le texte qui s'affichent quand on colle le lien sur Discord, WhatsApp, X…
-const vxApercu = (titre, texte, adresse) => [["og:type", "website"], ["og:site_name", "Visxeur"], ["og:title", titre], ["og:description", texte], ["og:url", adresse], ["og:image", VX_APERCU], ["og:image:width", "1200"], ["og:image:height", "630"]]
+// L'image et le texte qui s'affichent quand on colle le lien sur Discord, WhatsApp, X… : une affiche par page et par langue, celle du défi sinon
+const vxAffiche = adresse => {
+  const n = new URL(adresse).pathname.split("/").pop(), p = [["telecharger", "download"]].concat(VX_DL_OUTILS.pages.map(x => x[0])).find(x => x[1] && x.includes(n));
+  return VX_IMAGES + (p ? "lien-" + p[0] + (p[1] === n ? "-en" : "-fr") : "apercu") + ".jpg";
+};
+const vxApercu = (titre, texte, adresse) => [["og:type", "website"], ["og:site_name", "Visxeur"], ["og:title", titre], ["og:description", texte], ["og:url", adresse], ["og:image", vxAffiche(adresse)], ["og:image:width", "1200"], ["og:image:height", "630"]]
   .map(x => '<meta property="' + x[0] + '" content="' + vxEsc(x[1]) + '">').join("") + '<meta name="description" content="' + vxEsc(texte) + '"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0b0c0f"><link rel="icon" href="' + VX_IMAGES + 'logo-optic.webp">';
 const vxEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 

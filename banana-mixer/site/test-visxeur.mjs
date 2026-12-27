@@ -1,6 +1,6 @@
 // node test-visxeur.mjs : runs the Visxeur worker module against SQLite (as D1) and a fake Discord
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import assert from "node:assert";
 
 const db = new DatabaseSync(":memory:");
@@ -1054,11 +1054,14 @@ assert.equal((await mod.vxDefinirRang(env, 99999, "ceo")).erreur !== undefined, 
   assert.equal((await mod.vxPanel(env)).visites.at(-1).setup, 4);
 }
 { // Every tool page ends with three other tools and the apps, never itself, in its own language, and no link is dead
+  const affiches = new Set();
   for (const p of ["reticule", "crosshair", "sensi", "sens", "voix", "voice", "bestof", "montage", "micro", "mic", "raid", "raid-calculator", "wipe", "next-wipe", "setup", "setup-test", "heures", "hours"]) {
     const ouvrir = async (n) => { const u = new URL("https://bot/visxeur/" + n), r = await mod.visxeur(env, new Request(u, { headers: { "User-Agent": "Googlebot" } }), u); return [r.status, await r.text()]; };
     const liens = [...(await ouvrir(p))[1].split('<div class="outils">')[1].split("</div>")[0].matchAll(/href="\/visxeur\/([a-z-]+)"/g)].map((m) => m[1]);
+    const affiche = (await ouvrir(p))[1].match(/og:image" content="[^"]*\/images\/(lien-[a-z]+-(fr|en)\.jpg)"/); assert.ok(affiche && existsSync("images/" + affiche[1]), p + ": its own picture"); affiches.add(affiche[1]);
     assert.equal(new Set([...liens, p]).size, 5, p + " " + liens); for (const l of liens) if (l !== "bot") assert.equal((await ouvrir(l))[0], 200, l);
   }
+  assert.equal(affiches.size, 18);
 }
 { // Hours: the sums are right at the edges, a friend's link only takes a number, and both pages are whole
   const { faits } = mod.vxHeures(), f = (h, en = 0) => faits(h, en);
