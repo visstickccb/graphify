@@ -4,7 +4,8 @@
   "fichier": "optic-v1.28.0/VXOptic.exe",
   "logo": "logo-optic.png",
   "textes": [
-   "## VX Optic 1.28\n**🖱️ Ta souris Razer, sans Synapse**\n- Dans « Curseur », le côté « Souris Razer » règle le DPI et la fréquence, et montre la batterie\n- Un DPI par jeu (Premium) : il se met quand tu lances le jeu, et ton DPI revient quand tu le fermes\n- Une bulle te prévient quand la batterie passe à 15 %, même en jeu\n- Pour l'instant : DeathAdder V3 Pro. Dis-nous laquelle tu as pour la suite !"
+   "## VX Optic 1.28\n**🖱️ Ta souris Razer, sans Synapse**\n- Dans « Curseur », le côté « Souris Razer » règle le DPI et la fréquence, et montre la batterie\n- Un DPI par jeu (Premium) : il se met quand tu lances le jeu, et ton DPI revient quand tu le fermes\n- Une bulle te prévient quand la batterie passe à 15 %, même en jeu\n- Pour l'instant : DeathAdder V3 Pro. Dis-nous laquelle tu as pour la suite !",
+   "**🔎 « Tu ne vois rien ? »**\n- Le filtre est allumé mais ton écran ne change pas ? Clique sur ce lien, sous l'image : l'appli trouve pourquoi et te donne le bouton qui répare\n- Elle repère le HDR, un écran décoché, un profil au neutre, ou un programme comme f.lux qui remet ses couleurs par-dessus\n- Rien trouvé ? Ton écran s'assombrit 2 secondes : tu sais tout de suite si le filtre passe\n\n**🌗 Le filtre marche aussi avec le HDR**\n- Un bouton coupe le HDR tant que le filtre est allumé. Il revient quand tu arrêtes le filtre ou fermes l'appli, jamais en pleine partie\n- Dis oui une fois, c'est fait tout seul ensuite"
   ]
  },
  {
@@ -13,14 +14,6 @@
   "logo": "logo-audio.png",
   "textes": [
    "## Visxeur Audio 2.16.1\n**💻 Les petits portables**\n- Sur un écran de portable (ou avec l'affichage de Windows à 150 %), la fenêtre dépassait de l'écran et on ne pouvait plus la fermer. Elle tient maintenant en entier, et une fenêtre partie trop haut revient toute seule"
-  ]
- },
- {
-  "id": "optic-1.27.0",
-  "fichier": "optic-v1.27.0/VXOptic.exe",
-  "logo": "logo-optic.png",
-  "textes": [
-   "## VX Optic 1.27\n**🔎 « Tu ne vois rien ? »**\n- Le filtre est allumé mais ton écran ne change pas ? Clique sur ce lien, sous l'image : l'appli trouve pourquoi et te donne le bouton qui répare\n- Elle repère le HDR, un écran décoché, un profil au neutre, ou un programme comme f.lux qui remet ses couleurs par-dessus\n- Rien trouvé ? Ton écran s'assombrit 2 secondes : tu sais tout de suite si le filtre passe\n\n**🌗 Le filtre marche aussi avec le HDR**\n- Un bouton coupe le HDR tant que le filtre est allumé. Il revient quand tu arrêtes le filtre ou fermes l'appli, jamais en pleine partie\n- Dis oui une fois, c'est fait tout seul ensuite"
   ]
  },
  {
