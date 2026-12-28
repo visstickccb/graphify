@@ -1,5 +1,13 @@
 [
  {
+  "id": "optic-1.28.0",
+  "fichier": "optic-v1.28.0/VXOptic.exe",
+  "logo": "logo-optic.png",
+  "textes": [
+   "## VX Optic 1.28\n**🖱️ Ta souris Razer, sans Synapse**\n- Dans « Curseur », le côté « Souris Razer » règle le DPI et la fréquence, et montre la batterie\n- Un DPI par jeu (Premium) : il se met quand tu lances le jeu, et ton DPI revient quand tu le fermes\n- Une bulle te prévient quand la batterie passe à 15 %, même en jeu\n- Pour l'instant : DeathAdder V3 Pro. Dis-nous laquelle tu as pour la suite !"
+  ]
+ },
+ {
   "id": "audio-2.16.1",
   "fichier": "v2.16.1/VisxeurAudio.exe",
   "logo": "logo-audio.png",

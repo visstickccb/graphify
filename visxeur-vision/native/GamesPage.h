@@ -440,10 +440,12 @@ struct GamesPage : juce::Component
     {
         juce::String filter, cross;
         vv::Mode mode;
+        int dpi = 0;
+        juce::String speed() const { return dpi > 0 ? juce::String(dpi) + " DPI" : juce::String(); }
         juce::String size() const { return mode.w > 0 ? sizeText(mode.w, mode.h) : juce::String(); }
-        bool any() const { return filter.isNotEmpty() || cross.isNotEmpty() || mode.w > 0; }
+        bool any() const { return filter.isNotEmpty() || cross.isNotEmpty() || mode.w > 0 || dpi > 0; }
     };
-    enum What { itsFilter, itsCross, itsSize };
+    enum What { itsFilter, itsCross, itsSize, itsDpi };
 
     GamesPage(juce::PropertiesFile& p) : props(p)
     {
@@ -509,7 +511,7 @@ struct GamesPage : juce::Component
         for (auto& g : list)
         {
             const auto set = setFor(g.program);
-            juce::StringArray on { tx(set.filter), tx(set.cross), set.size() };
+            juce::StringArray on { tx(set.filter), tx(set.cross), set.size(), set.speed() };
             on.removeEmptyStrings();
             const int s = secondsOf(g);
             games.push_back(std::make_unique<GameRow>(g, set.any() ? on.joinIntoString(tx("  ·  ")) : s > 0 ? playTime(s) + tx(" cette semaine") : tx("Rien de réglé"), set.any()));
@@ -543,11 +545,18 @@ struct GamesPage : juce::Component
         rows[itsFilter]->value = tx(set.filter);
         rows[itsCross]->value = tx(set.cross);
         rows[itsSize]->value = set.size();
+        rows[itsDpi]->value = set.speed();
         rows[itsFilter]->draw = nullptr;
         if (set.filter.isNotEmpty()) rows[itsFilter]->draw = [img = pictureOf(set.filter)](juce::Graphics& gr, juce::Rectangle<float> r) { gr.setOpacity(1.0f); gr.drawImage(img, r, juce::RectanglePlacement::fillDestination); };
         rows[itsCross]->draw = [this, name = set.cross](juce::Graphics& gr, juce::Rectangle<float> r) { drawCrosshair(gr, name, r); };
         rows[itsSize]->draw = [m = set.mode](juce::Graphics& gr, juce::Rectangle<float> r) { drawShape(gr, m, r); };
-        for (auto& r : rows) { r->setVisible(g != nullptr); r->repaint(); }
+        rows[itsDpi]->draw = [n = set.dpi](juce::Graphics& gr, juce::Rectangle<float> r)
+        {
+            gr.setColour(cyan);
+            gr.setFont(font(juce::jmin(40.0f, r.getWidth() * 0.27f), true));
+            gr.drawText(juce::String(n), r, juce::Justification::centred, false);
+        };
+        for (auto& r : rows) { r->setVisible(g != nullptr && (r != rows[itsDpi] || hasMouse())); r->repaint(); }
         remove.setVisible(g != nullptr);
         said.setVisible(g != nullptr);
         if (g != nullptr)
@@ -556,6 +565,7 @@ struct GamesPage : juce::Component
             if (set.filter.isNotEmpty()) on.add(tx("le filtre « ") + tx(set.filter) + tx(" »"));
             if (set.cross.isNotEmpty()) on.add(tx("le réticule « ") + tx(set.cross) + tx(" »"));
             if (set.mode.w > 0) on.add(tx("ton écran en ") + set.size());
+            if (set.dpi > 0) on.add(tx("ta souris à ") + set.speed());
             said.setColour(juce::Label::textColourId, set.any() ? text : muted);
             said.setText(set.any() ? tx("Quand tu lances ") + g->name + tx(" : ") + on.joinIntoString(", ") + tx(". Quand tu le fermes, tout revient comme avant.")
                                    : tx("Rien ne change encore quand tu lances ") + g->name + tx(". Choisis un filtre, un réticule ou une résolution."), juce::dontSendNotification);
@@ -650,7 +660,7 @@ struct GamesPage : juce::Component
         title = d.removeFromTop(58);
         remove.setBounds(title.removeFromRight(36).withSizeKeepingCentre(36, 36));
         d.removeFromTop(16);
-        const int side = (d.getWidth() - 24) / 3, under = 12 + 40 + 14 + (tune != nullptr ? tune->height() : 0) + (sens != nullptr ? 44 : 0) + (extra != nullptr ? extra->tall : 0);
+        const int shown = hasMouse() ? 4 : 3, side = (d.getWidth() - 12 * (shown - 1)) / shown, under = 12 + 40 + 14 + (tune != nullptr ? tune->height() : 0) + (sens != nullptr ? 44 : 0) + (extra != nullptr ? extra->tall : 0);
         const bool tight = d.getHeight() < 112 + under;  // a small window: the switches before the sentence
         auto cards = d.removeFromTop(juce::jlimit(tight ? 96 : 112, side + 24, d.getHeight() - under + (tight ? 54 : 0)));
         for (auto& p : rows) { p->setBounds(cards.removeFromLeft(side)); cards.removeFromLeft(12); }
@@ -673,6 +683,7 @@ private:
         const float w = discs.getWidth() / 3.0f;
         for (auto& row : rows)
         {
+            if (row == rows[itsDpi]) break;
             auto one = discs.removeFromLeft(w);
             const auto disc = one.removeFromTop(72.0f).withSizeKeepingCentre(72.0f, 72.0f);
             g.setColour(raised);
@@ -689,6 +700,7 @@ private:
         g.setFont(font(13.5f));
         g.drawFittedText(tx("Tu choisis une fois pour chaque jeu. Quand tu le fermes, ton écran redevient comme avant."), c.removeFromTop(48.0f).toNearestInt(), juce::Justification::centred, 2, 1.0f);
     }
+    bool hasMouse() const { return props.getBoolValue("mouseSeen"); }  // one whose DPI we can set (MousePage)
     juce::StringArray lines(const char* key) const { auto all = juce::StringArray::fromLines(props.getValue(key)); all.removeEmptyStrings(); return all; }
     const Game* current() const { for (auto& g : list) if (g.program == chosen) return &g; return nullptr; }
     int secondsOf(const Game& g) const
@@ -710,7 +722,7 @@ private:
     Scroller view;
     juce::Component grid;
     std::vector<std::unique_ptr<GameRow>> games;
-    std::array<std::unique_ptr<PickCard>, 3> rows { std::make_unique<PickCard>("sliders", tx("Filtre")), std::make_unique<PickCard>("cross", tx("Réticule")), std::make_unique<PickCard>("stretch", tx("Résolution")) };
+    std::array<std::unique_ptr<PickCard>, 4> rows { std::make_unique<PickCard>("sliders", tx("Filtre")), std::make_unique<PickCard>("cross", tx("Réticule")), std::make_unique<PickCard>("stretch", tx("Résolution")), std::make_unique<PickCard>("pointer", tx("Souris")) };
     std::unique_ptr<TunePanel> tune;
     std::unique_ptr<SensPanel> sens;
     std::unique_ptr<Extra> extra;

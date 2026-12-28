@@ -809,6 +809,7 @@ MainComponent::MainComponent()
         if (vv::PointerLook::tier(shape) == 1) askPremium(tx("Le curseur Étoile est réservé aux Boosters et au Premium."), 1);
         else askPremium(tx("Le curseur Éclair est réservé au Premium."));
     };
+    pointerPage->mouse.onPerGame = [this] { selectTab(10); };
     addChildComponent(*pointerPage);
     resolutionPage->scaling = props->getIntValue("scaling", vv::scaleStretched);
     resolutionPage->onScaling = [this](int s)
@@ -838,7 +839,7 @@ MainComponent::MainComponent()
     {
         auto in = [&](const std::map<juce::String, juce::String>& all) { const auto it = all.find(game); return it != all.end() ? it->second : juce::String(); };
         const auto m = modes.find(game);
-        return ui::GamesPage::Set { in(games), in(cross->linked()), m != modes.end() ? m->second.mode : vv::Mode() };
+        return ui::GamesPage::Set { in(games), in(cross->linked()), m != modes.end() ? m->second.mode : vv::Mode(), dpis.count(game) > 0 ? dpis.at(game) : 0 };
     };
     gamesPage->linked = [this]
     {
@@ -846,6 +847,7 @@ MainComponent::MainComponent()
         for (auto& g : games) all.addIfNotAlreadyThere(g.first);
         for (auto& g : cross->linked()) all.addIfNotAlreadyThere(g.first);
         for (auto& g : modes) all.addIfNotAlreadyThere(g.first);
+        for (auto& g : dpis) all.addIfNotAlreadyThere(g.first);
         return all;
     };
     gamesPage->onPick = [this](int what, const ui::Game& game, juce::Component& from) { pickFor(what, game, from); };
@@ -887,6 +889,8 @@ MainComponent::MainComponent()
             save();
             modes.erase(game);
             saveGameModes();
+            dpis.erase(game);
+            saveGameDpis();
             cross->link(game, {});
             gamesPage->forget(game);
         });
@@ -1043,6 +1047,9 @@ MainComponent::MainComponent()
         const auto t = juce::StringArray::fromTokens(line, "|", "");  // exe|screen|w|h|hz: "|" is in no file name
         if (t.size() == 5) modes[vv::gameKey(t[0])] = { t[1], { t[2].getIntValue(), t[3].getIntValue(), t[4].getIntValue() } };
     }
+    for (auto& line : juce::StringArray::fromLines(props->getValue("gameDpis")))
+        if (const auto t = juce::StringArray::fromTokens(line, "|", ""); t.size() == 2) dpis[vv::gameKey(t[0])] = vv::dpiFrom(t[1].getIntValue());
+    dpiOn = props->getValue("dpiBefore").fromFirstOccurrenceOf("|", false, false).getIntValue();  // the last run ended in a game: the player's own comes back
     struct Tray : juce::SystemTrayIconComponent
     {
         explicit Tray(MainComponent& m) : owner(m) {}
@@ -1071,6 +1078,7 @@ MainComponent::~MainComponent()
     vv::calmBackground(false);
     display.off();
     giveHdrBack();
+    if (dpiOn > 0 && !dpiBusy && vv::readMouse().dpi == dpiOn && vv::setMouseDpi(props->getIntValue("dpiBefore"))) props->removeValue("dpiBefore");
     save();
     props->saveIfNeeded();
 }
@@ -1730,15 +1738,20 @@ void MainComponent::goBack(const juce::String& device, vv::Mode before)
 // What a game gets by itself: a filter, a crosshair or a resolution
 void MainComponent::pickFor(int what, const ui::Game& game, juce::Component& from)
 {
-    if (!account->premium()) { askPremium(tx("Donner à un jeu son filtre, son réticule ou sa résolution est réservé au Premium. Le mode potato et le FOV sont pour tout le monde.")); return; }
+    if (!account->premium()) { askPremium(tx("Donner à un jeu son filtre, son réticule, sa résolution ou son DPI est réservé au Premium. Le mode potato et le FOV sont pour tout le monde.")); return; }
     using P = ui::GamesPage;
     const auto now = gamesPage->setFor(game.program);
-    const auto mine = what == P::itsFilter ? now.filter : what == P::itsCross ? now.cross : now.size();
+    const auto mine = what == P::itsFilter ? now.filter : what == P::itsCross ? now.cross : what == P::itsDpi ? now.speed() : now.size();
     juce::PopupMenu m;
     m.addItem(1, tx("Ne rien changer"), true, mine.isEmpty());
     m.addSeparator();
     const auto all = what == P::itsFilter ? names() : what == P::itsCross ? cross->names() : juce::StringArray();
     for (int i = 0; i < all.size(); ++i) m.addItem(100 + i, tx(all[i]), true, all[i] == mine);
+    if (what == P::itsDpi)
+    {
+        for (const int n : { 400, 800, 1200, 1600, 3200 }) m.addItem(n, juce::String(n) + " DPI", true, n == now.dpi);
+        m.addItem(2, tx("Un autre…"));
+    }
     std::vector<GameMode> sizes;
     if (what == P::itsSize)
     {
@@ -1762,6 +1775,21 @@ void MainComponent::pickFor(int what, const ui::Game& game, juce::Component& fro
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&from).withStandardItemHeight(30).withMaximumNumColumns(1), [this, what, all, sizes, program = game.program, name = game.name](int r)
     {
         if (r == 0) return;
+        if (what == P::itsDpi)
+        {
+            auto link = [this, program](int n)
+            {
+                if (n > 0) dpis[program] = vv::dpiFrom(n); else dpis.erase(program);
+                saveGameDpis();
+                gamesPage->update();
+            };
+            if (r != 2) return link(r > 2 ? r : 0);
+            dialog(tx("Le DPI dans ") + name, tx("De 100 à 30000."), { "OK", tx("Annuler") }, [link](int b, const juce::StringArray& v)
+            {
+                if (b == 1 && v[0].getIntValue() > 0) link(v[0].getIntValue());
+            }, { { "DPI", "1000" } });
+            return;
+        }
         const auto chosen = r >= 100 ? all[r - 100] : juce::String();
         if (what == P::itsFilter)
         {
@@ -1803,6 +1831,68 @@ void MainComponent::saveGameModes()
     juce::StringArray lines;
     for (auto& [exe, g] : modes) lines.add(juce::StringArray { exe, g.device, juce::String(g.mode.w), juce::String(g.mode.h), juce::String(g.mode.hz) }.joinIntoString("|"));
     props->setValue("gameModes", lines.joinIntoString("\n"));
+}
+
+void MainComponent::saveGameDpis()
+{
+    juce::StringArray lines;
+    for (auto& [exe, n] : dpis) lines.add(exe + "|" + juce::String(n));
+    props->setValue("gameDpis", lines.joinIntoString("\n"));
+}
+
+// The DPI of the game that runs, 0: none. The player's own is written down before anything changes, and only comes back
+// if the mouse is still where the game put it: a DPI picked since, with its button or on its page, is left alone
+void MainComponent::gameDpi(int wanted)
+{
+    if (wanted == dpiOn || dpiBusy || ticks < dpiAgain) return;
+    dpiBusy = true;
+    const juce::Component::SafePointer<MainComponent> self(this);
+    juce::Thread::launch([self, wanted, ours = dpiOn]
+    {
+        const int now = vv::readMouse().dpi;
+        juce::MessageManager::callAsync([self, wanted, ours, now]
+        {
+            if (self == nullptr) return;
+            if (now == 0) { self->dpiBusy = false; self->dpiAgain = self->ticks + 150; return; }  // asleep or unplugged
+            auto& p = *self->props;
+            const int own = p.getIntValue("dpiBefore");
+            if (wanted > 0) p.setValue("dpiBefore", juce::String(ours > 0 && now == ours ? own : now) + "|" + juce::String(wanted));
+            p.saveIfNeeded();
+            const int to = wanted > 0 ? wanted : now == ours ? own : now;
+            juce::Thread::launch([self, wanted, to]
+            {
+                const bool ok = vv::setMouseDpi(to);
+                juce::MessageManager::callAsync([self, wanted, to, ok]
+                {
+                    if (self == nullptr) return;
+                    self->dpiBusy = false;
+                    if (!ok) { self->dpiAgain = self->ticks + 150; return; }
+                    self->dpiOn = wanted;
+                    if (wanted == 0) self->props->removeValue("dpiBefore");
+                    if (self->keysPage->bubbles.getToggleState())
+                        self->bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Souris : ") + juce::String(to) + " DPI", 2500);
+                });
+            });
+        });
+    });
+}
+
+// Every five minutes, once a Razer mouse has been seen: said once at 15 %, and again only after a charge
+void MainComponent::watchBattery()
+{
+    if (barred || !props->getBoolValue("mouseSeen") || !props->getBoolValue("mouseAlert", true)) return;
+    juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this)]
+    {
+        const auto now = vv::readMouse();
+        juce::MessageManager::callAsync([self, now]
+        {
+            if (self == nullptr || now.battery <= 0) return;
+            const bool low = now.battery <= 15 && !now.charging;
+            if (low && !self->mouseTold)
+                self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Batterie de ta souris : ") + juce::String(now.battery) + " %", 6000);
+            if (low || now.battery > 25 || now.charging) self->mouseTold = low;
+        });
+    });
 }
 
 // The linked game that runs, or "". One ended: the screen goes back to what it was, unless another resolution was picked meanwhile
@@ -2608,6 +2698,7 @@ void MainComponent::timerCallback()
     if (ticks % 30 == 0 && !barred) watchGames();
     if (ticks % 600 == 0 && ui::updatesAlone(*props, updateVersion) && unseen()) installUpdate(updateUrl, true);
     if (ticks % 30 == 0) tellDiscord();
+    if (ticks % 3000 == 0) watchBattery();
     const bool clipsLater = !props->containsKey("clipAsked") && !clipsPage->on.getToggleState() && playedMinutes() >= 20;
     if ((offered.first.isNotEmpty() || clipsLater || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
         && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr)
@@ -3214,6 +3305,7 @@ void MainComponent::find()
     add(tx("Clips et killcam automatiques dans CS2"), tx("Jeux"), tx("counter strike kills ace mort clip tout seul"), "play", [this] { selectTab(10); });
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });
     add(tx("La même sensi dans tous tes jeux"), tx("Jeux"), tx("sensibilité souris convertir rust valorant cs2 apex fortnite visée"), "cross", [this] { selectTab(10); });
+    add(tx("Souris Razer"), tx("Curseur"), tx("dpi batterie hz fréquence deathadder synapse sensibilité"), "pointer", [this] { selectTab(9); pointerPage->turn(1); });
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
     add(tx("Le coupable"), "Performance", tx("lag gel saccade ralentit programme qui fait ramer mon jeu"), "search", side(P::itsCulprit));
     add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));
@@ -3588,10 +3680,12 @@ void MainComponent::stopFps(const juce::String& why)
 void MainComponent::watchGames()
 {
     seeGame();
-    if (((games.empty() && modes.empty()) || !account->premium()) && modeOn.isEmpty() && gameOn.isEmpty()) return;
+    if (((games.empty() && modes.empty() && dpis.empty()) || !account->premium()) && modeOn.isEmpty() && gameOn.isEmpty() && dpiOn == 0) return;
     const auto running = vv::runningGames();
     const auto sized = std::find_if(modes.begin(), modes.end(), [&](auto& g) { return running.contains(g.first); });
     gameMode(sized != modes.end() && account->premium() ? sized->first : juce::String());
+    const auto aimed = std::find_if(dpis.begin(), dpis.end(), [&](auto& g) { return running.contains(g.first); });
+    gameDpi(aimed != dpis.end() && account->premium() ? aimed->second : 0);
     juce::String found;
     if (account->premium()) for (auto& [exe, p] : games)
         if (running.contains(exe) && names().contains(p)) { found = exe; break; }

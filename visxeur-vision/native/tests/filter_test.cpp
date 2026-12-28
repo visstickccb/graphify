@@ -16,6 +16,7 @@
 #include "Sens.h"
 #include "Fps.h"
 #include "Pointer.h"
+#include "Mouse.h"
 #include "Overclock.h"
 #include "Ping.h"
 #include "Checkup.h"
@@ -32,6 +33,21 @@
 int main()
 {
     using namespace vv;
+    // Razer mouse: 90 bytes, their sum, and what comes back
+    {
+        const auto b = mouseBytes(giveDpi(1600));
+        assert(b[1] == 0x1f && b[5] == 7 && b[6] == 4 && b[7] == 5 && b[8] == 1 && dpiIn(b) == 1600 && b[11] == 6 && b[12] == 0x40);
+        assert(b[88] == (7 ^ 4 ^ 5 ^ 1) && b[89] == 0);  // both axes alike: they cancel out
+        auto back = mouseBytes(askBattery());
+        back[0] = 2; back[9] = 255; back[88] = mouseSum(back);
+        assert(mouseSaid(askBattery(), back) == MouseSaid::done && batteryIn(back) == 100);
+        assert(mouseSaid(askDpi(), back) == MouseSaid::notOurs);
+        back[0] = 4; assert(mouseSaid(askBattery(), back) == MouseSaid::asleep);  // the first byte is not in the sum
+        back[9] = 3; assert(mouseSaid(askBattery(), back) == MouseSaid::notOurs);
+        assert(dpiFrom(813) == 800 && dpiFrom(5) == 100 && dpiFrom(99999) == 30000);
+        for (const int hz : { 125, 500, 1000 }) assert(hzIn(mouseBytes(giveHz(hz))) == hz);
+        assert(mouseKnown(0xb7) && !mouseKnown(0x84));
+    }
     // Defaults change nothing: identity ramp and matrix
     const auto r0 = ramp(defaults());
     for (int c = 0; c < 3; ++c)

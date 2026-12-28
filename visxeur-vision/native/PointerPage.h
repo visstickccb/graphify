@@ -2,6 +2,7 @@
 #include "BinaryData.h"
 #include "Cards.h"
 #include "ClipEditor.h"
+#include "MousePage.h"
 #include "Pointer.h"
 
 namespace vv
@@ -120,12 +121,11 @@ namespace ui
 // "Curseur" tab: the pointer of the whole of Windows. Windows draws it, so nothing of ours runs
 struct PointerPage : juce::Component, private juce::Timer
 {
-    explicit PointerPage(juce::PropertiesFile& p) : props(p), look(vv::PointerLook::from(p.getValue("pointerLook")))
+    explicit PointerPage(juce::PropertiesFile& p) : mouse(p), props(p), look(vv::PointerLook::from(p.getValue("pointerLook")))
     {
         styleLabel(heading, 26.0f, text, true);
         heading.setText(tx("Curseur"), juce::dontSendNotification);
         styleLabel(sub, 13.5f, muted);
-        sub.setText(tx("Ta souris à ta façon, partout dans Windows. Rien ne tourne : zéro FPS perdu."), juce::dontSendNotification);
         styleLabel(note, 12.5f, muted, false, juce::Justification::topLeft);
         note.setMinimumHorizontalScale(1.0f);
         momentary(put);
@@ -161,9 +161,25 @@ struct PointerPage : juce::Component, private juce::Timer
         hue.slider.onValueChange = [this] { look.colour = juce::Colour::fromHSV((float) hue.slider.getValue() / 360.0f, 0.85f, 1.0f, 1.0f); changed(); };
         links.detail = tx("Sinon Windows garde sa main dessus");
         links.onClick = [this] { look.links = links.getToggleState(); changed(); };
-        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &put, &tryIt, &links, &note }) addAndMakeVisible(c);
+        for (auto* c : std::initializer_list<juce::Component*> { &heading, &sub, &put, &tryIt, &links, &note, &side }) addAndMakeVisible(c);
+        addChildComponent(mouse);
+        turn(0);
         show();
     }
+
+    // Its look, or the mouse itself
+    void turn(int which)
+    {
+        side.set(which);
+        mouse.setVisible(which == 1);
+        for (auto* c : std::initializer_list<juce::Component*> { &put, &tryIt, &links, &note, &hue, &size, &line, &edge }) c->setVisible(which == 0);
+        for (auto& s : shapes) s->setVisible(which == 0);
+        for (auto& i : inks) i->setVisible(which == 0);
+        sub.setText(which == 0 ? tx("Ta souris à ta façon, partout dans Windows. Rien ne tourne : zéro FPS perdu.") : tx("DPI, fréquence et batterie de ta souris Razer, sans Synapse."), juce::dontSendNotification);
+        if (which == 1) mouse.refresh();
+        repaint();
+    }
+    MousePage mouse;
 
     std::function<void(int shape)> onLocked;
     // opens: does this account get that tier? sure: the site said so. Then a shape of a grade that has ended leaves the mouse
@@ -203,18 +219,20 @@ struct PointerPage : juce::Component, private juce::Timer
         return vv::reloadPointers() && ok;
     }
 
-    void refresh() { said.clear(); show(); }
+    void refresh() { said.clear(); show(); if (mouse.isVisible()) mouse.refresh(); }
 
-    void paint(juce::Graphics& g) override { for (auto& r : { left, right }) paintCard(g, r.toFloat()); }
+    void paint(juce::Graphics& g) override { if (!mouse.isVisible()) for (auto& r : { left, right }) paintCard(g, r.toFloat()); }
 
     void resized() override
     {
         auto r = getLocalBounds();
         auto head = r.removeFromTop(60);
+        side.setBounds(head.removeFromRight(284).withSizeKeepingCentre(284, 38));  // 74 of them for a title it does not have
         put.setBounds(head.removeFromRight(230).withSizeKeepingCentre(230, 50));
         heading.setBounds(head.removeFromTop(36));
         sub.setBounds(head.removeFromTop(22));
         r.removeFromTop(16);
+        mouse.setBounds(r);
         right = r.removeFromRight(juce::jlimit(380, 460, r.getWidth() * 2 / 5));
         r.removeFromRight(14);
         left = r;
@@ -347,6 +365,7 @@ private:
     Slide hue { tx("Teinte") }, size { tx("Taille") }, line { tx("Épaisseur") }, edge { tx("Contour") };
     Switch links { tx("Aussi sur les liens") };
     Try tryIt { *this };
+    Choice side { {}, { tx("Curseur"), tx("Souris Razer") }, [this](int i) { turn(i); } };
     juce::Rectangle<int> left, right;
 };
 }
