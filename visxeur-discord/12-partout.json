@@ -1,0 +1,357 @@
+[
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "raid",
+   "description": "How many C4 and rockets for a Rust raid? The whole channel can add doors",
+   "description_localizations": {
+    "fr": "Combien de C4 et de roquettes pour un raid Rust ? Tout le salon peut ajouter une porte"
+   },
+   "options": [
+    {
+     "type": 3,
+     "name": "quoi",
+     "name_localizations": {
+      "en-US": "what",
+      "en-GB": "what"
+     },
+     "description": "The first door or wall",
+     "description_localizations": {
+      "fr": "La première porte ou le premier mur"
+     },
+     "required": false,
+     "choices": [
+      {
+       "name": "Sheet metal door",
+       "name_localizations": {
+        "fr": "Porte en tôle"
+       },
+       "value": "pt"
+      },
+      {
+       "name": "Garage door",
+       "name_localizations": {
+        "fr": "Porte de garage"
+       },
+       "value": "pg"
+      },
+      {
+       "name": "Armored door",
+       "name_localizations": {
+        "fr": "Porte blindée"
+       },
+       "value": "pb"
+      },
+      {
+       "name": "Wooden door",
+       "name_localizations": {
+        "fr": "Porte en bois"
+       },
+       "value": "po"
+      },
+      {
+       "name": "Stone wall",
+       "name_localizations": {
+        "fr": "Mur en pierre"
+       },
+       "value": "mp"
+      },
+      {
+       "name": "Metal wall",
+       "name_localizations": {
+        "fr": "Mur en métal"
+       },
+       "value": "mm"
+      },
+      {
+       "name": "Armored wall",
+       "name_localizations": {
+        "fr": "Mur blindé"
+       },
+       "value": "mb"
+      },
+      {
+       "name": "Wooden wall",
+       "name_localizations": {
+        "fr": "Mur en bois"
+       },
+       "value": "mo"
+      },
+      {
+       "name": "High stone wall",
+       "name_localizations": {
+        "fr": "Mur extérieur en pierre"
+       },
+       "value": "ep"
+      },
+      {
+       "name": "High wooden wall",
+       "name_localizations": {
+        "fr": "Mur extérieur en bois"
+       },
+       "value": "eo"
+      },
+      {
+       "name": "Ladder hatch",
+       "name_localizations": {
+        "fr": "Trappe"
+       },
+       "value": "tr"
+      },
+      {
+       "name": "Armored hatch",
+       "name_localizations": {
+        "fr": "Trappe blindée"
+       },
+       "value": "tb"
+      },
+      {
+       "name": "Metal window bars",
+       "name_localizations": {
+        "fr": "Barreaux en métal"
+       },
+       "value": "ba"
+      },
+      {
+       "name": "Strengthened glass",
+       "name_localizations": {
+        "fr": "Verre trempé"
+       },
+       "value": "vt"
+      },
+      {
+       "name": "Reinforced glass",
+       "name_localizations": {
+        "fr": "Verre renforcé"
+       },
+       "value": "vr"
+      },
+      {
+       "name": "Metal shop front",
+       "name_localizations": {
+        "fr": "Comptoir en métal"
+       },
+       "value": "co"
+      },
+      {
+       "name": "Tool cupboard",
+       "name_localizations": {
+        "fr": "Armoire à outils"
+       },
+       "value": "ar"
+      }
+     ]
+    },
+    {
+     "type": 4,
+     "name": "combien",
+     "name_localizations": {
+      "en-US": "how-many",
+      "en-GB": "how-many"
+     },
+     "description": "How many of them",
+     "description_localizations": {
+      "fr": "Combien il y en a"
+     },
+     "required": false,
+     "min_value": 1,
+     "max_value": 99
+    }
+   ]
+  }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "duel",
+   "description": "Challenge someone live, on a phone or a PC",
+   "description_localizations": {
+    "fr": "Défier quelqu'un en direct, sur téléphone ou PC"
+   }
+  }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "wipe",
+   "description": "When is the next Rust wipe? Countdown in everyone's time zone",
+   "description_localizations": {
+    "fr": "C'est quand, le prochain wipe Rust ? Compte à rebours à l'heure de chacun"
+   }
+  }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "base",
+   "description": "Today's 3D Rust base to raid, with this channel's ranking",
+   "description_localizations": {
+    "fr": "La base Rust du jour à raider en 3D, avec le classement du salon"
+   }
+  }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "duo",
+   "description": "Dream team or disaster? 7 questions each, and the whole channel knows",
+   "description_localizations": {
+    "fr": "Duo de rêve ou catastrophe ? 7 questions chacun, et tout le salon le sait"
+   },
+   "options": [
+    {
+     "type": 6,
+     "name": "pote",
+     "name_localizations": {
+      "en-US": "friend",
+      "en-GB": "friend"
+     },
+     "description": "Who do you want to test with?",
+     "description_localizations": {
+      "fr": "Avec qui veux-tu faire le test ?"
+     },
+     "required": false
+    }
+   ]
+  }
+ ],
+ [
+  "POST",
+  "/applications/1578941035738959942/commands",
+  {
+   "integration_types": [
+    0,
+    1
+   ],
+   "contexts": [
+    0,
+    1,
+    2
+   ],
+   "type": 1,
+   "name": "credits",
+   "name_localizations": {
+    "fr": "generique"
+   },
+   "description": "Your gaming year as a movie: friends click to join, nobody picks their part",
+   "description_localizations": {
+    "fr": "Votre année de jeu en film : chacun clique pour jouer dedans, personne ne choisit son rôle"
+   },
+   "options": [
+    {
+     "type": 4,
+     "name": "jeu",
+     "name_localizations": {
+      "en-US": "game",
+      "en-GB": "game"
+     },
+     "description": "Your game of the year",
+     "description_localizations": {
+      "fr": "Votre jeu de l'année"
+     },
+     "required": false,
+     "choices": [
+      {
+       "name": "Rust",
+       "value": 0
+      },
+      {
+       "name": "Valorant",
+       "value": 1
+      },
+      {
+       "name": "CS2",
+       "value": 2
+      },
+      {
+       "name": "Fortnite",
+       "value": 3
+      },
+      {
+       "name": "LoL",
+       "value": 4
+      },
+      {
+       "name": "Minecraft",
+       "value": 5
+      },
+      {
+       "name": "GTA",
+       "value": 6
+      },
+      {
+       "name": "Roblox",
+       "value": 7
+      },
+      {
+       "name": "EA FC",
+       "value": 8
+      },
+      {
+       "name": "Another one",
+       "value": 9,
+       "name_localizations": {
+        "fr": "Un autre"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+]

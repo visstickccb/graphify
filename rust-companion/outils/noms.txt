@@ -1,0 +1,1060 @@
+# Noms et descriptions en français de tous les objets. Une ligne = identifiant|nom|description|autres mots de recherche.
+# [catégorie] ouvre une section ; le texte qui suit sert de description aux objets de la section qui n'en ont pas.
+# Les objets que l'import trouve sur le wiki mais pas ici sont signalés : il suffit d'ajouter leur ligne.
+
+[armes]
+rifle.ak|Fusil d'assaut|Fusil automatique à gros dégâts, en calibre 5,56.|ak ak47 ak-47
+rifle.lr300|LR-300|Fusil d'assaut léger et puissant, en calibre 5,56. Il ne se fabrique pas.|lr
+m16a2|M16A2|Fusil en calibre 5,56 ajouté en 2026. Il ne se fabrique pas : on le trouve dans les caisses verrouillées.|m16
+rifle.bolt|Fusil à verrou|Fusil puissant et très précis à longue distance. Il se réarme après chaque tir.|bolt sniper
+rifle.l96|L96|Fusil militaire à longue portée, puissant et très précis. Il ne se fabrique pas.|sniper
+rifle.m39|M39|Fusil semi-automatique militaire. Il ne se fabrique pas.|
+rifle.semiauto|Fusil semi-automatique|Un tir par clic, en calibre 5,56. Bien moins cher que le fusil d'assaut.|sar semi
+rifle.sks|SKS|Fusil semi-automatique militaire, en calibre 5,56.|
+lmg.m249|M249|Mitrailleuse à bande : gros dégâts et cadence élevée. Elle ne se fabrique pas.|mitrailleuse
+hmlmg|Mitrailleuse artisanale|Mitrailleuse à bande faite main : gros dégâts, cadence élevée, peu précise en rafale courte.|hmlmg lmg
+minigun|Minigun|Mitrailleuse militaire qu'il faut lancer avant de tirer. Très rapide, mais elle te ralentit.|
+smg.2|SMG personnalisé|Pistolet-mitrailleur rapide, qui sacrifie la précision et la distance.|custom smg
+smg.mp5|MP5A4|Pistolet-mitrailleur à dégâts moyens.|mp5
+smg.thompson|Thompson|Pistolet-mitrailleur à dégâts moyens.|tommy
+smg.uzi|Uzi|Pistolet-mitrailleur ajouté en 2026. Crosse repliée, il tire en automatique ; dépliée, coup par coup. Il ne se fabrique pas.|
+t1_smg|SMG artisanal|Arme automatique très simple. Peu de dégâts, peu de précision.|handmade smg
+shotgun.double|Fusil à double canon|Deux tirs à la suite, puis il faut recharger.|db
+shotgun.pump|Fusil à pompe|Fusil de chasse à répétition.|pompe
+shotgun.m4|M4|Fusil de chasse semi-automatique militaire. Il ne se fabrique pas.|pompe
+shotgun.spas12|SPAS-12|Fusil de chasse semi-automatique militaire. Il ne se fabrique pas.|pompe spas
+shotgun.waterpipe|Fusil tuyau|Un seul tir avant de recharger, mais il coûte presque rien.|waterpipe
+pistol.eoka|Pistolet Eoka|Très bon marché, très peu fiable : le coup ne part pas à chaque fois. Il tire des cartouches.|
+pistol.m92|M92|Pistolet semi-automatique militaire, rapide et précis. Il ne se fabrique pas.|
+pistol.nailgun|Cloueuse|Un outil de chantier transformé en arme. Elle tire des clous.|nailgun
+pistol.prototype17|Prototype 17|Pistolet qui passe du coup par coup à la rafale de trois. Fort de près. Il ne se fabrique pas.|p17
+pistol.python|Python|Revolver puissant à six coups.|
+pistol.revolver|Revolver|Revolver classique à huit coups.|
+pistol.semiauto|Pistolet semi-automatique|Tir rapide et bonne précision.|sap p2
+revolver.hc|Revolver gros calibre|Revolver qui tire des balles de fusil 5,56.|hc
+bow.hunting|Arc de chasse|Pour chasser et se battre à courte ou moyenne distance.|
+bow.compound|Arc à poulies|Arc très puissant. Reste immobile : il se bande à fond et gagne en dégâts et en vitesse.|compound
+crossbow|Arbalète|Arme à distance très précise.|
+minicrossbow|Mini-arbalète|Arbalète précise, avec un barillet rotatif.|
+blowpipe|Sarbacane|Souffle des fléchettes aux effets variés.|
+speargun|Fusil-harpon|Ne tire que sous l'eau. Parfait contre les requins.|
+rocket.launcher|Lance-roquettes|Tire toutes les roquettes. L'arme des gros raids.|rl
+homingmissile.launcher|Lance-missiles à guidage|Garde la cible dans le viseur jusqu'à l'impact. Des leurres peuvent tromper le missile.|homing sam
+multiplegrenadelauncher|Lance-grenades multiple|Lance-grenades 40 mm semi-automatique à six coups. Il ne se fabrique pas.|mgl
+flamethrower|Lance-flammes|Brûle du carburant de basse qualité.|
+boomerang|Boomerang|Frappe au corps à corps, ou lance-le : il décrit un arc et revient vers toi.|
+longsword|Épée longue|Arme à deux mains, avec une bonne allonge et de gros dégâts.|
+mace|Masse d'armes|Arme à deux mains qui touche plus facilement que les autres.|
+machete|Machette|Arme de mêlée avec une bonne allonge.|
+salvaged.cleaver|Couperet de récupération|Arme à deux mains, à gros dégâts.|
+salvaged.sword|Épée de récupération|Taillée dans une clé à molette. Très résistante, bons dégâts.|
+knife.combat|Couteau de combat|Il frappe même en courant. Le meilleur pour dépecer.|
+knife.bone|Couteau en os|Fait de fragments d'os. Pratique pour dépecer les carcasses.|
+knife.butcher|Couteau de boucher|Très efficace pour récupérer la viande.|
+knife.skinning|Couteau à dépecer|Très efficace sur la viande. Il donne aussi des trophées à accrocher.|
+bone.club|Massue en os|Taillée dans un fémur. Elle récolte aussi un peu de tout.|
+spear.wooden|Lance en bois|Arme de départ, à longue allonge. S'améliore en lance en pierre.|
+spear.stone|Lance en pierre|La lance en bois avec une pointe en pierre.|
+pitchfork|Fourche|Fourche à trois dents, qui touche très facilement.|
+paddle|Pagaie|Arme de mêlée qui sert aussi à faire avancer un kayak.|
+candycaneclub|Massue sucre d'orge|Une grosse canne en sucre pour cogner. Objet de Noël.|
+vampire.stake|Pieu à vampire|Tue les morts-vivants d'un coup et leur fait lâcher plus de butin. Objet d'Halloween.|
+paintballgun|Lanceur de paintball|Tire des billes de peinture.|
+gun.water|Fusil à eau|Gros pistolet à eau : pompe avec la touche de rechargement.|
+pistol.water|Pistolet à eau|Petit pistolet à eau, sans pompe mais avec moins de portée.|
+snowball|Boule de neige|Lance-la ! Objet de Noël.|
+snowballgun|Lanceur de boules de neige|Tire des boules de neige. Objet de Noël.|
+
+[accessoires]
+weapon.mod.small.scope|Lunette ×8|Petite lunette avec un zoom ×8.|scope 8x
+weapon.mod.8x.scope|Lunette à zoom variable|Lunette dont le grossissement se règle.|scope 16x
+weapon.mod.holosight|Viseur holographique|Un point lumineux toujours aligné sur la cible.|holo
+weapon.mod.simplesight|Viseur artisanal|À peine mieux que la mire d'origine.|
+weapon.mod.extendedmags|Chargeur étendu|Plus de balles dans le chargeur.|
+weapon.mod.flashlight|Lampe d'arme|Un faisceau de lumière sous le canon. Touche F pour l'allumer.|
+weapon.mod.lasersight|Viseur laser|Un laser te guide et l'arme bouge moins.|
+weapon.mod.muzzleboost|Accélérateur de tir|Tire plus vite, mais moins précisément.|muzzle boost
+weapon.mod.muzzlebrake|Frein de bouche|Moins de recul, mais des balles moins régulières et un peu moins de dégâts.|muzzle brake
+weapon.mod.silencer|Silencieux militaire|Étouffe le bruit des tirs et cache la flamme du canon.|silencer
+weapon.mod.oilfiltersilencer|Silencieux filtre à huile|Étouffe le bruit et cache la flamme, mais il s'use vite.|silencer
+weapon.mod.sodacansilencer|Silencieux canette|Étouffe le bruit et cache la flamme. Il ne tient que quelques tirs.|silencer
+weapon.mod.gascompressionovedrive|Surpresseur de gaz|Des balles plus rapides et plus fortes, contre une cadence plus lente.|
+weapon.mod.targetingattachment|Module de ciblage|Envoie des repères à ton équipe quand tu as l'arme en main.|ping
+weapon.mod.burstmodule|Module de rafale|Tire par rafales de trois. La touche de mode de tir l'active ou le coupe.|burst
+
+[munitions]
+ammo.rifle|Balle de fusil 5,56|Munition des fusils. Elle perd de la vitesse, et un peu de dégâts, avec la distance.|556
+ammo.rifle.hv|Balle 5,56 haute vélocité|Plus rapide : elle tombe moins et garde ses dégâts de loin.|hv 556
+ammo.rifle.incendiary|Balle 5,56 incendiaire|Plus lente, avec des dégâts de feu et une petite chance de déclencher un incendie.|556
+ammo.rifle.explosive|Balle 5,56 explosive|Explose au contact. Elle sert à finir une porte ou un mur.|explo 556
+ammo.pistol|Balle de pistolet|Munition des pistolets et des SMG. Elle perd un peu de dégâts avec la distance.|9mm
+ammo.pistol.hv|Balle de pistolet haute vélocité|Plus rapide : elle tombe moins et garde ses dégâts de loin.|hv
+ammo.pistol.fire|Balle de pistolet incendiaire|Plus lente, avec des dégâts de feu et une petite chance de déclencher un incendie.|
+ammo.shotgun|Cartouche de chevrotine|Munition calibre 12 à plusieurs plombs, pour tirer de près.|buckshot 12
+ammo.shotgun.slug|Cartouche à balle|Munition calibre 12 avec un seul gros projectile, pour tirer plus loin.|slug 12
+ammo.shotgun.fire|Cartouche incendiaire|Munition calibre 12 qui met le feu.|12
+ammo.handmade.shell|Cartouche artisanale|Munition bricolée à plusieurs projectiles, la moins chère de toutes.|handmade
+ammo.nailgun.nails|Clous|Munition de la cloueuse.|
+ammo.paintball|Bille de peinture|Munition du lanceur de paintball.|
+ammo.rocket.basic|Roquette|Explose à l'impact et touche tout ce qui est autour. La munition des gros raids.|rocket
+ammo.rocket.hv|Roquette haute vélocité|Vole plus vite que la roquette classique, mais fait moins de dégâts.|hv rocket
+ammo.rocket.fire|Roquette incendiaire|Couvre la zone de flammes à l'impact.|incendiary
+ammo.rocket.sam|Missile sol-air|Munition du site SAM, avec un guidage simple.|sam
+ammo.rocket.seeker|Missile à guidage|Munition du lance-missiles à guidage, contre les appareils volants.|homing
+submarine.torpedo.straight|Torpille|Munition des sous-marins.|
+ammo.mortar.basic|Obus de mortier|Munition du mortier, ajouté en 2026.|
+ammo.grenadelauncher.he|Grenade explosive 40 mm|Munition du lance-grenades multiple. Elle explose à l'impact.|
+ammo.grenadelauncher.buckshot|Chevrotine 40 mm|Munition du lance-grenades multiple, pour tirer de près.|
+ammo.grenadelauncher.smoke|Fumigène 40 mm|Munition du lance-grenades multiple. Elle fait un nuage de fumée.|
+arrow.wooden|Flèche en bois|Pour les arcs et l'arbalète.|
+arrow.bone|Flèche en os|Sa grosse pointe touche plus facilement, contre un peu moins de dégâts.|
+arrow.hv|Flèche haute vélocité|Plus légère et plus rapide, mais elle fait moins de dégâts.|
+arrow.fire|Flèche enflammée|Imbibée de carburant : elle s'allume quand tu vises.|
+dart.wood|Fléchette en bois|Munition simple de la sarbacane.|
+dart.incapacitate|Fléchette incapacitante|Ralentit la cible et brouille sa vue un court instant.|
+dart.radiation|Fléchette radioactive|Irradie la cible. Les doses s'additionnent.|
+dart.scatter|Fléchettes en éventail|Lance plusieurs petites fléchettes à la fois.|
+speargun.spear|Harpon|Munition du fusil-harpon.|
+cannonball|Boulet de canon|Munition du canon de bateau.|
+ballista.bolt.hammerhead|Carreau marteau|Carreau de baliste lourd, fait pour enfoncer les portes.|
+ballista.bolt.piercer|Carreau perforant|Carreau de baliste qui traverse les véhicules blindés.|
+ballista.bolt.pitchfork|Carreau fourche|Carreau de baliste large, qui touche une grande zone avec des dégâts moyens.|
+ballista.bolt.incendiary|Carreau incendiaire|Carreau de baliste enflammé, qui met le feu à l'impact.|
+catapult.ammo.boulder|Charge de rochers|Munition de catapulte : une volée de pierres sur une large zone.|
+catapult.ammo.explosive|Bombe au propane|Baril explosif très efficace contre les structures. Se pose, ou se tire à la catapulte.|propane
+catapult.ammo.incendiary|Bombe incendiaire|Bidons de carburant dans un filet. Se pose, ou se tire à la catapulte.|
+catapult.ammo.bee|Bombe à abeilles|Munition de catapulte qui libère des essaims à l'impact.|
+
+[explosifs]
+explosive.timed|Explosif C4|Charge à retardement pour entrer dans les bases.|c4 timed
+explosive.satchel|Sac explosif|Fait de grenades artisanales. Utile contre le bois et les portes en tôle. Il peut s'éteindre avant d'exploser.|satchel sacoche
+grenade.beancan|Grenade artisanale|Peu fiable : sa mèche n'a jamais la même durée. Elle sert surtout à fabriquer les sacs explosifs.|beancan haricots
+grenade.f1|Grenade F1|Grenade militaire fiable, mortelle de près.|
+grenade.molotov|Cocktail Molotov|Répand du feu en se brisant. Redoutable contre le bois et les joueurs, inutile contre le reste.|
+grenade.flashbang|Grenade aveuglante|Éblouit et désoriente ceux qui sont tout près.|flash
+grenade.smoke|Grenade fumigène|Fait un gros nuage de fumée gris clair.|smoke
+grenade.bee|Grenade à abeilles|Un bocal fragile plein d'abeilles : elles foncent sur le joueur le plus proche.|
+supply.signal|Signal de ravitaillement|Sa fumée violette appelle un largage à cet endroit.|supply airdrop
+flare|Fusée éclairante|Éclaire en rouge l'endroit où tu la lances.|
+
+[outils]
+rock|Caillou|L'outil et l'arme qu'on a en arrivant.|
+torch|Torche|Éclaire la nuit et sert d'arme en cas de besoin.|
+hatchet|Hachette|Pour couper les arbres et découper les corps.|
+pickaxe|Pioche|Pour miner les rochers.|
+stonehatchet|Hachette en pierre|Outil de départ pour couper le bois.|
+stone.pickaxe|Pioche en pierre|Outil de départ pour miner la pierre, le métal et le soufre.|
+axe.salvaged|Hache de récupération|Récolte beaucoup de bois, mais plus lentement que la hachette.|
+icepick.salvaged|Piolet de récupération|Récolte beaucoup de minerai.|
+hammer.salvaged|Marteau de récupération|Un marteau bricolé avec ce qui traînait.|
+jackhammer|Marteau-piqueur|Détruit les rochers très vite, sans avoir à viser le point brillant. Il se recharge à l'établi.|
+chainsaw|Tronçonneuse|Très efficace sur les arbres. Elle consomme du carburant de basse qualité.|
+sickle|Faucille|Une lame courbe très coupante.|
+hammer|Marteau|Améliore et répare les constructions, et ramasse les objets posés. Clic droit pour les options.|
+building.planner|Plan de construction|Pour poser fondations, murs et sols. Clic droit pour choisir la pièce.|
+wallpaper.tool|Outil à papier peint|Pose du papier peint sur les murs, les sols et les plafonds.|
+toolgun|Pistolet-outil Garry's Mod|Fait le même travail que le marteau, avec le style de Garry's Mod.|
+spraycan|Bombe de peinture|Dessine des tags et change l'apparence de tes objets.|
+shears|Cisailles|Outil ajouté en 2026 pour tondre les moutons. Recette connue dès le départ.|laine mouton
+shovel|Pelle|Pour creuser.|
+metal.detector|Détecteur de métaux|Il bipe près d'un objet enterré : fais monter la barre jusqu'au drapeau, puis creuse.|
+fishingrod.handmade|Canne à pêche|Lance la ligne et attends la touche. Il faut un appât.|
+fishing.tackle|Matériel de pêche|De quoi équiper une canne.|
+flashlight.held|Lampe torche|Éclaire loin et sert d'arme en cas de besoin.|
+tool.binoculars|Jumelles|Pour observer de très loin.|
+compass|Boussole|Indique la direction. En mode Hardcore, elle montre ta position sur la carte.|
+map|Carte papier|La carte de l'île, à tenir en main.|
+geiger.counter|Compteur Geiger|Le compteur utilisé par les scientifiques.|
+handcuffs|Menottes|Attache un joueur qui se rend ou qui est à terre : il ne peut plus utiliser d'objets.|
+tool.instant_camera|Appareil photo instantané|Prend des photos à garder ou à accrocher.|
+bucket.water|Seau|Transporte de l'eau ou un autre liquide.|
+rf.detonator|Télécommande radio|Envoie un signal radio d'un clic. Clic droit pour choisir la fréquence.|rf
+rf_pager|Bipeur radio|Sonne quand il reçoit un signal sur sa fréquence. Il a un mode silencieux.|pager
+wiretool|Outil de câblage|Relie les appareils électriques entre eux.|cable
+hosetool|Outil à tuyaux|Relie les appareils qui transportent de l'eau.|
+pipetool|Outil de tuyauterie|Relie les appareils industriels entre eux.|
+skidoo|Propulseur de plongée|Avance plus vite sous l'eau.|scooter
+parachute|Parachute|En l'air, à plus de 15 m du sol, appuie sur Saut pour l'ouvrir. Il faut le replier après usage.|
+
+[vetements]
+hazmatsuit|Combinaison hazmat|Une seule pièce qui protège bien des radiations.|radiation
+metal.facemask|Masque en métal|Le casque de l'armure lourde classique.|facemask
+metal.plate.torso|Plastron en métal|Le plastron de l'armure lourde classique.|chestplate
+coffeecan.helmet|Casque boîte de café|Casque léger et solide, fait de récupération.|coffee
+roadsign.jacket|Veste en panneaux|Armure faite de panneaux de signalisation.|roadsign
+roadsign.kilt|Kilt en panneaux|Protège les jambes avec des panneaux de signalisation.|roadsign
+roadsign.gloves|Gants en panneaux|Protège les mains avec des panneaux de signalisation.|roadsign
+heavy.plate.helmet|Casque lourd|Très grosse protection, contre une vue réduite et une marche plus lente.|heavy
+heavy.plate.jacket|Veste lourde|Très grosse protection, mais tu ne peux plus viser et tu marches lentement.|heavy
+heavy.plate.pants|Pantalon lourd|Très grosse protection, contre une marche plus lente.|heavy
+ballistic.helmet|Casque balistique|Armure militaire ajoutée en 2026.|
+ballistic.vest|Gilet balistique|Armure militaire ajoutée en 2026.|
+ballistic.legarmor|Jambières balistiques|Armure militaire ajoutée en 2026.|
+bucket.helmet|Casque seau|Un seau sur la tête : mieux que rien.|
+riot.helmet|Casque anti-émeute|Protège surtout au corps à corps.|
+wood.armor.helmet|Casque en bois|Protection de départ.|
+wood.armor.jacket|Plastron en bois|Protection de départ.|
+wood.armor.pants|Pantalon en bois|Protection de départ.|
+woodarmor.gloves|Gants en bois|Protection de départ.|
+bone.armor.suit|Armure en os|Protection de départ faite de fragments d'os.|
+deer.skull.mask|Casque en os|Protection de départ faite de fragments d'os.|
+clatter.helmet|Casque Clatter|Le casque des joueurs de Clatter. Il remplace le casque seau.|
+hat.wolf|Coiffe de loup|Une tête de loup en guise de casque.|
+hat.miner|Casque de mineur|Un casque avec une lampe, à allumer depuis l'inventaire. Elle consomme du carburant de basse qualité.|
+hat.candle|Chapeau bougie|Une bougie sur la tête, à allumer depuis l'inventaire.|
+nightvisiongoggles|Lunettes de vision nocturne|Permettent de voir dans le noir. Les piles se rechargent à l'établi 2.|nvg
+hat.gas.mask|Masque à gaz|Cache le visage et protège un peu. Il n'arrête presque pas les radiations.|
+diving.mask|Masque de plongée|Pour voir net sous l'eau.|
+diving.fins|Palmes|Nage plus vite, mais marche plus lentement.|
+diving.tank|Bouteille de plongée|Pour respirer un moment sous l'eau. Se recharge à l'établi ou au banc de réparation.|
+diving.tank.double|Double bouteille de plongée|80 % d'air en plus que la bouteille simple. Se recharge à l'établi.|
+diving.wetsuit|Combinaison de plongée|Protège du froid dans l'eau.|
+hoodie|Sweat à capuche|Se porte sous une armure.|
+jacket|Veste|Vêtement chaud. Il ne se porte pas avec un autre haut.|
+jacket.snow|Veste d'hiver|Épaisse, très chaude et très voyante.|snow
+pants|Pantalon|Se porte sous un kilt en panneaux.|
+pants.shorts|Short|Vêtement léger.|
+shirt.collared|Chemise|Vêtement léger.|
+shirt.tanktop|Débardeur|Vêtement léger.|
+tshirt|T-shirt|Vêtement léger.|
+tshirt.long|T-shirt à manches longues|Vêtement léger.|
+bdu.shirt|Chemise militaire|Vêtement ajouté en 2026.|bdu
+bdu.pants|Pantalon militaire|Vêtement ajouté en 2026.|bdu
+shoes.boots|Bottes|De bonnes chaussures, à porter dès que possible.|
+burlap.gloves|Gants en cuir|Protègent un peu les mains.|
+burlap.gloves.new|Gants en toile|Vêtement de départ.|
+burlap.headwrap|Foulard en toile|Vêtement de départ.|
+burlap.shirt|Chemise en toile|Vêtement de départ.|
+burlap.shoes|Chaussures en toile|Vêtement de départ.|
+burlap.trousers|Pantalon en toile|Vêtement de départ.|
+attire.hide.boots|Bottes en peau|Vêtement de départ en cuir.|
+attire.hide.helterneck|Haut en peau|Vêtement de départ en cuir.|
+attire.hide.pants|Pantalon en peau|Vêtement de départ en cuir.|
+attire.hide.poncho|Poncho en peau|Vêtement de départ en cuir.|
+attire.hide.skirt|Jupe en peau|Vêtement de départ en cuir.|
+attire.hide.vest|Gilet en peau|Vêtement de départ en cuir.|
+boots.frog|Bottes grenouille|Des bottes en caoutchouc, offertes aux joueurs de l'accès anticipé.|
+mask.balaclava|Cagoule improvisée|Cache le visage et tient chaud.|
+mask.bandana|Bandana|Cache le bas du visage.|
+hat.beenie|Bonnet|Tient chaud.|
+hat.boonie|Chapeau de brousse|Protège un peu la tête.|
+hat.cap|Casquette|Protège un peu la tête.|
+tactical.gloves|Gants tactiques|Protègent les mains et stabilisent l'arme : tu tires plus précisément.|
+smallbackpack|Petit sac à dos|Quelques emplacements de plus.|sac
+largebackpack|Grand sac à dos|Beaucoup d'emplacements en plus. Il ne se fabrique pas.|sac
+wooden.shield|Bouclier en bois|Il ne tient pas longtemps. S'utilise avec une arme ou un outil à une main.|
+reinforced.wooden.shield|Bouclier en bois renforcé|Un peu plus solide que le bouclier en bois. S'utilise avec une arme ou un outil à une main.|
+metal.shield|Bouclier en métal|Le plus solide des boucliers. S'utilise avec une arme ou un outil à une main.|
+clothing.mod.armorinsert_wood|Plaque en bois|Se glisse dans une armure pour mieux résister aux balles et aux coups.|insert
+clothing.mod.armorinsert_metal|Plaque en métal|Se glisse dans une armure pour mieux arrêter les balles. Elle ne se fabrique pas.|insert
+clothing.mod.armorinsert_lead|Plaque en plomb|Se glisse dans une armure pour mieux résister aux radiations.|insert
+clothing.mod.armorinsert_asbestos|Plaque en amiante|Se glisse dans une armure pour mieux résister à la chaleur.|insert
+prisonerhood|Cagoule de prisonnier|Réduit la vue et empêche d'ouvrir la carte.|
+barrelcostume|Costume de baril|Un costume pour se cacher comme un pro.|
+cratecostume|Costume de caisse|Un costume pour piéger les autres joueurs.|
+hazmatsuit_scientist|Combinaison de scientifique|La tenue des scientifiques, en caoutchouc qui résiste aux radiations.|
+hazmatsuit_scientist_arctic|Combinaison de scientifique arctique|La tenue des scientifiques de l'arctique, en caoutchouc qui résiste aux radiations.|
+hazmatsuit_scientist_naval|Combinaison de scientifique naval|La tenue des scientifiques en mer, en caoutchouc qui résiste aux radiations.|
+hazmatsuit_scientist_nvgm|Combinaison de scientifique de nuit|La tenue des scientifiques à vision nocturne, en caoutchouc qui résiste aux radiations.|
+oubreak_scientist|Combinaison de scientifique Outbreak|Une tenue de scientifique.|
+scientistsuit_heavy|Combinaison de scientifique lourd|La tenue des scientifiques lourds.|
+attire.banditguard|Tenue de garde bandit|La tenue des gardes du Camp des bandits.|
+jumpsuit.suit|Combinaison de travail|Une combinaison de travail.|
+jumpsuit.suit.blue|Combinaison de travail bleue|Une combinaison de travail bleue.|
+jumpsuit.waterwellnpc|Combinaison de vendeur|La tenue verte et le masque des vendeurs des puits.|
+[vetements] Tenue ou accessoire de style.
+attire.ninja.suit|Tenue de ninja
+paintballoveralls.suit|Combinaison de paintball
+sunglasses|Lunettes de soleil
+twitchsunglasses|Lunettes de soleil violettes
+twitch.headset|Casque audio Twitch
+movembermoustache|Moustache Movember
+movembermoustachecard|Moustache Movember en carton
+hat.wellipets|Chapeau Wellipets
+silly.horse.mask|Masque de cheval rigolo
+hat.horsemask|Masque de cheval
+hat.bunnyhat|Chapeau lapin
+hat.dragonmask|Masque de dragon
+hat.oxmask|Masque de bœuf
+hat.rabbitmask|Masque de lapin
+hat.ratmask|Masque de rat
+hat.snakemask|Masque de serpent
+hat.tigermask|Masque de tigre
+horse.costume|Costume de cheval
+chicken.costume|Costume de poule
+[vetements] Tenue de fête, liée à un événement saisonnier.
+attire.bunny.onesie|Combinaison de lapin
+attire.bunnyears|Oreilles de lapin
+attire.egg.suit|Costume d'œuf
+attire.nesthat|Chapeau nid
+attire.reindeer.headband|Bois de renne
+attire.snowman.helmet|Casque bonhomme de neige
+gingerbreadsuit|Costume de pain d'épices
+santabeard|Barbe de Père Noël
+santahat|Bonnet de Père Noël
+draculacape|Cape de Dracula
+draculamask|Masque de Dracula
+frankensteinmask|Masque de Frankenstein
+mummymask|Masque de momie
+halloween.mummysuit|Costume de momie
+halloween.surgeonsuit|Blouse de chirurgien
+ghostsheet|Drap de fantôme
+scarecrow.suit|Costume d'épouvantail
+scarecrowhead|Tête d'épouvantail
+frankensteins.monster.01.head|Tête de Frankenstein légère
+frankensteins.monster.01.legs|Jambes de Frankenstein légères
+frankensteins.monster.01.torso|Torse de Frankenstein léger
+frankensteins.monster.02.head|Tête de Frankenstein moyenne
+frankensteins.monster.02.legs|Jambes de Frankenstein moyennes
+frankensteins.monster.02.torso|Torse de Frankenstein moyen
+frankensteins.monster.03.head|Tête de Frankenstein lourde
+frankensteins.monster.03.legs|Jambes de Frankenstein lourdes
+frankensteins.monster.03.torso|Torse de Frankenstein lourd
+
+[composants]
+gears|Engrenages|Certains marchent, d'autres non. Il en faut pour les portes de garage et les portes blindées.|gear
+metalpipe|Tuyau en métal|Sert aux armes à feu et aux roquettes.|pipe
+metalspring|Ressort en métal|Sert à la plupart des armes à feu.|spring
+metalblade|Lame en métal|Sert aux armes de mêlée et aux outils de récupération.|blade
+sheetmetal|Tôle|Morceaux de tôle pour les armures lourdes, les hauts murs en pierre et l'éolienne.|sheet
+roadsigns|Panneaux de signalisation|Du métal récupéré sur les routes, pour faire des armures.|road sign
+propanetank|Bouteille de propane vide|Un objet en métal solide.|propane
+rope|Corde|Une bonne longueur de corde.|
+tarp|Bâche|Une bâche imperméable.|
+sewingkit|Kit de couture|Pour fabriquer les vêtements avancés.|
+techparts|Pièces électroniques|Un tas de composants électroniques. Elles servent au C4 et à l'électronique avancée.|tech trash
+riflebody|Corps de fusil|Le mécanisme des fusils automatiques en 5,56.|rifle body
+semibody|Corps semi-automatique|Le mécanisme des armes semi-automatiques.|semi body
+smgbody|Corps de SMG|Le mécanisme des pistolets-mitrailleurs.|smg body
+targeting.computer|Ordinateur de ciblage|Repère les cibles dans une image. Il sert à la tourelle automatique et au poste informatique.|
+cctv.camera|Caméra de surveillance|Alimentée et reliée à un poste informatique, elle surveille ta base à distance.|cctv
+aiming.module.mlrs|Module de visée du MLRS|L'ordinateur de visée du lance-roquettes MLRS.|mlrs
+
+[ressources]
+wood|Bois|Se récolte sur les arbres. Sert à presque tout, et de combustible.|
+stones|Pierre|Se récolte sur les rochers. La base de toute construction solide.|stone
+metal.ore|Minerai de métal|Se fond au four pour donner des fragments de métal.|
+metal.fragments|Fragments de métal|Minerai de métal fondu. On en met partout.|frags
+hq.metal.ore|Minerai de métal HQ|Se fond au four pour donner du métal haute qualité.|hqm
+metal.refined|Métal haute qualité|Pour les armures, les armes et les murs blindés.|hqm mvk
+sulfur.ore|Minerai de soufre|Se fond au four pour donner du soufre.|
+sulfur|Soufre|La base de la poudre et de tous les explosifs.|sulfur
+charcoal|Charbon de bois|Reste du bois brûlé. Il sert à faire la poudre.|
+gunpowder|Poudre à canon|Soufre et charbon de bois. L'ingrédient de tout ce qui explose.|gp
+explosives|Explosifs|L'ingrédient du C4 et des roquettes.|
+scrap|Ferraille|Pour rechercher les objets, et la monnaie de l'île.|
+lowgradefuel|Carburant de basse qualité|Fait tourner véhicules, lampes et générateurs.|low grade lgf fuel
+crude.oil|Pétrole brut|À raffiner pour obtenir du carburant de basse qualité.|
+diesel_barrel|Baril de diesel|Fait tourner les carrières et l'excavatrice géante.|
+cloth|Tissu|Vient du chanvre et des animaux. Il sert aux soins et aux vêtements.|
+leather|Cuir|Vient des animaux. Il sert aux vêtements et aux armures.|
+fat.animal|Graisse animale|Avec du tissu, elle donne du carburant de basse qualité.|
+bone.fragments|Fragments d'os|Viennent des carcasses. Ils servent aux armes et aux armures en os.|
+wool|Laine|Vient des moutons, ajoutés en 2026.|
+plantfiber|Fibres végétales|Restes de plantes mortes, à mettre au composteur.|
+fertilizer|Engrais|Améliore la terre des plantes. Il sort du composteur.|
+horsedung|Crottin de cheval|À mettre au composteur pour faire de l'engrais.|
+nucleus|Essaim|Le cœur de la ruche : il faut l'y placer pour élever des abeilles.|abeille
+water|Eau|Se boit et arrose les plantes.|
+water.salt|Eau salée|La boire te blesse. Elle se purifie.|
+water.radioactive|Eau radioactive|La boire te blesse et t'irradie.|
+can.beans.empty|Boîte de haricots vide|Se fond au four pour donner des fragments de métal.|
+can.tuna.empty|Boîte de thon vide|Se fond au four pour donner des fragments de métal.|
+skull.human|Crâne humain|Le trophée d'un joueur vaincu.|
+skull.wolf|Crâne de loup|Vient d'un loup.|
+coal|Morceau de charbon|Le cadeau de Noël de ceux qui n'ont pas été sages.|
+venom.snake|Venin de serpent|Sert à fabriquer les fléchettes incapacitantes.|
+
+[medical]
+bandage|Bandage|Arrête en partie le saignement. Clic gauche pour toi, clic droit pour un autre joueur.|
+syringe.medical|Seringue médicale|Soigne vite. Clic gauche pour toi, clic droit pour un autre joueur.|med
+largemedkit|Grand kit médical|Soigne en continu et arrête le saignement d'un coup. Dans ta barre, il te relève à coup sûr si tu tombes.|medkit
+bandage.honey|Bandage au miel|Soin ajouté en 2026, à base de miel.|honey
+antiradpills|Pilules antiradiation|Font baisser les radiations, mais elles donnent soif.|
+
+[cartes]
+keycard_green|Carte d'accès verte|Ouvre les portes vertes des monuments. Elle tient 4 passages.|green card
+keycard_blue|Carte d'accès bleue|Ouvre les portes bleues des monuments. Elle tient 4 passages.|blue card
+keycard_red|Carte d'accès rouge|Ouvre les portes rouges des monuments. Elle tient 2 passages.|red card
+fuse|Fusible électrique|Laisse passer le courant un moment dans les énigmes de monument, puis s'use.|fuse
+fuse.highgrade|Gros fusible|Relance le réseau électrique de la Centrale. Ajouté en 2026.|heavy fuse
+
+[plans]
+workbench1|Établi de niveau 1|Débloque les objets de niveau 1, et son arbre technologique.|wb1 t1 workbench
+workbench2|Établi de niveau 2|Débloque les objets de niveau 2, et son arbre technologique.|wb2 t2 workbench
+workbench3|Établi de niveau 3|Débloque les objets de niveau 3, et son arbre technologique.|wb3 t3 workbench
+iotable|Établi d'ingénierie|Débloque et fabrique les objets électriques, hydrauliques et industriels.|engineering
+research.table|Table de recherche|Apprend à fabriquer un objet que tu possèdes, contre de la ferraille. L'objet est détruit.|recherche bp
+blueprintbase|Plan de fabrication|Apprend à fabriquer un objet. Il sort de la table de recherche.|blueprint bp
+blueprint.fragment|Fragment de plan|Débloque les cases de l'arbre de l'établi 1. Il se trouve dans les barils et les caisses.|blueprint bp
+blueprint.page|Page de plan|Débloque les cases de l'arbre de l'établi 2. Elle se trouve surtout dans les salles à énigme.|blueprint bp
+blueprint.book|Livre de plans|Débloque les cases de l'arbre de l'établi 3. Il y en a toujours 2 dans une caisse verrouillée.|blueprint bp
+mixingtable|Table de mélange|Mélange des ingrédients pour faire des thés et de la poudre à canon.|the tea
+cookingworkbench|Établi de cuisine|Prépare des recettes avancées : tourtes, thés, carburant, munitions et explosifs.|tarte
+box.repair.bench|Banc de réparation|Répare tes objets et change leur apparence.|repair
+
+[pieges]
+autoturret|Tourelle automatique|Tire toute seule sur ce qu'elle voit. Il lui faut une arme, des munitions et du courant.|turret
+flameturret|Tourelle lance-flammes|Crache des flammes quand quelqu'un passe. Elle consomme du carburant de basse qualité.|
+guntrap|Piège à fusil|Tire quand quelqu'un passe devant. À placer près d'une porte, avec des cartouches artisanales.|shotgun trap
+samsite|Site SAM|Abat les appareils volants. Il lui faut 25 rW et des missiles sol-air.|sam
+electric.teslacoil|Bobine Tesla|Électrocute ceux qui s'approchent. Plus de courant, plus de dégâts. Elle s'use.|tesla
+mortar.deployable|Mortier|Tire des obus à distance. Ajouté en 2026.|
+trap.landmine|Mine artisanale|Si tu marches dessus, ne bouge plus : un ami peut la désamorcer.|
+trap.bear|Piège à loup|Blesse, voire tue, celui qui marche dessus. Se ramasse après usage.|snap
+spikes.floor|Pieux en bois|Ralentissent et blessent ceux qui marchent dessus.|spikes
+spikes.trap|Petit piège à pointes|Blesse et ralentit celui qui marche dessus.|
+tincan.alarm|Alarme en boîtes de conserve|Fait du bruit quand quelqu'un touche le fil.|
+
+[construction]
+cupboard.tool|Armoire à outils|Toi seul peux construire dans un rayon de 50 m. Elle contient les ressources de l'entretien.|tc cupboard
+door.hinged.wood|Porte en bois|Une porte de départ : elle brûle et résiste mal aux explosifs. Change-la vite.|
+door.double.hinged.wood|Double porte en bois|Une double porte de départ : elle brûle et résiste mal aux explosifs.|
+door.double.hinged.bardoors|Portes de saloon|Une double porte en bois au style western. Elle brûle et résiste mal aux explosifs.|
+door.hinged.metal|Porte en tôle|Résistance moyenne, sensible aux explosifs.|sheet metal door
+door.double.hinged.metal|Double porte en tôle|Résistance moyenne, sensible aux explosifs.|sheet metal
+wall.frame.garagedoor|Porte de garage|S'enroule vers le haut. Bien plus solide que la porte en tôle.|garage
+door.hinged.toptier|Porte blindée|Extrêmement solide, avec un volet pour regarder et tirer.|armored
+door.double.hinged.toptier|Double porte blindée|Extrêmement solide, avec un volet pour regarder et tirer.|armored
+floor.ladder.hatch|Trappe à échelle|S'ouvre et déplie une échelle.|hatch
+floor.triangle.ladder.hatch|Trappe à échelle triangle|S'ouvre et déplie une échelle.|hatch
+floor.ladder.hatch.toptier|Trappe blindée|La trappe à échelle en version blindée, ajoutée en 2026.|hatch armored
+floor.triangle.ladder.hatch.toptier|Trappe blindée triangle|La trappe à échelle triangle en version blindée, ajoutée en 2026.|hatch armored
+floor.grill|Grille de sol|Se pose dans un cadre de sol. Pratique au-dessus d'un grand four.|
+floor.triangle.grill|Grille de sol triangle|Se pose dans un cadre de sol triangle.|
+lock.code|Serrure à code|S'ouvre avec un code à 4 chiffres. Pense aussi au code invité.|code lock
+lock.key|Serrure à clé|S'ouvre avec une clé, que tu peux copier pour tes amis.|
+door.key|Clé|Ouvre la serrure qui va avec. Si tu la perds, tu restes dehors.|
+ladder.wooden.wall|Échelle en bois|Se pose sur n'importe quel mur, même ennemi.|ladder
+wall.external.high.stone|Haut mur extérieur en pierre|Entoure ton terrain et tient les joueurs à distance.|high external hew
+wall.external.high|Haut mur extérieur en bois|Entoure ton terrain et tient les joueurs à distance.|high external
+wall.external.high.ice|Haut mur de glace|Un très haut mur de glace pour protéger ton terrain.|
+wall.ice.wall|Petit mur de glace|Un petit mur en glace.|
+gates.external.high.stone|Haut portail en pierre|Pour entrer et sortir de ton enceinte.|gate
+gates.external.high.wood|Haut portail en bois|Pour entrer et sortir de ton enceinte.|gate
+wall.window.bars.wood|Barreaux en bois|Empêchent de passer par la fenêtre, mais pas très longtemps.|
+wall.window.bars.metal|Barreaux en métal|Des barreaux pour une fenêtre standard.|
+wall.window.bars.toptier|Fenêtre en verre renforcé|Vitre et cadre épais : ils arrêtent les balles.|glass
+wall.window.glass.reinforced|Fenêtre en verre trempé|Une vitre solide pour une fenêtre standard.|glass
+shutter.metal.embrasure.a|Meurtrière horizontale|Une fente horizontale en métal sur la fenêtre.|embrasure
+shutter.metal.embrasure.b|Meurtrière verticale|Une fente verticale en métal sur la fenêtre.|embrasure
+shutter.wood.a|Volets en bois|Des volets qui s'ouvrent et se ferment.|
+wall.frame.shopfront|Comptoir en bois|Pour échanger des objets avec un autre joueur.|shop
+wall.frame.shopfront.metal|Comptoir en métal|Un comptoir à l'épreuve des balles, pour échanger en sécurité.|shop
+wall.frame.cell|Mur de cellule|Des barreaux de prison.|
+wall.frame.cell.gate|Porte de cellule|La porte des barreaux de prison.|
+wall.frame.fence|Grillage|Un grillage à poser dans un cadre.|
+wall.frame.fence.gate|Porte grillagée|La porte du grillage.|
+wall.frame.netting|Filet|Un filet auquel on peut grimper.|
+wall.frame.lunar2025_a|Cloison décorative|Une cloison aux motifs du Nouvel An lunaire.|
+watchtower.wood|Tour de guet|Une haute tour en bois avec une échelle.|
+small_ramp|Petite rampe|Une rampe en bois qui se déplie pour aborder un bateau ennemi.|bateau
+legacy.shelter.wood|Abri en bois|Une petite cabane toute prête, parfaite pour débuter. Une seule par joueur.|shelter
+barricade.concrete|Barricade en béton|Un muret de protection.|
+barricade.stone|Barricade en pierre|Un muret de protection.|
+barricade.sandbags|Sacs de sable|Un muret de protection.|
+barricade.metal|Barricade en métal|Ses barbelés blessent et ralentissent.|
+barricade.medieval|Barricade médiévale|Bloque les chemins et renforce ta base.|
+barricade.wood|Barricade en bois|Blesse les joueurs et les animaux qui s'y frottent.|
+barricade.woodwire|Barricade en bois barbelée|Ses barbelés blessent et ralentissent.|
+barricade.wood.cover|Abri en planches|Pour se couvrir pendant un combat. Il disparaît vite hors de ta zone de construction.|
+water.catcher.small|Petit récupérateur d'eau|Récolte l'eau de pluie et la rosée. Se relie à d'autres appareils.|
+water.catcher.large|Grand récupérateur d'eau|Récolte l'eau de pluie et la rosée. Se relie à d'autres appareils.|
+
+[meubles]
+box.wooden|Petit coffre|Un coffre de 18 emplacements.|box
+box.wooden.large|Grand coffre|Un coffre de 48 emplacements, le standard d'une base.|large box
+storage_barrel_b|Baril de stockage vertical|48 emplacements, mais aucune serrure possible.|
+storage_barrel_c|Baril de stockage horizontal|48 emplacements, mais aucune serrure possible.|
+stash.small|Petite cachette|S'enterre dans le sol. Regarde-la de près un instant pour la retrouver.|stash
+dropbox|Boîte à dépôt|Posée dans un mur, elle reçoit des objets de l'extérieur.|
+locker|Vestiaire|Range des tenues complètes, à enfiler d'un clic.|
+electric.wallcabinet|Placard mural|Un rangement à fixer au mur.|
+shelves|Étagères|Pour poser des coffres sur deux niveaux.|
+half.bamboo.shelves|Petites étagères en bambou|Des étagères basses.|
+single.shallow.wall.shelves|Étagère murale|Une étagère fine à fixer au mur.|
+bed|Lit|Un point de réapparition utilisable bien plus souvent qu'un sac de couchage. Il se pose dans une base.|spawn
+sleepingbag|Sac de couchage|Un point de réapparition pour toi ou un ami, avec une longue attente entre deux usages.|bag spawn
+furnace|Four|Fond les minerais avec du bois.|
+furnace.large|Grand four|Fond beaucoup de minerai à la fois, avec du bois. Il se pose à même le terrain.|
+small.oil.refinery|Petite raffinerie|Transforme le pétrole brut en carburant de basse qualité.|refinery
+campfire|Feu de camp|Cuit la viande, éclaire et réchauffe.|
+bbq|Barbecue|Cuit plus d'aliments à la fois que le feu de camp.|
+fireplace.stone|Cheminée en pierre|Réchauffe la pièce. Se pose à l'intérieur, contre un mur.|
+hobobarrel|Baril de feu|Un feu dans un baril, pour se réchauffer.|
+skull_fire_pit|Foyer à crânes|Un feu de camp décoré de crânes.|
+lantern|Lanterne|Éclaire avec du carburant de basse qualité.|
+tunalight|Lampe en boîte de thon|Une petite lampe bon marché.|
+torchholder|Porte-torche|Fixe une torche au mur.|
+vending.machine|Distributeur|Vend tes objets, même quand tu dors.|shop
+mailbox|Boîte aux lettres|Reçoit les notes des autres joueurs. Toi seul peux les lire.|
+composter|Composteur|Transforme les déchets végétaux en engrais.|
+planter.small|Petite jardinière|Assez de place pour 3 plantes.|farm
+planter.large|Grande jardinière|Assez de place pour 9 plantes.|farm
+planter.triangle|Jardinière triangle|Assez de place pour 4 plantes.|farm
+plantpot.single|Pot de fleurs|Pour une seule plante.|
+bathtub.planter|Baignoire jardinière|Une jardinière dans une baignoire, pour 3 plantes.|
+minecart.planter|Wagonnet jardinière|Une jardinière dans un wagonnet, pour 2 plantes.|
+beehive|Ruche|Place un essaim dedans pour produire du miel.|abeille
+chickencoop|Poulailler|Pour élever des poules.|
+hitchtroughcombo|Attache et mangeoire|Pour garder et nourrir un cheval.|cheval
+fishtrap.small|Piège à poissons|Pêche tout seul, avec un appât.|
+water.barrel|Baril d'eau|Stocke l'eau.|
+water.purifier|Purificateur d'eau|Rend l'eau salée potable, posé sur un feu.|
+botabag|Gourde|Transporte de l'eau à boire.|
+clantable|Table de clan|Crée et gère un clan.|
+drone|Drone|Se pilote depuis un poste informatique, avec une portée limitée. Il casse au moindre choc.|
+chair|Chaise|Pour s'asseoir et se sentir bien.|
+rug|Tapis|Rend la pièce plus agréable.|
+rug.bear|Tapis en peau d'ours|Rend la pièce plus agréable.|
+table|Table|Rend la pièce plus agréable.|
+[meubles] Baril de stockage avec un style différent.
+abyss.barrel.horizontal|Réservoir Abyss horizontal
+abyss.barrel.vertical|Réservoir Abyss vertical
+bamboo.barrel|Baril en bambou
+wicker.barrel|Baril en osier
+krieg.storage.horizontal|Caisses Krieg
+krieg.storage.vertical|Baril Krieg
+[meubles] Présentoir pour exposer tes armes au mur ou au sol.
+gunrack.horizontal|Râtelier horizontal
+gunrack_stand|Râtelier sur pied
+gunrack_tall.horizontal|Grand râtelier
+gunrack_wide.horizontal|Râtelier large
+gunrack.single.1.horizontal|Support à boulons
+gunrack.single.2.horizontal|Support fer à cheval
+gunrack.single.3.horizontal|Support à cornes
+
+[vehicules]
+minicopter|Mini-hélicoptère|Le petit hélicoptère à deux places, vendu au Camp des bandits.|mini heli
+scraptransportheli|Hélicoptère de transport|Le gros hélicoptère, pour toute l'équipe. Vendu au Camp des bandits.|scrap heli
+attackhelicopter|Hélicoptère d'attaque|Hélicoptère armé à deux places. Vendu au Camp des bandits.|attack heli
+hotairballoon|Montgolfière|Lente et silencieuse. Vendue au Camp des bandits.|hab ballon
+rowboat|Barque à moteur|Le petit bateau. Vendu au Village de pêcheurs.|boat
+rhib|RHIB|Le bateau rapide. Vendu au Village de pêcheurs.|bateau boat
+submarinesolo|Sous-marin solo|Une place, pour les laboratoires et les épaves. Vendu au Village de pêcheurs.|sub
+submarineduo|Sous-marin duo|Deux places, et des torpilles. Vendu au Village de pêcheurs.|sub
+tugboat|Remorqueur|Un gros bateau où l'on peut s'installer. Il ne se vend pas.|tug
+kayak|Kayak|Deux places. Il avance à la pagaie.|bateau
+vehicle.chassis.2mod|Voiture modulaire|Une carcasse à équiper de modules et de pièces de moteur, sur un pont élévateur.|voiture car
+motorbike|Moto|Une place.|bike
+motorbike_sidecar|Moto avec side-car|Deux places.|bike
+bicycle|Vélo|Une place, sans carburant.|bike
+snowmobile|Motoneige|Deux places, faite pour la neige.|
+horse|Cheval|Il mange au lieu de brûler du carburant. Se trouve dans la nature ou s'achète.|monture
+workcart|Draisine|Roule sur les rails du métro et de surface.|train
+mlrs|MLRS|Le camion lance-roquettes des bases militaires abandonnées.|roquettes
+modularcarlift|Pont élévateur|Pour monter et réparer les voitures modulaires.|voiture
+[vehicules] Pièce de moteur pour les voitures modulaires. Plus la qualité est haute, plus la voiture est performante.
+carburetor1|Carburateur, basse qualité
+carburetor2|Carburateur, qualité moyenne
+carburetor3|Carburateur, haute qualité
+crankshaft1|Vilebrequin, basse qualité
+crankshaft2|Vilebrequin, qualité moyenne
+crankshaft3|Vilebrequin, haute qualité
+piston1|Pistons, basse qualité
+piston2|Pistons, qualité moyenne
+piston3|Pistons, haute qualité
+sparkplug1|Bougies d'allumage, basse qualité
+sparkplug2|Bougies d'allumage, qualité moyenne
+sparkplug3|Bougies d'allumage, haute qualité
+valve1|Soupapes, basse qualité
+valve2|Soupapes, qualité moyenne
+valve3|Soupapes, haute qualité
+[vehicules]
+vehicle.1mod.cockpit|Module cabine|Un module : conducteur et un passager.|voiture
+vehicle.1mod.cockpit.armored|Module cabine blindée|Un module blindé : conducteur et un passager.|voiture
+vehicle.1mod.cockpit.with.engine|Module cabine avec moteur|Un module : conducteur, un passager et un petit moteur.|voiture
+vehicle.1mod.engine|Module moteur|Un module : un gros moteur.|voiture
+vehicle.1mod.flatbed|Module plateau|Un module : un plateau ouvert.|voiture
+vehicle.1mod.passengers.armored|Module passagers blindé|Un module blindé : deux passagers.|voiture
+vehicle.1mod.rear.seats|Module sièges arrière|Un module : deux passagers.|voiture
+vehicle.1mod.storage|Module coffre|Un module : du rangement.|voiture
+vehicle.1mod.taxi|Module taxi|Un module : deux passagers, avec une protection à l'avant.|voiture
+vehicle.2mod.camper|Module camping-car|Deux modules : 4 joueurs peuvent y réapparaître. Barbecue, vestiaire et coffre inclus.|voiture camper
+vehicle.2mod.flatbed|Module grand plateau|Deux modules : un grand plateau ouvert.|voiture
+vehicle.2mod.fuel.tank|Module citerne|Deux modules : une grande réserve de liquide.|voiture
+vehicle.2mod.passengers|Module passagers|Deux modules : des sièges pour toute l'équipe.|voiture
+vehicle.car_radio|Autoradio|De la musique dans ta voiture.|voiture
+hab.armor|Blindage de montgolfière|Protège la montgolfière des tirs.|
+horse.armor.wood|Armure de cheval en bois|Protège un peu toi et ton cheval, mais il avance moins vite.|cheval
+horse.armor.roadsign|Armure de cheval en panneaux|Protège bien toi et ton cheval, mais il avance beaucoup moins vite.|cheval
+horse.saddle.single|Selle simple|Pour réclamer un cheval à l'écurie et le monter seul.|cheval
+horse.saddle.double|Selle double|Pour réclamer un cheval à l'écurie et le monter à deux.|cheval
+horse.saddlebag|Sacoche de selle|Du rangement en plus sur ton cheval.|cheval
+horse.shoes.basic|Fers à cheval|Ton cheval avance plus vite.|cheval
+horse.shoes.advanced|Fers à cheval de qualité|Ton cheval avance encore plus vite.|cheval
+boat.planner|Plan de bateau|Pour construire ton propre bateau. Clic droit pour choisir la pièce.|bateau
+boatbuildingstation|Chantier naval|Le poste où l'on construit les bateaux.|bateau
+sail|Voile|Avance lentement mais sans carburant. Plus de voiles, plus de vitesse.|bateau
+smallengine|Petit moteur de bateau|Avance avec du carburant. Plus de moteurs, plus de vitesse.|bateau
+steeringwheel.boat|Barre de bateau|Dirige ton bateau. Elle peut se verrouiller.|bateau
+anchor|Ancre|Garde ton bateau sur place.|bateau
+plank|Planche|Une passerelle pour monter à bord.|bateau
+cannon|Canon|Arme de bateau qui tire des boulets.|bateau
+ballista.static|Baliste|Arme fixe qui tire de lourds carreaux au loin. Parfaite en défense.|siege
+ballista.mounted|Baliste sur roues|Une baliste mobile, que les chevaux peuvent tirer.|siege
+catapult|Catapulte|Lance des projectiles destructeurs, sans grande précision. Les chevaux peuvent la tirer.|siege
+batteringram|Bélier|Enfonce les constructions en bois et en pierre. Se répare au métal haute qualité.|siege
+siegetower|Tour de siège|Une tour sur roues pour monter à l'abri dans une base ennemie. Les chevaux peuvent la tirer.|siege
+sled|Luge|Pour glisser sur la neige.|
+
+[electricite]
+electric.solarpanel.large|Grand panneau solaire|Produit selon la force du soleil et son angle. Rien la nuit.|solaire solar
+generator.wind.scrap|Éolienne|Produit selon la force du vent, plus fort en hauteur.|wind turbine
+electric.fuelgenerator.small|Petit générateur|Brûle du carburant de basse qualité pour sortir 40 rW en continu.|generator
+generator.water|Roue à eau|Produit du courant dans une rivière. Ajoutée en 2026.|water wheel
+generator.biofuel|Générateur de biocarburant|Transforme de la matière organique en carburant de basse qualité, avec un peu de courant. Ajouté en 2026.|biofuel
+electric.battery.rechargable.small|Petite batterie|Garde le courant en réserve pour la nuit.|battery
+electric.battery.rechargable.medium|Batterie moyenne|Garde le courant en réserve. Elle rend au mieux 80 % de ce qu'elle reçoit.|battery
+electric.battery.rechargable.large|Grande batterie|La plus grosse réserve de courant.|battery
+electrical.branch|Dérivation|Prélève la quantité de courant que tu choisis sur une ligne.|branch
+electric.splitter|Répartiteur|Partage le courant en trois sorties égales.|splitter
+electrical.combiner|Combineur|Réunit deux sources en une seule ligne. Pratique pour plusieurs panneaux.|root combiner
+electric.switch|Interrupteur|Laisse passer ou coupe le courant.|switch
+smart.switch|Interrupteur connecté|Un interrupteur que tu actionnes depuis l'appli officielle Rust+.|rust+
+smart.alarm|Alarme connectée|Envoie une notification sur ton téléphone quand elle reçoit du courant.|rust+
+storage.monitor|Moniteur de stockage|Surveille le contenu de l'armoire ou d'un grand coffre, et envoie une impulsion quand il change.|rust+
+electric.blocker|Bloqueur|Coupe la ligne quand sa deuxième entrée reçoit du courant.|blocker
+electric.andswitch|Porte ET|Laisse passer le courant si les deux entrées en reçoivent.|and
+electric.orswitch|Porte OU|Laisse passer le courant si l'une des entrées en reçoit.|or
+electric.xorswitch|Porte OU exclusif|Laisse passer le courant si une seule entrée en reçoit.|xor
+electric.random.switch|Interrupteur aléatoire|Laisse passer le courant au hasard, à chaque signal reçu.|rand
+electrical.memorycell|Cellule mémoire|Retient un état allumé ou éteint, et inverse sa sortie.|memory
+electric.timer|Minuteur|Laisse passer le courant pendant la durée choisie.|timer
+electric.counter|Compteur|Compte les signaux et laisse passer le courant au nombre choisi. Affiche aussi la puissance reçue.|counter
+electric.digitalclock|Horloge numérique|Affiche l'heure du serveur et envoie du courant à l'heure choisie.|clock
+electric.button|Bouton|Envoie du courant un court instant.|button
+electric.pressurepad|Plaque de pression|Laisse passer le courant tant que quelqu'un est dessus.|pad
+electric.laserdetector|Détecteur laser|Laisse passer le courant tant qu'un joueur coupe le faisceau.|laser
+electric.hbhfsensor|Capteur HBHF|Repère les joueurs à 10 m, et sort autant de courant qu'il en compte.|detecteur
+electric.seismicsensor|Capteur sismique|Repère les explosions proches et sort un courant différent selon l'explosif.|raid
+electric.doorcontroller|Contrôleur de porte|Ouvre ou ferme la porte la plus proche quand il reçoit du courant.|door controller
+electric.igniter|Allumeur|Allume les fours et les feux proches quand il reçoit du courant.|igniter
+electric.cabletunnel|Passe-câbles|Fait traverser des câbles dans un mur.|
+electric.rf.broadcaster|Émetteur radio|Envoie un signal radio sur la fréquence choisie.|rf
+electric.rf.receiver|Récepteur radio|Laisse passer le courant quand il reçoit un signal sur sa fréquence.|rf
+electric.audioalarm|Alarme sonore|Hurle quand elle reçoit du courant.|alarm
+electric.sirenlight|Gyrophare|Une lumière qui tourne.|siren
+electric.flasherlight|Lumière clignotante|Une lumière bleue qui clignote.|
+electric.furnace|Four électrique|Fond les minerais avec du courant, sans bois.|furnace
+electric.heater|Radiateur électrique|Réchauffe autour de lui.|heater
+electric.sprinkler|Arroseur|Arrose autour de lui. Il se relie à un tuyau.|sprinkler
+elevator|Ascenseur|Monte et descend entre les étages. Empile les étages un par un.|
+hopper|Aspirateur d'objets|Ramasse les objets tombés autour de lui.|hopper
+fridge|Réfrigérateur|Garde la nourriture au frais plus longtemps.|frigo
+mini.fridge|Mini-réfrigérateur|Garde un peu de nourriture au frais.|frigo
+computerstation|Poste informatique|Contrôle caméras, tourelles et drones à distance.|ordinateur cctv
+ptz.cctv.camera|Caméra motorisée|Une caméra de surveillance qui tourne et zoome.|cctv ptz
+target.reactive|Cible réactive|Tombe quand on la touche, puis se redresse.|
+waterpump|Pompe à eau|Posée dans l'eau et alimentée, elle envoie l'eau dans tes tuyaux.|pump
+powered.water.purifier|Purificateur électrique|Transforme l'eau salée en eau douce.|
+fluid.switch|Vanne et pompe|Ouvre ou coupe l'eau. Alimentée, elle la pousse vers le haut.|
+fluid.splitter|Répartiteur d'eau|Partage un tuyau en trois.|
+fluid.combiner|Combineur d'eau|Réunit trois tuyaux en un.|
+storageadaptor|Adaptateur de stockage|Se fixe sur un coffre pour le relier au réseau industriel.|industriel
+industrial.conveyor|Convoyeur industriel|Déplace les objets d'un coffre à l'autre, avec des filtres.|conveyor
+industrial.crafter|Fabricateur industriel|Se fixe sur un établi et fabrique tout seul.|crafter
+industrial.combiner|Combineur industriel|Réunit trois lignes industrielles en une.|
+industrial.splitter|Répartiteur industriel|Partage une ligne industrielle en trois.|
+ceilinglight|Plafonnier|Une petite lumière de plafond.|lampe
+electric.tablelight|Lampe de table|Une petite lampe dans un vieux bidon.|
+electric.fluorescentlight|Néon tube|Éclaire largement.|lampe
+electric.spotlight|Projecteur|S'oriente avec un marteau.|lampe
+electric.spotlight.tripod|Projecteur sur trépied|S'oriente avec un marteau.|lampe
+industrial.wall.light|Applique industrielle|Une petite lumière murale.|lampe
+searchlight|Projecteur de recherche|Un faisceau large et puissant, à diriger à la main.|lampe
+electric.chandelier|Lustre|Un grand lustre réglable.|lampe
+electric.bulbstringlights|Guirlande d'ampoules|Se pose point par point.|lampe
+electric.fairylights|Guirlande lumineuse|Se pose point par point.|lampe
+xmas.lightstring.advanced|Guirlande de Noël de luxe|Des lumières colorées et animées, à poser point par point.|lampe
+[electricite] Enseigne lumineuse à dessiner toi-même.
+sign.neon.125x125|Petit néon
+sign.neon.125x215|Néon moyen
+sign.neon.125x215.animated|Néon moyen animé
+sign.neon.xl|Grand néon
+sign.neon.xl.animated|Grand néon animé
+neonsigntr|Néon Twitch Rivals
+
+[nourriture] Se mange tel quel.
+apple|Pomme
+black.raspberries|Framboises noires
+blueberries|Myrtilles
+bread.loaf|Miche de pain
+cactusflesh|Chair de cactus|Se mange tel quel, et hydrate.
+can.beans|Boîte de haricots
+can.tuna|Boîte de thon
+candycane|Sucre d'orge
+chocolate|Barre de chocolat
+coconut|Noix de coco|Se mange telle quelle, et hydrate.
+corn|Maïs
+granolabar|Barre de céréales
+honey|Pot de miel
+jar.pickle|Cornichons
+mushroom|Champignon
+potato|Pomme de terre
+pumpkin|Citrouille
+[nourriture] Pour boire.
+smallwaterbottle|Petite bouteille d'eau|Clic gauche pour boire, clic droit pour remplir ou vider.
+waterjug|Bidon d'eau|Contient jusqu'à 5 000 ml d'eau.
+bottle.vodka|Bouteille de vodka
+[nourriture] Baie à cultiver ou à ramasser. Mélangées, elles donnent des thés.
+black.berry|Baie noire
+blue.berry|Baie bleue
+green.berry|Baie verte
+red.berry|Baie rouge
+white.berry|Baie blanche
+yellow.berry|Baie jaune
+[nourriture]
+honeycomb|Rayon de miel|Donne du miel au four. Extrait à la main, il peut aussi donner un essaim.|
+wheat|Blé|Sert à faire le pain et les tourtes. Se mange aussi tel quel.|
+egg|Œuf|Se mange cru, mais garde-le pour une recette. Il peut aussi éclore dans un poulailler.|
+orchid|Orchidée|Une fleur à cultiver.|
+rose|Rose|Une fleur à cultiver.|
+sunflower|Tournesol|Une fleur à cultiver.|
+grub|Larve|Un appât pour la pêche. Se mange en dernier recours.|
+worm|Ver|Un appât pour la pêche. Se mange en dernier recours.|
+milk|Lait|Vient des vaches, ajoutées en 2026.|
+cream|Crème|Ingrédient de cuisine ajouté en 2026.|
+supertea|Super sérum|Plus de minerai, plus de bois et plus de ferraille d'un coup.|
+mrspice.can|Canette Mr Spice|Une boisson bien relevée.|
+[nourriture] Viande crue : fais-la cuire avant de la manger.
+bearmeat|Viande d'ours crue
+bigcatmeat|Viande de félin crue
+chicken.raw|Poulet cru
+crocodilemeat|Viande de crocodile crue
+deermeat.raw|Viande de cerf crue
+fish.raw|Poisson cru
+horsemeat.raw|Viande de cheval crue
+humanmeat.raw|Viande humaine crue
+meat.boar|Porc cru
+snakemeat|Viande de serpent crue
+wolfmeat.raw|Viande de loup crue
+beefmeat|Bœuf cru
+muttonmeat|Mouton cru
+[nourriture] Viande cuite : nourrit et soigne un peu.
+bearmeat.cooked|Viande d'ours cuite
+bigcatmeat.cooked|Viande de félin cuite
+chicken.cooked|Poulet cuit
+crocodilemeat.cooked|Viande de crocodile cuite
+deermeat.cooked|Viande de cerf cuite
+fish.cooked|Poisson cuit
+horsemeat.cooked|Viande de cheval cuite
+humanmeat.cooked|Viande humaine cuite
+meat.pork.cooked|Porc cuit
+snakemeat.cooked|Viande de serpent cuite
+wolfmeat.cooked|Viande de loup cuite
+beefmeat.cooked|Bœuf cuit
+muttonmeat.cooked|Mouton cuit
+[nourriture] Viande brûlée : presque plus rien à en tirer.
+bearmeat.burned|Viande d'ours brûlée
+chicken.burned|Poulet brûlé
+deermeat.burned|Viande de cerf brûlée
+horsemeat.burned|Viande de cheval brûlée
+humanmeat.burned|Viande humaine brûlée
+meat.pork.burned|Porc brûlé
+wolfmeat.burned|Viande de loup brûlée
+[nourriture] Avarié : le manger empoisonne. Mets-le au composteur.
+apple.spoiled|Pomme pourrie
+bearmeat.spoiled|Viande d'ours avariée
+bigcatmeat.spoiled|Viande de félin avariée
+chicken.spoiled|Poulet avarié
+crocodilemeat.spoiled|Viande de crocodile avariée
+deermeat.spoiled|Viande de cerf avariée
+fish.spoiled|Poisson avarié
+horsemeat.spoiled|Viande de cheval avariée
+humanmeat.spoiled|Viande humaine avariée
+porkmeat.spoiled|Porc avarié
+snakemeat.spoiled|Viande de serpent avariée
+wolfmeat.spoiled|Viande de loup avariée
+spoiled.produce|Légumes pourris
+[nourriture] Poisson à pêcher. Vide-le pour le cuire, ou échange-le au Village de pêcheurs.
+fish.anchovy|Anchois
+fish.catfish|Poisson-chat
+fish.herring|Hareng
+fish.minnows|Vairons
+fish.orangeroughy|Hoplostète orange
+fish.salmon|Saumon
+fish.sardine|Sardine
+fish.smallshark|Petit requin
+fish.troutsmall|Petite truite
+fish.yellowperch|Perche jaune
+[nourriture] Thé : son effet dure un moment après l'avoir bu.
+healingtea|Thé de soin
+healingtea.advanced|Thé de soin avancé
+healingtea.pure|Thé de soin pur
+maxhealthtea|Thé de vie maximale
+maxhealthtea.advanced|Thé de vie maximale avancé
+maxhealthtea.pure|Thé de vie maximale pur
+oretea|Thé de minerai
+oretea.advanced|Thé de minerai avancé
+oretea.pure|Thé de minerai pur
+woodtea|Thé de bois
+woodtea.advanced|Thé de bois avancé
+woodtea.pure|Thé de bois pur
+scraptea|Thé de ferraille
+scraptea.advanced|Thé de ferraille avancé
+scraptea.pure|Thé de ferraille pur
+radiationresisttea|Thé antiradiation
+radiationresisttea.advanced|Thé antiradiation avancé
+radiationresisttea.pure|Thé antiradiation pur
+radiationremovetea|Thé de décontamination
+radiationremovetea.advanced|Thé de décontamination avancé
+radiationremovetea.pure|Thé de décontamination pur
+coolingtea|Thé rafraîchissant
+advancedcoolingtea|Thé rafraîchissant avancé
+purecoolingtea|Thé rafraîchissant pur
+warmingtea|Thé réchauffant
+advancedwarmingtea|Thé réchauffant avancé
+purewarmingtea|Thé réchauffant pur
+harvestingtea|Thé de récolte
+advanceharvestingtea|Thé de récolte avancé
+pureharvestingtea|Thé de récolte pur
+craftingtea_quality|Thé de fabrication
+advancedcraftingtea_quality|Thé de fabrication avancé
+purecraftingtea_quality|Thé de fabrication pur
+[nourriture] Tourte : nourrit et donne un bonus un moment.
+pie.apple|Tourte aux pommes
+pie.bear|Tourte à l'ours
+pie.bigcat|Tourte au félin
+pie.chicken|Tourte au poulet
+pie.crocodile|Tourte au crocodile
+pie.fish|Tourte au poisson
+pie.hunters|Tourte du chasseur
+pie.pork|Tourte au porc
+pie.pumpkin|Tourte à la citrouille
+pie.survivors|Tourte du survivant
+pie.beef|Tourte au bœuf
+[nourriture] Graine à planter dans la terre ou dans une jardinière.
+seed.black.berry|Graine de baie noire
+seed.blue.berry|Graine de baie bleue
+seed.corn|Graine de maïs
+seed.green.berry|Graine de baie verte
+seed.hemp|Graine de chanvre|Se plante dans la terre ou une jardinière. Le chanvre donne du tissu.
+seed.orchid|Graine d'orchidée
+seed.potato|Plant de pomme de terre
+seed.pumpkin|Graine de citrouille
+seed.red.berry|Graine de baie rouge
+seed.rose|Graine de rose
+seed.sunflower|Graine de tournesol
+seed.wheat|Graine de blé
+seed.white.berry|Graine de baie blanche
+seed.yellow.berry|Graine de baie jaune
+[nourriture] Bouture : la plante qui en sort garde les gènes de la plante d'origine.
+clone.black.berry|Bouture de baie noire
+clone.blue.berry|Bouture de baie bleue
+clone.corn|Bouture de maïs
+clone.green.berry|Bouture de baie verte
+clone.hemp|Bouture de chanvre
+clone.orchid|Bouture d'orchidée
+clone.potato|Bouture de pomme de terre
+clone.pumpkin|Bouture de citrouille
+clone.red.berry|Bouture de baie rouge
+clone.rose|Bouture de rose
+clone.sunflower|Bouture de tournesol
+clone.wheat|Bouture de blé
+clone.white.berry|Bouture de baie blanche
+clone.yellow.berry|Bouture de baie jaune
+
+[loisirs] Pour s'amuser entre deux raids.
+telephone|Téléphone|Appelle les autres téléphones de la carte, et ceux de certains monuments.
+mobilephone|Téléphone portable|Un téléphone à garder sur soi.
+boombox|Radio boombox|Joue des cassettes ou une radio internet.
+fun.boomboxportable|Radio portable|Joue des cassettes ou une radio internet, dans la main.
+fun.casetterecorder|Magnétophone|Enregistre et relit des cassettes.
+cassette.short|Cassette courte|Enregistre jusqu'à 10 secondes de son.
+cassette.medium|Cassette moyenne|Enregistre jusqu'à 20 secondes de son.
+cassette|Cassette longue|Enregistre jusqu'à 30 secondes de son.
+connected.speaker|Haut-parleur|Se relie à une radio pour jouer le même son.
+microphonestand|Pied de micro|Diffuse ta voix dans les haut-parleurs reliés.
+megaphone|Mégaphone|Porte ta voix plus loin.
+fun.guitar|Guitare acoustique|Un instrument à jouer pour de vrai.
+fun.bass|Contrebasse pelle|Un instrument à jouer pour de vrai.
+fun.cowbell|Cloche à vache|Un instrument à jouer pour de vrai.
+fun.flute|Flûte de Pan|Un instrument à jouer pour de vrai.
+fun.jerrycanguitar|Guitare jerrican|Un instrument à jouer pour de vrai.
+fun.tambourine|Tambourin de canettes|Un instrument à jouer pour de vrai.
+fun.trumpet|Trompette de plombier|Un instrument à jouer pour de vrai.
+fun.tuba|Soubassophone|Un instrument à jouer pour de vrai.
+drumkit|Batterie de récupération|Un instrument à jouer pour de vrai.
+piano|Piano brouette|Un instrument à jouer pour de vrai.
+xylophone|Xylophone d'os|Un instrument à jouer pour de vrai.
+discoball|Boule disco
+discofloor|Piste de danse
+laserlight|Lumière laser|Des lasers qui bougent au rythme de la musique.
+soundlight|Lumière sonore|S'allume au rythme de la musique, reliée à une radio.
+confetticannon|Canon à confettis
+lunar.firecrackers|Guirlande de pétards
+newyeargong|Gong du Nouvel An
+pinata|Piñata|Frappe-la pour en faire tomber des cadeaux.
+skylantern|Lanterne volante|S'allume avec une torche et s'envole. Elle a un emplacement pour un objet.
+wrappedgift|Cadeau emballé|Un objet emballé, à offrir.
+wrappingpaper|Papier cadeau|Emballe un objet pour l'offrir.
+arcade.machine.chippy|Borne d'arcade Chippy
+spinner.wheel|Roue de la fortune|Fais-la tourner pour tirer au sort.
+abovegroundpool|Piscine hors sol
+paddlingpool|Pataugeoire
+beachchair|Chaise de plage
+beachparasol|Parasol
+beachtable|Table de plage
+beachtowel|Serviette de plage
+boogieboard|Planche de bodyboard
+innertube|Bouée
+cakefiveyear|Gâteau d'anniversaire|Pour fêter l'anniversaire de Rust.
+[loisirs] Feu d'artifice : pose-le dehors et allume-le.
+firework.boomer.blue|Bombe d'artifice bleue
+firework.boomer.champagne|Bombe d'artifice champagne
+firework.boomer.green|Bombe d'artifice verte
+firework.boomer.orange|Bombe d'artifice orange
+firework.boomer.pattern|Bombe d'artifice à motif
+firework.boomer.red|Bombe d'artifice rouge
+firework.boomer.violet|Bombe d'artifice violette
+firework.romancandle.blue|Chandelle romaine bleue
+firework.romancandle.green|Chandelle romaine verte
+firework.romancandle.red|Chandelle romaine rouge
+firework.romancandle.violet|Chandelle romaine violette
+firework.volcano|Volcan blanc
+firework.volcano.red|Volcan rouge
+firework.volcano.violet|Volcan violet
+
+[deco] Panneau à dessiner toi-même.
+sign.wooden.small|Petit panneau en bois
+sign.wooden.medium|Panneau en bois moyen
+sign.wooden.large|Grand panneau en bois
+sign.wooden.huge|Très grand panneau en bois
+sign.post.single|Panneau sur poteau
+sign.post.double|Double panneau sur poteau
+sign.post.town|Panneau de ville
+sign.post.town.roof|Panneau de ville double face
+sign.hanging|Enseigne suspendue
+sign.hanging.ornate|Enseigne suspendue décorée
+sign.hanging.banner.large|Grande bannière suspendue
+sign.pole.banner.large|Grande bannière sur mât
+easel|Chevalet
+sign.artistcanvas.xs|Petite toile
+sign.artistcanvas.m|Grande toile
+sign.artistcanvas.l|Toile sur pied
+sign.artistcanvas.xl|Toile XL
+sign.artistcanvas.xxl|Toile XXL
+carvable.pumpkin|Citrouille à sculpter|Une citrouille à sculpter, qui s'éclaire la nuit avec du bois.
+[deco] Cadre pour accrocher un dessin ou une photo.
+photoframe.landscape|Cadre photo paysage
+photoframe.large|Grand cadre photo
+photoframe.portrait|Cadre photo portrait
+sign.pictureframe.landscape|Cadre paysage
+sign.pictureframe.portrait|Cadre portrait
+sign.pictureframe.tall|Cadre haut
+sign.pictureframe.xl|Cadre XL
+sign.pictureframe.xxl|Cadre XXL
+goldframe.small|Petit cadre doré
+goldframe.large|Grand cadre doré
+goldframe.standing|Cadre doré sur pied
+goldframe.xl|Cadre doré XL
+goldframe.xxl|Cadre doré XXL
+scrapframe.small|Petit cadre volet
+scrapframe.large|Grand cadre volet
+scrapframe.standing|Cadre volet sur pied
+scrapframe.xl|Cadre volet XL
+scrapframe.xxl|Cadre volet XXL
+lightupframe.small|Petit cadre lumineux
+lightup.large|Grand cadre lumineux
+lightupframe.standing|Cadre lumineux sur pied
+lightup.xl|Cadre lumineux XL
+lightup.xxl|Cadre lumineux XXL
+[deco] Objet de décoration.
+rockingchair|Fauteuil à bascule
+secretlabchair|Fauteuil Secretlab
+sofa|Canapé
+sofa.pattern|Canapé à motifs
+twitchrivals2025sofa|Canapé Twitch Rivals 2025
+mannequin|Mannequin|Expose une tenue complète.
+huntingtrophylarge|Grand trophée de chasse
+huntingtrophysmall|Petit trophée de chasse
+fishtrophy|Trophée de pêche
+skull.trophy|Trophée crâne
+skullspikes|Crânes sur pieux
+skulldoorknocker|Heurtoir crâne|Un heurtoir en fer qui crache des flammes quand on frappe.
+dragondoorknocker|Heurtoir dragon|Frappe à la porte pour prévenir.
+wantedposter|Avis de recherche
+discord.trophy|Trophée Discord
+trophy|Trophée Twitch Rivals
+trophy2023|Trophée Twitch Rivals 2023
+hazmat.plushy|Peluche hazmat
+hazmatyoutooz|Figurine hazmat Youtooz
+heavy.scientist.plushie|Peluche scientifique lourd
+heavyscientistyoutooz|Figurine scientifique lourd Youtooz
+scientist.plushie|Peluche scientifique
+charity.plushy.01|Peluche Cancer Research UK
+charity.plushy.02|Peluche Ronald McDonald House UK
+pookie.bear|Ours Pookie|Une peluche qui rappelle l'enfance.
+chineselantern|Lanterne chinoise
+chineselanternwhite|Lanterne chinoise blanche
+circleballoon2025|Ballon rond
+heartballoon2025|Ballon cœur
+latexballoon2025|Ballon de baudruche
+latexclumpballoon2025|Bouquet de ballons
+speechbubbleballoon2025|Ballon bulle
+starballoon2025|Ballon étoile
+rustige_egg_a|Œuf Rustigé rouge
+rustige_egg_b|Œuf Rustigé bleu
+rustige_egg_c|Œuf Rustigé violet
+rustige_egg_d|Œuf Rustigé ivoire
+rustige_egg_e|Œuf Rustigé vert
+rustige_egg_f|Œuf Rustigé blanc
+rustige_egg_g|Œuf Rustigé azur
+[deco] Décoration de Noël.
+snowman|Bonhomme de neige
+xmas.advent|Calendrier de l'avent|Ouvre une case par jour pendant l'événement de Noël.
+xmas.door.garland|Guirlande de porte
+xmas.double.door.garland|Guirlande de double porte
+xmas.window.garland|Guirlande de fenêtre
+xmas.lightstring|Guirlande de Noël
+xmas.tree|Sapin de Noël|Un sapin à décorer pour les fêtes.
+xmasdoorwreath|Couronne de Noël
+xmas.decoration.baubels|Boules de Noël
+xmas.decoration.candycanes|Sucres d'orge en plastique
+xmas.decoration.gingerbreadmen|Bonshommes de pain d'épices
+xmas.decoration.lights|Lumières de sapin
+xmas.decoration.pinecone|Pommes de pin
+xmas.decoration.star|Étoile de sapin
+xmas.decoration.tinsel|Guirlande brillante
+giantcandycanedecor|Sucres d'orge géants
+giantlollipops|Sucettes géantes
+snowmachine|Machine à neige
+[deco] Décoration d'Halloween.
+coffin.storage|Cercueil|Un vieux cercueil de 42 emplacements.
+cursedcauldron|Chaudron maudit
+fogmachine|Machine à brouillard
+frankensteintable|Table de Frankenstein|Assemble trois pièces de Frankenstein pour créer un compagnon.
+gravestone|Pierre tombale
+jackolantern.angry|Citrouille en colère
+jackolantern.happy|Citrouille souriante
+largecandles|Grandes bougies
+smallcandles|Petites bougies
+scarecrow|Épouvantail
+spiderweb|Toiles d'araignée
+spookyspeaker|Haut-parleur effrayant
+strobelight|Stroboscope
+wall.graveyard.fence|Clôture de cimetière
+woodcross|Croix en bois
+easterdoorwreath|Couronne de Pâques|Décoration de Pâques.
+
+[divers]
+note|Note|Un papier pour écrire un message.|
+captainslog|Journal du capitaine|Un papier abîmé qui raconte les derniers instants d'un navire.|
+[divers] Cadeau d'événement : ouvre-le pour recevoir des objets. Plusieurs petits en donnent un plus gros.
+xmas.present.small|Petit cadeau
+xmas.present.medium|Cadeau moyen
+xmas.present.large|Grand cadeau
+halloween.lootbag.small|Petit sac de butin
+halloween.lootbag.medium|Sac de butin moyen
+halloween.lootbag.large|Grand sac de butin
+easter.paintedeggs|Œuf peint
+easter.bronzeegg|Œuf de bronze
+easter.silveregg|Œuf d'argent
+easter.goldegg|Œuf d'or
+stocking.small|Petite chaussette de Noël|À accrocher près d'un feu pour recevoir un cadeau. Six petites en donnent une super.
+stocking.large|Super chaussette de Noël|À accrocher près d'un feu pour recevoir un gros cadeau.
+[divers] Objet d'événement.
+halloween.candy|Bonbons d'Halloween|Dix bonbons donnent un petit sac de butin.
+easterbasket|Panier à œufs|Ramasse les œufs pendant la chasse de Pâques. Clic droit pour les lancer.
+pumpkinbasket|Panier citrouille|Ramasse les bonbons bien plus vite pendant Halloween. Clic droit pour les lancer.

@@ -1,0 +1,62 @@
+name: VX Core - native build (C++ / JUCE)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "visxeur-mods/native/**"
+      - "banana-mixer/native/Theme.h"
+      - "banana-mixer/native/Glass.h"
+      - "banana-mixer/native/Forum.h"
+      - "banana-mixer/native/Account.h"
+      - ".github/workflows/visxeur-mods-build.yml"
+
+permissions:
+  contents: write  # publishes the download
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find Visual Studio (MSVC compiler)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Ninja
+        run: choco install ninja --no-progress -y
+      - name: Mods test (in-memory backend, the runner's settings stay untouched)
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /utf-8 /DVM_FAKE /Ivisxeur-mods\native visxeur-mods\native\tests\mods_test.cpp visxeur-mods\native\Mods.cpp /Fe:mods_test.exe && mods_test.exe
+      - name: Configure (fetches JUCE)
+        shell: cmd
+        run: cmake -S visxeur-mods\native -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build Release
+        shell: cmd
+        run: cmake --build build --target VisxeurMods
+      - name: Keep the exe
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter "VX*Core*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "VX Core exe not found" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName out\VXCore.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VXCore-exe
+          path: out/VXCore.exe
+          retention-days: 30
+      # Never "latest": Visxeur Audio's update button reads releases/latest and must keep finding its own exe
+      - name: Publish release
+        if: ${{ !contains(github.event.head_commit.message, '[essai]') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Select-String -Path visxeur-mods\native\CMakeLists.txt -Pattern 'project\(VisxeurMods VERSION ([0-9.]+)\)').Matches[0].Groups[1].Value
+          gh release view "mods-v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "mods-v$v" out\VXCore.exe --clobber
+          } else {
+            gh release create "mods-v$v" out\VXCore.exe --target $env:GITHUB_SHA --title "VX Core $v" --notes "Telecharge VXCore.exe (Windows 10/11, 64 bits)." --latest=false
+          }

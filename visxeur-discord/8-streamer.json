@@ -1,0 +1,109 @@
+[
+ [
+  "PATCH",
+  "/channels/1581094400451285182/messages/1581371789500747920",
+  {
+   "flags": 32768,
+   "content": "",
+   "embeds": [],
+   "allowed_mentions": {
+    "parse": []
+   },
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://telechargement.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### VX Optic\n:vxfiltre: Filtre de lumière et de couleurs, avec des profils prêts à jouer\n:vxreticule: Réticule au centre de l'écran\n:vxclips: Tes dernières secondes de jeu gardées avec une touche\n:vxecran: Résolution étirée\n:vxtouches: Macros et raccourcis\n:vxperf: Réglages Windows, NVIDIA et AMD"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-optic.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": false,
+       "spacing": 1
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "### Visxeur Audio\n:vxmicro: Antibruit : clavier, ventilo et souffle disparaissent\n:vxvoix: Voix Grave, Monstre, Aigu, Chipmunk ou UHQ\n:vxsons: Tes sons sur la touche de ton choix, en jeu et sur Discord"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-audio.png"
+        }
+       }
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 5,
+         "label": "Télécharger",
+         "url": "https://visstick-communaute.visstickcb.workers.dev/visxeur/telecharger",
+         "emoji": {
+          "name": "📥"
+         }
+        }
+       ]
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Les rangs\n**Basic** : gratuit. 3 sons, voix Grave, couleurs jusqu'à 50, réticule, clips, résolution et performance.\n**Booster** : 5 sons, voix UHQ, compresseur, couleurs jusqu'à 62, clips de 3 minutes, thème Galaxie et curseur Étoile.\n**Premium** : tout, couleurs jusqu'à 150, résolution étirée automatique par jeu, thème Or, curseur Éclair, plus le forum pour publier tes configs, soundboards et profils.\n**Streamer** : comme Premium, couleurs jusqu'à 120, pour ceux qui créent du contenu.\n:vxcoche: Même compte et même rang dans les deux applis. Connecte-toi avec Discord et ton rôle est reconnu."
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "### Installation\n**1.** Lance le fichier téléchargé.\n**2.** Visxeur Audio : clique sur « Installer VB-CABLE automatiquement », redémarre, puis choisis ton micro et ton casque dans l'onglet **Sortie**.\n**3.** VX Optic : choisis un profil, puis **Activer le filtre**."
+      },
+      {
+       "type": 10,
+       "content": "-# Si Windows affiche « Windows a protégé votre ordinateur » : Informations complémentaires, puis Exécuter quand même.\n-# Réticule : mets ton jeu en fenêtré sans bordure. Certains anti-triche n'aiment pas les fenêtres par-dessus le jeu : à tes risques.\n-# C'est la seule page officielle, ne télécharge pas ailleurs. Un bug, une idée ? <#1578930924823777320>"
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "telechargement.jpg",
+   "logo-optic.png",
+   "logo-audio.png"
+  ]
+ ]
+]

@@ -1,0 +1,114 @@
+[
+ [
+  "POST",
+  "/channels/1581029739085176944/messages",
+  {
+   "flags": 32768,
+   "allowed_mentions": {
+    "roles": [
+     "1578930908805726341"
+    ]
+   },
+   "components": [
+    {
+     "type": 10,
+     "content": "<@&1578930908805726341>"
+    },
+    {
+     "type": 17,
+     "accent_color": 9348863,
+     "components": [
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://patch-notes.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "## VX Optic 1.1\n**Plus vivant**\n- Ajout d'animations légères : les pages glissent, les profils, les boutons et l'aperçu changent en douceur\n- Ajout de petits sons quand tu actives, désactives ou te balades dans les menus\n- Bouton :vxsons: en haut pour couper les sons. Rien ne joue pendant ta partie"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-optic.png"
+        }
+       }
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://patch-optic.jpg"
+         }
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "**En jeu**\n- Ajout de **Vision auto** : le filtre s'ouvre dans le noir et se retire en plein jour\n- Ajout du **test de vision** : une minute, et la force se règle pour tes yeux\n- Ajout de la **roue rapide** : garde ta touche, pousse la souris, relâche. Tout change sans quitter la partie\n- Ajout de l'onglet **Macros** : une touche en envoie d'autres, le nombre de fois que tu veux\n- Ajout des boutons de souris dans les raccourcis, et d'une touche pour comparer avec et sans filtre"
+      },
+      {
+       "type": 10,
+       "content": "**Clips**\n- Ajout de la **vidéo TikTok** : un clip devient une vidéo verticale, sans le filtre en haut, avec en bas\n- Copie d'un clip avec le filtre dans l'image\n- L'enregistrement reprend tout seul quand tu relances l'appli"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "## Visxeur Audio 1.0.2\n- Nouvelle fenêtre de compte\n- Boutons plus doux, comme dans VX Optic"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://logo-audio.png"
+        }
+       }
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "## Les grades\n- Nouveau grade **Staff**, et CEO devient **Creator**\n- Une couleur chacun, la même dans les applis, sur le site et ici : <@&1578930906968887299> <@&1578930907983777853> <@&1579610610432217209> <@&1580993369331470487>\n\n**Corrigé**\n- Les avis envoyés depuis l'appli arrivent maintenant dans <#1581349642166341712>"
+      },
+      {
+       "type": 14,
+       "divider": true,
+       "spacing": 2
+      },
+      {
+       "type": 10,
+       "content": "**Déjà installé ?** Clique sur **↻** en haut de l'appli.\n**Nouveau ?** C'est par ici : <#1581094400451285182>\n-# Macros et réticule : certains anti-triche ne les aiment pas, à tes risques."
+      }
+     ]
+    }
+   ]
+  },
+  null,
+  [
+   "patch-notes.jpg",
+   "patch-optic.jpg",
+   "logo-optic.png",
+   "logo-audio.png"
+  ]
+ ]
+]

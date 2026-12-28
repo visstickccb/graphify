@@ -1,0 +1,318 @@
+[
+ [
+  "POST",
+  "/guilds/1578928497005568204/channels",
+  {
+   "name": "◉ APPLIS",
+   "type": 4
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930909946581002",
+  {
+   "name": "◉ ACCUEIL"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930913901940836",
+  {
+   "name": "◉ BOTS"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917865431200",
+  {
+   "name": "◉ COMMUNAUTÉ"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930923829727457",
+  {
+   "name": "◉ SUPPORT"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930926245781735",
+  {
+   "name": "◉ VOCAL"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930929110618276",
+  {
+   "name": "◉ STAFF"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930911041294438",
+  {
+   "name": "👋・bienvenue",
+   "topic": "Commence ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930911926550752",
+  {
+   "name": "📜・règlement",
+   "topic": "Les six règles du serveur."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930913088110693",
+  {
+   "name": "📣・annonces",
+   "topic": "Les grandes annonces Visxeur."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930916229906613",
+  {
+   "name": "✨・nouveautés",
+   "topic": "Les nouvelles versions des applis et des bots."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1585042227338551296",
+  {
+   "name": "🎁・gw",
+   "topic": "Les giveaways Visxeur. Clique sur Participer."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1585084763759190089",
+  {
+   "name": "📨・invitations",
+   "topic": "Invite tes amis et gagne du Premium. Le classement se met à jour tout seul."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1585084760559063063",
+  {
+   "name": "🎥・content-média",
+   "topic": "Chaque nouveau TikTok de @vssstick arrive ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1581094400451285182",
+  {
+   "name": "📥・téléchargement",
+   "topic": "VX Optic et Visxeur Audio : gratuit, pour Windows 10 et 11.",
+   "permission_overwrites": [
+    {
+     "id": "1578930907983777853",
+     "type": 0,
+     "allow": "2048",
+     "deny": "0"
+    },
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1581029739085176944",
+  {
+   "name": "🛠️・patch-notes",
+   "topic": "Tout ce qui change, version par version.",
+   "permission_overwrites": [
+    {
+     "id": "1578930907983777853",
+     "type": 0,
+     "allow": "2048",
+     "deny": "0"
+    },
+    {
+     "id": "1578928497005568204",
+     "type": 0,
+     "allow": "0",
+     "deny": "309237647360"
+    }
+   ]
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1581349642166341712",
+  {
+   "name": "⭐・avis-appli",
+   "topic": "Les avis sur VX Optic et Visxeur Audio, avec ceux donnés depuis les applis."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930914132496491",
+  {
+   "name": "💎・présentation",
+   "topic": "Ce que fait Visstick Bot."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930915353305158",
+  {
+   "name": "💶・tarifs",
+   "topic": "Visstick Bot et bots sur mesure."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1579076668742443088",
+  {
+   "name": "🎮・démo",
+   "topic": "Essaie Visstick Bot sur un faux serveur."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930917093806191",
+  {
+   "name": "🏆・avis-clients",
+   "topic": "Les avis sur les bots."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930918461018296",
+  {
+   "name": "💬・discussion",
+   "topic": "Parle de tout, dans le respect."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930922185687271",
+  {
+   "name": "🎬・clips",
+   "topic": "Tes clips et tes images. Ceux partagés depuis VX Optic arrivent ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930919891411055",
+  {
+   "name": "🖥️・montre-ton-serveur",
+   "topic": "Présente ton serveur."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930921510539296",
+  {
+   "name": "💡・idées-et-suggestions",
+   "topic": "Une idée pour une appli ou un bot ? Pose-la ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930924823777320",
+  {
+   "name": "🎫・support",
+   "topic": "Une question, un bug ? On te répond ici."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930925545463941",
+  {
+   "name": "🔒・espace-clients",
+   "topic": "Réservé aux acheteurs de Visstick Bot."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930927084769280",
+  {
+   "name": "🔊・Vocal"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930928577814590",
+  {
+   "name": "🎥・Démo en direct"
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930930448597022",
+  {
+   "name": "🧭・staff",
+   "topic": "Entre nous."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1581360975410630811",
+  {
+   "name": "🛡️・sécurité",
+   "topic": "Alertes AutoMod et sanctions automatiques du bot."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578947058788864090",
+  {
+   "name": "📋・logs",
+   "topic": "Arrivées, bans, mutes et rôles donnés par le bot."
+  },
+  "Nouvelle identité Visxeur"
+ ],
+ [
+  "PATCH",
+  "/channels/1578930931824337018",
+  {
+   "name": "👥・Réunion"
+  },
+  "Nouvelle identité Visxeur"
+ ]
+]

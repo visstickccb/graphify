@@ -1,0 +1,90 @@
+[
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Il est derrière toi",
+   "emoji_name": "👀",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/derriere-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Skill issue",
+   "emoji_name": "💀",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/talent.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Ouvre la porte",
+   "emoji_name": "🚪",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/porte-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "C'est le lag",
+   "emoji_name": "📶",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/lag-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Pas dû venir ici",
+   "emoji_name": "😈",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/venir-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Mission échouée",
+   "emoji_name": "❌",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/mission-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Encore raté",
+   "emoji_name": "🎯",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/encore-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ],
+ [
+  "POST",
+  "/guilds/1578928497005568204/soundboard-sounds",
+  {
+   "name": "Respire",
+   "emoji_name": "🧘",
+   "volume": 0.8,
+   "sound": "image:../banana-mixer/site/sons/respire-fr.ogg"
+  },
+  "Sons Visxeur dans la soundboard du serveur"
+ ]
+]
