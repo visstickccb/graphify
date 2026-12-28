@@ -40,6 +40,7 @@ $version = (Select-String -Path visxeur-vision\native\MainComponent.h -Pattern '
 "<?xml version=`"1.0`" encoding=`"UTF-8`"?><PROPERTIES><VALUE name=`"vxToken`" val=`"build`"/><VALUE name=`"news`" val=`"$version`"/><VALUE name=`"selected`" val=`"Vif`"/><VALUE name=`"clipOn`" val=`"1`"/><VALUE name=`"clipSeconds`" val=`"15`"/><VALUE name=`"clipHeight`" val=`"720`"/><VALUE name=`"clipFps`" val=`"30`"/></PROPERTIES>" | Set-Content -Encoding utf8 "$dir\VisxeurVision.settings"
 
 # The game: colours that change and a bar that crosses, thirty times a second
+# It paints 13 colours (the background and 12 bars): a replay that shows at least as many shows the game
 New-Item -ItemType Directory -Force partie | Out-Null
 @'
 using System; using System.Drawing; using System.Windows.Forms;
@@ -73,7 +74,7 @@ $bad = 0
   $app.Refresh(); $during = ($app.TotalProcessorTime.TotalMilliseconds - $cpu) / [Math]::Max(1, $since.ElapsedMilliseconds) * 100
   if ($_ -eq 2) { Key 0x7A }
   $gone = Until 20 { [V]::Replay().IsEmpty }; Start-Sleep 1
-  $ok = $came -ge 0 -and $gone -ge 0 -and @($looks | Select-Object -Unique).Count -ge 3 -and $colours -gt 20 -and (& $left) -eq 0 -and ($_ -eq 1 -or $gone -lt 1500)
+  $ok = $came -ge 0 -and $gone -ge 0 -and @($looks | Select-Object -Unique).Count -ge 3 -and $colours -ge 13 -and (& $left) -eq 0 -and ($_ -eq 1 -or $gone -lt 1500)
   if (-not $ok) { $bad++ }
   "killcam $_`: there after $came ms, $($r.Width) x $($r.Height), $(@($looks | Select-Object -Unique).Count) pictures out of 4, $($each -join '/') colours, cpu $([int]$before) % then $([int]$during) % of a core, gone $gone ms later$(if ($_ -eq 2) { ' (closed with the key)' }), files left: $(& $left), $(if ($ok) { 'ok' } else { 'FAILED' })" | Tee-Object -Append game-test.txt
 }
