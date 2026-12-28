@@ -129,7 +129,7 @@ private:
     void saveGameModes();
     void saveGameDpis();
     void gameDpi(int wanted);
-    void watchBattery();
+    void watchMouse();
     void modeChanged();
     void scale(const juce::String& device);
     void reviewPanel();
@@ -343,7 +343,7 @@ private:
     std::map<juce::String, GameMode> modes;      // game exe (lower case) -> the resolution it is played in, Premium. Of this PC only: its screens have their names
     juce::String modeOn;                         // the game whose resolution is on
     std::map<juce::String, int> dpis;            // game exe -> the DPI of the mouse in it, Premium
-    int dpiOn = 0, dpiAgain = 0;                 // the DPI a game put (0: the player's own), and when to try again a mouse that slept
+    int dpiOn = 0, dpiReal = 0, dpiAgain = 0;    // the DPI a game wants (0: the player's own), the one the mouse took, and when to try again
     bool dpiBusy = false, mouseTold = false;
     GameMode modeNow;
     vv::Mode modeBefore;

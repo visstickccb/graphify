@@ -17,6 +17,7 @@
 #include "Fps.h"
 #include "Pointer.h"
 #include "Mouse.h"
+#include "fake_mice.h"
 #include "Overclock.h"
 #include "Ping.h"
 #include "Checkup.h"
@@ -46,7 +47,41 @@ int main()
         back[9] = 3; assert(mouseSaid(askBattery(), back) == MouseSaid::notOurs);
         assert(dpiFrom(813) == 800 && dpiFrom(5) == 100 && dpiFrom(99999) == 30000);
         for (const int hz : { 125, 500, 1000 }) assert(hzIn(mouseBytes(giveHz(hz))) == hz);
-        assert(mouseKnown(0xb7) && !mouseKnown(0x84));
+        for (const int hz : { 125, 500, 1000, 2000, 4000, 8000 }) assert(fastHzIn(mouseBytes(giveFastHz(hz, 1))) == hz);
+        assert(razerTop(0xb7) == 30000 && razerTop(0x6e) == 6400 && razerTop(0x1234) == 0);
+    }
+    // Whole conversations with make-believe mice, one after the other: found, read, set, read again
+    {
+        FakeRazer pro, essential, viper, sleeper;
+        essential.number = 0xff; essential.battery = 0;  // an older one, by cable: it answers to another number
+        viper.fast = true;
+        sleeper.asleep = true;
+        Razer a(0xb7, std::ref(pro)), c(0x6e, std::ref(essential)), d(0xb2, std::ref(viper)), e(0x7d, std::ref(sleeper));
+        MouseNow n;
+        assert(a.meet() == MouseNow::here); a.tell(n);
+        assert(n.dpi == 1600 && n.dpiHigh == 30000 && n.hz == 1000 && n.battery == 73 && n.rates.size() == 3 && n.keeps);
+        assert(a.putDpi(813) == 800 && pro.dpi == 800 && a.putHz(500) && pro.rate == 2);
+        n = {}; assert(c.meet() == MouseNow::here); c.tell(n);
+        assert(n.dpiHigh == 6400 && n.battery == -1 && c.putDpi(20000) && essential.dpi == 6400);
+        n = {}; assert(d.meet() == MouseNow::here); d.tell(n);
+        assert(n.hz == 8000 && n.rates.size() == 6 && d.putHz(4000) && viper.rate == 2);
+        assert(e.meet() == MouseNow::asleep);
+
+        FakeLogi g305, light;
+        g305.at = 3;  // behind two other devices of the same receiver
+        light.recent = true; light.title = "PRO X SUPERLIGHT 2 DEX"; light.at = 0xff;
+        Logi g(0xc539, std::ref(g305)), l(0xc09b, std::ref(light));
+        n = {}; assert(g.meet() == MouseNow::here); g.tell(n);
+        assert(n.name == "G305 Lightspeed" && n.dpi == 800 && n.dpiLow == 200 && n.dpiHigh == 12000 && n.hz == 1000 && n.battery == 50 && !n.keeps && !n.profile);
+        assert((n.rates == std::vector<int> { 125, 250, 500, 1000 }));
+        assert(g.putDpi(1620) == 1600 && g305.dpi == 1600 && g.putHz(250) && g305.rate == 4 && !g.lead(true));
+        n = {}; assert(l.meet() == MouseNow::here); l.tell(n);
+        assert(n.name == light.title && n.dpiHigh == 44000 && n.hz == 125 && n.rates.size() == 7 && n.battery == 12 && n.profile);
+        assert(!l.putDpi(1600) && light.dpi == 800);  // its own profile keeps us out, and we say so
+        assert(l.lead(true) && l.putDpi(1613) && light.dpi == 1600 && l.putHz(8000) && light.rate == 6 && l.lead(false) && light.mode == 1);
+        g305.asleep = true; assert(Logi(0xc539, std::ref(g305)).meet() == MouseNow::asleep);
+        assert(dpiRuns({ 1, 0x90, 3, 0x20, 0, 0 }).size() == 2 && dpiNear(dpiRuns({ 1, 0x90, 3, 0x20, 0, 0 }), 700) == 800 && dpiRuns({ 0xe0, 50, 0, 0 }).empty() && dpiNear({}, 800) == 0);
+        assert(chargeAt(3000) == 0 && chargeAt(3811) == 50 && chargeAt(4300) == 100);
     }
     // Defaults change nothing: identity ramp and matrix
     const auto r0 = ramp(defaults());

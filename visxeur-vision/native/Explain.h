@@ -19,7 +19,7 @@ inline const Explained& explained(int tab)
           "Tu ne le vois pas en jeu ? Mets le jeu en « fenêtré sans bordure »." },
         { 9, "Curseur", "Change ta flèche de souris partout dans Windows.",
           { "Choisis une forme.", "Règle sa taille, sa couleur et son contour.", "Clique sur « Mettre ce curseur »." },
-          "« Remettre celui d'avant » te rend ta flèche d'origine quand tu veux. « Souris Razer » : le DPI, la fréquence et la batterie d'une DeathAdder V3 Pro." },
+          "« Remettre celui d'avant » te rend ta flèche d'origine quand tu veux. « Souris » : le DPI, la fréquence et la batterie de ta Razer ou de ta Logitech, trouvée toute seule." },
         { 6, "Clips", "Garde les dernières secondes de ta partie. Quand il se passe un truc, tu les enregistres.",
           { "Allume « Enregistrement des clips ».", "Joue normalement.", "Une belle action ? Appuie sur ta touche de clip, ou sur « Sauver le clip »." },
           "« Killcam » : tes dernières secondes repassent au ralenti, par-dessus le jeu. « Mot magique » : dis ton mot, et le clip est sauvé. « Monter un best-of » : l'appli coupe tes clips sur le rythme d'une musique, toute seule." },

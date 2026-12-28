@@ -175,7 +175,7 @@ struct PointerPage : juce::Component, private juce::Timer
         for (auto* c : std::initializer_list<juce::Component*> { &put, &tryIt, &links, &note, &hue, &size, &line, &edge }) c->setVisible(which == 0);
         for (auto& s : shapes) s->setVisible(which == 0);
         for (auto& i : inks) i->setVisible(which == 0);
-        sub.setText(which == 0 ? tx("Ta souris à ta façon, partout dans Windows. Rien ne tourne : zéro FPS perdu.") : tx("DPI, fréquence et batterie de ta souris Razer, sans Synapse."), juce::dontSendNotification);
+        sub.setText(which == 0 ? tx("Ta souris à ta façon, partout dans Windows. Rien ne tourne : zéro FPS perdu.") : tx("Le DPI, la fréquence et la batterie de ta souris, sans le logiciel de la marque."), juce::dontSendNotification);
         if (which == 1) mouse.refresh();
         repaint();
     }
@@ -365,7 +365,7 @@ private:
     Slide hue { tx("Teinte") }, size { tx("Taille") }, line { tx("Épaisseur") }, edge { tx("Contour") };
     Switch links { tx("Aussi sur les liens") };
     Try tryIt { *this };
-    Choice side { {}, { tx("Curseur"), tx("Souris Razer") }, [this](int i) { turn(i); } };
+    Choice side { {}, { tx("Curseur"), tx("Souris") }, [this](int i) { turn(i); } };
     juce::Rectangle<int> left, right;
 };
 }

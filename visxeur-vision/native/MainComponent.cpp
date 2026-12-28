@@ -1049,7 +1049,7 @@ MainComponent::MainComponent()
     }
     for (auto& line : juce::StringArray::fromLines(props->getValue("gameDpis")))
         if (const auto t = juce::StringArray::fromTokens(line, "|", ""); t.size() == 2) dpis[vv::gameKey(t[0])] = vv::dpiFrom(t[1].getIntValue());
-    dpiOn = props->getValue("dpiBefore").fromFirstOccurrenceOf("|", false, false).getIntValue();  // the last run ended in a game: the player's own comes back
+    dpiOn = dpiReal = props->getValue("dpiBefore").fromFirstOccurrenceOf("|", false, false).getIntValue();  // the last run ended in a game: the player's own comes back
     struct Tray : juce::SystemTrayIconComponent
     {
         explicit Tray(MainComponent& m) : owner(m) {}
@@ -1078,7 +1078,7 @@ MainComponent::~MainComponent()
     vv::calmBackground(false);
     display.off();
     giveHdrBack();
-    if (dpiOn > 0 && !dpiBusy && vv::readMouse().dpi == dpiOn && vv::setMouseDpi(props->getIntValue("dpiBefore"))) props->removeValue("dpiBefore");
+    if (dpiOn > 0 && !dpiBusy && vv::readMouse().dpi == dpiReal && vv::setMouseDpi(props->getIntValue("dpiBefore")) > 0) props->removeValue("dpiBefore");
     save();
     props->saveIfNeeded();
 }
@@ -1847,7 +1847,7 @@ void MainComponent::gameDpi(int wanted)
     if (wanted == dpiOn || dpiBusy || ticks < dpiAgain) return;
     dpiBusy = true;
     const juce::Component::SafePointer<MainComponent> self(this);
-    juce::Thread::launch([self, wanted, ours = dpiOn]
+    juce::Thread::launch([self, wanted, ours = dpiReal]
     {
         const int now = vv::readMouse().dpi;
         juce::MessageManager::callAsync([self, wanted, ours, now]
@@ -1855,38 +1855,46 @@ void MainComponent::gameDpi(int wanted)
             if (self == nullptr) return;
             if (now == 0) { self->dpiBusy = false; self->dpiAgain = self->ticks + 150; return; }  // asleep or unplugged
             auto& p = *self->props;
-            const int own = p.getIntValue("dpiBefore");
-            if (wanted > 0) p.setValue("dpiBefore", juce::String(ours > 0 && now == ours ? own : now) + "|" + juce::String(wanted));
+            const int kept = p.getIntValue("dpiBefore"), own = ours > 0 && now == ours && kept > 0 ? kept : now;
+            if (wanted > 0) p.setValue("dpiBefore", juce::String(own) + "|" + juce::String(wanted));
             p.saveIfNeeded();
-            const int to = wanted > 0 ? wanted : now == ours ? own : now;
-            juce::Thread::launch([self, wanted, to]
+            juce::Thread::launch([self, wanted, own, to = wanted > 0 ? wanted : own]
             {
-                const bool ok = vv::setMouseDpi(to);
-                juce::MessageManager::callAsync([self, wanted, to, ok]
+                const int got = vv::setMouseDpi(to);
+                juce::MessageManager::callAsync([self, wanted, own, got]
                 {
                     if (self == nullptr) return;
                     self->dpiBusy = false;
-                    if (!ok) { self->dpiAgain = self->ticks + 150; return; }
+                    if (got == 0)  // awake, and it said no
+                    {
+                        self->dpiAgain = self->ticks + 3000;
+                        self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Ta souris a refusé ce DPI : regarde dans Curseur, Souris"), 5000);
+                        return;
+                    }
                     self->dpiOn = wanted;
+                    self->dpiReal = wanted > 0 ? got : 0;  // some mice only do certain values
                     if (wanted == 0) self->props->removeValue("dpiBefore");
+                    else self->props->setValue("dpiBefore", juce::String(own) + "|" + juce::String(got));
                     if (self->keysPage->bubbles.getToggleState())
-                        self->bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Souris : ") + juce::String(to) + " DPI", 2500);
+                        self->bubble.say(ui::cyan, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Souris : ") + juce::String(got) + " DPI", 2500);
                 });
             });
         });
     });
 }
 
-// Every five minutes, once a Razer mouse has been seen: said once at 15 %, and again only after a charge
-void MainComponent::watchBattery()
+// Soon after the start then every five minutes: which mouse is there, and its battery, said once at 15 % and again only after a charge
+void MainComponent::watchMouse()
 {
-    if (barred || !props->getBoolValue("mouseSeen") || !props->getBoolValue("mouseAlert", true)) return;
+    if (barred || (props->getBoolValue("mouseSeen") && !props->getBoolValue("mouseAlert", true))) return;
     juce::Thread::launch([self = juce::Component::SafePointer<MainComponent>(this)]
     {
         const auto now = vv::readMouse();
         juce::MessageManager::callAsync([self, now]
         {
-            if (self == nullptr || now.battery <= 0) return;
+            if (self == nullptr) return;
+            if (now.state == vv::MouseNow::here && !self->props->getBoolValue("mouseSeen")) { self->props->setValue("mouseSeen", true); self->gamesPage->update(); }
+            if (now.battery <= 0 || !self->props->getBoolValue("mouseAlert", true)) return;
             const bool low = now.battery <= 15 && !now.charging;
             if (low && !self->mouseTold)
                 self->bubble.say(ui::hot, [](auto& g, auto box) { ui::drawIcon(g, "pointer", box, ui::dark); }, tx("Batterie de ta souris : ") + juce::String(now.battery) + " %", 6000);
@@ -2698,7 +2706,7 @@ void MainComponent::timerCallback()
     if (ticks % 30 == 0 && !barred) watchGames();
     if (ticks % 600 == 0 && ui::updatesAlone(*props, updateVersion) && unseen()) installUpdate(updateUrl, true);
     if (ticks % 30 == 0) tellDiscord();
-    if (ticks % 3000 == 0) watchBattery();
+    if (ticks % 3000 == 0 || ticks == 80) watchMouse();
     const bool clipsLater = !props->containsKey("clipAsked") && !clipsPage->on.getToggleState() && playedMinutes() >= 20;
     if ((offered.first.isNotEmpty() || clipsLater || (discordSeen > 0 && !props->containsKey("onDiscord"))) && playing.isEmpty() && ticks % 10 == 0 && isShowing() && juce::Process::isForegroundProcess() && juce::Component::getCurrentlyModalComponent() == nullptr
         && sheet == nullptr && sight == nullptr && guide == nullptr && news == nullptr && look == nullptr && week == nullptr)
@@ -3305,7 +3313,7 @@ void MainComponent::find()
     add(tx("Clips et killcam automatiques dans CS2"), tx("Jeux"), tx("counter strike kills ace mort clip tout seul"), "play", [this] { selectTab(10); });
     add(tx("Mode potato"), tx("Jeux"), tx("jeux rust fivem fortnite roblox cs2 gta minecraft graphismes fps"), "pad", [this] { selectTab(10); });
     add(tx("La même sensi dans tous tes jeux"), tx("Jeux"), tx("sensibilité souris convertir rust valorant cs2 apex fortnite visée"), "cross", [this] { selectTab(10); });
-    add(tx("Souris Razer"), tx("Curseur"), tx("dpi batterie hz fréquence deathadder synapse sensibilité"), "pointer", [this] { selectTab(9); pointerPage->turn(1); });
+    add(tx("Souris"), tx("Curseur"), tx("dpi batterie hz fréquence razer logitech synapse g hub sensibilité"), "pointer", [this] { selectTab(9); pointerPage->turn(1); });
     add(tx("Test FPS"), "Performance", tx("images par seconde mesure avant après"), "gauge", side(P::itsFps));
     add(tx("Le coupable"), "Performance", tx("lag gel saccade ralentit programme qui fait ramer mon jeu"), "search", side(P::itsCulprit));
     add(tx("Test réseau"), "Performance", tx("ping lag internet connexion wifi box coupure latence"), "net", side(P::itsNet));
